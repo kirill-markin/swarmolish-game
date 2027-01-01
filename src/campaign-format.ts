@@ -5,7 +5,7 @@ import { armyUnit, type UnitCatalog } from './content/units.ts'
 import { abilityIds, spellIds, type Reward } from './progression.ts'
 
 export const arenaVersion = 11
-export const campaignVersion = 9
+export const campaignVersion = 10
 export const catalogVersion = 5
 type EncodedTown = [id: number, race: number, level: number, ally?: number, capital?: 1]
 export type EncodedCampaign = Omit<CampaignRecord, 'mode' | 'rewards' | 'towns' | 'conquestRace'> & {
@@ -68,6 +68,7 @@ export function encodeRecord(campaign: CampaignRecord, catalogs: Readonly<Record
     ...(campaign.wizardHp !== undefined && { wizardHp: campaign.wizardHp }),
     ...(campaign.hotbar && { hotbar: campaign.hotbar }),
     ...(campaign.trackedQuest && { trackedQuest: campaign.trackedQuest }),
+    ...(campaign.questCounts && { questCounts: campaign.questCounts }),
     ...(campaign.onboardings && { onboardings: campaign.onboardings }),
     owned, lastVictory, battle, lineDrawn, ...(battleArena !== undefined && { battleArena }),
     rewards: rewards.map(reward => {

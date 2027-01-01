@@ -143,6 +143,7 @@ body:has(:is(#wizard-fall, #defeat)[open]) #pause-banner { visibility: hidden; }
   #open-journal span { display: none; }
 }
 #open-journal { padding: 0 14px; gap: 9px; }
+#open-journal.final-quest { border-color: var(--ui-action); color: var(--ui-action); filter: drop-shadow(0 0 5px #ff931a); }
 #open-journal::before, [data-demo=openJournal] #button-demo, #upgrades::before, [data-demo=upgrade] #button-demo::before {
   content: '';
   width: 1em;
@@ -190,6 +191,7 @@ body:has(:is(#wizard-fall, #defeat)[open]) #pause-banner { visibility: hidden; }
 @media (max-width: 950px) {
   #quest-tracker:not([hidden]) { top: calc(100% + 6px); max-width: min(18em, 100% - 88px); }
   body:has(#quest-tracker:not([hidden])) { --pause-gap: 80px; }
+  body:has(#quest-tracker:not([hidden]) span + span) { --pause-gap: 140px; }
   body:has(#quest-tracker:not([hidden])) > #notification { --notice-top: calc(var(--map-edge) + var(--hud-size) + var(--pause-gap)); }
 }
 body:has(#pause-banner:not([hidden])) > #notification { --notice-top: calc(var(--hud-bottom) + 26px); }

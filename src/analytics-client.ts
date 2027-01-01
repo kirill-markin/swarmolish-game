@@ -56,7 +56,7 @@ function session(platform: AnalyticsPlatform, collection_mode: EventContext['col
     ? id : crypto.randomUUID()
   if (run && id !== campaign_id) localStorage.setItem(campaignKey, run + ':' + campaign_id)
   const context: EventContext = {
-    player_id, platform, campaign_id, session_id: crypto.randomUUID(), schema_version: 9, collection_mode, is_test,
+    player_id, platform, campaign_id, session_id: crypto.randomUUID(), schema_version: 10, collection_mode, is_test,
     is_debug: document.getElementById('debug')?.hidden === false,
     game_version: import.meta.env.VITE_SWARM_VERSION, source: source(platform), device: device(),
   }

@@ -1,6 +1,7 @@
 import { arenaVersion, assertCompatible, campaignVersion, catalogVersion, encodeRecord, invalidSave, object, whole, type EncodedCampaign } from './campaign-format.ts'
 import { recallAllId, shortcuts, type Bindings } from './input/hotbar-layout.ts'
 import { lessons, type Lesson } from './onboarding.ts'
+import { destructionGoal, isQuestId, killGoal, type QuestId } from './quest-ids.ts'
 import { wizardHealthLimit } from './wizard.ts'
 import { validScars, type Scar } from './generation/scars.ts'
 import { isTrainingId } from './content/training-ids.ts'
@@ -45,7 +46,8 @@ export type CampaignProgress = Readonly<{
   battleArena?: BattleArena
   lineDrawn: boolean
   onboardings?: SavedOnboardings
-  trackedQuest?: 'village'
+  trackedQuest?: QuestId
+  questCounts?: readonly [killed: number, destroyed: number]
   hotbar?: Bindings
   wizard?: { x: number, y: number }
   wizardHp?: number
@@ -193,9 +195,13 @@ function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
         onboardings[key] = enabled
       }
     }
-    const trackedQuest = value.trackedQuest
-    if (trackedQuest !== undefined && (trackedQuest !== 'village' || !gameModes[mode].starterVillage)) {
+    const { trackedQuest, questCounts } = value
+    if (trackedQuest !== undefined && (!isQuestId(trackedQuest) || !gameModes[mode].starterVillage)) {
       invalidSave('The saved campaign has an invalid tracked quest.')
+    }
+    if (questCounts !== undefined && (!gameModes[mode].starterVillage || !Array.isArray(questCounts)
+      || questCounts.length !== 2 || !whole(questCounts[0], 0, killGoal) || !whole(questCounts[1], 0, destructionGoal))) {
+      invalidSave('The saved campaign has invalid quest counters.')
     }
     const owned = Array.from(value.owned, settlement)
     const key = ({ col, row }: Settlement) => identity(col, row)
@@ -287,6 +293,7 @@ function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
         ...(conversionReady !== undefined && { conversionReady }),
         ...(onboardings && { onboardings }),
         ...(trackedQuest && { trackedQuest }),
+        ...(questCounts && { questCounts: [questCounts[0], questCounts[1]] as const }),
         ...(wizard && { wizard }),
         ...(phoenixUsed !== undefined && { phoenixUsed }),
         ...(scars && { scars }),

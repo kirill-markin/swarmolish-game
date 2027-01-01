@@ -219,7 +219,7 @@ test('Debug signals and later gameplay persist independently of test mode alongs
   }))
   for (const invalid of [
     { ...legacy, event_type: 'debug_opened' }, { ...legacy, is_debug: false },
-    { ...legacy, schema_version: 6 }, { ...batch[0], schema_version: 10 },
+    { ...legacy, schema_version: 6 }, { ...batch[0], schema_version: 11 },
     { ...batch[1], is_debug: 1 }, { ...batch[1], properties: { key: 'D' } },
   ]) assert.equal((await post([legacy, invalid])).status, 400)
   assert.equal(db.prepare('SELECT count(*) AS n FROM events').get().n, 0)
@@ -383,4 +383,30 @@ test('v9 campaign victories survive retries and keep the player choice separate'
   assert.deepEqual([win.players, win.actions, win.avg_settlements_at_victory], [1, 2, 83])
   assert.equal(rows.find(row => row.event_type === 'campaign_continued').actions, 1)
   assert.equal(rows.find(row => row.event_type === 'campaign_reset').kind, 'victory')
+})
+
+test('v10 tracks chapter and optional missions by known ID while v9 only accepts the village', async t => {
+  const { db, env } = collector(t, 5)
+  const headers = { origin: website, 'CF-Connecting-IP': '192.0.2.1' }
+  const post = events => archive.fetch(new Request(endpoint, { method: 'POST', headers, body: JSON.stringify(events) }), env)
+  const base = {
+    schema_version: 10, collection_mode: 'explicit', occurred_at: Date.now(), is_test: false, is_debug: false,
+    player_id: crypto.randomUUID(), session_id: crypto.randomUUID(), campaign_id: crypto.randomUUID(),
+    platform: 'website', game_version: 'abc123456789', device: 'desktop', source: 'direct',
+  }
+  const batch = [
+    ['game_opened', { returning: true, imported: false, campaign: '', medium: '', content: '' }],
+    ['quest_tracking_changed', { quest: 'castle', starred: true }],
+    ['quest_target_focused', { quest: 'castle' }],
+    ['quest_completed', { quest: 'castle', points: 1, balance: 12 }],
+    ['quest_completed', { quest: 'domination', points: 0, balance: 12 }],
+  ].map(([event_type, properties], i) => ({ ...base, event_type, properties, event_seq: i + 1, event_id: crypto.randomUUID() }))
+  assert.equal((await post([{ ...batch[2], schema_version: 9 }])).status, 400)
+  for (const change of [{ quest: 'unknown' }, { points: -1 }, { balance: null }]) {
+    assert.equal((await post([{ ...batch[3], properties: { ...batch[3].properties, ...change } }])).status, 400)
+  }
+  assert.equal((await post(batch)).status, 204)
+  const quests = db.prepare(reportQuery(['gameplay']).sql).all().filter(r => r.event_type === 'quest_completed')
+  assert.deepEqual(quests.map(r => [r.kind, r.points_earned, r.avg_balance_after_quest]).sort(),
+    [['castle', 1, 12], ['domination', 0, 12]])
 })

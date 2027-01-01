@@ -179,7 +179,9 @@ let plannedWorld = existingKingdom
 let lastVictory = progress.lastVictory && restoreSite(progress.lastVictory)
 let site = progress.battle ? restoreSite(progress.battle) : lastVictory ?? kingdom.capital
 let pending = restoreOnboardings(progress)
-let trackedQuest = owned.has(westernVillageId) ? undefined : progress.trackedQuest
+let trackedQuest = progress.trackedQuest
+let questLog: ReturnType<typeof import('./quest-log.ts').createQuestLog> | undefined
+let savedCounts = progress.questCounts
 let journal: ReturnType<typeof import('./journal-controls.ts').bindJournal> | undefined
 const start = openingWizard(innerWidth, innerHeight, storage?.arena?.version ?? worldVersion)
 let wizard = live?.simulation.wizard ?? (pending.wizard && pending.capture && !owned.size ? start : progress.wizard ?? start)
@@ -258,7 +260,7 @@ const gear = document.querySelector<HTMLButtonElement>('#gear')!
 let map: WorldMap | undefined
 let field: ReturnType<WorldMap['createBattlefield']> | undefined
 const mapScreen = lazy(text.mapResource, async () => {
-  const { bindCampaign, battleAutosave, switchDebugFaction, bindJournal, kingdomMagic } = await import('./campaign.ts')
+  const { bindCampaign, battleAutosave, switchDebugFaction, bindJournal, kingdomMagic, createQuestLog } = await import('./campaign.ts')
   map = bindCampaign(kingdom.capital, layout, owned, progress.playerColor, () => level, moveCamera, () => stop(), report, completeLesson, send, stats, togglePause,
     { start, pose: wizardPose, order() {
       resumeForCommand()
@@ -274,9 +276,25 @@ const mapScreen = lazy(text.mapResource, async () => {
     live.country = new Float64Array()
     live.simulation.conditions.clear()
   }
+  if (gameModes[progress.mode].starterVillage) {
+    questLog = createQuestLog(progress, stats.totals, () => plannedWorld?.plan.sites ?? [], owned, {
+      award(points) {
+        upgradePoints += points
+        if (points) showPoints()
+        return upgradePoints
+      },
+      notice: notices.add,
+      announceFinal: () => journal!.announceFinal(),
+      show(id) {
+        trackedQuest = id
+        journal!.showQuest(id)
+      },
+    })
+    trackedQuest = questLog.open(trackedQuest)
+  }
   if (storage) {
     async function saveBattle(state: LiveBattle) {
-      if (!needsSnapshot) return storage!.saveBattle(state)
+      if (!needsSnapshot && questLog?.counts === savedCounts) return storage!.saveBattle(state)
       if (!await saveProgress(checkpointSite, state)) throw new Error(text.saveSnapshot)
     }
     autosave = battleAutosave(simulation, map.strays, () => erasedTroops, () => army, saveBattle, error => {
@@ -287,8 +305,8 @@ const mapScreen = lazy(text.mapResource, async () => {
     })
     if (current) autosave.observe(current)
   }
-  journal = bindJournal(journalDialog, map, worldMap, stats, owned, gameModes[progress.mode].starterVillage,
-    () => armyFor(rewards, towns), prepareTree, () => {
+  journal = bindJournal(journalDialog, map, worldMap, stats, owned, !!questLog,
+    () => questLog?.list() ?? [], notices.add, () => armyFor(rewards, towns), prepareTree, () => {
       syncBattlePause()
       field?.suspend()
       return simulation.drain()
@@ -1251,7 +1269,7 @@ async function requestBattle(source: (signal: AbortSignal) => Level | Promise<Le
       signal.throwIfAborted()
     })
     const prepared = needsDefenses(input) || (live || towns.length) && !sessionId
-      ? Promise.all([art, worker.prepareDefenses(), live?.country.length && mapScreen()]).then(([art]) => art) : art
+      ? Promise.all([art, worker.prepareDefenses(), (live?.country.length || existingKingdom || progress.questCounts) && mapScreen()]).then(([art]) => art) : art
     const ready = await Promise.race([cancelled, prepared])
     if (!ready || signal.aborted) return false
     commit(next, { art: ready, army: currentArmy, input })
@@ -1372,12 +1390,14 @@ function saveProgress(battle: Location | null, snapshot?: LiveBattle) {
   const coordinates = ({ col, row }: Location) => ({ col, row })
   const checkpoint = battle && activeBattle?.siteId === battle.id ? activeBattle : undefined
   const arena = checkpoint?.recorded ?? checkpoint?.arena
+  const questCounts = questLog?.counts ?? progress.questCounts
   const saved = storage.save({
     mode: progress.mode, seed: kingdom.seed, layout, wizard, wizardHp, phoenixUsed, points: upgradePoints, rewards,
-    playerColor: progress.playerColor, openingMilestone, trackedQuest, hotbar: hotbar.bindings, ...saveOnboardings(pending),
+    playerColor: progress.playerColor, openingMilestone, trackedQuest, questCounts, hotbar: hotbar.bindings, ...saveOnboardings(pending),
     owned: Array.from(owned.values(), coordinates), lastVictory: lastVictory && coordinates(lastVictory),
     battle: battle && coordinates(battle), scars, towns, conversionReady, conquestRace,
   }, arena, snapshot).then(() => {
+    savedCounts = questCounts
     if (snapshot) needsSnapshot = false
     if (saving === latestSave) saveIndicator.finish()
     return true
@@ -1519,7 +1539,6 @@ async function prepareTree() {
 let celebrateCapture = false
 function claim(site: Location) {
   celebrateCapture = true
-  const final = progress.mode === 'campaign' && plannedWorld?.isLastEnemy(owned, site.id)
   const points = victoryPoints(site, owned, towns)
   owned.set(site.id, site)
   if (conquestRace && army.abilities.has('divineConquest') && !plannedWorld?.scarred(site)) {
@@ -1530,22 +1549,12 @@ function claim(site: Location) {
   track('settlement_captured', { site: site.id, kind: site.kind, difficulty: site.difficulty, points, balance: upgradePoints })
   eraserReady = false
   finishStep('capture')
-  if (site.id === westernVillageId && gameModes[progress.mode].starterVillage) {
-    track('quest_completed', { quest: 'village' })
-    trackedQuest = undefined
-    journal?.showQuest(undefined)
-    if (pending.starQuest) {
-      pending = { ...pending, starQuest: false, closeJournal: pending.closeJournal && pending.openJournal }
-      updateOnboarding()
-    }
+  if (site.id === westernVillageId && pending.starQuest) {
+    pending = { ...pending, starQuest: false, closeJournal: pending.closeJournal && pending.openJournal }
+    updateOnboarding()
   }
   if (owned.size === bonusCapture && openingMilestone === openingMilestones.started) {
     openingMilestone = openingMilestones.expeditionAvailable
-  }
-  if (final) {
-    victory = true
-    track('campaign_completed', { settlements: owned.size })
-    syncBattlePause()
   }
   lastVictory = site
   if (checkpointSite?.id === site.id) {
@@ -1555,9 +1564,25 @@ function claim(site: Location) {
   return points
 }
 
+function claimAll(sites: readonly Location[]) {
+  let total = 0
+  let final = false
+  for (const target of sites) {
+    if (progress.mode === 'campaign' && plannedWorld?.isLastEnemy(owned, target.id)) final = true
+    total += claim(target)
+  }
+  questLog?.refresh(trackedQuest)
+  if (final) {
+    victory = true
+    track('campaign_completed', { settlements: owned.size })
+    syncBattlePause()
+  }
+  return total
+}
+
 function capture(site: Location) {
   if (owned.has(site.id)) return
-  const points = claim(site)
+  const points = claimAll([site])
   if (foundations.length) resolveKingdom()
   else saveProgress(checkpointSite)
   autosave?.changed()
@@ -1664,8 +1689,7 @@ async function castLegendary(impacts: readonly import('./generation/scars.ts').S
     }
     for (const site of sites) restoredLayouts.delete(site.id)
     const captured = sites.filter(site => !owned.has(site.id))
-    const before = upgradePoints
-    for (const site of captured) claim(site)
+    const points = claimAll(captured)
     const remaining = towns.filter(town => !world.scarred(town))
     const townLost = remaining.length !== towns.length
     if (townLost) {
@@ -1675,7 +1699,6 @@ async function castLegendary(impacts: readonly import('./generation/scars.ts').S
     atlas.captureRegion(captured)
     if (captured.length) {
       showPoints()
-      const points = upgradePoints - before
       const title = captured.length === 1 ? captured[0].name : text.settlements(captured.length)
       notices.add(text.capture(title, points))
     }
@@ -1820,7 +1843,10 @@ function receive(data: SimulationFrame) {
     autosave?.changed()
   }
   if (data.output) for (const [key, count] of data.output) metrics?.observe(key, count)
-  if (data.changes) stats.receive(data.changes)
+  if (data.changes) {
+    stats.receive(data.changes)
+    questLog?.combat(data.changes, trackedQuest)
+  }
   if (data.changes || data.output || data.countryHits || data.brushErasures) {
     if (document.hidden || pageAway) stats.flush()
     if (workerPaused) metrics?.flush()

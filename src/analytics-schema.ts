@@ -1,4 +1,5 @@
 import { journalTabs } from './journal-tabs.ts'
+import { isQuestId } from './quest-ids.ts'
 
 type Check<T> = (value: unknown) => value is T
 type Fields = Record<string, Check<unknown>>
@@ -67,9 +68,14 @@ const v8Envelope = {
   schema_version: (v: unknown): v is 8 => v === 8,
 }
 
-const envelope = {
+const v9Envelope = {
   ...v8Envelope,
   schema_version: (v: unknown): v is 9 => v === 9,
+}
+
+const envelope = {
+  ...v9Envelope,
+  schema_version: (v: unknown): v is 10 => v === 10,
 }
 
 const legacyLessons = ['draw', 'erase', 'capture', 'upgrade', 'selectFireball', 'castFireball',
@@ -191,7 +197,7 @@ const v8Events = {
   armageddon_cast: { impacts },
 }
 
-const events = {
+const v9Events = {
   ...v8Events,
   kingdom_action: { ...v8Events.kingdom_action,
     kind: oneOf('found', 'raise', 'convert', 'teleport', 'capital', 'ally', 'autoFound', 'secondLife') },
@@ -201,6 +207,13 @@ const events = {
   campaign_reset: { reason: oneOf('settings', 'defeat', 'victory') },
   game_paused: { reason: oneOf(...pauses, 'victory') },
   session_snapshot: { ...v8Events.session_snapshot, screen: oneOf(...screens, 'victory'), lastAction: isLastAction },
+}
+
+const events = {
+  ...v9Events,
+  quest_tracking_changed: { quest: isQuestId, starred: flag },
+  quest_completed: { quest: isQuestId, points: integer, balance: integer },
+  quest_target_focused: { quest: isQuestId },
 }
 
 type Properties<T extends Fields> = keyof T extends never ? Record<string, never> : Values<T>
@@ -215,6 +228,7 @@ export type TrackArgs = { [K in EventName]: [K, Properties<typeof events[K]>] }[
 export type EventContext = Omit<Values<typeof envelope>, 'event_id' | 'occurred_at' | 'event_seq'>
 export type AnalyticsEvent =
   | (Values<typeof envelope> & Payload<typeof events>)
+  | (Values<typeof v9Envelope> & Payload<typeof v9Events>)
   | (Values<typeof v8Envelope> & Payload<typeof v8Events>)
   | (Values<typeof v7Envelope> & Payload<typeof v7Events>)
   | (Values<typeof v6Envelope> & Payload<typeof v6Events>)
@@ -231,7 +245,8 @@ const schemas: Record<number, { fields: Fields, catalog: Record<string, Fields> 
   6: { fields: v6Envelope, catalog: v6Events },
   7: { fields: v7Envelope, catalog: v7Events },
   8: { fields: v8Envelope, catalog: v8Events },
-  9: { fields: envelope, catalog: events },
+  9: { fields: v9Envelope, catalog: v9Events },
+  10: { fields: envelope, catalog: events },
 }
 
 function validFields(value: Record<string, unknown>, fields: Fields, extra: number) {

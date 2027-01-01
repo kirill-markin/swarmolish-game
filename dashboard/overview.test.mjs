@@ -3,8 +3,9 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { database } from '../tests/analytics-database.mjs'
 import { overviewQuery, overviewResult } from './query.ts'
-import { paths, milestones } from './progression.ts'
+import { paths } from './progression.ts'
 import { lessons } from '../src/onboarding.ts'
+import { chapterIds } from '../src/quest-ids.ts'
 
 const progression = readFileSync(new URL('./progression.sql', import.meta.url), 'utf8')
 const raw = readFileSync(new URL('./overview.sql', import.meta.url), 'utf8')
@@ -40,7 +41,7 @@ function fixture(t) {
     const { sql, params } = overviewQuery(raw, new URLSearchParams(filters), now)
     return overviewResult(params, db.prepare(sql).all(...params), progressRows(filters), null)
   }
-  return { visit, overview, progressRows }
+  return { visit, overview }
 }
 
 test('overview compares equal ranges, weights active sessions and isolates the first fresh visit from QA and reloads', t => {
@@ -133,14 +134,8 @@ test('overview defaults to seven UTC days for players and rejects ambiguous or i
   ]) assert.throws(() => query(filters), RangeError)
 })
 
-test('progression follows the current lesson order and scales by distinct mission count', () => {
-  assert.deepEqual(paths.journal, ['summon', ...lessons])
-  assert.deepEqual(milestones(1), [1])
-  assert.deepEqual(milestones(204), [1, 2, 3, 5, 10, 15, 20, 30, 50, 100, 200])
-})
-
 test('progression follows first IDs across visits, respecting skips, inserted lessons, and late Debug', t => {
-  const { visit, overview, progressRows } = fixture(t)
+  const { visit, overview } = fixture(t)
   const range = 'from=2026-03-08&to=2026-03-08'
   const first = visit('a', 2, fresh)
   first(1, 'lesson_completed', { lesson: 'erase' })
@@ -153,7 +148,6 @@ test('progression follows first IDs across visits, respecting skips, inserted le
   const classic = visit('b', 2, fresh, { schema: 4, build: 'f5c3177e8f71' })
   classic(1, 'army_drawn', {})
   for (const lesson of paths.classic.slice(1)) classic(1, 'lesson_completed', { lesson })
-  classic(1, 'lesson_completed', { lesson: 'village' })
   const skip = visit('c', 2, fresh)
   skip(1, 'army_drawn', {})
   skip(2, 'lesson_skipped', { lesson: 'draw' })
@@ -182,12 +176,10 @@ test('progression follows first IDs across visits, respecting skips, inserted le
   later(2, 'quest_completed', { quest: 'village' })
   later(3, 'quest_completed', { quest: 'village' })
   assert.equal(overview(range).progression.find(row => row.id === 'missions-1').completed, 2)
-  assert.equal(Math.max(...progressRows(range).map(row => row.missions)), 1)
-  later(4, 'quest_completed', { quest: 'second' })
-  assert.equal(Math.max(...progressRows(range).map(row => row.missions)), 2)
+  assert.deepEqual(counts('missions-2'), [0, 0, 0, 0])
 })
 
-test('Game completed requires a recorded win after the mission threshold and excludes unobservable visits', t => {
+test('Game completed follows the opening chapter sequence and excludes unobservable visits', t => {
   const { visit, overview } = fixture(t)
   const range = 'from=2026-03-08&to=2026-03-08'
   const victory = () => overview(range).progression.at(-1)
@@ -216,4 +208,18 @@ test('Game completed requires a recorded win after the mission threshold and exc
   assert.deepEqual([eligible, reached, completed], [3, 2, 1])
   early(3, 'campaign_completed', win)
   assert.equal(victory().completed, 2)
+  const chapters = trained('chapters', { schema: 10 })
+  for (const quest of ['village', 'castle', 'threat', 'village', 'clearing']) chapters(3, 'quest_completed', { quest })
+  const steps = overview(range).progression
+  assert.equal(steps.find(row => row.id === 'missions-2').eligible, 1)
+  assert.equal(steps.find(row => row.id === 'missions-2').completed, 1)
+  assert.equal(steps.find(row => row.id === 'missions-3').completed, 0)
+  const end = visit('chapters', 1, restored, { schema: 10 })
+  for (const quest of chapterIds.slice(2, -1)) end(1, 'quest_completed', { quest })
+  end(2, 'campaign_completed', win)
+  end(3, 'quest_completed', { quest: 'domination' })
+  assert.equal(victory().reached, 3)
+  assert.equal(victory().completed, 2)
+  end(4, 'campaign_completed', win)
+  assert.equal(victory().completed, 3)
 })

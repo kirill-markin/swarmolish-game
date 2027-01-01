@@ -30,6 +30,8 @@ When adding or changing a mechanic, decide what state must survive a reload, kee
 
 When adding or changing gameplay, onboarding, economy, loading or save behavior, review the [analytics guide](docs/analytics.md). Record new player actions and outcomes at their authoritative source. Keep the shared event schema, reports and documentation current. Use the [read-only reader](docs/analytics-reports.md) for player data.
 
+For all manual and automated tests on [production](https://swarmolish.com/?analytics=off), keep `analytics=off` in the URL from the first request through every navigation and reload. Omit it only when explicitly testing analytics collection.
+
 ## Subsystem guides
 
 Put subsystem rules in the relevant guide and link new guides here.

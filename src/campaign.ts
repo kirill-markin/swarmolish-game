@@ -99,7 +99,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   const targetCanvas = campaign.querySelector<HTMLCanvasElement>('#wizard-target')!
   const wizard = bindWizard(surface, wizardOptions, stop, report, drawRange)
   let ranges: ReturnType<typeof createDebugRanges> | undefined
-  const showPause = bindPause(togglePause)
+  const showPause = bindPause(tools, togglePause)
   bindTooltips()
   let world: Kingdom | undefined
   const grid = worldGrid(capital.seed, layout)

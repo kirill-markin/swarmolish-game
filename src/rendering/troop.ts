@@ -9,8 +9,3 @@ export const castleY = troopFrames * tile
 export function idleFrame(x: number, y: number, ticks: number): number {
   return standFrame + idlePose(x, y, ticks)
 }
-
-export function movementFrame(x: number, y: number, phase: number, tick: number): number {
-  if (phase >= 0) return Math.floor(phase / 3)
-  return idleFrame(x, y, tick + phase)
-}

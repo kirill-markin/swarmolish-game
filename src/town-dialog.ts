@@ -4,7 +4,7 @@ import { townKind } from './generation/town.ts'
 import type { KingdomControls } from './journal-controls.ts'
 import { dropdown } from './input/dropdown.ts'
 import type { KingdomCast } from './input/hotbar-layout.ts'
-import { conquestBonus, kingdomBonuses, kingdomHealth, kingdomLimit, type KingdomState } from './kingdom.ts'
+import { conquestBonus, kingdomBonuses, kingdomDamage, kingdomHealth, kingdomLimit, type KingdomState } from './kingdom.ts'
 import { townPreview } from './town-offer.ts'
 import { raceName } from './locale/en/content.ts'
 import { loadingSettlements } from './locale/en/journal.ts'
@@ -20,10 +20,11 @@ function showBonuses(panel: HTMLElement, { towns, abilities }: KingdomState) {
   summary.className = 'town-bonuses'
   summary.innerHTML = `<small>${text.armyBonuses}</small>`
   for (const race of factions) {
-    const { limit, health } = strength[race]
+    const { limit, health, damage } = strength[race]
     if (!limit) continue
     const row = document.createElement('div')
-    row.textContent = text.factionBonus(raceName(race), kingdomLimit(100, limit) - 100, kingdomHealth(100, health) - 100)
+    row.textContent = text.factionBonus(raceName(race), kingdomLimit(100, limit) - 100,
+      kingdomHealth(100, health) - 100, kingdomDamage(100, damage) - 100)
     summary.append(row)
   }
   const points = document.createElement('b')

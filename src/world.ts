@@ -155,6 +155,7 @@ export type CivilianSnapshot = Readonly<Point & {
 }>
 
 export type GuardSnapshot = Readonly<Point & {
+  onHomeland?: boolean
   hp: number
   hurtUntil?: number
   template?: number // Extra recruits refer to the original reserve in Level.guards.
@@ -200,7 +201,7 @@ export type Impact = `${'blade' | 'arrow' | 'claw'}${'Wood' | 'Stone' | 'Armor'}
 export type Impacts = Partial<Record<Impact, number[]>>
 
 export type Tool = UnitSlot | 'eraser'
-export type InspectedTroop = Readonly<{ tool: UnitSlot, hp: number, airborne: boolean }>
+export type InspectedTroop = Readonly<{ onHomeland?: boolean, tool: UnitSlot, hp: number, airborne: boolean }>
 export type BuildingCondition = Pick<GameSnapshot, 'sessionId' | 'hp' | 'wallHp' | 'keepGate' | 'cityWall'>
 export type MagicEffect = Point & {
   kind: Spell, tick: number, until: number, radius: number, end?: Point, burning?: true, silent?: true

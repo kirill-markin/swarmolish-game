@@ -2,11 +2,19 @@ import { reserveTrainingTicks, standingRecruitAt, type Garrison, type OutpostSpe
 import { ember, faction, fiery, gilded, infantry, jade, type troop, type BattleUnit, type Equipment, type SettlementUnit } from '../content/creatures.ts'
 import type { unitTracks } from '../content/training-ids.ts'
 import { materialFor, type MaterialCombat } from '../content/materials.ts'
-import { armyUnitFor, unitFor, type UnitDefinition, type UnitContentId, type UnitSlot } from '../content/units.ts'
+import type { Biome } from '../content/biomes.ts'
+import { races } from '../content/races.ts'
+import { armyUnitFor, unitCatalogs, unitFor, type UnitDefinition, type UnitContentId, type UnitSlot } from '../content/units.ts'
 import { isClearing } from './worker-protocol.ts'
 import { rank } from '../content/training.ts'
 import { summonLimit, trainUnit } from '../progression.ts'
 import { fortMaterial, fortSpec, siteFootprint, siteMaterial, siteSpec, producerAt, type GuardHome, type Level } from '../world.ts'
+
+// A projectile or a cross-border attack can outlive its source in this district.
+const homelands: Record<number, Biome> = {}
+for (const catalog of Object.values(unitCatalogs)) {
+  for (const unit of catalog.order) if (unit.combatRole) homelands[unit.combatRole] = races[unit.race].homeland
+}
 
 type SiteRules = Readonly<{ contentId: number, name: string, radius: number, height: number, material: MaterialCombat, garrison?: Garrison, tactic?: SiteTactic }>
 type TowerRules = Pick<OutpostSpec, 'name' | 'support' | 'bombard'> & Readonly<{
@@ -36,6 +44,7 @@ function identified(creature: SettlementUnit): creature is SettlementUnit & Iden
 }
 
 export type BattleInput = Omit<Level, 'reserveTicks' | 'guards'> & Readonly<{
+  homelands: Readonly<Record<number, Biome>>
   starter: UnitSlot
   guards: readonly (GuardHome & { template?: number })[]
   roaming?: boolean
@@ -116,7 +125,7 @@ export function prepareBattle(level: Level, slots: readonly UnitSlot[], starter:
     rampart = { height: spec.height, material: combatMaterial(fortMaterial(race, fort, 'rampart')), garrison: fort.buildingIds !== undefined && !('garrison' in fort) ? spec.garrison : fort.garrison }
   }
   return {
-    ...battle, starter, sites, towerRules, rampart, cityMaterial: level.cityWall && combatMaterial(level.cityWall.material),
+    ...battle, homelands, starter, sites, towerRules, rampart, cityMaterial: level.cityWall && combatMaterial(level.cityWall.material),
     guards: level.town ? level.guards.map((home, i) => ({ ...home, creature: settlement[i] })) : level.guards,
     wardMaterial: level.cityWall?.ward && combatMaterial(level.cityWall.ward.material),
     outworkMaterial: level.cityWall?.outwork && combatMaterial(level.cityWall.outwork.material),

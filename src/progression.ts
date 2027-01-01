@@ -3,7 +3,7 @@ import type { Spell } from './content/spell-ids.ts'
 import { rank, type Ranks } from './content/training.ts'
 import type { Upgrade } from './content/training-ids.ts'
 import type { Location } from './generation/campaign.ts'
-import { conquestPoints, kingdomBonuses, kingdomHealth, kingdomLimit, type Town } from './kingdom-army.ts'
+import { conquestPoints, kingdomBonuses, kingdomDamage, kingdomHealth, kingdomLimit, type Town } from './kingdom-army.ts'
 
 export { spellIds, type Spell } from './content/spell-ids.ts'
 export type { Upgrade, Ranks }
@@ -94,20 +94,22 @@ export function trainedLimits(spec: UnitDefinition, bonuses: Bonuses | undefined
 
 export function trainUnit<T extends Pick<UnitDefinition, 'art' | 'body' | 'powers' | 'race' | 'trained'>>(spec: T, ranks: Ranks | undefined, bonuses?: Bonuses): T {
   const { trained, body, race, art } = spec
-  const bonus = bonuses?.[race].health ?? 0
-  if (!trained || !ranks) {
-    return bonus ? { ...spec, body: { ...body, maxHp: kingdomHealth(body.maxHp, bonus) } } : spec
-  }
-  const value = (stat: keyof typeof trained, base: number) =>
-    trained[stat] !== undefined && rank(ranks, `${race}.${art}.${stat}`) ? trained[stat] : base
+  const bonus = bonuses?.[race]
+  if ((!trained || !ranks) && !bonus?.health) return spec
+  const value = (stat: keyof NonNullable<UnitDefinition['trained']>, base: number) =>
+    trained?.[stat] !== undefined && rank(ranks, `${race}.${art}.${stat}`) ? trained[stat] : base
   function trainPower(power: Power): Power {
     const trigger = value('range', value('fragments', power.trigger))
-    return power.shape === 'heal' ? { ...power, trigger, amount: value('healing', power.amount) }
-      : { ...power, trigger, damage: value('damage', power.damage) }
+    if (power.shape === 'heal') {
+      return { ...power, trigger, amount: kingdomHealth(value('healing', power.amount), bonus?.health ?? 0) }
+    }
+    const damage = kingdomDamage(value('damage', power.damage), bonus?.damage ?? 0)
+    return power.shape === 'arrow' ? { ...power, trigger, damage }
+      : { ...power, trigger, damage, wallDamage: kingdomDamage(power.wallDamage, bonus?.damage ?? 0) }
   }
   const [first, ...others] = spec.powers
   const powers: PowerList = [trainPower(first), ...others.map(trainPower)]
-  return { ...spec, body: { ...body, maxHp: kingdomHealth(value('health', body.maxHp), bonus) }, powers }
+  return { ...spec, body: { ...body, maxHp: kingdomHealth(value('health', body.maxHp), bonus?.health ?? 0) }, powers }
 }
 
 export const bonusCapture = 5

@@ -69,7 +69,7 @@ export const upgrades = trainingLabels()
 
 export function trainingLabel(id: Upgrade, bonuses: Bonuses | undefined): TrainingLabel {
   const label = upgrades[id]
-  if (!bonuses || !/\.(health|limit)$/.test(label.key)) return label
+  if (!bonuses || !/\.[^.]+\.(health|limit|damage|healing)$/.test(label.key)) return label
   const value = (n: number) => label.value(n, bonuses)
   return { ...label, value, effect: text.improvement(label.owner, value(label.step - 1), value(label.step)) }
 }

@@ -91,7 +91,7 @@ export function createMagic(battle: SpellBattle) {
         if (!g.airborne && spec.art !== 'legendary') battle.lift(k)
         const dx = g.x - field.x, dy = g.y - field.y
         battle.knockBack(k, { x: g.x + dx + dy, y: g.y + dy - dx }, 14)
-        battle.hit(k, 8, 'blast', g, field)
+        battle.hit(k, 16, 'blast', g, field)
       } else if (field.kind === 'shockWave' && !g.airborne) {
         battle.knockBack(k, field, field.stats.knockback * field.power)
         if (field.stats.duration) battle.stun(index, ticks(field.stats.duration * field.power))
@@ -110,7 +110,7 @@ export function createMagic(battle: SpellBattle) {
       if (quake) {
         if (!spec.material.ignition) battle.hit(k, damage, 'blast', site, field)
       } else if (spec.material.ignition) {
-        if (field.kind === 'tornado') battle.hit(k, 70, 'blast', site, field)
+        if (field.kind === 'tornado') battle.hit(k, 140, 'blast', site, field)
         else {
           battle.hit(k, Math.ceil(field.stats.damage * field.power), 'fire', site, field)
           if (hp[k]) battle.ignite(k, field.x, field.y)

@@ -185,6 +185,14 @@ export function resumeBattle(state: LiveBattle, saved: SavedHorde) {
   if (saved.summonedAt) copyMap(state.summonedAt, saved.summonedAt)
   copyMap(state.flights, saved.flights)
   for (const key of ['stopped', 'marked', 'poisoned', 'lifted', 'dives'] as const) copyMap(state.timers[key], saved.timers[key])
+  if (saved.timers.remainders) {
+    for (const [target, remainder] of saved.timers.remainders) {
+      if (!Number.isSafeInteger(target) || !Number.isInteger(remainder) || remainder < -50 || remainder >= 50) {
+        throw new RangeError('Invalid saved terrain damage.')
+      }
+      state.timers.remainders.set(target, remainder)
+    }
+  }
   copyMap(state.timers.meals, saved.timers.meals)
   if (saved.timers.soaring) copyMap(state.timers.soaring, saved.timers.soaring)
   copyMap(state.timers.runs, saved.timers.runs)

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { settlementUnit } from '../src/content/creatures.ts'
+import { resolveDamage } from '../src/content/matchups.ts'
+import { materialFor, materialId } from '../src/content/materials.ts'
 import { armySlot, unit, unitFor } from '../src/content/units.ts'
 import { createArmyHorde } from '../src/simulation/horde.ts'
 
@@ -66,9 +68,11 @@ test('Execution finishes wounded defenders below 35% but spares siege equipment'
     wounded.restore(saved)
     return advance(wounded, 14).guards[0].hp
   }
-  assert.equal(bite(unit.infantry, 35), 28)
-  assert.equal(bite(unit.infantry, 34), 0)
-  assert.equal(bite(unit.engineer, 34), 21)
+  const threshold = Math.ceil(unitFor('humans', unit.infantry).body.maxHp * 35 / 100)
+  const attack = unitFor('demons', unit.fast).powers[0]
+  assert.equal(bite(unit.infantry, threshold), threshold - resolveDamage(attack, 'armored'))
+  assert.equal(bite(unit.infantry, threshold - 1), 0)
+  assert.equal(bite(unit.engineer, threshold - 1), threshold - 1 - attack.damage)
 })
 
 test('the Imp summon sprint survives a reload and ends after the opening dash', () => {
@@ -134,11 +138,13 @@ test('a trained Maw swallows several small guards and remains full across a relo
 test('a trained Peasant collapses wood on the axe hit that leaves one third of its health', () => {
   for (const collapse of [0, 1]) {
     const level = arena('humans', unit.worker, { 'humans.worker.woodDamage': 1, 'humans.worker.torches': collapse })
-    level.buildings[0].maxHp = 18
+    const peasant = unitFor('humans', unit.worker)
+    const damage = resolveDamage(peasant.powers[0], materialFor(materialId.wood), peasant.combatRole, level.upgrades)
+    level.buildings[0].maxHp = 3 * damage
     const battle = createArmyHorde(level, 1)
     assert.ok(battle.spawn({ x: 155, y: 0 }))
-    assert.equal(advance(battle, 20).hp[0], 12)
-    assert.equal(advance(battle, 32).hp[0], collapse ? 0 : 6)
+    assert.equal(advance(battle, 20).hp[0], 2 * damage)
+    assert.equal(advance(battle, 32).hp[0], collapse ? 0 : damage)
   }
 })
 
@@ -165,7 +171,8 @@ test('a chain reaches a second building but spares a nearby demon with no target
     for (const [x, y] of [[155, 0], [130, 42], [128, 70], [80, 73]]) assert.ok(battle.spawn({ x, y }))
     const frame = advance(battle, 12)
     assert.equal(frame.count, chain ? 1 : 3)
-    assert.deepEqual(frame.hp, chain ? [1020, 1065] : [1110, 1200])
+    const damage = unitFor('demons', unit.engineer).powers[0].damage
+    assert.deepEqual(frame.hp, chain ? [1200 - 2 * damage, 1200 - damage - Math.ceil(damage / 2)] : [1200 - damage, 1200])
   }
 })
 
@@ -240,5 +247,30 @@ test('a lethal dive grabs an armored neighbor and drops it on another guard acro
   resumed.restore(structuredClone(battle.save()))
   const fall = advance(resumed, 19)
   assert.ok(fall.guards[1].x > dive.guards[1].x)
-  assert.deepEqual(fall.guards.map(g => g.hp), [0, 80, 70])
+  assert.deepEqual(fall.guards.map(g => g.hp), [0, dive.guards[1].hp - 36, dive.guards[2].hp - 56])
+})
+
+test('a defending Crusher sweeps the front of a swarm while the flank and rear stay safe', () => {
+  const creature = settlementUnit('demons', unit.infantry)
+  const level = { ...arena('humans', unit.worker), race: 'demons', guards: [{ x: 0, y: 0, creature }] }
+  const battle = createArmyHorde(level, 1)
+  for (const [x, y] of [[14, 0], [16, -10], [16, 10], [-18, 0], [0, 18]]) assert.ok(battle.spawn({ x, y }))
+  const ids = Array.from(battle.snapshot().troopIds)
+  const full = unitFor('humans', unit.worker).body.maxHp
+  advance(battle, creature.powers[0].impactTick + 1)
+  assert.deepEqual(ids.map(id => (battle.inspect(id)?.hp ?? 0) < full), [true, true, true, false, false])
+})
+
+test('a charge pierces a short file of light troops and Running Lance extends it without hitting the flank', () => {
+  for (const rank of [0, 1]) {
+    const level = arena('humans', unit.fast, { 'humans.fast.pierce': rank }, [[90, 0]])
+    const peasant = settlementUnit('humans', unit.worker)
+    level.guards.push({ x: 119, y: 0, creature: peasant }, { x: 90, y: 18, creature: settlementUnit('humans', unit.medic) },
+      { x: 136, y: 0, creature: peasant })
+    const battle = createArmyHorde(level, 1)
+    assert.ok(battle.spawn({ x: 0, y: 0 }))
+    const before = battle.snapshot().guards
+    const { guards } = advance(battle, 30)
+    assert.deepEqual(guards.map((g, i) => g.hp < before[i].hp), [true, true, false, !!rank])
+  }
 })

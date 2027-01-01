@@ -1,6 +1,6 @@
 import * as text from './locale/en/handbook.ts'
 import { materialFor, materialId, type MaterialCombat, type MaterialRecipe } from './content/materials.ts'
-import { materialBurn, resolveDamage, resolveGarrisonDamage, type DamageTarget } from './content/matchups.ts'
+import { demolitionTroopSplash, materialBurn, resolveDamage, resolveGarrisonDamage, type DamageTarget } from './content/matchups.ts'
 import { unitCatalogs, unitFor, type Attack } from './content/units.ts'
 import { role } from './content/combat-roles.ts'
 import type { ContextualDamageRows } from './handbook.ts'
@@ -18,11 +18,14 @@ export const contextualDamageRows: ContextualDamageRows = ({ side, stats, race, 
   const rows: Row[] = []
   for (const [index, power] of stats.powers.entries()) {
     if (power.shape === 'heal') continue
-    const label = stats.powers.length > 1 ? text.powerDamage(index + 1) : text.directDamagePerTarget
-    rows.push([label, combatRole === role.lord ? text.fireCone
-      : text.beforeShields],
-      [player ? text.lightDefenders : text.lightAttackers, hit(power, 'light')],
-      [player ? text.armoredDefenders : text.armoredAttackers, hit(power, 'armored')])
+    const label = stats.powers.length > 1 ? text.powerDamage(index + 1) : text.damagePerTarget
+    rows.push([label, combatRole === role.lord ? text.fireCone : text.beforeShields])
+    if (player && combatRole === role.demolition) {
+      rows.push([text.troopSplash, hp(demolitionTroopSplash(power.damage))])
+    } else {
+      rows.push([player ? text.lightDefenders : text.lightAttackers, hit(power, 'light')],
+        [player ? text.armoredDefenders : text.armoredAttackers, hit(power, 'armored')])
+    }
     if (!player) continue
     for (const recipe of Object.keys(materialId) as MaterialRecipe[]) {
       rows.push([text.buildingMaterial(recipe), hit(power, materialFor(materialId[recipe]))])
@@ -46,7 +49,7 @@ export const contextualDamageRows: ContextualDamageRows = ({ side, stats, race, 
 
 export function garrisonDamageRows(): Row[] {
   return [
-    [text.garrisonDamagePerArrow, text.beforeCaps],
+    [text.garrisonDamagePerArrow, text.beforeShields],
     [text.lightAttackers, hp(resolveGarrisonDamage('light'))],
     [text.armoredAttackers, hp(resolveGarrisonDamage('armored'))],
   ]

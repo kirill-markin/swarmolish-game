@@ -26,7 +26,7 @@ type Military = Troops & {
   friendly: boolean, guards: readonly GuardSnapshot[], specs: BattleInput['unitSpecs']['settlement']
   alert: () => void
   strikeGuard: (index: number, attack: Attack, from: Point, role: number, source: BorderGuard) => void
-  towerHit: (index: number, from: Point, amount?: number) => void
+  towerHit: (index: number, from: Point, amount?: number, indirect?: boolean) => void
   visible: (from: Point, x: number, y: number) => boolean
 }
 export type District = Point & { military: Military }

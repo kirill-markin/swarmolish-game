@@ -11,7 +11,7 @@ import { random } from '../random.ts'
 import { tile, type Street } from '../terrain.ts'
 import { projection, type Level, type Point } from '../world.ts'
 import { resolveSettings } from './dimensions.ts'
-import { levelRoll, materialHp } from './level-recipe.ts'
+import { levelRoll, materialHp, wallHits } from './level-recipe.ts'
 import { approachMargin, defenseTier, districtBounds, metropolisSize } from './settlement-size.ts'
 import { clipSettlementRoads, settlementEdge, type Approach } from './settlement-roads.ts'
 import { wardStreets } from './city-wards.ts'
@@ -230,9 +230,10 @@ function defenses(site: WorldSite, land: Land, entries: Entrance[], { catalog, r
   const layered = bastion || layeredBlock(block)
   const split = !bastion && layered && random(seed ^ 0x823c2)(2) === 0
   const material = bastion ? materialId.stone : layered ? materialId.wood : materialAt(rampart.materialSchedule, tier)
-  const maxHp = materialHp(Math.max(28, Math.floor(wallHp)), material)
+  const hits = wallHits(number, wallHp)
+  const maxHp = materialHp(hits, material)
   const ward = layered ? {
-    split, material: materialId.stone, maxHp: materialHp(Math.max(28, Math.floor(wallHp)), materialId.stone),
+    split, material: materialId.stone, maxHp: materialHp(hits, materialId.stone),
     gates: entries.map(({ side, along }) => wardGate(split, side, along, outline.growthSide)),
   } : undefined
   if (ward && split) {
@@ -256,7 +257,7 @@ function defenses(site: WorldSite, land: Land, entries: Entrance[], { catalog, r
 
   const offset = entries[0].side < 2 ? span : -span
   const fort: Level['fort'] = {
-    ...enclose(keepCenter(cityWall), 0, offset, layered ? materialHp(Math.max(28, Math.floor(wallHp)), materialId.stone) : maxHp),
+    ...enclose(keepCenter(cityWall), 0, offset, layered ? materialHp(hits, materialId.stone) : maxHp),
     ...(bastion ? { moat: 'tiered' } : moat && { moat: roll(2) ? 'full' : offset > 0 ? 'left' : 'right' }),
     garrison: rampart.garrison,
     buildingIds: { rampart: rampart.contentId, gate: gate.contentId },

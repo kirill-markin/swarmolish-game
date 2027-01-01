@@ -8,7 +8,7 @@ import { materialFor } from './content/materials.ts'
 import type { BattleUnit } from './content/creatures.ts'
 import { bodyClass } from './content/matchups.ts'
 import type { Race } from './content/races.ts'
-import { armyUnit, unitFor, wallAttack, type UnitSlot } from './content/units.ts'
+import { armyUnit, canAttack, unitFor, wallAttack, type UnitSlot } from './content/units.ts'
 import { emblem } from './emblems.ts'
 import type { HandbookArt } from './handbook-art.ts'
 import { buildingEffectivenessRow, garrisonDamageRows, type Row } from './handbook-damage.ts'
@@ -47,7 +47,7 @@ export type Card = Readonly<{
   rows: readonly Row[]
 }>
 type UnitStats = Pick<BattleUnit, 'body' | 'movement' | 'powers'>
-type UnitEntry = Readonly<{ id: UnitSlot, race: Level['race'], side: 'player' | 'settlement', stats: UnitStats }>
+type UnitEntry = Readonly<{ id: UnitSlot, race: Level['race'], side: 'player' | 'settlement', stats: UnitStats, onHomeland?: boolean }>
 export type ContextualDamageRows = (entry: UnitEntry, context: Pick<HandbookContext, 'army'>) => readonly Row[]
 
 const { number, distance, seconds } = text
@@ -61,6 +61,8 @@ export function unitRows(entry: UnitEntry): Row[] {
     : text.comparison(start, actual, side)
   const rows: Row[] = [
     [text.maxHP, compare(number(base.body.maxHp), number(stats.body.maxHp))],
+    [text.nativeTerrain, text.terrainName(race, entry.onHomeland)],
+    [text.terrainBonus, canAttack(stats.powers) ? text.terrainCombat : text.terrainProtection],
     [text.bodyClass, bodyClass(stats.body) === 'armored' ? text.armored : text.light],
     [text.movement, text.movementSpeed(stats.movement.kind, compare(speed(base.body.speed), speed(stats.body.speed)))],
   ]
@@ -97,7 +99,7 @@ function troopCard(tool: UnitSlot, context: HandbookContext, extraDamage: Contex
   const { race, slot } = armyUnit(tool)
   const base = unitFor(race, slot)
   const stats = snapshot.unitSpecs?.player[tool] ?? trainUnit(base, army.upgrades, army.bonuses)
-  const entry: UnitEntry = { id: slot, race, side: 'player', stats }
+  const entry: UnitEntry = { id: slot, race, side: 'player', stats, onHomeland: live?.onHomeland }
   const rows = unitRows(entry)
   if (live) {
     rows.unshift([text.currentHP, number(live.hp)])
@@ -130,7 +132,7 @@ function defenderCard(index: number, context: HandbookContext, extraDamage: Cont
   const { creature, reserveFor, patrol } = level.guards[guard.template ?? index]
   const stats = snapshot.unitSpecs?.settlement[index] ?? (level.town ? trainUnit(creature, army.upgrades, army.bonuses) : creature)
   const { id, race } = stats
-  const entry: UnitEntry = { id, race, side: 'settlement', stats }
+  const entry: UnitEntry = { id, race, side: 'settlement', stats, onHomeland: guard.onHomeland }
   const assignment = reserveFor === undefined ? patrol ? text.patrol : text.startingPost
     : text.recruitedAt(buildingName(producerAt(level, reserveFor)))
   const rows: Row[] = [[text.currentHP, number(guard.hp)], [text.assignment, assignment], ...unitRows(entry)]

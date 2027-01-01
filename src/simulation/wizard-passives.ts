@@ -1,5 +1,5 @@
 import { spellCatalog, spellStatus, type Spell } from '../content/spells.ts'
-import { bloodSacrificeLosses, soulHarvestKills, wizardHealth } from '../wizard.ts'
+import { bloodSacrificeLosses, soulHarvestKills, wizardHealth, wizardRecoveryHp } from '../wizard.ts'
 import { stepMs } from '../world-core.ts'
 import type { Level } from '../world.ts'
 
@@ -16,8 +16,9 @@ export const phoenixRadius = 120
 const second = Math.round(1000 / stepMs)
 
 export function recoverWizard(life: WizardLife, abilities: Level['abilities'], tick: number) {
-  if (!life.vulnerable || !life.hp || tick < life.recoverAt || life.hp >= wizardHealth(abilities)) return
-  life.hp++
+  const cap = wizardHealth(abilities)
+  if (!life.vulnerable || !life.hp || tick < life.recoverAt || life.hp >= cap) return
+  life.hp = Math.min(cap, life.hp + wizardRecoveryHp)
   life.recoverAt = tick + (abilities?.has('regeneration') ? second / 2 : second)
 }
 

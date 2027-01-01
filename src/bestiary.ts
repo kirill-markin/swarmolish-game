@@ -7,7 +7,7 @@ import { unitJob } from './content/unit-jobs.ts'
 import { armyRaces, unitCatalogs, unitFor } from './content/units.ts'
 import { emblem } from './emblems.ts'
 import { renderCard, siteDescription, spellRows, unitRows, wizardActionCard, type Card } from './handbook.ts'
-import { buildingEffectivenessRow, type Row } from './handbook-damage.ts'
+import { buildingEffectivenessRow, contextualDamageRows, garrisonDamageRows, type Row } from './handbook-damage.ts'
 import type { Army } from './input/hotbar-layout.ts'
 import * as text from './locale/en/bestiary.ts'
 import { buildingName, raceName, spellText, unitName } from './locale/en/content.ts'
@@ -26,10 +26,14 @@ type Entry = Card & { kind?: Kind }
 
 function buildingEntry(race: Race, spec: BuildingSpec): Entry {
   const materials = spec.materialSchedule.map(([, id]) => facts.materialNames[materialFor(id).art])
-  const rows: Row[] = [[facts.material, materials.join(' / ')]]
+  const rows: Row[] = [[spec.art === 'gate' ? facts.gateposts : facts.material, materials.join(' / ')]]
   const category = raceName(race)
   const name = buildingName(spec)
   const illustration = { race, recipe: spec.art, material: materialFor(spec.defaultMaterial).art }
+  if ('garrison' in spec && spec.garrison) {
+    rows.push([text.range, facts.distance(spec.garrison.range)])
+    if (!('tactic' in spec && spec.tactic === 'beam')) rows.push(...garrisonDamageRows())
+  }
   if (spec.art === 'gate' || spec.art === 'rampart') {
     return { name, category, illustration, description: spec.art === 'gate' ? facts.gateDefense : facts.wallDefense, rows }
   }
@@ -37,10 +41,10 @@ function buildingEntry(race: Race, spec: BuildingSpec): Entry {
     const recruits = spec.recruit.ranks.map(({ from }) => unitName(unitFor(race, recruitAt(spec, from, race)!)))
     rows.push([facts.recruit, recruits.join(' / ')], [facts.trainingTime, facts.seconds(spec.recruit.ticks * stepMs / 1000)])
   }
-  if (spec.garrison) rows.push([text.range, facts.distance(spec.garrison.range)])
   if ('support' in spec && spec.support) rows.push([facts.supportRange, facts.distance(spec.support.range)])
   if ('bombard' in spec && spec.bombard) {
-    rows.push([facts.shellRange, facts.distance(spec.bombard.range)], [facts.blastRadius, facts.distance(spec.bombard.blastRadius)])
+    rows.push([facts.shellRange, facts.distance(spec.bombard.range)], [facts.blastRadius, facts.distance(spec.bombard.blastRadius)],
+      [facts.shellDamage, facts.number(spec.bombard.damage)])
   }
   if (spec.art === 'keep') rows.push([facts.fortifications, facts.collapse])
   return { name, category, illustration, description: siteDescription(spec, spec.garrison), rows }
@@ -53,6 +57,7 @@ function entries(section: Category, army: Army): Entry[] {
       const figure = { race, id: unit.slot, side: 'player', stats: trainUnit(unit, army.upgrades, army.bonuses) } as const
       const rows = unitRows(figure)
       rows.unshift([limitByRank, trainedLimits(unit, army.bonuses)?.join(' → ') ?? facts.unlimited])
+      rows.push(...contextualDamageRows(figure, { army }))
       return { name: unitName(unit), category: raceName(race), description: unitJob(race, unit.slot), figure, rows }
     }))
     case 'spells': return (Object.keys(spellIds) as Spell[]).map(spell => {
@@ -74,6 +79,9 @@ function entries(section: Category, army: Army): Entry[] {
     case 'basics': return [
       { name: text.wizard, category, description: text.wizardGuide, illustration: 'wizard',
         rows: [[facts.maxHP, facts.number(wizardHealth(army.abilities))], [text.range, facts.distance(magicRange(army.abilities))]] },
+      { name: facts.nativeTerrain, category, description: text.terrainGuide,
+        rows: [...armyRaces.map((race): Row => [raceName(race), facts.terrainName(race, undefined)]),
+          [facts.terrainBonus, facts.terrainCombat]] },
       ...text.topics.map(([name, description]) => ({ name, category, description, rows: [] })),
       wizardActionCard('eraser'), wizardActionCard('recallAll'), wizardActionCard('moveWizard'),
       ...(Object.keys(abilityLabels) as Ability[]).map(id => ({

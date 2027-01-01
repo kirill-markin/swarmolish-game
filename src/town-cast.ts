@@ -4,7 +4,7 @@ import { bindBackdropDismiss } from './dialog-dismiss.ts'
 import { factionChoices } from './faction-icons.ts'
 import type { Location } from './generation/campaign-base.ts'
 import type { KingdomCast } from './input/hotbar-layout.ts'
-import { kingdomAction, kingdomBonuses, kingdomHealth, kingdomLimit, type KingdomAction, type KingdomState, type Town } from './kingdom.ts'
+import { kingdomAction, kingdomBonuses, kingdomDamage, kingdomHealth, kingdomLimit, type KingdomAction, type KingdomState, type Town } from './kingdom.ts'
 import { raceName } from './locale/en/content.ts'
 import * as text from './locale/en/kingdom.ts'
 import { cancelSpell, castSpell } from './locale/en/skills.ts'
@@ -136,7 +136,8 @@ export function townChoice(spell: KingdomCast, state: KingdomState, site: Locati
       const after = kingdomBonuses([growth.town], state.abilities)[race]
       const limit = kingdomLimit(100, after.limit - before.limit) - 100
       const health = kingdomHealth(100, after.health - before.health) - 100
-      details.textContent = text.growthBonus(limit, health)
+      const damage = kingdomDamage(100, after.damage - before.damage) - 100
+      details.textContent = text.growthBonus(limit, health, damage)
       const points = document.createElement('small')
       points.textContent = text.balance(state.points)
       details.append(points)

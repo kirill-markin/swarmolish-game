@@ -61,14 +61,14 @@ export function spellStats(spell: Spell, ranks?: Ranks) {
   const stats = {
     radius: rank('radius') ? trainedRadius[spell] ?? base.radius : base.radius,
     duration: base.duration, cooldown: base.cooldown, distance: 0, count: 0, damage: 0,
-    healing: rank('healing') ? 180 : 60, knockback: rank('knockback') ? 120 : 48, density: 10,
+    healing: rank('healing') ? 240 : 100, knockback: rank('knockback') ? 120 : 48, density: 16,
     strength: rank('strength') ? 100 : 30,
     split: rank('split') > 0, burning: rank('burningGround') > 0,
   }
   switch (spell) {
-    case 'fireball': stats.damage = rank('damage') ? 120 : 75; break
-    case 'giantsFist': stats.damage = rank('damage') ? 1200 : 450; break
-    case 'earthquake': stats.damage = rank('damage') ? 1800 : 650; break
+    case 'fireball': stats.damage = rank('damage') ? 240 : 100; break
+    case 'giantsFist': stats.damage = rank('damage') ? 1500 : 500; break
+    case 'earthquake': stats.damage = rank('damage') ? 2000 : 750; break
     case 'iceWall':
       stats.distance = rank('length') ? 320 : 135
       stats.strength = rank('strength') ? 30 : 10

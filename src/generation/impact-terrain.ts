@@ -99,5 +99,6 @@ export function impactTerrain(sites: readonly WorldSite[], initial: readonly Sca
     }
     return local
   }
-  return { add, lost, crop, apply, get revision() { return areas.length }, at: (x: number, y: number, margin: number) => impactAt(byPoint(x, y), x, y, margin) }
+  return { add, lost, crop, apply, get footprints(): readonly Footprint[] { return areas },
+    get revision() { return areas.length }, at: (x: number, y: number, margin: number) => impactAt(byPoint(x, y), x, y, margin) }
 }

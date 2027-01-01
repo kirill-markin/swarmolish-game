@@ -3,8 +3,8 @@ import type { Power, PowerList } from './units.ts'
 export const baseDamage = 4
 export const soldierRadius = 4.5
 export const faction = { player: 0, enemy: 1 } as const
-export const bolt = { damage: 48, flightTicks: 12, hitRadius: 8 } as const
-export const fireArrows = { damage: 8, interval: 10, pulses: 6 } as const
+export const bolt = { damage: 40, flightTicks: 12, hitRadius: 8 } as const
+export const fireArrows = { damage: 12, interval: 10, pulses: 6 } as const
 export const reserveTicks = 150
 
 export function canAttack(powers: PowerList): boolean {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { citySectionAt } from '../src/city-wall.ts'
 import { settlementUnit } from '../src/content/creatures.ts'
+import { resolveDamage, resolveGarrisonDamage } from '../src/content/matchups.ts'
 import { unit, unitCatalogs } from '../src/content/units.ts'
 import { materialId } from '../src/content/materials.ts'
 import { fireballFlightTicks } from '../src/fireball.ts'
@@ -36,12 +37,14 @@ test('reinforced shields stop frontal arrows and spines but leave the rear and t
   }
   for (const race of ['humans', 'demons']) {
     const front = { x: 60, y: 0, creature: settlementUnit(race, unit.archer) }
-    assert.equal(damage(0, [front]), 1)
+    const arrow = resolveDamage(front.creature.powers[0], 'armored')
+    assert.equal(damage(0, [front]), Math.ceil(arrow / 2))
     assert.equal(damage(1, [front]), 0)
-    assert.equal(damage(1, [front, { ...front, x: -65 }]), 2)
+    assert.equal(damage(1, [front, { ...front, x: -65 }]), arrow)
   }
-  assert.equal(damage(0, []), 6)
-  assert.equal(damage(1, []), 3)
+  const bolt = resolveGarrisonDamage('armored')
+  assert.equal(damage(0, []), Math.ceil(bolt / 2))
+  assert.equal(damage(1, []), Math.ceil(bolt / 4))
 })
 
 test('a friendly settlement accepts summons inside its walls and fires only on the neighboring enemy patrol', () => {

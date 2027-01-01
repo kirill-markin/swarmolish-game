@@ -22,6 +22,7 @@ import { projection, type Level } from '../world.ts'
 import { packDepth } from './atlas-depth.ts'
 import { districtStep, fineTerrainStep, overviewStep, worldTileApron } from './atlas-tiles.ts'
 import { grain, paint, tone, type Grain } from './contour.ts'
+import { ashThreshold, landNoise, landPatch, scorch } from '../generation/biome-surface.ts'
 import { ash, basaltRim, lavaColor } from './inferno.ts'
 import { treeFrame } from './landscape.ts'
 import { canopyTile, groundCenter, groveExtent } from './landscape-layout.ts'
@@ -123,7 +124,7 @@ function treeFrames(world: WorldSurface, west: number, north: number, east: numb
 
 function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
   bridges: ReturnType<typeof bridgeRuns>, crop: GroveCrop | undefined, battleRoads?: WorldBattle['roads']) {
-  const noise = grain(world.seed ^ 0x85e2a5)
+  const noise = landNoise(world.seed)
   const ocean = oceanPainter(world.relief, noise)
   const scratch = terrainScratch()
   const decorations = new Map<Level, OffscreenCanvas | null>()
@@ -191,19 +192,18 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
       // Climate chooses a family of materials. Nested islands break up its
       // boundary without introducing intermediate colors between biomes.
       const broad = broadGrain(x / 133, py / 96)
-      const patch = .65 * broad + .32 * patchGrain(x / 52, py / 26) + .15 * flecks(x / 14, py / 7)
-        + .06 * brush + (fine ? .012 * noise(x / 2, py / 1.25) : 0)
+      const patch = landPatch(x, py, broad, brush, patchGrain, flecks, fine ? noise : undefined)
       const light = 4.05 + soil * .78 + .62 * read(fold) + .35 * broad
       const cold = unitInterval((.23 - warmth) * 3)
       const drift = cold * unitInterval((.22 - warmth + Math.max(0, z - 1450) / 5900) * 3.6)
-      const scorched = heat + patch * .36 * Math.min(1, heat * 5)
+      const scorched = scorch(heat, patch)
       const dry = (.34 - rain) * 3.7 + patch * .52
       const woods = grove * .91 + rain * .35 - patch * .83
       const fringe = patch - .45 * broad + .1 * brush
       let color: number
       let material: number = surface.meadow
       let detail = 1
-      if (scorched > .64) {
+      if (scorched > ashThreshold) {
         material = surface.ash
         color = (patch < -.17 ? sootShade : ashShade)(light - 1.88 - grove * 1.2)
         detail = 2

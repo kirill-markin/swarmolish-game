@@ -29,7 +29,7 @@ type Battle = {
   airborne: (target: number) => boolean
   frozen: (p: Point) => boolean
   heal: (target: number, amount: number) => void
-  hit: (target: number, damage: number, from: Point, kind: 'melee' | 'fire', attacker: CombatRole) => void
+  hit: (target: number, damage: number, from: Point, kind: 'melee' | 'fire', attacker: CombatRole, indirect?: boolean) => void
   ignite: (target: number, x: number, y: number) => void
   knockBack: (target: number, from: Point, distance: number) => void
   blind: (index: number, ticks: number) => void
@@ -111,7 +111,7 @@ export function createColossi(battle: Battle) {
     const tick = battle.tick
     for (const [source, harvest] of actors) {
       if (source === target && spec(source).race === 'humans' && enhanced(source, 'humans.legendary.pillar')) {
-        field(source, 'pillar', { x, y }, 100, 0, 0, 18, 230)
+        field(source, 'pillar', { x, y }, 100, 0, 0, 18, 450)
       }
       if ((source < 0) === (target < 0) || spec(source).race !== 'demons') continue
       const lord = battle.point(source)
@@ -119,7 +119,7 @@ export function createColossi(battle: Battle) {
       if (!lord || (x - lord.x) ** 2 + (y - lord.y) ** 2 > reach ** 2) continue
       if (tick >= harvest.healAt) {
         harvest.healAt = tick + 10
-        battle.heal(source, 38)
+        battle.heal(source, 70)
         field(source, 'harvest', { x, y }, 18, 0, 0, 10, 0)
       }
       if (!enhanced(source, 'demons.legendary.gates') || tick < harvest.gateAt) continue
@@ -146,24 +146,25 @@ export function createColossi(battle: Battle) {
     const { source, kind, x, y, damage } = area
     if (kind === 'sacredGround') {
       troops(area, source < 0, target => {
-        if (target !== battle.wizardHandle) battle.heal(target, 10)
+        if (target !== battle.wizardHandle) battle.heal(target, 20)
       })
       return
     }
     const attacker = kind === 'judgment' || kind === 'pillar' ? role.judge : role.lord
+    const indirect = kind === 'fireTrail' || kind === 'fissures' || kind === 'pillar'
     const quake = kind === 'quake'
     const fire = kind === 'hellfire' || kind === 'fireTrail' || kind === 'fissures'
     troops(area, source >= 0, target => {
       if ((quake || fire) && battle.airborne(target)) return
       if (quake) battle.knockBack(target, area, 35)
-      battle.hit(target, damage, area, fire ? 'fire' : 'melee', attacker)
+      battle.hit(target, damage, area, fire ? 'fire' : 'melee', attacker, indirect)
     })
     if (source >= 0) return
     if (!quake) {
       for (let i = 0; i < buildings; i++) {
         const site = battle.buildings[i]
         if (!inside(area, site, battle.sizeOf(i)) || !battle.point(i)) continue
-        battle.hit(i, damage, area, fire ? 'fire' : 'melee', attacker)
+        battle.hit(i, damage, area, fire ? 'fire' : 'melee', attacker, indirect)
         if (fire) battle.ignite(i, x, y)
       }
     }
@@ -174,7 +175,7 @@ export function createColossi(battle: Battle) {
       if (!walls.hp[i]) return false
       const p = walls.aim(i, x, y)
       const target = wallBase + i
-      if (inside(area, p, battle.sizeOf(target))) battle.hit(target, area.wallDamage ?? damage, area, 'melee', attacker)
+      if (inside(area, p, battle.sizeOf(target))) battle.hit(target, area.wallDamage ?? damage, area, 'melee', attacker, indirect)
       return false
     })
   }
@@ -185,12 +186,12 @@ export function createColossi(battle: Battle) {
     const reach = 32
     for (const target of battle.nearby(source >= 0, origin, reach)) {
       if (target === battle.wizardHandle || !battle.point(target) || battle.airborne(target) || battle.sizeOf(target) > 6) continue
-      battle.hit(target, 80, origin, 'melee', role.lord)
+      battle.hit(target, 65, origin, 'melee', role.lord)
     }
     if (source >= 0) return
     for (const [i, site] of battle.buildings.entries()) {
       if ((site.x - origin.x) ** 2 + (site.y - origin.y) ** 2 > (reach + battle.sizeOf(i)) ** 2) continue
-      battle.hit(i, 80, origin, 'melee', role.lord)
+      battle.hit(i, 150, origin, 'melee', role.lord)
     }
   }
 
@@ -210,14 +211,14 @@ export function createColossi(battle: Battle) {
       const wide = enhanced(source, 'demons.legendary.hellfire')
       const cone: Field = field(source, 'hellfire', origin, wide ? 184 : 136, wide ? 94 : 59, direction, 36, Math.ceil(power.damage / 6))
       cone.wallDamage = Math.ceil(power.wallDamage / 6)
-      pulse({ ...field(source, 'quake', origin, 80, 0, 0, 15, 18), wallDamage: 240 })
-      if (enhanced(source, 'demons.legendary.fissures')) field(source, 'fissures', origin, 80, 0, 0, 65, 16)
+      pulse({ ...field(source, 'quake', origin, 80, 0, 0, 15, 35), wallDamage: 350 })
+      if (enhanced(source, 'demons.legendary.fissures')) field(source, 'fissures', origin, 80, 0, 0, 65, 30)
       pulse(cone)
     }
   }
 
   function pitch(center: Point) {
-    field(noTarget, 'pitch', center, 56, 0, 0, 121, 12)
+    field(noTarget, 'pitch', center, 56, 0, 0, 121, 20)
   }
 
   function advance() {
@@ -233,7 +234,7 @@ export function createColossi(battle: Battle) {
       } else if (tick >= effect.until) {
         fields.splice(i, 1)
         if (kind === 'hellfire' && enhanced(source, 'demons.legendary.burningGround')) {
-          field(source, 'fireTrail', effect, effect.length, effect.width, effect.facing, 78, 20)
+          field(source, 'fireTrail', effect, effect.length, effect.width, effect.facing, 78, 36)
         }
       } else {
         const elapsed = tick - effect.tick
@@ -244,7 +245,7 @@ export function createColossi(battle: Battle) {
             if (battle.airborne(target) || scorched?.has(target)) return
             scorched ??= new Set()
             scorched.add(target)
-            battle.hit(target, effect.damage, effect, 'fire', role.catapult)
+            battle.hit(target, effect.damage, effect, 'fire', role.catapult, true)
           })
         } else if (kind === 'pillar') {
           if (elapsed === 1) pulse(effect)

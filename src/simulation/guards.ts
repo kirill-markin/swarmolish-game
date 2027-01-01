@@ -453,7 +453,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     return target
   }
 
-  function snapshot(tick: number): GuardSnapshot[] {
+  function snapshot(tick: number, native: (role: number, x: number, y: number) => boolean): GuardSnapshot[] {
     let end = posts
     for (const index of active) end = Math.max(end, index + 1)
     const frame: GuardState[] = []
@@ -461,6 +461,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
       const g = { ...guards[index] }
       frame.push(g)
       if (!g.hp) continue
+      g.onHomeland = native(combatRole(settlement[index]), g.x, g.y)
       if (g.attackTick < -1) {
         const age = tick + g.attackTick + 1
         g.x += passOffset(g.facing, g.runPhase, age, 0)

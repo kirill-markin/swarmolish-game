@@ -9,10 +9,11 @@ import type { createBattleHorde, SavedHorde, Summons } from './battle-horde.ts'
 import type { BattleGround } from '../generation/world-settlements.ts'
 import type { GameCommand as BaseCommand, WorkerReply } from './worker-protocol.ts'
 import { hitByAny, troopImpact, type Scar } from '../generation/scars.ts'
+import { nativeTerrain, type NativeWorld } from './native-terrain.ts'
 import { noTarget, type createPowers } from './powers.ts'
 
 // Saves carry changed districts only. Restore receives the complete set from storage.
-export type SimulationSave = Omit<Summons, 'changes' | 'brushErasures' | 'brush' | 'output' | 'reserved' | 'deployed' | 'onFireball' | 'onHeal' | 'presence'> & {
+export type SimulationSave = Omit<Summons, 'changes' | 'brushErasures' | 'brush' | 'output' | 'reserved' | 'deployed' | 'onFireball' | 'onHeal' | 'presence' | 'biomeAt'> & {
   army: number
   sites: number[]
   encounters: Map<number, SavedHorde>
@@ -92,7 +93,9 @@ function moveArmy(saved: SavedHorde, fresh: SavedHorde): SavedHorde {
     targets, movement, marchFacing, turnTicks, airborne, mixedPowers, hurtUntil, summonedAt, magic, timers }
 }
 
-export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<number, Horde>, summons: Summons) {
+export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<number, Horde>, summons: Summons, world?: NativeWorld) {
+  const terrain = world && nativeTerrain(world)
+  if (terrain) summons.biomeAt = terrain.biomeAt
   // Sleeping districts resolve the pending fronts at their frozen tick, before any shots land.
   const rings: Scar[] = []
   let dormant = new Map<number, SavedHorde>()
@@ -283,6 +286,7 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
   }
 
   function catastrophe(impacts: readonly Scar[], sites: number[]) {
+    terrain?.add(impacts)
     const area = impacts.map(troopImpact)
     const fronts = area.filter(scar => scar.ring || scar.front)
     const conquered: number[] = []

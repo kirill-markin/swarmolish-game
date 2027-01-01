@@ -165,7 +165,7 @@ test('Catapults queue at a narrow bridge and spread out again before firing', ()
     Math.abs(i % 64 - 20.5) < 3 && Math.abs(Math.floor(i / 64) - 15.5) >= 2 ? ground.water : ground.grass)
   const id = unit.flier
   const battle = createHorde({ ...field(cells), roster: [unit.worker, id],
-    unitRanks: { [id]: 5 }, buildings: [{ ...hut, x: 260 }] }, 1, unitCatalogs.humans)
+    unitRanks: { [id]: 5 }, buildings: [{ ...hut, x: 260, maxHp: 3000 }] }, 1, unitCatalogs.humans)
   battle.select(id)
   for (const y of [-27, 0, 27]) assert.ok(battle.spawn({ x: -270, y }))
   for (let t = 0; t < 450; t++) battle.advance()

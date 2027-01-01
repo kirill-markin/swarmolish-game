@@ -78,6 +78,7 @@ export function bindUpgradeCallout(viewport: HTMLElement, tree: HTMLElement) {
     close.onclick = dismiss
     heading.append(name, infoButton(entry.name, entry.details), close)
     const status = document.createElement('b')
+    if (entry.state) status.dataset.state = entry.state
     status.textContent = entry.status
     const effect = document.createElement('div')
     effect.textContent = entry.effect

@@ -176,7 +176,7 @@ export function aimSpell({ spell, army, view, wizard, terrain, commit, focus, di
     if (!preview) return
     const dx = end ? end.x - preview.x : 0
     const dy = end ? end.y - preview.y : 0
-    marker.style.color = !valid ? '#ff5555' : legendary ? '#ffae55' : '#89fbff'
+    marker.style.color = !valid ? '#ff5555' : legendary ? '#ffae55' : 'var(--ui-action)'
     marker.setAttribute('transform', `translate(${screenX(preview)} ${screenY(preview)})`)
     if (legendary) {
       boundary.setAttribute('transform', ground)

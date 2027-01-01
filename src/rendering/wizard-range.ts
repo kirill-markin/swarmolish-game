@@ -28,7 +28,7 @@ function clipGround(ctx: CanvasRenderingContext2D, depth: TerrainDepth, x: numbe
 export function paintWizardRange(ctx: CanvasRenderingContext2D, wizard: Point, view: AtlasView, depth?: TerrainDepth, reach?: number,
   towns?: readonly PresenceCircle[]) {
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
-  if (towns) for (const town of towns) drawRange(ctx, town, view, depth, town.radius, '#8af2cb')
+  if (towns) for (const town of towns) drawRange(ctx, town, view, depth, town.radius, '#ffda75')
   // At world scale the actual circle fits inside the wizard icon.
   drawRange(ctx, wizard, view, depth, Math.max(reach ?? wizardRadius, 32 / view.zoom), '#e6ceff')
 }

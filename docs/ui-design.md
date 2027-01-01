@@ -1,5 +1,6 @@
 # UI design
 
+- Use the [shared UI colors](../src/style.css) for status and controls. Cream marks ordinary text and counters, gold highlights actions, selections and rewards, and leaf green marks completed objectives and learned upgrades. Keep faction art, magic effects and [combat team colors](rendering.md) distinct.
 - **One tap, one action.** The first tap on an enabled control performs its action. Reserve hover for the mouse. Keep details accessible by touch and keyboard. In [Upgrades](game-design.md#endless-progression-between-sessions), one tap selects a skill and **Buy** confirms the purchase.
 - **Show [tooltips](../src/input/tooltips.ts) immediately** on mouse hover and keyboard focus. Use `data-tooltip` for the heading, `aria-description` for details and `aria-keyshortcuts` for the key. Keep clicks, dragging and touch actions unobstructed.
 - Keep keyboard navigation and omit focus rings on buttons. Reserve button highlights for gameplay state, hover and onboarding.

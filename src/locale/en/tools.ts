@@ -7,13 +7,10 @@ export const recallAll = 'Recall All'
 export const recallAllEffect = 'Instantly recall all your troops, even off screen. Keep your selected brush.'
 export const reassign = 'Drag icon to reassign.'
 export const emptySlot = 'Empty slot'
+export const dropTool = 'Drop a tool here'
 
 export function slotLabel(key: string) {
   return `Empty slot ${key}`
-}
-
-export function dropTool(key: string) {
-  return `Empty slot (${key}) · Drop a tool here`
 }
 
 export function inspectLabel(name: string) {

@@ -105,7 +105,6 @@ export const requires = (skills: string[]) => `Requires ${skills.join(' → ')}`
 export const remove = (name: string) => `Remove ${name} from selection`
 export const rank = (name: string, step: number) => `${name} ${step}`
 export const withDetail = (name: string, detail: string) => `${name} · ${detail}`
-export const describe = (name: string, status: string, effect: string) => `${name} · ${status} · ${effect}`
 export const recruit = (limit: number | undefined, effect: string) => `World limit ${limit ?? 'unlimited'} · ${effect}`
 export const pointsLabel = (n: number) => n === 1 ? 'Upgrade point' : 'Upgrade points'
 export const price = (cost: number) => cost === 1 ? '1 point' : `${cost} points`

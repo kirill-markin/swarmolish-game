@@ -27,4 +27,3 @@ export const wizardStopLimit = (limit: number) => `Your wizard can have up to ${
 export const pausedBanner = 'Paused'
 export const playLabel = 'Play'
 export const pauseLabel = 'Pause'
-export const pauseShortcut = (action: string) => action + ' (Space)'

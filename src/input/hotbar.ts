@@ -176,7 +176,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     return status ? readinessLabel(status.seconds, status.active, status.capacity) : ''
   }
 
-  function updateButton(button: HTMLButtonElement, tool: Action, shortcut: string) {
+  function updateButton(button: HTMLButtonElement, tool: Action) {
     const status = readiness(tool)
     const text = statusLabel(status)
     if (button.dataset.readiness === text) return
@@ -190,24 +190,24 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
       ? [timer, status?.capacity].filter(Boolean).join('\n') : text
     const { name, effect } = describe(tool)
     const label = full ? atLimit(text) : cooling ? coolingDown(text) : text
-    button.ariaLabel = [name, label].filter(Boolean).join(' · ')
-    button.title = [name + shortcut, label, effect, button.dataset.slot && reassign].filter(Boolean).join(' · ')
+    button.dataset.tooltip = button.ariaLabel = [name, label].filter(Boolean).join(' · ')
+    button.ariaDescription = button.dataset.slot ? effect + '\n' + reassign : effect
   }
 
   function update(next: GameSnapshot | undefined) {
     frame = next
     if (next && bar.inert) bar.inert = false
     slots.forEach((tool, i) => {
-      if (tool !== undefined) updateButton(buttons[i], tool, ` (${shortcuts[i]})`)
+      if (tool !== undefined) updateButton(buttons[i], tool)
     })
     for (const [spell, button] of legendary) {
       button.disabled = !frame
-      updateButton(button, spell, '')
+      updateButton(button, spell)
     }
     const tool = displayedAction()
     if (picker.open) {
       pickerButtons?.forEach((button, kind) => {
-        updateButton(button, kind, '')
+        updateButton(button, kind)
         button.ariaPressed = String(kind === tool)
       })
     }
@@ -249,7 +249,8 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
       if (tool === undefined) {
         delete button.dataset.tool
         button.ariaLabel = slotLabel(key)
-        button.title = dropTool(key)
+        button.dataset.tooltip = emptySlotLabel
+        button.ariaDescription = dropTool
         return
       }
       button.dataset.tool = String(tool)

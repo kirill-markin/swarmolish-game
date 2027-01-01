@@ -169,7 +169,8 @@ export function showTree(
     const { name, effect } = recallSkills[marker.key]
     const button = tile(tree, marker, 'spell recall', name)
     button.classList.add('learned')
-    button.ariaLabel = button.title = text.withDetail(name, effect)
+    button.ariaLabel = button.dataset.tooltip = name
+    button.ariaDescription = effect
     button.innerHTML = emblem(marker.key)
     register({ button, name, effect, status: text.learned, learned: true, details: () => openRecall(marker.key) })
   }
@@ -217,7 +218,7 @@ export function showTree(
       const key = rewardKey(reward)
       const remove = document.createElement('button')
       remove.dataset.remove = key
-      remove.title = remove.ariaLabel = text.remove(entries.get(key)!.name)
+      remove.dataset.tooltip = remove.ariaLabel = text.remove(entries.get(key)!.name)
       addIcon(remove, reward)
       remove.onclick = () => {
         callout.dismiss()
@@ -255,7 +256,8 @@ export function showTree(
       entry.state = state
       entry.learned = !!rank
       entry.status = status
-      button.ariaLabel = button.title = text.describe(name, status, effect)
+      button.ariaLabel = button.dataset.tooltip = text.withDetail(name, status)
+      button.ariaDescription = effect
       button.className = 'node ' + state
       button.ariaPressed = pending || available ? String(pending) : null
       paths.get(key)!.setAttribute('class', state)

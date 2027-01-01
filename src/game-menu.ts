@@ -162,7 +162,7 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
     updateMusicButton()
     if (audio.unavailable) for (const slider of content.querySelectorAll<HTMLInputElement>('input[type=range]')) {
       slider.disabled = true
-      slider.title = text.audioUnavailable
+      slider.ariaDescription = slider.dataset.tooltip = text.audioUnavailable
     }
     openAdvanced.disabled = !ready
     saves.disabled = !ready || !files

@@ -1,4 +1,4 @@
-import { pausedBanner, pauseLabel, pauseShortcut, playLabel } from '../locale/en/map.ts'
+import { pausedBanner, pauseLabel, playLabel } from '../locale/en/map.ts'
 
 export function bindPause(toggle: () => void) {
   document.body.insertAdjacentHTML('beforeend', `
@@ -19,7 +19,6 @@ export function bindPause(toggle: () => void) {
     button.hidden = false
     banner.hidden = !paused
     button.dataset.paused = String(paused)
-    button.ariaLabel = paused ? playLabel : pauseLabel
-    button.title = pauseShortcut(button.ariaLabel)
+    button.dataset.tooltip = button.ariaLabel = paused ? playLabel : pauseLabel
   }
 }

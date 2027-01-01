@@ -3,6 +3,7 @@ import { CampaignConflict, UnsupportedCampaignSave } from './campaign-save.ts'
 import { preferences, savePreferences } from './preferences.ts'
 import { bindSaveMenu, type SaveAccess } from './save-menu.ts'
 import * as text from './locale/en/menu.ts'
+import { legalLinks } from './legal.ts'
 import './game-menu.css'
 
 const menuMarkup = `
@@ -38,6 +39,7 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
   const template = document.createElement('template')
   template.innerHTML = menuMarkup
   const body = template.content
+  if (import.meta.env.VITE_SWARM_ANALYTICS === 'true') body.querySelector('#analytics-settings')!.after(legalLinks())
   const volume = body.querySelector<HTMLInputElement>('#volume')!
   const output = body.querySelector('output')!
   volume.valueAsNumber = preferences.volume

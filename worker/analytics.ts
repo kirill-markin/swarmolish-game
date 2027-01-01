@@ -61,7 +61,26 @@ async function readEvents(request: Request): Promise<AnalyticsEvent[] | undefine
   return parseBatch(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, length))))
 }
 
-type EdgeRequest = Request & { cf?: { country?: string } }
+type EdgeLocation = { country?: string | null, regionCode?: string | null }
+type EdgeRequest = Request & { cf?: EdgeLocation }
+
+const optInCountries = new Set([
+  // EEA, including Åland and French overseas regions with separate country codes.
+  'AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE',
+  'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE',
+  'IS', 'LI', 'NO', 'AX', 'GF', 'GP', 'MF', 'MQ', 'RE', 'YT',
+  // Other French territories covered by the same tracking rules.
+  'BL', 'NC', 'PF', 'PM', 'TF', 'WF',
+  'GB', 'GI', 'MK', 'RS', 'TR', 'CN', 'VN',
+])
+const canadaOutsideQuebec = new Set(['AB', 'BC', 'MB', 'NB', 'NL', 'NS', 'NT', 'NU', 'ON', 'PE', 'SK', 'YT'])
+
+function requiresConsent(location: EdgeLocation | undefined): boolean {
+  const country = location?.country
+  if (!country || !/^[A-Z]{2}$/.test(country) || country === 'XX' || country === 'ZZ') return true
+  if (country === 'CA') return !canadaOutsideQuebec.has(location?.regionCode ?? '')
+  return optInCountries.has(country)
+}
 
 export async function analytics(request: EdgeRequest, env: AnalyticsEnv): Promise<Response> {
   const url = new URL(request.url)
@@ -94,7 +113,7 @@ export async function analytics(request: EdgeRequest, env: AnalyticsEnv): Promis
     if (!(await limiter.limit({ key: ip })).success) return status(429)
     if (config) {
       const enabled = await db.prepare('SELECT enabled FROM analytics_control WHERE id = 1').first('enabled')
-      const requireConsent = request.cf?.country !== 'US'
+      const requireConsent = requiresConsent(request.cf)
       return Response.json({ enabled: enabled === 1, requireConsent }, { headers })
     }
     if (!/^(application\/json|text\/plain)(;|$)/i.test(request.headers.get('Content-Type') ?? '')) return status(415)

@@ -29,7 +29,8 @@ export function disableAnalytics() {
   sink = undefined
 }
 
-export function startAnalytics(run: string | undefined, returning: boolean, imported: boolean, resetMetrics?: () => void) {
+export function startAnalytics(run: string | undefined, returning: boolean, imported: boolean,
+  pause: (open: boolean) => void, resetMetrics?: () => void) {
   if (import.meta.env.VITE_SWARM_ANALYTICS !== 'true' || navigator.webdriver) return disableAnalytics()
   const runtime = () => track('game_error', { kind: 'runtime' })
   window.addEventListener('error', runtime)
@@ -40,7 +41,7 @@ export function startAnalytics(run: string | undefined, returning: boolean, impo
       if (stopped) return
       try {
         const { connect } = await import('./analytics-client.ts')
-        const client = await connect(run, returning, imported, resetMetrics)
+        const client = await connect(run, returning, imported, pause, resetMetrics)
         if (!client || stopped) {
           client?.stop()
           return disableAnalytics()

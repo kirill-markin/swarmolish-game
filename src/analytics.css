@@ -1,19 +1,39 @@
-#analytics-settings fieldset div { font-size: .8em; color: #e7bd82; }
+#analytics-settings fieldset div, #sharing-details { font-size: .82em; color: #e7bd82; line-height: 1.12; }
 #analytics-choice {
-  position: fixed;
-  z-index: 4;
-  top: calc(var(--map-edge) + var(--gear-size) + 16px);
-  right: var(--map-edge);
-  width: min(280px, 85vw);
-  font-size: 19px;
-  padding: 12px;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  width: min(490px, 100vw - 28px);
+  padding: clamp(14px, 4vw, 24px);
+  font-size: clamp(21px, 5vw, 25px);
+  line-height: 1.06;
 }
-#analytics-choice div { grid-column: span 2; }
-#analytics-choice button { height: 40px; }
-#analytics-choice button:focus-visible { outline: 2px solid #ffcd55; }
-@media (max-height: 430px), (max-width: 500px) {
-  #analytics-choice { font-size: 16px; padding: 8px; gap: 8px; width: min(360px, 90vw); }
+#welcome-title { font-size: clamp(33px, 8vw, 48px); text-align: center; text-wrap: balance; }
+#analytics-choice > .legal-links { justify-content: center; margin: 6px 0; }
+#analytics-choice label {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 2px solid #584243;
+  cursor: pointer;
+}
+#analytics-choice input {
+  flex: none;
+  width: .9em;
+  height: .9em;
+  margin: .08em 0 0;
+  font: inherit;
+  accent-color: #ffcd55;
+  cursor: pointer;
+}
+#sharing-details { margin: 0 0 18px; }
+#welcome-play { width: 100%; color: #ffda75; background: #553b40; }
+#welcome-play:disabled { opacity: .58; cursor: default; transform: none; }
+#welcome-play:enabled:hover { background: #674647; color: #fff1ce; }
+#welcome-play:focus-visible, #analytics-choice input:focus-visible { outline: 2px solid #ffcd55; outline-offset: 3px; }
+@media (max-height: 460px) {
+  #analytics-choice { width: min(600px, 100vw - 28px); padding: 12px 18px; font-size: 20px; }
+  #welcome-title { font-size: 32px; }
+  #analytics-choice > .legal-links { margin: 0; }
+  #analytics-choice label { padding: 8px 0; }
+  #sharing-details { margin-bottom: 10px; }
+  #welcome-play { height: 40px; }
 }

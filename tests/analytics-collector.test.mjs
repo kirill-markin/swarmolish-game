@@ -37,11 +37,11 @@ test('only approved hosts can send batches to production and missing bindings di
   assert.equal(config.headers.get('Cache-Control'), 'no-store')
 })
 
-test('production requests validate the full batch before writing and respect privacy signals', async t => {
+function collector(t, requestLimit) {
   const db = database(t)
   let requests = 0
   const env = {
-    ANALYTICS_LIMIT: { limit: () => ({ success: ++requests <= 5 }) },
+    ANALYTICS_LIMIT: { limit: () => ({ success: ++requests <= requestLimit }) },
     ANALYTICS: {
       prepare(sql) {
         const query = db.prepare(sql)
@@ -52,6 +52,29 @@ test('production requests validate the full batch before writing and respect pri
       },
     },
   }
+  return { db, env }
+}
+
+test('config chooses the analytics default from edge location without exposing it', async t => {
+  const { env } = collector(t, 60)
+  const headers = { 'CF-Connecting-IP': '192.0.2.1', 'CF-IPCountry': 'US' }
+  async function check(cf, requireConsent) {
+    const request = Object.assign(new Request(website + '/analytics/config', { headers }), { cf })
+    const response = await archive.fetch(request, env)
+    assert.equal(response.headers.get('Cache-Control'), 'no-store')
+    assert.deepEqual(await response.json(), { enabled: true, requireConsent }, JSON.stringify(cf))
+  }
+  for (const country of ['FR', 'BG', 'NO', 'AX', 'RE', 'GB', 'GI', 'RS', 'MK', 'TR', 'CN', 'VN', 'XX', 'T1', null]) {
+    await check({ country }, true)
+  }
+  for (const country of ['AU', 'JP', 'NZ']) await check({ country }, false)
+  await check({ country: 'CA', regionCode: 'QC' }, true)
+  await check({ country: 'CA' }, true)
+  await check({ country: 'CA', regionCode: 'ON' }, false)
+})
+
+test('production requests validate the full batch before writing and respect privacy signals', async t => {
+  const { db, env } = collector(t, 5)
   const headers = { origin: website, 'CF-Connecting-IP': '192.0.2.1' }
   const gpc = { ...headers, 'Sec-GPC': '1' }
   const config = async request => (await archive.fetch(request, env)).json()

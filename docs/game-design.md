@@ -33,7 +33,7 @@ Use the *Path of Exile 2* passive skill tree as inspiration for exploring a dens
 
 ### One circle with asymmetric branches
 
-Put the wizard at the center, surrounded by [shared passives](#wizard-passives). Across the top, place **Destruction**, **Control** and **[Kingdom](#kingdom-magic)** from left to right. All three open directly from the wizard. Shape Kingdom like a golden crown. Continue clockwise through Humans, Technocrats, Insects, Undead, Mystics and Demons. Keep basic choices close to the center and place colossi and legendary spells near the rim.
+Put the wizard at the center. Space Move to Point, Recall and Recall All evenly around the first ring among the [shared passives](#wizard-passives). Across the top, place **Destruction**, **Control** and **[Kingdom](#kingdom-magic)** from left to right. Continue clockwise through Humans, Technocrats, Insects, Undead, Mystics and Demons. Connect every sector directly to the wizard, including Coming soon factions. Keep basic choices close to the center and place colossi and legendary spells near the rim.
 
 Make each [faction](#faction-roadmap) recognizable by the shape of its paths even with colors and labels hidden.
 
@@ -46,7 +46,7 @@ Make each [faction](#faction-roadmap) recognizable by the shape of its paths eve
 | Undead | Curved spines with smaller branches sweeping off like ribs |
 | Mystics | Broad, nested arcs that curl back around smaller chains |
 
-Let spell paths sweep around their diamonds in open arcs. Vary branch length and density to fit the choices each faction offers. Leave empty space where it helps the eye follow a path. Every line represents a prerequisite. Keep nodes apart and lines clear of unrelated nodes and other paths. Paths may meet only at a shared node.
+Let Destruction and Control paths sweep around their diamonds in open arcs. Shape Kingdom like a golden crown with square corners. Every segment runs parallel or perpendicular to the line from the wizard to Raise Settlement. Vary branch length and density to fit the choices each faction offers. Leave empty space where it helps the eye follow a path. Every line represents a prerequisite. Keep nodes apart and lines clear of unrelated nodes and other paths. Paths may meet only at a shared node.
 
 ### Purchase and navigation
 

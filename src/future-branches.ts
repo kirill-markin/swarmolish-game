@@ -127,7 +127,7 @@ const shapes = new Map(Object.entries({ technocrats, insects, undead, magic }))
 export function futureBranch(id: string) {
   const draw = shapes.get(id)
   if (!draw) return
-  const nodes: { at: Point, radius: number }[] = [{ at: [200, 0], radius: 7 }]
+  const nodes: { at: Point, radius: number }[] = [{ at: [0, 0], radius: 0 }]
   const edges: { from: number, to: number }[] = []
   draw((parent, ...stops) => {
     let from = parent

@@ -1,11 +1,10 @@
 import { mix } from '../generation/campaign-base.ts'
 import { segmentIndex, worldStep } from '../generation/world-grid.ts'
-import type { AtlasBounds } from '../input/atlas.ts'
 import { projection } from '../world-core.ts'
 import type { Holdings } from '../town-presence.ts'
 import type { Point } from '../world.ts'
 
-export type Territory = Holdings & { path: string, bounds: AtlasBounds | undefined }
+export type Territory = Holdings & { path: string }
 
 // Staggered rows form triangles, so a boundary always exits by one other edge.
 const step = worldStep / 2
@@ -14,19 +13,6 @@ const rowHeight = step * Math.sqrt(3) / 2
 const reach = 4 * worldStep
 const stride = 8192
 const neighbors = [2, stride + 1, stride - 1, -2, -stride - 1, -stride + 1]
-
-// Until the planner finishes, allow one extra step for edge midpoints and jitter.
-export function pendingTerritoryBounds(sites: Iterable<Point>): AtlasBounds | undefined {
-  const radius = reach + step
-  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity
-  for (const { x, y } of sites) {
-    left = Math.min(left, x - radius)
-    top = Math.min(top, (y - radius) * projection)
-    right = Math.max(right, x + radius)
-    bottom = Math.max(bottom, (y + radius) * projection)
-  }
-  return left === Infinity ? undefined : { left, top, right, bottom }
-}
 
 function midpoint(edge: number) {
   // Edge keys are the sum of their endpoints, in half-column units.
@@ -44,7 +30,7 @@ function projectedVertex(points: Point[], i: number) {
 }
 
 export function territoryPath(sites: readonly (Point & { id: number })[], owned: ReadonlySet<number>): Territory {
-  if (!owned.size) return { path: '', bounds: undefined }
+  if (!owned.size) return { path: '' }
   const enemies = segmentIndex(sites.filter(site => !owned.has(site.id))
     .map(a => ({ a, b: a, radius: reach })), 0, reach)
   const land = new Set<number>()
@@ -76,7 +62,6 @@ export function territoryPath(sites: readonly (Point & { id: number })[], owned:
   const edges = new Int32Array(next.size * 4)
   let offset = 0
   let path = ''
-  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity
   for (const start of next.keys()) {
     const points: Point[] = []
     let edge = start
@@ -96,12 +81,8 @@ export function territoryPath(sites: readonly (Point & { id: number })[], owned:
       edges[offset++] = y / projection
       previous = vertex
       path += (i ? 'L' : 'M') + x + ',' + y
-      left = Math.min(left, x)
-      top = Math.min(top, y)
-      right = Math.max(right, x)
-      bottom = Math.max(bottom, y)
     }
     path += 'Z'
   }
-  return { path, edges, bounds: path ? { left, top, right, bottom } : undefined }
+  return { path, edges }
 }

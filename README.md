@@ -18,7 +18,7 @@ Your troops pick nearby targets, move and fight on their own. **Destroy every bu
 
 ## Expand your kingdom
 
-Select the glowing **Recall** brush and sweep over 20 soldiers at your own pace. You can keep drawing while you practice. When Peasants charge out of the trees, select the glowing soldier brush and draw reinforcements. Defeat the Peasants to claim the capital. Buy Fireball in Upgrades, select it on the hotbar and cast it within the wizard’s circle. Watch where you aim. Friendly troops caught on the ground also take damage. Move the map to explore nearby territory, then zoom all the way out to see the world. Press **Home** at the bottom right to return to your kingdom. To skip or repeat a lesson, open **Settings → Advanced → Onboardings**.
+Select the glowing **Recall** brush and sweep over 20 soldiers at your own pace. You can keep drawing while you practice. When Peasants charge out of the trees, select the glowing soldier brush and draw reinforcements. Defeat the Peasants to claim the capital. Buy Fireball in Upgrades, select it on the hotbar and cast it within the wizard’s circle. Watch where you aim. Friendly troops caught on the ground also take damage. Move the map to explore nearby territory, then zoom all the way out to see the world. Press **Home** at the bottom right to find your wizard. To skip or repeat a lesson, open **Settings → Advanced → Onboardings**.
 
 With the tutorial off, you can capture any settlement first. Each badge shows the difficulty. A dashed border marks your territory. Tap a settlement to fly closer or pan anywhere and zoom in to draw within the wizard’s reach. You can draw one line through several settlements and watch all the fights at once. Survivors pursue nearby enemies across borders. Pan far away to pause a battle and return to resume it.
 
@@ -81,7 +81,7 @@ To move a campaign to another browser, choose **Settings → Save file → Expor
 | Inspect a matchup | Tap the selected tool’s name above the hotbar or **i** beside a troop or active skill in **Army & Skills**. On desktop, right-click a tool, troop icon, learned spell, visible soldier, building, wall or gate. The handbook pauses the battle and shows stats and tactics. |
 | Remove friendly troops | Drag **Recall** over troops or cast **Recall All** to dismiss your whole army without switching brushes. They don't count as fallen. Cancel a pending open-country summon before it lands to keep it ready. Recalling a deployed troop keeps its cooldown. |
 | Change shortcuts | Drag an icon from **Army & Skills** onto any shortcut. The WASD arrows show camera movement and cannot hold tools. Drag between slots to swap, or off the bar to clear a slot, even in battle. The campaign saves your layout. |
-| Explore the world | Zoom with the wheel, pinch or +/−. Use **Home** to see all captured settlements together, or the capital before your first capture. |
+| Explore the world | Zoom with the wheel, pinch or +/−. Once free zoom unlocks, press **Home** to center the map on your wizard. Zoom in slightly to see troops. |
 | Pan | Use WASD, arrow keys, screen edges or a middle-button drag. On a touchscreen or trackpad, slide two fingers in any direction. At distant zoom, you can also drag with one finger or the left mouse button. |
 | Check your kingdom | Click the crown to see captured settlements, living troops and all-time totals. Expand a total for its breakdown. |
 | Open Settings | Click the gear or press `Esc` to pause combat and adjust sound, damage numbers and visual effects. |

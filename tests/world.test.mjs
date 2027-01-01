@@ -17,7 +17,6 @@ import { brushes, pixels } from '../src/rendering/pixels.ts'
 import { sheetImage } from './artwork.mjs'
 import { Canvas, Path2D } from '@napi-rs/canvas'
 import { paintWorldAtlas, worldBattleGround } from '../src/rendering/world-ground.ts'
-import { pendingTerritoryBounds, territoryPath } from '../src/rendering/territory.ts'
 import { paintWizardRange, paintWizardTarget } from '../src/rendering/wizard-range.ts'
 import { approachDepth, depthScale, packDepth, terrainDepth } from '../src/rendering/atlas-depth.ts'
 import { actorDensity, atlasStep, atlasTileLevel, atlasTileSize, battleDensity, coversScreen, fineTerrainStep, overviewStep, tileKey, tileRange, tileStep, worldTileApron } from '../src/rendering/atlas-tiles.ts'
@@ -50,7 +49,7 @@ import { generateLevel } from '../src/generation/level.ts'
 import { applyTown, approachGround, atlasDistricts, atlasNetworks, cacheDistricts, districtDifficulty, openCountryGround, worldDistrict } from '../src/generation/world-settlements.ts'
 import { townCapacity } from '../src/generation/town.ts'
 import { savedCamera } from '../src/input/camera-save.ts'
-import { atDrawingScale, atlasWindow, battleResumeView, battleView, battleWindow, capitalView, constrainView, defeatView, districtView, homeView, inBattleReach, openingLimits, fitAtlas, touchGesture, wizardLessonView, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
+import { atDrawingScale, atlasWindow, battleResumeView, battleView, battleWindow, constrainView, defeatView, districtView, homeView, inBattleReach, openingLimits, fitAtlas, touchGesture, wizardLessonView, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
 import { createWizardJourney } from '../src/input/wizard-journey.ts'
 import { bindWheelGesture } from '../src/input/wheel.ts'
 import { createHorde } from '../src/simulation/horde.ts'
@@ -734,16 +733,6 @@ test('new campaigns show a defended Human Metropolis and leave an easier route a
     assert.equal(materialFor(siteMaterial(district, 0)).art, 'stone')
     assert.ok(district.guards.some(g => g.creature.id === unit.legendary))
     assert.deepEqual([capital.difficulty, village.difficulty], [1, 2])
-    for (const owned of [[capital.id], [capital.id, village.id]]) {
-      const { bounds } = territoryPath(world.sites, new Set(owned))
-      for (const [width, height] of [[390, 844], [844, 390], [1280, 720], [2000, 1154]]) {
-        const view = homeView(bounds, width, height, { city, village })
-        for (const site of [capital, village, city]) {
-          assert.ok(Math.abs(site.x - view.x) * view.zoom < width / 2 - 40)
-          assert.ok(Math.abs(site.y * projection - view.y) * view.zoom < height / 2 - 70)
-        }
-      }
-    }
   }
 })
 
@@ -2810,30 +2799,13 @@ test('reload keeps the exact camera only for a valid view of the same campaign a
   }
 })
 
-test('Home keeps the capital opening, then fits the full kingdom at icon scale', () => {
-  const [capital, village] = plan.sites
-  for (const [width, height] of [[390, 844], [844, 390], [2000, 1154]]) {
-    const home = bounds => homeView(bounds, width, height)
-    const opening = capitalView(capital, districtBounds(capital), width, height)
-    assert.ok(atDrawingScale(opening.zoom) && opening.zoom < 1)
-    assert.equal(opening.x, capital.x)
-    assert.equal(opening.y, capital.y * projection)
-    const owned = new Map()
-    for (const site of [capital, village, plan.sites.at(-1)]) {
-      owned.set(site.id, site)
-      const { bounds } = territoryPath(plan.sites, new Set(owned.keys()))
-      const { left, right, top, bottom } = bounds
-      for (const view of [home(pendingTerritoryBounds(owned.values())), home(bounds)]) {
-        assert.ok(!atDrawingScale(view.zoom))
-        const frame = atlasWindow(view, { left: -width * .4, right: width * .4, top: -height * .4, bottom: height * .4 })
-        assert.ok(frame.left < left && frame.right > right && frame.top < top && frame.bottom > bottom)
-      }
-      const view = home(bounds)
-      assert.equal(view.x, (left + right) / 2)
-      assert.equal(view.y, (top + bottom) / 2)
-      if (width === 2000 && owned.size <= 2) assert.ok(atDrawingScale(view.zoom + .001))
-    }
-  }
+test('Home centers the wizard at icon scale just before troops appear', () => {
+  const wizard = { x: -1834, y: 765 }
+  const view = homeView(wizard)
+  assert.equal(view.x, wizard.x)
+  assert.equal(view.y, wizard.y * projection)
+  assert.ok(!atDrawingScale(view.zoom))
+  assert.ok(atDrawingScale(view.zoom + .001))
 })
 
 test('defeat centers before the fall and holds the last pose on black before the message', () => {

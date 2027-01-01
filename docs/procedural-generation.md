@@ -14,7 +14,7 @@ The [opening clearing](../src/generation/opening-level.ts) can start before the 
 
 Keep both wizard starts in one glade behind the treeline, with space to walk out. Blend the small trees into the surrounding forest along an uneven, seeded edge. Preserve the grove recorded in older checkpoints. The [world planner](../src/generation/wizard-route.ts) routes the wizard through the same terrain in small batches, including at overview zoom. Prefer bridges but allow magical water crossings so islands remain reachable. End on open land outside buildings and fortifications.
 
-Zoom and pan continuously across [detail levels](rendering.md#zoom-and-detail-levels). The first [tile level with individual buildings](../src/rendering/atlas-tiles.ts) enables the brush bar, animated troops and live battles together. Once [zoom unlocks](game-design.md#battle-guidance), Home centers the full [dashed kingdom border](../src/rendering/territory.ts), including separate holdings, at the closest settlement-icon zoom that leaves room around it. Before the first capture, use the capital.
+Zoom and pan continuously across [detail levels](rendering.md#zoom-and-detail-levels). The first [tile level with individual buildings](../src/rendering/atlas-tiles.ts) enables the brush bar, animated troops and live battles together. Once [zoom unlocks](game-design.md#battle-guidance), Home centers the wizard at the closest settlement-icon zoom. Zooming in slightly reveals troops.
 
 On reload, restore the tab’s [camera position and zoom](../src/input/camera-save.ts) within current tutorial and screen limits. If the view is missing, invalid or from another campaign, use the Home destination without completing the Home lesson. The battle checkpoint is independent of the camera.
 
@@ -35,7 +35,7 @@ The planner builds the drainage graph and roads once, then prepares battle grids
 
 ## Campaign settlements
 
-Keep the capital clearing and the village at the end of its western trail fixed. In new campaigns, reserve one Human Metropolis nearby and a Farmstead in the opposite direction. Keep the city and village in the Home view through the first two missions. The city is a goal to return to later. Its ordinary defenses repel the starting army. Players can attempt the siege at any time under the usual attack rules.
+Keep the capital clearing and the village at the end of its western trail fixed. In new campaigns, reserve one Human Metropolis nearby and a Farmstead in the opposite direction. The city is a goal to return to later. Its ordinary defenses repel the starting army. Players can attempt the siege at any time under the usual attack rules.
 
 Elsewhere, [rank sites](../src/generation/settlement-rank.ts) by road connections, dry land, relief, spacing and seeded variation. Widely spaced citadels favor well-connected sites. Larger neighbors are more likely near them. The [defense tier](../src/generation/settlement-size.ts) depends on local size and seed. The planner [scores the occupied district](../src/generation/world-settlements.ts) for overview landmarks in the background and for other sites on demand. Use the recorded layout for a saved battle. Keep patrols, live damage and reinforcements out of the rating.
 

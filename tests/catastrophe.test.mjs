@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { unit } from '../src/content/units.ts'
+import { buildingCatalogs } from '../src/content/buildings.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { hitBy } from '../src/generation/scars.ts'
+import { meteorShower } from '../src/meteor-shower.ts'
 import { worldGrid } from '../src/generation/world-grid.ts'
 import { createStrays } from '../src/rendering/strays.ts'
 import { createBattleHorde } from '../src/simulation/battle-horde.ts'
@@ -54,40 +56,81 @@ test('Moonfall resolves live, sleeping and open-country troops at world position
   country.equip(unit.worker)
   country.restore(new Float64Array([3500, 220, slot, 3500, 220, 0, 3600, 220, slot, 3600, 220, 1,
     3510, 220, slot, 3510, 220, 1]))
-  assert.equal(country.catastrophe(impact).get(slot), 1)
+  assert.equal(country.catastrophe([impact]).get(slot), 1)
   assert.deepEqual(country.troops.map(t => t.room), [true, false])
   country.resettle(result.survivors)
   assert.deepEqual(country.troops.map(t => t.x).sort(), [3510, 3545, 3555, 3600])
 })
 
-test('one Armageddon salvo resolves overlapping blasts once and strikes all three sites', () => {
+test('one Armageddon salvo resolves overlapping meteors once and evacuates troops in the gaps', () => {
   const summons = { tick: 17, changes: new Map(), ready: {}, reserved: {}, deployed: {}, castAt: {} }
   const live = new Map()
   const input = resolveBattleInput({ ...generateLevel(41, 1), terrain: undefined }, [unit.worker])
-  const impacts = [0, 200, 1500].map(x => ({ spell: 'armageddon', x, y: 0, radius: 270 }))
-  for (const [id, point] of impacts.entries()) {
+  const centers = [0, 200, 1500].map(x => ({ x, y: 0 }))
+  const impacts = centers.flatMap(point => meteorShower(point, 270))
+  assert.equal(impacts.filter(s => hitBy(s, 115, 0)).length, 2)
+  for (const [id, point] of centers.entries()) {
     const battle = createBattleHorde(input, 1, defenses, summons, point)
     live.set(id, battle)
     assert.ok(battle.spawn({ x: 115, y: 0 }))
+    if (id === 2) assert.ok(battle.spawn({ x: 162, y: 162 }))
   }
   const saves = defenses.battleSaves(defenses, live, summons)
   const result = saves.catastrophe(impacts, [0, 1, 2])
+  assert.deepEqual([...result.survivors], [1662, 162, unit.worker, 1662, 162, 0])
   assert.equal(result.losses.get(unit.worker), 3)
   assert.equal(summons.deployed[unit.worker], 0)
   assert.equal(summons.castAt.armageddon, 17)
   assert.equal(live.size, 0)
 })
 
-test('Black Hole consumes troops in its outer ring without razing a sleeping or unvisited village', () => {
-  const scar = { spell: 'blackHole', x: 0, y: 0, radius: 600, ring: true }
+test('Black Hole catches flying spines, bolts and shells between the shooter and target, even on a frozen tick', () => {
+  const buildings = [{ x: 0, y: -30, maxHp: 100, buildingId: buildingCatalogs.humans.strongholds.keep[0].contentId }]
+  const towers = [{ x: 0, y: 30, maxHp: 100 }]
+  const input = resolveBattleInput({ ...generateLevel(41, 1), race: 'humans', buildings, towers, guards: [], terrain: undefined }, [unit.archer])
+  const home = { x: 850, y: 412 }
+  const scar = { spell: 'blackHole', x: home.x + 55, y: home.y, radius: 23, front: true }
+  const state = () => ({ tick: 17, changes: new Map(), ready: {}, reserved: {}, deployed: {}, castAt: {} })
+  const first = state()
+  const battle = createBattleHorde(input, 1, defenses, first, home)
+  assert.ok(battle.spawn({ x: 90, y: 0 }))
+  for (let i = 0; i < 11; i++) battle.advance()
+  const before = battle.snapshot()
+  assert.deepEqual([before.arrows.length, before.bolts.length, before.shells.length], [1, 1, 1])
+  const live = defenses.battleSaves(defenses, new Map([[1, battle]]), first)
+  const stored = live.save()
+  const sleeping = defenses.battleSaves(defenses, new Map(), state())
+  sleeping.restore(stored, [])
+  for (const saves of [live, sleeping]) assert.equal(saves.catastrophe([scar], []).losses.size, 0)
+  assert.equal(live.save().encounters.get(1).ringsApplied, 1)
+
+  const after = state()
+  const resumed = defenses.battleSaves(defenses, new Map(), after)
+  resumed.restore({ ...sleeping.save(), encounters: stored.encounters }, [], [scar])
+  const restored = createBattleHorde(input, 2, defenses, after, home)
+  resumed.resume(1, restored)
+  for (const district of [battle, restored]) {
+    const { arrows, bolts, shells } = district.snapshot()
+    assert.deepEqual([arrows, bolts, shells], [[], [], []])
+    for (let i = 0; i < 9; i++) district.advance()
+    assert.equal(district.count, 1)
+  }
+})
+
+for (const scar of [
+  { spell: 'blackHole', x: 0, y: 0, radius: 600, ring: true },
+  { spell: 'armageddon', x: 1000, y: 130, radius: 91, front: true },
+  { spell: 'cataclysm', x: 1000, y: 875, radius: 850, front: true },
+]) test(`${scar.spell} consumes troops without razing a sleeping or unvisited village`, () => {
   const home = { x: 1000, y: 0 }
+  assert.equal(hitBy(scar, home.x, home.y), false)
   const input = resolveBattleInput({ ...generateLevel(41, 2), terrain: undefined }, [unit.worker])
   const summons = { tick: 17, changes: new Map(), ready: {}, reserved: {}, deployed: {}, castAt: {} }
   const battle = () => createBattleHorde(input, 1, defenses, summons, home)
   const original = battle()
   const hp = original.snapshot().hp
   assert.ok(original.snapshot().guards[0].hp)
-  assert.ok(original.spawn({ x: 115, y: 0 }))
+  assert.ok(original.spawn({ x: 0, y: 100 }))
   const live = new Map([[1, original]])
   const saves = defenses.battleSaves(defenses, live, summons)
   const dormant = saves.save()

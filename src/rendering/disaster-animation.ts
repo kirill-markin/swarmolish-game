@@ -1,4 +1,4 @@
-import type { LegendarySpell } from '../content/spells.ts'
+import type { Scar } from '../generation/scars.ts'
 import { preferences } from '../preferences.ts'
 import { projection } from '../world-core.ts'
 import type { Point } from '../world.ts'
@@ -19,23 +19,25 @@ const ease = (x: number) => 1 - (1 - clamp(x)) ** 3
 
 // Fixed raster budget even when one scar spans several settlements. The camera
 // transforms the effect with the land while the terrain worker paints the scar.
-export function playDisaster(kind: LegendarySpell, center: Point, radius: number, stats: { count: number, duration: number }, sheet: ImageBitmap) {
+export function playDisaster(center: Scar, meteors: readonly Scar[], traces: readonly Point[], duration: number,
+  sheet: ImageBitmap, advance: (progress: number) => void) {
+  const { spell: kind, radius } = center
+  const extent = center.ring ? radius * 2 : radius
   const plane = document.querySelector<HTMLElement>('#plane')!
   const canvas = document.createElement('canvas')
   canvas.width = 512
   canvas.height = 576
   canvas.setAttribute('aria-hidden', 'true')
-  const span = 2.56 * radius
+  const span = 2.56 * extent
   canvas.style.cssText = `position:absolute;pointer-events:none;z-index:5;image-rendering:pixelated;
-    left:${center.x - span / 2}px;top:${center.y * projection - radius * 2.08}px;
-    width:${span}px;height:${2.88 * radius}px`
+    left:${center.x - span / 2}px;top:${center.y * projection - extent * 2.08}px;
+    width:${span}px;height:${2.88 * extent}px`
   const context = canvas.getContext('2d')!
   context.imageSmoothingEnabled = false
-  context.translate(256, 416)
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches || !preferences.effects
   plane.append(canvas)
   const started = performance.now()
-  const period = reduced ? 950 : stats.duration * 1000
+  const period = reduced ? 950 : duration * 1000
   let frame = -1
 
   function stamp(name: keyof typeof disasterCells, x: number, y: number, size: number, opacity: number) {
@@ -69,6 +71,19 @@ export function playDisaster(kind: LegendarySpell, center: Point, radius: number
   }
 
   function blackHole(t: number) {
+    const progress = clamp(t * 2)
+    if (progress < 1) {
+      context.save()
+      context.scale(1, projection)
+      context.rotate(progress * tau)
+      context.fillStyle = '#ffe5ae'
+      context.globalAlpha = 1
+      const scale = 200 * (1 - progress) / radius
+      for (const point of traces) {
+        context.fillRect((point.x - center.x) * scale - 3, (point.y - center.y) * scale - 5, 6, 10)
+      }
+      context.restore()
+    }
     const scale = ease(t * 4) * clamp((1 - t) * 5)
     context.save()
     context.translate(0, -58 * scale)
@@ -90,12 +105,12 @@ export function playDisaster(kind: LegendarySpell, center: Point, radius: number
   }
 
   function armageddon(t: number) {
-    for (let i = 0; i < stats.count; i++) {
-      const age = t - i / stats.count * .76
+    for (let i = 0; i < meteors.length; i++) {
+      const age = t - i / meteors.length * .76
       if (age < 0 || age > .36) continue
-      const distance = 172 * Math.sqrt((i * .618 + .5) % 1)
-      const x = Math.cos(i * 2.4) * distance, y = Math.sin(i * 2.4) * distance * projection
-      const size = i % 4 === 0 ? 168 : 106
+      const meteor = meteors[i]
+      const x = (meteor.x - center.x) * 200 / radius, y = (meteor.y - center.y) * 200 * projection / radius
+      const size = meteor.radius * 480 / radius
       if (age < .14) {
         const travel = 1 - (age / .14) ** 1.5
         stamp('meteor', x + size * .26 + Math.min(180, 246 - x - size * .65) * travel,
@@ -109,10 +124,17 @@ export function playDisaster(kind: LegendarySpell, center: Point, radius: number
   }
 
   function cataclysm(t: number) {
+    const front = clamp(t * 2)
+    context.globalAlpha = clamp((1 - front) * 6)
+    context.lineWidth = 9
+    context.strokeStyle = '#ffdb91'
+    context.beginPath()
+    context.ellipse(0, 0, 200 * front, 200 * projection * front, 0, 0, tau)
+    context.stroke()
     const spread = ease(t * 3)
     const phase = t < .13 ? 'flash' : t < .28 ? 'plume' : t < .64 ? 'cataclysm' : 'ash'
     const size = 460 * spread
-    const d = 153 * ease(t * 1.4)
+    const d = 200 * front
     for (let i = 0; i < 7; i++) {
       const a = tau * i / 7
       stamp('smoke', Math.cos(a) * d, Math.sin(a) * d * projection, 206 * spread, Math.sin(t * Math.PI))
@@ -122,9 +144,25 @@ export function playDisaster(kind: LegendarySpell, center: Point, radius: number
   }
   const animate = { moonfall, blackHole, armageddon, cataclysm }[kind]
 
+  // Finish the paused cast at the last impact. Smoke can fade while play resumes.
+  let finish: (() => void) | undefined
+  const landed = new Promise<void>(resolve => { finish = resolve })
+  function progress(t: number) {
+    if (!finish) return
+    const step = kind === 'armageddon' ? Math.floor((t - .14) / .76 * meteors.length) + 1 : 0
+    const value = reduced || kind === 'moonfall' ? 1
+      : kind === 'armageddon' ? clamp(step / meteors.length) : clamp(2 * t)
+    advance(value)
+    if (value === 1) {
+      finish()
+      finish = undefined
+    }
+  }
+
   function render(time: number) {
     const elapsed = Math.max(0, time - started)
     if (elapsed >= period || !canvas.isConnected) {
+      progress(1)
       canvas.remove()
       return
     }
@@ -133,11 +171,17 @@ export function playDisaster(kind: LegendarySpell, center: Point, radius: number
     if (frame === next) return
     const first = frame < 0
     frame = next
+    progress(elapsed / period)
     canvas.style.opacity = String(clamp(5 * (1 - elapsed / period)))
     if (reduced && !first) return
-    context.clearRect(-256, -416, canvas.width, canvas.height)
+    context.resetTransform()
+    context.clearRect(0, 0, canvas.width, canvas.height)
+    context.translate(256, 416)
+    context.scale(radius / extent, radius / extent)
     if (reduced) stamp(kind, 0, kind === 'blackHole' ? -58 : 0, 450, 1)
     else animate(elapsed / period)
   }
+  if (reduced || kind === 'moonfall') progress(1)
   requestAnimationFrame(render)
+  return landed
 }

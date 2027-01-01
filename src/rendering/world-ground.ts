@@ -552,8 +552,8 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
     routes.invalidate(site.id)
     refreshDistricts()
   }
-  function scar(impact: Scar) {
-    world.impacts.add(impact)
+  function scars(impacts: readonly Scar[]) {
+    for (const impact of impacts) world.impacts.add(impact)
     let changed = false
     for (const site of world.sites) {
       if ((!site.town && world.recorded?.id !== site.id) || !world.impacts.lost.has(site.id)) continue
@@ -726,7 +726,7 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
   function tile(left: number, top: number, resolution: number, step: number) {
     return prepareTile(left, top, resolution, step).draw()
   }
-  return { prepareTile, tile, oceanTile, overview, center, rebuild, scar }
+  return { prepareTile, tile, oceanTile, overview, center, rebuild, scars }
 }
 
 export function worldBattleGround(level: Level) {

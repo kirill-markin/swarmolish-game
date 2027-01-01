@@ -31,7 +31,7 @@ self.onmessage = ({ data }: MessageEvent<{ seed: number, layout: WorldLayout, mo
   let openGround: ReturnType<typeof openCountryGround> | undefined
   let latestWalk = 0
   let revision = 0
-  self.onmessage = ({ data }: MessageEvent<number | MessagePort | { scar: Scar } | { recorded: RecordedDistrict } | { border: number, owned: number[] }
+  self.onmessage = ({ data }: MessageEvent<number | MessagePort | { scars: readonly Scar[] } | { recorded: RecordedDistrict } | { border: number, owned: number[] }
     | { town: Town }
     | { listen: number, area: ListeningArea }
     | { rate: true, id: number } | { walk: number, from: Point, to: Point | { lessonStart: Point } | { refuge: Scar } | { landing: Point } }
@@ -41,10 +41,10 @@ self.onmessage = ({ data }: MessageEvent<{ seed: number, layout: WorldLayout, mo
       data.close()
       return
     }
-    if (typeof data !== 'number' && 'scar' in data) {
+    if (typeof data !== 'number' && 'scars' in data) {
       revision++
-      scars.push(data.scar)
-      world.impacts.add(data.scar)
+      scars.push(...data.scars)
+      for (const scar of data.scars) world.impacts.add(scar)
       for (const site of plan.sites) if (site.town && world.impacts.lost.has(site.id)) applyTown(world, site, undefined)
       if (recorded && world.impacts.lost.has(recorded.id)) recorded = undefined
       openGround = undefined

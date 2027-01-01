@@ -38,6 +38,39 @@ test('a Knight needs an uninterrupted run-up to charge an armored defender', () 
   assert.equal(openingHit(95, 1), 5 * ordinary)
 })
 
+test('Trample clears both sides of a charge even when Gallop kills the first defender', () => {
+  function charge(rank) {
+    const level = arena('humans', unit.fast, {
+      'humans.fast.chargeDamage': 1, 'humans.fast.pierce': 1, 'humans.fast.knockback': rank,
+    }, [[90, 0]])
+    for (const y of [-18, 18]) level.guards.push({ x: 94, y, creature: settlementUnit('humans', unit.medic) })
+    const battle = createArmyHorde(level, 1)
+    assert.ok(battle.spawn({ x: 0, y: 0 }))
+    const [front, left, right] = advance(battle, 24).guards
+    assert.equal(front.hp, 0)
+    return [left.y, right.y]
+  }
+  assert.deepEqual(charge(0), [-18, 18])
+  assert.deepEqual(charge(1), [-50, 50])
+})
+
+test('Execution finishes wounded defenders below 35% but spares siege equipment', () => {
+  function bite(slot, hp) {
+    const level = arena('demons', unit.fast, { 'demons.fast.execute': 1 }, [[22, 0]])
+    level.guards[0].creature = settlementUnit('humans', slot)
+    const battle = createArmyHorde(level, 1)
+    assert.ok(battle.spawn({ x: 0, y: 0 }))
+    const saved = battle.save()
+    saved.guards.slots[0].hp = hp
+    const wounded = createArmyHorde(level, 2)
+    wounded.restore(saved)
+    return advance(wounded, 14).guards[0].hp
+  }
+  assert.equal(bite(unit.infantry, 35), 28)
+  assert.equal(bite(unit.infantry, 34), 0)
+  assert.equal(bite(unit.engineer, 34), 21)
+})
+
 test('the Imp summon sprint survives a reload and ends after the opening dash', () => {
   const level = arena('demons', unit.worker, { 'demons.worker.speed': 1 })
   const battle = createArmyHorde(level, 1)
@@ -98,6 +131,17 @@ test('a trained Maw swallows several small guards and remains full across a relo
   assert.ok(hungry.data[0] > digesting.data[0])
 })
 
+test('a trained Peasant collapses wood on the axe hit that leaves one third of its health', () => {
+  for (const collapse of [0, 1]) {
+    const level = arena('humans', unit.worker, { 'humans.worker.woodDamage': 1, 'humans.worker.torches': collapse })
+    level.buildings[0].maxHp = 18
+    const battle = createArmyHorde(level, 1)
+    assert.ok(battle.spawn({ x: 155, y: 0 }))
+    assert.equal(advance(battle, 20).hp[0], 12)
+    assert.equal(advance(battle, 32).hp[0], collapse ? 0 : 6)
+  }
+})
+
 test('Demolition Demons burst on impact and release their slot, but recall leaves the target intact', () => {
   const level = arena('demons', unit.engineer, { 'demons.engineer.ignite': 1 })
   const battle = createArmyHorde(level, 1)
@@ -109,8 +153,20 @@ test('Demolition Demons burst on impact and release their slot, but recall leave
   const frame = advance(battle, 20)
   assert.equal(frame.count, 0)
   assert.ok(frame.hp[0] <= 1200 - unitFor('demons', unit.engineer).powers[0].damage)
-  assert.ok(frame.burning[0])
+  assert.equal(frame.burning[0], 0)
   assert.ok(battle.spawn(spot))
+})
+
+test('a chain reaches a second building but spares a nearby demon with no target in blast range', () => {
+  for (const chain of [0, 1]) {
+    const level = arena('demons', unit.engineer, { 'demons.engineer.ignite': chain, 'demons.engineer.blastRadius': 1 })
+    level.buildings.push({ ...level.buildings[0], y: 84 })
+    const battle = createArmyHorde(level, 1)
+    for (const [x, y] of [[155, 0], [130, 42], [128, 70], [80, 73]]) assert.ok(battle.spawn({ x, y }))
+    const frame = advance(battle, 12)
+    assert.equal(frame.count, chain ? 1 : 3)
+    assert.deepEqual(frame.hp, chain ? [1020, 1065] : [1110, 1200])
+  }
 })
 
 test('Spinecasters fan out across separate targets and poison survives a reload', () => {
@@ -168,4 +224,21 @@ test('a Harpy killing a medic on landing can take off above the next defender', 
   resumed.restore(battle.save())
   assert.deepEqual(advance(resumed, 20).airborne, [0])
   assert.deepEqual(advance(resumed, 15).airborne, [])
+})
+
+test('a lethal dive grabs an armored neighbor and drops it on another guard across a reload', () => {
+  const level = arena('demons', unit.flier, {
+    'demons.flier.firstHit': 1, 'demons.flier.takeoff': 1, 'demons.flier.abduction': 1,
+  }, [[76, 0], [108, 0]])
+  level.guards.unshift({ x: 56, y: 0, creature: settlementUnit('humans', unit.medic) })
+  const battle = createArmyHorde(level, 1)
+  assert.ok(battle.spawn({ x: 0, y: 0 }))
+  const dive = advance(battle, 22)
+  assert.equal(dive.guards[0].hp, 0)
+  assert.equal(dive.lifted[0].index, 1)
+  const resumed = createArmyHorde(level, 2)
+  resumed.restore(structuredClone(battle.save()))
+  const fall = advance(resumed, 19)
+  assert.ok(fall.guards[1].x > dive.guards[1].x)
+  assert.deepEqual(fall.guards.map(g => g.hp), [0, 80, 70])
 })

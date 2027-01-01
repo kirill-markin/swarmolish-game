@@ -8,7 +8,7 @@ Treat the entire map as one continuous world. A tile keeps its terrain and local
 
 ## Quality over quantity
 
-**Every upgrade must make an immediately noticeable difference.** Each rank for a unit, spell, passive or settlement must unlock a new mechanic or change an existing value enough to transform play. Reject small increments such as +10% damage. Use doubling as a benchmark. Raise the price when needed to keep each purchase powerful. Compare the same encounter or settlement before and after a single purchase. The player should be able to tell what changed without reading the numbers.
+**Every upgrade must make an immediately noticeable difference.** Each rank for a unit, spell, passive or settlement must unlock a new mechanic or change an existing value enough to transform play. Reject small increments such as +10% damage. Use doubling as a benchmark. Raise the price when needed to keep each purchase powerful. Compare the same encounter or settlement before and after a single purchase. The player should be able to tell what changed without reading the numbers. Repeat the comparison with every other upgrade unlocked. If a stronger ally or another purchase makes the effect redundant, change it or merge the two.
 
 Protect the fun of drawing an army. Before adding a unit or mechanic, run `npm run --silent units` for a [comparison](../scripts/compare-units.ts) of the actual upgrade trees. Compare the nearest alternatives across **all** factions, since players can mix them. Keep balance values in the [catalog](../src/content/units.ts) and tactics in the [handbook descriptions](../src/content/unit-jobs.ts).
 
@@ -170,7 +170,8 @@ See the [spell catalog](../src/content/spells.ts) for targeting, cooldowns and u
 
 ### Lasting consequences
 
-- A trained Armageddon can land three smaller impacts for one charge. Resolve the union once per troop and settlement. A trained Black Hole also clears troops in an outer ring without destroying the buildings there. Apply the ring once to sleeping districts and unvisited guards. Preview the Moonfall shoreline and affected settlement count before confirmation.
+- Armageddon leaves gaps between individual meteor strikes. Use the same footprints for aiming, land damage and casualties. A settlement falls if a strike covers its center. Count overlapping hits once per soldier and settlement, including a three-target salvo.
+- Black Hole pulls in troops and projectiles. Its outer ring spares buildings. Cataclysm sweeps outward from the center. Apply each cast once to sleeping and unvisited districts. Preview the Moonfall shoreline and affected settlement count before confirmation.
 
 - Aim legendary spells on the world map within extended wizard range. Show the footprint before committing. Friendly troops can die. The wizard survives his own magic. Award full capture points once for every enemy settlement destroyed, even when one impact takes several cities.
 - Keep permanent changes compact. Store the [impact footprints](../src/generation/scars.ts) with the seed. Rebuild only affected areas. Check warm and cold loads after repeated casts as well as a fresh world. The animation and resulting terrain can gain detail later without changing the saved geometry.

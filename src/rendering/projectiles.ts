@@ -11,19 +11,21 @@ import { boulderX, spineX, spineSize } from './magic-tiles.ts'
 import { shade, type Shadow } from './shadows.ts'
 import { abilityY, boltTiles } from './sheet.ts'
 import type { Site } from './site-art.ts'
+import type { DisasterFrame } from './disaster-frame.ts'
 
 type Actor = (x: number, y: number, u: number, v: number, w: number, h: number, feet: number, style?: number, depth?: number) => void
 type Cast = (x: number, y: number, shadow: Shadow, feet: number) => void
 
-export function drawProjectiles(view: View, now: GameSnapshot, towers: readonly Site[], alpha: number, reduced: boolean,
+export function drawProjectiles(view: View, now: DisasterFrame, towers: readonly Site[], alpha: number, reduced: boolean,
   cast: Cast, actor: Actor) {
   for (const shot of now.arrows) {
     const t = 1 - (shot.impact - now.tick - alpha) / (shot.flightTicks ?? archer.attacks[0].flightTicks)
     const dx = shot.toX - shot.x, dy = (shot.toY - shot.y) * projection
     const stone = shot.projectile === 'boulder'
     const arc = stone ? 240 : Math.min(60, Math.hypot(dx, shot.toY - shot.y))
-    const x = view.cx + shot.x + dx * t
-    const groundY = view.cy + shot.y * projection + dy * t
+    const pulled = now.pulled?.get(shot)
+    const x = view.cx + (pulled?.x ?? shot.x + dx * t)
+    const groundY = view.cy + (pulled ? pulled.y * projection : shot.y * projection + dy * t)
     const sourceElevation = shot.sourceElevation ?? 0
     const lift = (shot.elevation ?? 0) - sourceElevation
     const height = 9 + sourceElevation + lift * t + arc * t * (1 - t)
@@ -48,8 +50,9 @@ export function drawProjectiles(view: View, now: GameSnapshot, towers: readonly 
   for (const shot of now.bolts) {
     const t = 1 - (shot.impact - now.tick - alpha) / bolt.flightTicks
     const dx = shot.toX - shot.x, dy = (shot.toY - shot.y) * projection
-    const x = view.cx + shot.x + dx * t
-    const groundY = view.cy + shot.y * projection + dy * t
+    const pulled = now.pulled?.get(shot)
+    const x = view.cx + (pulled?.x ?? shot.x + dx * t)
+    const groundY = view.cy + (pulled ? pulled.y * projection : shot.y * projection + dy * t)
     const arc = Math.min(40, Math.hypot(dx, shot.toY - shot.y) / 2)
     const arrival = 6 + (shot.elevation ?? 0)
     const height = shot.height * (1 - t) + arrival * t + arc * t * (1 - t)
@@ -65,8 +68,9 @@ export function drawProjectiles(view: View, now: GameSnapshot, towers: readonly 
     const age = now.tick - shot.impact
     if (age >= 0) continue
     const t = 1 + (age + alpha) / bombard.flightTicks
-    const px = origin.x + (x - origin.x) * t
-    const groundY = origin.y + (y - origin.y) * t
+    const pulled = now.pulled?.get(shot)
+    const px = pulled ? view.cx + pulled.x : origin.x + (x - origin.x) * t
+    const groundY = pulled ? view.cy + pulled.y * projection : origin.y + (y - origin.y) * t
     const height = (60 + 144 * t) * (1 - t)
     cast(Math.round(px) + castX(height), Math.round(groundY) + castY(height), shade.shell, Math.round(groundY))
     actor(Math.round(px) - 10, Math.round(groundY - height) - 10, shellX, towerY, 20, 20, groundY, faction.enemy)

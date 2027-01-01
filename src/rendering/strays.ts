@@ -7,7 +7,7 @@ import { trainUnit } from '../progression.ts'
 import type { GameCommand } from '../simulation/worker-save.ts'
 import type { IdleTroop } from '../simulation/worker-protocol.ts'
 import type { Kingdom } from '../generation/campaign.ts'
-import { hitBy, type Scar } from '../generation/scars.ts'
+import { hitByAny, type Scar } from '../generation/scars.ts'
 import { worldStep, type WorldGrid } from '../generation/world-grid.ts'
 import { crowdGap, firstIdleTick, idleRadius, idleStep, nextActivity, restPose, type Activity } from '../simulation/idle.ts'
 import { brushSpread, createStroke } from '../simulation/stroke.ts'
@@ -430,14 +430,15 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       }
       return nearby
     },
-    catastrophe(impact: Scar) {
+    catastrophe(impacts: readonly Scar[]) {
+      const impact = impacts[0]
       cancelSpawns()
       if (impact.spell === 'moonfall') shoreRevision++
       const losses = new Map<UnitSlot, number>()
       const now = performance.now()
       for (const troop of troops) {
         if (troop.erased !== undefined) continue
-        if (!hitBy(impact, troop.x, troop.y)) {
+        if (!hitByAny(impacts, troop.x, troop.y)) {
           if (troop.room && impact.spell === 'moonfall' &&
             (troop.home.x - impact.x) ** 2 + (troop.home.y - impact.y) ** 2 <=
             (impact.radius + idleRadius + troop.radius + 1) ** 2) troop.room = false

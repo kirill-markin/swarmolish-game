@@ -1,8 +1,8 @@
 import { settlementMoat } from '../city-moat.ts'
-import { cityClearance, citySections, crossesCityWall, insideCity, outwork } from '../city-wall.ts'
+import { cityClearance, citySections, crossesCityWall, insideCity, outworkMask } from '../city-wall.ts'
 import { settlementUnit } from '../content/creatures.ts'
 import { unit, unitCatalogs } from '../content/units.ts'
-import { crossesWater, protectedGround } from '../fort.ts'
+import { crossesWater, outworks, protectedGround } from '../fort.ts'
 import { idleRadius } from '../simulation/idle.ts'
 import { distanceToSegmentSquared, obstruction, type Street } from '../terrain.ts'
 import { producerDoor, producerSite, siteFootprint, siteSpec, towerSpec, type GuardHome, type Level, type Point } from '../world.ts'
@@ -12,6 +12,7 @@ import { hasSupportTarget } from './outskirts.ts'
 import { postRadius } from './recruits.ts'
 import { squareKind } from './settlement-squares.ts'
 import { streetPatrol } from './street-patrol.ts'
+import { segmentIndex, type Segment } from './world-grid.ts'
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 
@@ -27,12 +28,14 @@ export function streetGarrison(level: Level, streets: readonly Street[]): readon
   const map = { ...level, guards }
   const walls = cityWall ? citySections(cityWall) : []
   const moat = fort && settlementMoat(fort, buildings[fort.keep], level.cityWall)
-  const gates = cityWall?.bastion ? walls.filter(w => w.gate && !(w.zones & outwork)) : cityWall?.gates.map(index => walls[index])
-  const post = cityWall?.outwork
-  const sanctum = cityWall?.bastion ? streets.find(s => squareKind(s) === 'sanctum') : undefined
-  const inPost = (p: Point) => !!post && insideCity(post, p.x, p.y, 0)
+  const gates = cityWall?.bastion ? walls.filter(w => w.gate && !(w.zones & outworkMask)) : cityWall?.gates.map(index => walls[index])
+  const yards = outworks(cityWall)
+  const sanctums = cityWall?.bastion ? streets.filter(s => squareKind(s) === 'sanctum') : []
+  const inPost = (p: Point) => yards.some(yard => insideCity(yard, p.x, p.y, 0))
   const strongpoints = cityWall?.bastion && fort && gates ? [fort.gate, ...gates] : []
-  const sites = [...buildings, ...towers].map((p, i) => ({ p, size: siteFootprint(p, siteSpec(level, i)).radius }))
+  const obstacles: Segment[] = [...buildings, ...towers].map((p, i) => ({
+    a: p, b: p, radius: siteFootprint(p, siteSpec(level, i)).radius + 3,
+  }))
   const sources = towers.flatMap(tower => {
     const spec = towerSpec(race, tower)
     return spec.support && spec.support.kind !== 'repair' ? [{ tower, spec }] : []
@@ -42,8 +45,12 @@ export function streetGarrison(level: Level, streets: readonly Street[]): readon
     const tower = producerSite(level, home.reserveFor)
     const size = postRadius(home.creature)
     const door = producerDoor(level, home.reserveFor, home.creature.body.radius)
-    return [{ tower, size, path: roadBetween(door, home, 0) }]
+    for (const p of roadBetween(door, home, 0)) obstacles.push({ a: p, b: p, radius: size + idleRadius + 2 })
+    return [tower]
   })
+  const apron = 128
+  const nearby = cityWall?.bastion ? segmentIndex(obstacles, apron, apron) : undefined
+  const sections = cityWall?.bastion ? segmentIndex(walls.map(a => ({ a, b: a, radius: 48 })), apron, apron) : undefined
   const infantry = settlementUnit(race, unitCatalogs[race].opening.frontline)
   const standing = guards.filter(g => g.reserveFor === undefined).length
   const points = streets.flatMap(({ a, b }) => {
@@ -55,11 +62,15 @@ export function streetGarrison(level: Level, streets: readonly Street[]): readon
   // swept footprint with two units of extra clearance, including the keep gate.
   function passable(a: Point, b: Point, size: number, moving?: GuardHome) {
     if (guards.some(g => g !== moving && distanceToSegmentSquared(g, a, b) < (postRadius(g.creature) + size + idleRadius + 2) ** 2)) return false
-    if (sites.some(({ p, size: r }) => distanceToSegmentSquared(p, a, b) < (r + size + 3) ** 2)) return false
-    if (producers.some(({ path, size: r }) => path.some(p => distanceToSegmentSquared(p, a, b) < (r + size + idleRadius + 2) ** 2))) return false
-    if (crossesCityWall(walls, a, b, size + 2) || (moat && crossesWater(moat, a.x, a.y, b.x, b.y, size + 2))) return false
+    // The midpoint bucket covers the swept footprint on short patrol legs.
+    const short = Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) / 2 + size <= apron
+    const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2
+    const local = nearby && short ? nearby(x, y) : obstacles
+    if (local.some(o => distanceToSegmentSquared(o.a, a, b) < (o.radius + size) ** 2)) return false
+    const barriers = sections && short ? sections(x, y).map(s => s.a) : walls
+    if (crossesCityWall(barriers, a, b, size + 2) || (moat && crossesWater(moat, a.x, a.y, b.x, b.y, size + 2))) return false
     return (a === b ? [a] : roadBetween(a, b, 0)).every(p =>
-      (!sanctum || distanceToSegmentSquared(p, sanctum.a, sanctum.b) >= (sanctum.radius + size) ** 2)
+      sanctums.every(s => distanceToSegmentSquared(p, s.a, s.b) >= (s.radius + size) ** 2)
       && !obstruction(level, p.x, p.y, size + 2)
       && !protectedGround(level, p.x, p.y, size + 2))
   }
@@ -75,8 +86,8 @@ export function streetGarrison(level: Level, streets: readonly Street[]): readon
 
   // The original posts determined the occupied lots. Move only the defenders,
   // keeping each support building useful and each reserve at its saved index.
-  const production = producers.map(p => p.tower).filter(t => !inPost(t))
-  const posts = [...walls.filter(w => w.post && !(w.zones & outwork)),
+  const production = producers.filter(t => !inPost(t))
+  const posts = [...walls.filter(w => w.post && !(w.zones & outworkMask)),
     ...towers.filter(t => !inPost(t) && towerSpec(race, t).countsAs === 'watchtower')]
   const spacing = cityWall?.bastion ? Math.max(1, Math.floor(posts.length / Math.ceil(standing / 3))) : 1
   let archer = 0, escort = 0, champion = 0
@@ -146,10 +157,12 @@ export function streetGarrison(level: Level, streets: readonly Street[]): readon
 
   const routes = streets.flatMap(s => [s, { ...s, a: s.b, b: s.a }])
   const lanes: { index: number, lane: Street, end: Point }[] = []
-  if (post) {
+  for (const post of yards) {
     // Keep a patrol lane through the drill yard before lining its flanks.
     const size = postRadius(infantry)
-    const local = routes.filter(r => inPost(r.a)).sort((u, v) => distance(v.a, v.b) - distance(u.a, u.b))
+    const inside = (p: Point) => insideCity(post, p.x, p.y, 0)
+    const local = routes.filter(r => inside(r.a)).sort((u, v) => distance(v.a, v.b) - distance(u.a, u.b))
+    const start = assigned.length
     for (const { a, b } of local) {
       const reach = Math.min(distance(a, b), infantry.behavior.leash - 8)
       for (let d = reach; d >= 24; d -= 12) {
@@ -159,14 +172,14 @@ export function streetGarrison(level: Level, streets: readonly Street[]): readon
         for (const p of roadBetween(a, end, 0)) assigned.push({ ...p, size })
         break
       }
-      if (assigned.length) break
+      if (assigned.length > start) break
     }
     const ranks = local.flatMap(({ a, b }) => {
       const length = distance(a, b)
       const count = Math.ceil(length / 16)
       return Array.from({ length: count }, (_, i) => [-26, 26, -48, 48, 0].map(side =>
         along(a, b, length * i / count, side))).flat()
-    }).filter(inPost).sort((a, b) => distance(a, post.center) - distance(b, post.center))
+    }).filter(inside).sort((a, b) => distance(a, post.center) - distance(b, post.center))
     station(ranks)
   }
   const free = (a: Point, b: Point, size: number, home?: GuardHome) => clear(a, b, size, home)
@@ -200,21 +213,36 @@ export function streetGarrison(level: Level, streets: readonly Street[]): readon
   }
   // Form ranks down both edges of a parade square, leaving the center for patrols.
   if (cityWall?.bastion) {
-    const size = postRadius(infantry)
-    const gap = 2 * size + idleRadius + 4
-    for (const s of streets) {
-      if (squareKind(s) !== 'parade') continue
-      const { a, b, radius } = s
-      const count = Math.floor(distance(a, b) / gap)
-      const margin = (distance(a, b) - (count - 1) * gap) / 2
-      for (const side of [-1, 1]) {
-        for (let rank = radius - size - 3; rank >= gap; rank -= gap) {
-          for (let i = 0; i < count; i++) {
-            const p = along(a, b, margin + i * gap, side * rank)
-            if (free(p, p, size)) guards.push({ ...p, creature: infantry })
-          }
+    const squares = streets.filter(s => squareKind(s) === 'parade')
+    const elite = race === 'humans' ? unit.flier : unit.medic
+    const companies = [
+      [unit.infantry, unit.archer],
+      [elite, race === 'humans' ? unit.fast : unit.flier],
+      [unit.archer, unit.archer],
+      [unit.fast, unit.fast],
+    ]
+    const variety = Math.min(squares.length, companies.length)
+    for (const [i, { a, b, radius }] of squares.entries()) {
+      const company = companies[(i + level.seed) % variety]
+      function rank(creature: GuardHome['creature'], side: number) {
+        const row: GuardHome[] = []
+        const size = postRadius(creature)
+        const gap = creature.id === elite ? 72 : 2 * size + idleRadius + 4
+        const count = Math.floor(distance(a, b) / gap)
+        const margin = (distance(a, b) - (count - 1) * gap) / 2
+        for (let j = 0; j < count; j++) {
+          const p = along(a, b, margin + j * gap, side * (radius - size - 3))
+          if (free(p, p, size)) row.push({ ...p, creature })
         }
+        return row
       }
+      const first = variety > 1 ? settlementUnit(race, company[0]) : infantry
+      const second = variety > 1 ? settlementUnit(race, company[1]) : infantry
+      // Give a company of catapults or Maws the flank with more room for their larger footprints.
+      const left = rank(first, -1)
+      const right = first.id === elite ? rank(first, 1) : []
+      if (right.length > left.length) guards.push(...right, ...rank(second, -1))
+      else guards.push(...left, ...rank(second, 1))
     }
   }
   // Extend routes only after placement. Saved battles address guards by their original slot.

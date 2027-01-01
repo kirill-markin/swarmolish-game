@@ -6,7 +6,7 @@ import { ground as terrainId } from '../content/ground.ts'
 import { materialId } from '../content/materials.ts'
 import { unitCatalogs } from '../content/units.ts'
 import { biomeFor } from '../content/biomes.ts'
-import { overlaps, overlapsWater, protectedGround } from '../fort.ts'
+import { outworks, overlaps, overlapsWater, protectedGround } from '../fort.ts'
 import { citySections, cityZones, north, outside, sectionGeometry, south } from '../city-wall.ts'
 import type { Ornament } from '../content/ornaments.ts'
 import { neighborhood, type PropBlock } from './neighborhood.ts'
@@ -157,7 +157,7 @@ function layoutRating(level: Level) {
   const frontline = unitCatalogs[level.race].opening.frontline
   const posts = guards.filter(g => g.reserveFor !== undefined || g.creature.id !== frontline)
   const defenses = (cityWall ? 3 + cityWall.posts.length : 0) + (cityWall?.ward ? 3 : 0)
-    + (cityWall?.outwork ? 3 + cityWall.outwork.posts.length : 0)
+    + outworks(cityWall).reduce((sum, yard) => sum + 3 + yard.posts.length, 0)
     + (cityWall?.bastion ? 3 : 0) + (fort ? 3 : 0) + (fort?.moat === 'double' || fort?.moat === 'tiered' ? 4 : fort?.moat ? 2 : 0)
   const structures = [...buildings, ...towers]
   const garrisons = structures.filter(b => b.garrison).length

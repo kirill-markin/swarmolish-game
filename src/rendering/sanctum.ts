@@ -119,31 +119,33 @@ export function paintSanctums(canvas: OffscreenCanvas, levels: readonly Level[],
   const margin = worldTileApron * (pitch - step)
   for (const level of levels) {
     if (!level.cityWall?.bastion) continue
-    const square = level.terrain!.streets?.find(s => squareKind(s) === 'sanctum')
-    if (!square) continue
-    const { a, b } = square, { origin } = level.terrain!.world!
-    const x = origin.x + (a.x + b.x) / 2 - left, y = (origin.y + (a.y + b.y) / 2) * projection - top
-    if (x < -132 || y < -52 || x > stride * pitch + 132 || y > depth.length / stride * pitch + 68) continue
-    const hell = level.race === 'demons'
-    const stamp = ornament(level.race, step)
-    const ctx = canvas.getContext('2d')!
-    ctx.save()
-    ctx.translate(Math.round((x - margin) / step), Math.round((y - margin) / step))
-    for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
-      ctx.scale(dx, dy)
-      ctx.drawImage(stamp.floor, 0, 0)
-      ctx.scale(dx, dy)
-      const px = dx * 100, py = dy * 24
-      ctx.drawImage(stamp.post, (px - 12) / step, (py - 40) / step)
-      // Close terrain still shares the native depth grid with moving troops.
-      const col = Math.round((x + px) / pitch), row = Math.round((y + py) / pitch)
-      for (let j = Math.max(0, row - 40 / pitch); j < Math.min(depth.length / stride, row + 6 / pitch); j++) {
-        for (let i = Math.max(0, col - 12 / pitch); i < Math.min(stride, col + 12 / pitch); i++) {
-          if (pillar((i + .5 - col) * pitch, (row - j - .5) * pitch, hell) !== undefined)
-            depth[j * stride + i] = Math.round(top + y + py)
+    for (const square of level.terrain!.streets ?? []) {
+      if (squareKind(square) !== 'sanctum') continue
+      const { a, b } = square
+      const { origin } = level.terrain!.world!
+      const x = origin.x + (a.x + b.x) / 2 - left, y = (origin.y + (a.y + b.y) / 2) * projection - top
+      if (x < -132 || y < -52 || x > stride * pitch + 132 || y > depth.length / stride * pitch + 68) continue
+      const hell = level.race === 'demons'
+      const stamp = ornament(level.race, step)
+      const ctx = canvas.getContext('2d')!
+      ctx.save()
+      ctx.translate(Math.round((x - margin) / step), Math.round((y - margin) / step))
+      for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
+        ctx.scale(dx, dy)
+        ctx.drawImage(stamp.floor, 0, 0)
+        ctx.scale(dx, dy)
+        const px = dx * 100, py = dy * 24
+        ctx.drawImage(stamp.post, (px - 12) / step, (py - 40) / step)
+        // Close terrain still shares the native depth grid with moving troops.
+        const col = Math.round((x + px) / pitch), row = Math.round((y + py) / pitch)
+        for (let j = Math.max(0, row - 40 / pitch); j < Math.min(depth.length / stride, row + 6 / pitch); j++) {
+          for (let i = Math.max(0, col - 12 / pitch); i < Math.min(stride, col + 12 / pitch); i++) {
+            if (pillar((i + .5 - col) * pitch, (row - j - .5) * pitch, hell) !== undefined)
+              depth[j * stride + i] = Math.round(top + y + py)
+          }
         }
       }
+      ctx.restore()
     }
-    ctx.restore()
   }
 }

@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { recordBattleArena } from '../src/battle-checkpoint.ts'
+import { citySections, insideCity, sideStart } from '../src/city-wall.ts'
+import { outworks } from '../src/fort.ts'
+import { squareKind } from '../src/generation/settlement-squares.ts'
 import { ground } from '../src/content/ground.ts'
 import { campaignSites } from '../src/generation/campaign.ts'
 import { cityBridges } from '../src/generation/city-river.ts'
-import { giantCapacity } from '../src/generation/settlement-size.ts'
+import { fortifiedGiantCapacity, giantCapacity } from '../src/generation/settlement-size.ts'
 import { atlasPlan, materializeWorld, planWorld } from '../src/generation/world-network.ts'
 import { worldDistrict } from '../src/generation/world-settlements.ts'
 import { restoreBattleArena } from '../src/restore-battle-checkpoint.ts'
-import { cellAt, obstruction } from '../src/terrain.ts'
+import { cellAt, distanceToSegmentSquared, obstruction } from '../src/terrain.ts'
 import { siteSpec } from '../src/world.ts'
 
 test('faction capitals share their wards, landscape and defenders across atlas, battle and checkpoint', () => {
@@ -47,5 +50,55 @@ test('faction capitals share their wards, landscape and defenders across atlas, 
     const arena = recordBattleArena(progress, level)
     assert.deepEqual(recordBattleArena(progress, restoreBattleArena(arena)), arena)
     assert.throws(() => restoreBattleArena({ ...arena, layout: 9 }), /invalid width/)
+  }
+})
+
+test('fortified capitals keep separate courts, manned drill yards, corner batteries and attached forts through reload', () => {
+  const seed = 417, layout = 11
+  const world = materializeWorld(planWorld(seed, layout))
+  for (const site of world.sites.filter(s => s.giant)) {
+    const progress = { seed, layout, battle: site }
+    const arena = recordBattleArena(progress, worldDistrict(world, site))
+    const level = restoreBattleArena(arena)
+    assert.deepEqual(recordBattleArena(progress, level), arena)
+    assert.throws(() => restoreBattleArena({ ...arena, layout: 10 }))
+    const { cityWall, guards, terrain } = level
+    const sites = [...level.buildings, ...level.towers]
+    assert.ok(sites.length >= 650 && sites.length <= fortifiedGiantCapacity)
+    const squares = kind => terrain.streets.filter(s => squareKind(s) === kind)
+    const courts = squares('sanctum')
+    const guardians = guards.filter(g => g.creature.art === 'legendary')
+    assert.equal(courts.length, 2)
+    assert.equal(guardians.length, 2)
+    assert.ok(Math.hypot(guardians[0].x - guardians[1].x, guardians[0].y - guardians[1].y) > 900)
+    for (const { a, b } of courts) assert.ok(guardians.some(g => distanceToSegmentSquared(g, a, b) < 1))
+    const drills = squares('parade')
+    assert.ok(drills.length >= 3)
+    const barracks = sites.filter((_, i) => siteSpec(level, i).art === 'barracks')
+    assert.ok(drills.some(s => barracks.filter(p => distanceToSegmentSquared(p, s.a, s.b) < (s.radius + 45) ** 2).length >= 2))
+    const avenue = terrain.streets.filter(s => s.surface === 'paving' && s.radius === 20)
+    assert.ok(avenue.reduce((sum, { a, b }) => sum + Math.hypot(a.x - b.x, a.y - b.y), 0) > 4000)
+    const blocks = terrain.streets.filter(s => s.kind === 'lane' && insideCity(cityWall, s.a.x, s.a.y, 0)
+      && Math.hypot(s.a.x - s.b.x, s.a.y - s.b.y) > 240 && sites.filter(p => distanceToSegmentSquared(p, s.a, s.b) < 72 ** 2).length >= 7)
+    assert.ok(blocks.length >= 3)
+    const ranks = drills.map(s => guards.filter(g => !g.patrol && distanceToSegmentSquared(g, s.a, s.b) < s.radius ** 2))
+    assert.ok(ranks.every(row => row.length > 1))
+    assert.ok(new Set(ranks.flat().map(g => g.creature.id)).size >= 3)
+
+    const towers = sites.filter((_, i) => ['watchtower', 'bombard'].includes(siteSpec(level, i).art))
+    const ring = citySections(cityWall).slice(0, sideStart(cityWall, 4))
+    const corners = ring.filter((p, i) => {
+      const prev = ring.at(i - 1)
+      return prev.side !== p.side || prev.straight !== p.straight
+    })
+    const interior = towers.filter(p => insideCity(cityWall, p.x, p.y, 0))
+    const covered = corners.filter(p => interior.some(q => Math.hypot(p.x - q.x, p.y - q.y) < 150))
+    assert.ok(covered.length >= corners.length * .85)
+    const yards = outworks(cityWall)
+    assert.ok(yards.length >= 3)
+    for (const yard of yards) {
+      assert.ok(towers.some(p => insideCity(yard, p.x, p.y, 0)))
+      assert.ok(guards.some(p => insideCity(yard, p.x, p.y, 0)))
+    }
   }
 })

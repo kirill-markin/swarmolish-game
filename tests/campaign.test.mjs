@@ -29,14 +29,25 @@ test('overview landmarks share one difficulty scale, including cities of the sam
   const remaining = landmarks.slice(0, -1)
   assert.deepEqual(markerLayout([...remaining, { ...peak, difficulty: 0 }]).widths, pending.widths)
   const { widths } = markerLayout(landmarks)
-  assert.equal(widths.get(peak.id), 80)
+  assert.equal(widths.get(peak.id), 100)
   assert.ok(widths.get(peak.id) > 2 * widths.get(citadel.id))
   for (const [i, site] of landmarks.entries()) {
     if (i && site.difficulty > landmarks[i - 1].difficulty) {
       assert.ok(widths.get(site.id) > widths.get(landmarks[i - 1].id))
     }
   }
-  assert.equal(markerLayout(remaining).widths.get(remaining.at(-1).id), 80)
+  assert.equal(markerLayout(remaining).widths.get(remaining.at(-1).id), widths.get(peak.id))
+})
+
+test('the strongest city stands out and reveals its smaller neighbors as the map zooms in', () => {
+  const city = world.sites.find(s => s.giant)
+  const sites = [500, 600, 700].map((difficulty, i) => ({ ...city, id: i, difficulty, x: 0, y: i * 14000 }))
+  const { widths, thresholds } = markerLayout(sites)
+  assert.ok(widths.get(2) >= 1.3 * widths.get(1))
+  assert.ok(widths.get(2) >= 1.6 * widths.get(0))
+  assert.ok(!thresholds.has(2))
+  assert.ok(thresholds.get(1) > .01 && thresholds.get(1) < .02)
+  assert.deepEqual(markerLayout(sites.toReversed()), { widths, thresholds })
 })
 
 test('the wizard can spend the capital reward on either branch and summon recruits from both', () => {

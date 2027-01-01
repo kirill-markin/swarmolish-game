@@ -18,6 +18,8 @@ export const approachMargin = 96
 export const metropolisCapacity = 320
 export const regionalCapacity = 450
 export const giantCapacity = 650
+export const fortifiedRegionalCapacity = 520
+export const fortifiedGiantCapacity = 850
 export const giantRadius = 1944
 export const giantReserve = giantRadius + outskirts.metropolis + approachMargin
 export const giantSide = 2 * giantReserve
@@ -33,7 +35,9 @@ export function metropolisSize(layout: WorldLayout) {
 }
 
 export function cityCapacity(site: WorldSite) {
-  return site.giant ? giantCapacity : site.landmark ? regionalCapacity : metropolisCapacity
+  if (site.giant) return site.fortified ? fortifiedGiantCapacity : giantCapacity
+  if (site.landmark) return site.fortified ? fortifiedRegionalCapacity : regionalCapacity
+  return metropolisCapacity
 }
 
 export function inDistrict(site: WorldSite, p: Point, margin: number) {

@@ -1,6 +1,6 @@
 import * as text from './locale/en/handbook.ts'
 import { buildingName, raceName, spellText, unitName } from './locale/en/content.ts'
-import { citySections, outside, outwork } from './city-wall.ts'
+import { citySections, outside, outworkMask } from './city-wall.ts'
 import { deployed } from './battle-counts.ts'
 import { unitJob } from './content/unit-jobs.ts'
 import { reserveTrainingTicks, type Garrison } from './content/buildings.ts'
@@ -252,7 +252,7 @@ function defenseInfo(index: number, { level, snapshot }: HandbookContext) {
   const { gate, post, maxHp, material, zones } = citySections(cityWall)[slot]
   const { hp, open, breached, access } = snapshot.cityWall
   return {
-    name: zones & outwork ? gate ? text.outpostGate : post ? text.outpostArchers : text.outpostWall
+    name: zones & outworkMask ? gate ? text.outpostGate : post ? text.outpostArchers : text.outpostWall
       : post && !gate ? text.wallArchers
       : !(zones & outside) ? gate ? text.wardGate : text.wardWall : gate === 'main' ? text.mainGate : gate ? text.sideGate : text.cityWall,
     gate: !!gate, open: open[slot], breached: access === undefined ? breached : (access & zones) === zones, hp: hp[slot], max: maxHp,

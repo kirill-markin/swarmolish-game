@@ -2,7 +2,7 @@ import {
   annexDepth, belt, beltExtent, beltGates, cityGeometry, citySectionAt, citySections, cityWing, insideCity, isGrandMetropolis,
   keepCenter, sideStart, wardExtent, wardGate, wardSections, wardWidth,
 } from '../city-wall.ts'
-import { beltBank } from '../city-moat.ts'
+import { beltBank, settlementMoat } from '../city-moat.ts'
 import { buildingCatalogs } from '../content/buildings.ts'
 import { ground } from '../content/ground.ts'
 import { materialAt, materialId } from '../content/materials.ts'
@@ -13,9 +13,10 @@ import { projection, type Level, type Point } from '../world.ts'
 import { resolveSettings } from './dimensions.ts'
 import { levelRoll, materialHp, wallHits } from './level-recipe.ts'
 import { approachMargin, defenseTier, districtBounds, metropolisSize } from './settlement-size.ts'
-import { clipSettlementRoads, settlementEdge, type Approach } from './settlement-roads.ts'
+import { clipSettlementRoads, dryStreet, settlementEdge, type Approach } from './settlement-roads.ts'
 import { wardStreets } from './city-wards.ts'
 import { growth, growLots, openStreets } from './settlement-growth.ts'
+import { mainAvenue } from './settlement-avenue.ts'
 import { districtSquare, sanctumRadius, settlementSquares } from './settlement-squares.ts'
 import { fortifiedSuburb } from './outwork.ts'
 import { settlementLots } from './settlement-lots.ts'
@@ -271,13 +272,14 @@ function streetPlan(site: WorldSite, land: Land, entries: Entrance[], cityWall: 
   const { edge, grade, wards } = land
   const keep = cityWall ? keepCenter(cityWall) : center
   const middle = cityWall?.bastion ? belt(cityWall) : undefined
+  const moat = site.fortified && middle && fort ? settlementMoat(fort, keep, cityWall) : undefined
   const gates = cityWall?.bastion ? beltGates(cityWall) : []
   // Narrow the outer neighborhood where the moated wall approaches a corner.
   function laneDepth(side: Side) {
     if (!cityWall || !middle) return cityWall?.ward ? 126 : wards ? 101 : span
     const width = sideLength(cityWall, sides[(side + 1) % 4]) * span / 2
     const bank = beltExtent + sideCoordinates(side, center, middle.center).across + (cityWing(middle, side)?.depth ?? 0) * span
-    const setback = cityWall.growthSide === side ? 144 : 88
+    const setback = cityWall.growthSide === side ? 144 : site.fortified ? 122 : 88
     return Math.min(118 + (site.seed >>> (side * 4) & 15), width - bank - setback)
   }
   const { scale } = site.footprint
@@ -338,6 +340,9 @@ function streetPlan(site: WorldSite, land: Land, entries: Entrance[], cityWall: 
       const gate = citySectionAt(cityWall, cityWall.gates[i])
       const entrance = sideCoordinates(side, center, gate).along
       const inside = onSide(side, across - depth, entrance)
+      const boulevard = cityWall.bastion && site.fortified
+      const crossings = [inside]
+      let courtStreet: Street | undefined
       start = onSide(side, across + ((wing?.depth ?? 0) + 1) * span, entrance)
       if (cityWall.ward) {
         const annex = side === cityWall.growthSide
@@ -376,23 +381,24 @@ function streetPlan(site: WorldSite, land: Land, entries: Entrance[], cityWall: 
           } else join(far, bridge, kind)
           const { along: approach, across: wall } = sideCoordinates(side, center, crossing)
           turn = onSide(side, across - depth, approach)
-          if (annex) {
+          if (annex && !(boulevard && site.giant)) {
             // The broad forecourt beyond the bridge has space for a drill yard and barracks.
             const aisle = wall + Math.max(132, (across - depth - wall) * .68)
             const yard = onSide(side, aisle, approach)
             const end = onSide(side, aisle, Math.sign(avenue) * (165 + branch(90)))
             join(bridge, yard, kind)
             join(yard, turn, kind)
-            streets.push(districtSquare(yard, end, 64))
+            courtStreet = districtSquare(yard, end, 64)
+            streets.push(courtStreet)
             join(yard, onSide(side, aisle, -Math.sign(avenue) * (310 + branch(110))), 'lane')
             join(end, onSide(side, aisle, Math.sign(avenue) * (325 + branch(105))), 'lane')
-          } else if (isGrandMetropolis(cityWall) && (side + 2) % 4 === cityWall.growthSide) {
-            // The unbroken bank opposite the drill yard leaves the whole plaza clear of the moat.
+          } else if (annex || isGrandMetropolis(cityWall) && (side + 2) % 4 === cityWall.growthSide) {
             const aisle = (wall + beltBank + across) / 2
             const court = onSide(side, aisle, approach)
             const end = onSide(side, aisle, approach - Math.sign(approach) * 114)
             join(bridge, court, kind)
-            streets.push(districtSquare(court, end, sanctumRadius))
+            courtStreet = districtSquare(court, end, sanctumRadius)
+            streets.push(courtStreet)
             join(court, turn, kind)
           } else join(bridge, turn, kind)
           for (const flank of [-1, 1]) {
@@ -410,23 +416,32 @@ function streetPlan(site: WorldSite, land: Land, entries: Entrance[], cityWall: 
             }
           }
         } else join(threshold, turn, kind)
-        join(turn, inside, kind)
+        if (boulevard) crossings.push(turn)
+        else join(turn, inside, kind)
       } else join(inner, inside, kind)
       if (wing) {
         let last = inside
-        const rows = wing.step && wing.depth >= 12 ? [1.5, wing.step - 2, wing.depth - 2]
+        const count = Math.floor(wing.depth / 4)
+        const rows = boulevard ? Array.from({ length: count }, (_, i) => (i + .5) * wing.depth / count)
+          : wing.step && wing.depth >= 12 ? [1.5, wing.step - 2, wing.depth - 2]
           : wing.depth >= 7 ? [1.5, wing.depth - 2] : [wing.depth / 2]
         for (const row of rows) {
           const aisle = across + row * span
           const court = onSide(side, aisle, entrance)
           join(last, court, kind)
-          const wide = wing.step && row < wing.step
+          const drill = boulevard && site.giant && row === rows[0]
+          const wide = wing.step && row < wing.step - (drill ? 2 : 0)
           const ends = wide ? [wing.left + 1, wing.right - 1] : [wing.from + 1, wing.to - 1]
           // Use the longer arm of the cross street as the heart of a gate district.
           const longer = Math.abs(ends[0] * span - entrance) > Math.abs(ends[1] * span - entrance) ? 0 : 1
           for (const [j, end] of ends.entries()) {
             const point = onSide(side, aisle, end * span)
-            if (j === longer && row === wing.depth - 2) {
+            if (j === longer && drill) {
+              const reach = entrance + Math.sign(end * span - entrance) * Math.min(290, Math.abs(end * span - entrance) * .68)
+              const corner = onSide(side, aisle, reach)
+              streets.push(districtSquare(court, corner, 56))
+              join(corner, point, 'lane')
+            } else if (j === longer && (boulevard ? row === rows.at(-1) : row === wing.depth - 2)) {
               const reach = entrance + (end * span - entrance) * .66
               const corner = onSide(side, aisle, reach)
               streets.push(districtSquare(court, corner, side === cityWall.growthSide ? 46 : 32))
@@ -438,7 +453,10 @@ function streetPlan(site: WorldSite, land: Land, entries: Entrance[], cityWall: 
         join(last, { x: gate.x, y: gate.y }, kind)
       } else join(inside, { x: gate.x, y: gate.y }, kind)
       join({ x: gate.x, y: gate.y }, start, kind)
-      if (wards) {
+      if (boulevard) {
+        const drill = site.giant && !wing ? 205 + site.seed % 86 : 0
+        streets.push(...mainAvenue(cityWall, laneEnd(side, -1), laneEnd(side, 1), crossings, courtStreet, drill, moat))
+      } else if (wards) {
         const extent = sideLength(land.block, side) * span / 2 - depth
         for (const sign of [-1, 1]) {
           const end = laneEnd(side, sign)
@@ -543,14 +561,7 @@ function clearGround(land: Land, streets: Street[], city: CityWall | undefined) 
   if (land.edge <= dryReserve) return true
   const clear = (p: Point, margin: number) => p.x ** 2 + p.y ** 2 <= dryReserve ** 2 || land.dry(p, margin)
   if (city && citySections(city).some(section => !clear(section, 24))) return false
-  return streets.every(({ a, b, radius }) => {
-    const steps = Math.ceil(Math.hypot(a.x - b.x, a.y - b.y) / tile)
-    for (let i = 0; i <= steps; i++) {
-      const p = { x: a.x + (b.x - a.x) * i / steps, y: a.y + (b.y - a.y) * i / steps }
-      if (!clear(p, radius + tile)) return false
-    }
-    return true
-  })
+  return streets.every(s => dryStreet(s, clear))
 }
 
 export { settlementEdge }
@@ -580,7 +591,9 @@ export function settlementRoutes(world: WorldSurface, site: WorldSite) {
     const expanded = wardStreets(site, streets, cityWall, edge)
     if (!clearGround(candidate, expanded, cityWall)) continue
     const suburb = cityWall && (!site.wards || site.landmark || site.col === -2) && fortifiedSuburb(site, cityWall, expanded, edge, land.dry)
-    const district = suburb && clearGround(candidate, suburb.streets, suburb.cityWall) ? suburb : { cityWall, streets: expanded }
+    // Fortified cities test each new yard and street as it is attached.
+    const district = suburb && (site.fortified && cityWall?.bastion || clearGround(candidate, suburb.streets, suburb.cityWall))
+      ? suburb : { cityWall, streets: expanded }
     if (district.streets.length > 2048) throw new RangeError(`Too many streets in ${site.name} on seed ${site.seed}`)
     const width = 2 * (edge + approachMargin)
     return { width, height: width, edge, roads, connections, ...district, plaza, keep: cityWall ? keepCenter(cityWall) : center, fort, roll: design.roll, dry: land.dry }
@@ -613,6 +626,10 @@ export function settlementPlan(world: WorldSurface, site: WorldSite) {
     }))
     ordered.sort((a, b) => rank.get(a)! - rank.get(b)!)
   }
-  if (cityWall?.outwork) ordered.sort((a, b) => Number(b.street === streets.length - 1) - Number(a.street === streets.length - 1))
+  if (layout >= 11 && cityWall && !cityWall.bastion) ordered.sort((a, b) => Number(!!b.battery) - Number(!!a.battery))
+  if (cityWall?.outwork) {
+    const firstYard = streets.length - 1 - (cityWall.additionalOutworks?.length ?? 0)
+    ordered.sort((a, b) => Number(b.street >= firstYard) - Number(a.street >= firstYard))
+  }
   return { ...routes, layout, bends, lots: ordered }
 }

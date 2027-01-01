@@ -1,8 +1,18 @@
+import { tile, type Street } from '../terrain.ts'
 import type { Level, Point } from '../world.ts'
 import { identity } from './campaign-base.ts'
 import { westernTrail } from './western-trail.ts'
 import { approachMargin } from './settlement-size.ts'
 import type { RoadPiece, RoadSurface } from './world-network.ts'
+
+export function dryStreet({ a, b, radius }: Street, clear: (point: Point, margin: number) => boolean) {
+  const steps = Math.ceil(Math.hypot(a.x - b.x, a.y - b.y) / tile)
+  for (let i = 0; i <= steps; i++) {
+    const p = { x: a.x + (b.x - a.x) * i / steps, y: a.y + (b.y - a.y) * i / steps }
+    if (!clear(p, radius + tile)) return false
+  }
+  return true
+}
 
 // For recorded streets the clipping circle is recoverable from the saved crop.
 export function settlementEdge({ width }: Pick<Level, 'width'>) {

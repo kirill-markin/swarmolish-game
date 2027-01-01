@@ -4,7 +4,7 @@ import { faction } from './content/creatures.ts'
 import type { Ground } from './content/ground.ts'
 import { races, type Race } from './content/races.ts'
 import { unitCatalogs } from './content/units.ts'
-import { originalFortProfile, type CityWall } from './fort.ts'
+import { originalFortProfile, outworks, type CityWall } from './fort.ts'
 import type { Terrain } from './terrain.ts'
 import { fortMaterial, fortSpec, producerAt, siteFootprint, siteMaterial, siteSpec, type GuardHome, type Level, type Point } from './world.ts'
 
@@ -97,7 +97,7 @@ export function recordBattleArena({ seed, layout, battle }: CheckpointCampaign, 
   }
   const version = cityWall?.winding ? 10 : cityWall?.growthSide !== undefined ? 9 : cityWall?.expansion ? 8
     : cityWall?.bastion ? 7 : current ? 6 : cityWall?.cliff ? 5 : shaped ? 4 : extended ? 3 : guards.some(({ tuning }) => tuning?.areaRadius === null) ? 2 : 1
-  const outwork = cityWall?.outwork
-  if (outwork) data.push([version, ...writePerimeter(outwork), [...outwork.cuts]])
-  return { version: outwork ? arenaVersion : version, campaignSeed: seed, layout, col: battle.col, row: battle.row, level: data }
+  const forts = outworks(cityWall).map(wall => [...writePerimeter(wall), [...wall.cuts]])
+  if (forts.length) data.push(forts.length === 1 ? [version, ...forts[0]] : forts)
+  return { version: forts.length > 1 ? arenaVersion : forts.length ? 11 : version, campaignSeed: seed, layout, col: battle.col, row: battle.row, level: data }
 }

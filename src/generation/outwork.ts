@@ -4,6 +4,7 @@ import { diagonalStep, type CityWall, type Outwork } from '../fort.ts'
 import { random } from '../random.ts'
 import { distanceToSegmentSquared, type Street } from '../terrain.ts'
 import type { Point } from '../world.ts'
+import { dryStreet } from './settlement-roads.ts'
 import { inDistrict, wantsOutwork } from './settlement-size.ts'
 import type { SettlementLot } from './settlement-lots.ts'
 import type { WorldSite } from './world-network.ts'
@@ -34,25 +35,49 @@ export function outworkLots(fort: Outwork, street: number): SettlementLot[] {
 }
 
 export function fortifiedSuburb(site: WorldSite, city: CityWall, streets: Street[], edge: number, dry: Dry) {
-  if (!city.garrison || city.cliff || !wantsOutwork(site)) return
+  const fortified = !!(site.fortified && city.bastion)
+  if (!city.garrison || city.cliff || !fortified && !wantsOutwork(site)) return
   const roll = random(site.seed ^ 0xa2e8c)
-  const size = city.bastion ? [5, 7, 7, 9][roll(4)] : site.kind === 'Citadel' && roll(2) ? 7 : 5
+  const count = fortified ? (site.giant ? 3 : 1) + roll(2) : 1
+  const forts: Outwork[] = []
+  const yards: Street[] = []
   const walls = citySections(city)
+  let routes = streets
+  for (let i = 0; i < count; i++) {
+    const next = placeYard(site, city, walls, routes, edge, dry, forts, roll, fortified)
+    if (!next) break
+    forts.push(next.outwork)
+    routes = next.routes
+    yards.push(next.yard)
+  }
+  if (!forts.length) return
+  const [outwork, ...additionalOutworks] = forts
+  const cityWall = { ...city, outwork, ...(additionalOutworks.length && { additionalOutworks }) }
+  // The final streets own the reserved lots of the forts in perimeter order.
+  return { cityWall, streets: [...routes, ...yards] }
+}
+
+function placeYard(site: WorldSite, city: CityWall, walls: ReturnType<typeof citySections>, streets: Street[], edge: number, dry: Dry,
+  forts: Outwork[], roll: ReturnType<typeof random>, fortified: boolean) {
+  const size = fortified ? 7 + 2 * roll(2) : city.bastion ? [5, 7, 7, 9][roll(4)] : site.kind === 'Citadel' && roll(2) ? 7 : 5
   const branches = new Set(streets.filter(s => s.kind === 'lane' && cityClearance(city, s.a.x, s.a.y) < -16))
   const through = streets.filter(s => !branches.has(s))
   const start = roll(64)
   for (let spans = size; spans >= 5; spans -= 2) {
     const half = diagonalStep * spans / 2
     const cuts = [0, 1 + roll(spans === 5 ? 1 : 2), 0, roll(2)]
-    const material = spans === 5 ? materialId.wood : materialId.stone
+    const material = !fortified && spans === 5 ? materialId.wood : materialId.stone
     const maxHp = Math.round(city.maxHp * materialFor(material).hpScale / materialFor(city.material).hpScale)
     // The farthest corner must stay inside the regional road cut.
     for (let i = 0; i < 64; i++) {
       const angle = (start + 23 * i) * Math.PI / 32
       const dx = Math.cos(angle), dy = Math.sin(angle)
       const reach = 2 * half * Math.max(Math.abs(dx), Math.abs(dy))
-      const radius = Math.sqrt((edge - 6) ** 2 - 4 * half ** 2 + reach ** 2) - reach - (city.bastion ? roll(145) : 0)
+      // Keep the forts between the gates and the outer neighborhoods.
+      const limit = fortified ? Math.min(edge, 1580) : edge
+      const radius = Math.sqrt((limit - 6) ** 2 - 4 * half ** 2 + reach ** 2) - reach - (city.bastion ? roll(145) : 0)
       const center = { x: Math.round(dx * radius), y: Math.round(dy * radius) }
+      if (forts.some(yard => distance(center, yard.center) < 820)) continue
       if (!inDistrict(site, center, half * 2)) continue
       if (cityClearance(city, center.x, center.y) > -half * Math.SQRT2 - 20) continue
       if (through.some(s => distanceToSegmentSquared(center, s.a, s.b) < (half * Math.SQRT2 + s.radius + 6) ** 2)) continue
@@ -96,9 +121,10 @@ export function fortifiedSuburb(site: WorldSite, city: CityWall, streets: Street
       const outwork: Outwork = { ...outline, material, maxHp, gateMaxHp: Math.floor(.56 * maxHp), gates, posts }
       const side = doors.findIndex(d => d.index === gates[0])
       const a = doors[side].yard, b = doors[(side + 2) % 4].yard
-      links.push({ a, b, radius: 19, kind: 'main', surface: 'paving' })
+      const yard: Street = { a, b, radius: 19, kind: 'main', surface: 'paving' }
       if (outworkLots(outwork, 0).some(p => !dry(p, p.radius + 8))) continue
-      return { cityWall: { ...city, outwork }, streets: [...retained, ...links] }
+      if (fortified && ![...links, yard].every(s => dryStreet(s, dry))) continue
+      return { outwork, routes: [...retained, ...links], yard }
     }
   }
 }

@@ -1,5 +1,5 @@
-import { fortPoint, fortGeometry, fortRadius, protectedGround, worldPoint, type CityWall } from '../fort.ts'
-import { perimeterGeometry, cityZones, districtAt, north, south, core, outwork, outside as openCountry, insideCity } from '../city-wall.ts'
+import { diagonalStep, fortPoint, fortGeometry, fortRadius, outworks, protectedGround, worldPoint, type CityWall, type Outwork } from '../fort.ts'
+import { perimeterGeometry, cityZones, districtAt, north, south, core, outworkMask, outworkZone, outside as openCountry, insideCity } from '../city-wall.ts'
 import { resolveDamage } from '../content/matchups.ts'
 import type { Power } from '../content/units.ts'
 import type { BattleInput } from './battle-input.ts'
@@ -149,22 +149,86 @@ export function createDefenseRoutes(level: BattleInput, hp: readonly number[], b
   return { clearSites, clear: sites.clear, approach, march, guardApproach, get siege() { return localRoutes() }, mixedApproach, invalidate, finishTick }
 }
 
+function reachOf(perimeter: CityWall) {
+  return (perimeter.columns + perimeter.rows) * diagonalStep / 2
+}
+
+type SiegeRoutes = Pick<ReturnType<typeof siegeMesh>,
+  'sectionAhead' | 'wallApproach' | 'approach' | 'guardApproach' | 'mixedApproach' | 'demolish' | 'invalidate'>
+
 function createSiege(
   level: Level, barriers: Barriers, terrain: Pick<ReturnType<typeof navigation>, 'clear' | 'routesAround'>,
   lanes: Routing, guardLanes: Routing,
+): SiegeRoutes {
+  const yards = outworks(level.cityWall)
+  const exterior = terrain.routesAround({ cacheSteps, blocked: barriers.blocked, clear: barriers.clearPath,
+    visible: (from, x, y) => barriers.clearPath(x, y, from, 0) })
+  const main = siegeMesh(level, barriers, terrain, exterior, lanes, guardLanes)
+  if (yards.length < 2) return main
+
+  // Keep the six-unit grid local to each perimeter. Opposite forts would otherwise
+  // multiply every cached field across the full width of a capital.
+  const meshes = new Map<number, ReturnType<typeof siegeMesh>>()
+  const areas = yards.map((yard, i) => ({ ...yard.center, zone: outworkZone(i), reach: reachOf(yard) + 48 }))
+  function local(zone: number) {
+    if (!zone) return main
+    let mesh = meshes.get(zone)
+    if (!mesh) {
+      const yard = yards.find((_, i) => outworkZone(i) === zone)!
+      mesh = siegeMesh(level, barriers, terrain, exterior, { ...lanes, fields: new Map() }, { ...guardLanes, fields: new Map() }, yard)
+      meshes.set(zone, mesh)
+    }
+    return mesh
+  }
+
+  function nearby(x: number, y: number) {
+    for (const area of areas) {
+      if (Math.abs(x - area.x) <= area.reach && Math.abs(y - area.y) <= area.reach) return area.zone
+    }
+    return 0
+  }
+  function routes(x: number, y: number, goal: Point) {
+    return local(nearby(x, y) || nearby(goal.x, goal.y))
+  }
+  return {
+    sectionAhead: (x, y, goal, size, power) => main.sectionAhead(x, y, goal, size, power, local),
+    wallApproach(index, x, y, size, power) {
+      const zone = (barriers.sections[index].zones ?? 0) & outworkMask
+      return local(zone).wallApproach(index, x, y, size, power)
+    },
+    approach: (x, y, goal, size, range, point) => routes(x, y, goal).approach(x, y, goal, size, range, point),
+    guardApproach: (x, y, goal, size, range) => routes(x, y, goal).guardApproach(x, y, goal, size, range),
+    mixedApproach: (x, y, goal, size, action) => routes(x, y, goal).mixedApproach(x, y, goal, size, action),
+    demolish(site, radius) {
+      main.demolish(site, radius)
+      for (const mesh of meshes.values()) mesh.demolish(site, radius)
+    },
+    invalidate(section) {
+      main.invalidate(section)
+      for (const mesh of meshes.values()) mesh.invalidate(section)
+    },
+  }
+}
+
+type Border = (x: number, y: number, size: number, power: Extract<Power, { wallDamage: number }>, pair: number) => number
+
+function siegeMesh(
+  level: Level, barriers: Barriers, terrain: Pick<ReturnType<typeof navigation>, 'clear'>, exterior: Routing['exterior'],
+  lanes: Routing, guardLanes: Routing, yard?: Outwork,
 ) {
   const { cityWall, fort } = level
   const { sections, blocked, clearPath, solid, targets } = barriers
-  const origin = cityWall?.center ?? level.buildings[fort!.keep]
+  const perimeter = yard ?? cityWall
+  const origin = perimeter?.center ?? level.buildings[fort!.keep]
   const cell = 6
   const cityGeometry = perimeterGeometry(cityWall)
-  const extent = cityWall ? (cityWall.columns + cityWall.rows) * cityGeometry.span / 3 : 120
+  const extent = perimeter ? reachOf(perimeter) : 120
   // Extend the fine siege grid toward the detached perimeter, keeping the city's cell alignment.
-  const post = cityWall?.outwork
+  const post = cityWall?.additionalOutworks?.length ? undefined : cityWall?.outwork
   function shift(axis: 'x' | 'y') {
     if (!post) return 0
     const delta = post.center[axis] - origin[axis]
-    const extra = Math.abs(delta) + (post.columns + post.rows) * cityGeometry.span / 3 - extent
+    const extra = Math.abs(delta) + reachOf(post) - extent
     return Math.sign(delta) * Math.max(0, Math.ceil(extra / (2 * cell))) * cell
   }
   const sx = shift('x'), sy = shift('y')
@@ -174,7 +238,6 @@ function createSiege(
   const edge = half * cell
   const directions = [1, -1, width, -width, width + 1, width - 1, -width + 1, -width - 1]
   const { clear: clearTerrain } = terrain
-  const exterior = terrain.routesAround({ cacheSteps, blocked, clear: clearPath, visible })
   const queue = new Int32Array(width * width)
   const walls: Routing = { fields: new Map(), blocked, clearPath, exterior }
   const points = Array.from(queue, (_, i) => ({
@@ -640,11 +703,12 @@ function createSiege(
   }
 
   function nextBorder(city: CityWall, from: number, to: number, reach: number, x: number, y: number) {
-    // The outwork connects only to open country, never directly to an inner ward.
-    if (reach === outwork || (to === outwork && reach & openCountry)) return openCountry | outwork
-    const start = from === outwork ? openCountry : from
-    const goal = to === outwork ? openCountry : to
-    const cityReach = reach & ~outwork
+    // Each fortified yard has exactly one neighbor, the countryside.
+    if ((from & outworkMask) && !(reach & openCountry)) return openCountry | from
+    if ((to & outworkMask) && (reach & openCountry)) return openCountry | to
+    const start = from & outworkMask ? openCountry : from
+    const goal = to & outworkMask ? openCountry : to
+    const cityReach = reach & ~outworkMask
     if (city.bastion) {
       // Nested districts use consecutive bits from the countryside to the keep.
       const near = start < goal ? 1 << (31 - Math.clz32(cityReach)) : cityReach & -cityReach
@@ -657,7 +721,15 @@ function createSiege(
     return start | goal
   }
 
-  function sectionAhead(x: number, y: number, goal: Point, size: number, power: Power) {
+  const border: Border = (x, y, size, power, pair) => {
+    const flow = assault('city', size, power, pair)
+    const i = sourceCell(flow, x, y, size)
+    if (i >= 0) return flow.labels[i]
+    if (outside(x, y) && entryRoute(flow, size, undefined, lanes)(x, y)) return flow.labels[flow.stops.keys().next().value!]
+    return -1
+  }
+
+  function sectionAhead(x: number, y: number, goal: Point, size: number, power: Power, local?: (zone: number) => { border: Border }) {
     if (!('wallDamage' in power) || !power.wallDamage) return -1
     for (const ring of ['city', 'keep'] as const) {
       if (ring === 'city' && (cityWall?.ward || cityWall?.outwork)) {
@@ -672,10 +744,9 @@ function createSiege(
         } while (reach !== previous)
         if (reach & to) continue
         const pair = nextBorder(cityWall, from, to, reach, x, y)
-        const flow = assault(ring, size, power, pair)
-        const i = sourceCell(flow, x, y, size)
-        if (i >= 0) return flow.labels[i]
-        if (outside(x, y) && entryRoute(flow, size, undefined, lanes)(x, y)) return flow.labels[flow.stops.keys().next().value!]
+        const attack = local ? local(pair & outworkMask).border : border
+        const index = attack(x, y, size, power, pair)
+        if (index >= 0) return index
         continue
       }
       if (!(ring === 'city' ? cityWall : fort) || interior(ring, x, y) === interior(ring, goal.x, goal.y)) continue
@@ -730,7 +801,7 @@ function createSiege(
   function demolish(site: Point, radius: number) {
     refresh(lanes, site, radius)
     refresh(guardLanes, site, radius)
-    refreshTerrain(guardLanes.exterior, site, radius)
+    if (!yard) refreshTerrain(guardLanes.exterior, site, radius)
     assaults.clear()
     passages.clear()
   }
@@ -743,9 +814,11 @@ function createSiege(
     }
     assaults.clear()
     passages.clear()
-    refreshTerrain(exterior, section, 32)
-    refreshTerrain(guardLanes.exterior, section, 32)
+    if (!yard) {
+      refreshTerrain(exterior, section, 32)
+      refreshTerrain(guardLanes.exterior, section, 32)
+    }
   }
 
-  return { sectionAhead, wallApproach, approach, mixedApproach, guardApproach, demolish, invalidate }
+  return { border, sectionAhead, wallApproach, approach, mixedApproach, guardApproach, demolish, invalidate }
 }

@@ -15,6 +15,7 @@ import { landscape } from './terrain.ts'
 import { resolveSettings } from './dimensions.ts'
 import { choose, levelRoll, levelVersion, materialHp, settle, wallHits, type LevelSetting } from './level-recipe.ts'
 import { cityCapacity, defenseTier } from './settlement-size.ts'
+import { defendSuburbs } from './city-batteries.ts'
 import { reserveYards } from './settlement-lots.ts'
 import type { settlementPlan } from './settlement-plan.ts'
 import type { WorldSite } from './world-network.ts'
@@ -386,7 +387,9 @@ export function campaignDefenses(site: WorldSite, plan: ReturnType<typeof settle
   const large = cityWall && isGrandMetropolis(cityWall)
   const limit = large ? cityCapacity(site)
     : site.wards && scale === 'citadel' ? 190 : site.wards && scale === 'city' ? 110 : size.max
-  const minimum = site.giant ? 500 : site.wards && scale === 'city' ? size.max : size.min
+  const minimum = site.giant ? site.fortified ? 650 : 500
+    : site.fortified && site.landmark && large ? 320
+    : site.wards && scale === 'city' ? size.max : size.min
   const capacity = Math.min(limit, lots.length + 1)
   const target = site.town ? Math.min(capacity, Math.ceil(site.town.level * .7))
     : capacity <= minimum ? capacity : minimum + roll(capacity - minimum + 1)
@@ -460,10 +463,13 @@ export function campaignDefenses(site: WorldSite, plan: ReturnType<typeof settle
     }
     if (!village || !roll(4)) add('watchtower', Math.min(settings.watchCount, size.watches))
   }
-  if (cityWall?.outwork) {
+  const fortified = plan.layout >= 11 && (metropolis || scale === 'citadel' || scale === 'city')
+  if (fortified || plan.layout >= 11 && scale === 'town' && !outpost) defendSuburbs(site, occupied, choices)
+  if (fortified || cityWall?.outwork) {
     // Allocate the city's defenses to the reserved positions before adding any shortfall.
     for (const job of ['watchtower', 'bombard', 'barracks'] as const) {
-      const positions = occupied.filter(lot => lot.battery === job).length
+      const extra = fortified && metropolis ? { watchtower: 5, bombard: 3, barracks: 1 }[job] : 0
+      const positions = occupied.filter(lot => lot.battery === job).length + extra
       const allocated = choices.filter(spec => spec.art === job).length
       if (positions > allocated) add(job, positions - allocated)
     }

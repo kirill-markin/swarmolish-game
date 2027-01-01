@@ -7,10 +7,10 @@ import { projection } from '../world-core.ts'
 export const labelZoom = .075
 const markerZoom = { farm: .045, village: .035, town: .025, city: 0, citadel: 0, metropolis: 0 }
 const smallestWidth = 26
-const largestWidth = 80
+const largestWidth = 100
 const clearance = 20
 
-type MarkerSite = Pick<WorldSite, 'id' | 'x' | 'y' | 'seed' | 'difficulty' | 'footprint' | 'race' | 'kind' | 'town'>
+type MarkerSite = Pick<WorldSite, 'id' | 'x' | 'y' | 'seed' | 'difficulty' | 'footprint' | 'race' | 'kind' | 'town' | 'giant'>
 
 export function ownedMarker(site: MarkerSite) {
   const { town } = site
@@ -24,15 +24,30 @@ export function markerLayout(sites: readonly MarkerSite[]) {
   const rated = landmarks.every(site => site.difficulty > 0)
   const peak = Math.max(0, ...landmarks.map(site => site.difficulty))
   const widths = new Map<number, number>()
-  const nearby = segmentIndex(landmarks.map(({ id, x, y, difficulty, footprint: { scale } }) => {
+  const icons = landmarks.map(({ id, x, y, difficulty, footprint: { scale }, giant, town }) => {
     const point = { x, y: y * projection }
-    const width = rated ? smallestWidth + (largestWidth - smallestWidth) * (difficulty / peak) ** 1.1
-      : scale === 'metropolis' ? 72 : scale === 'citadel' ? 36 : 30
+    // Keep ordinary cities distinct while reserving the steepest growth for the strongest few.
+    const rank = rated ? difficulty / peak : 0
+    const width = rated ? smallestWidth + (largestWidth - smallestWidth) * (.4 * rank + .6 * rank ** 4)
+      : giant && !town ? largestWidth : scale === 'metropolis' ? 72 : scale === 'citadel' ? 36 : 30
     widths.set(id, width)
     const gap = width + clearance
-    return { a: point, b: point, gap, radius: gap / markerZoom.town }
-  }), 0, (largestWidth + clearance) / markerZoom.town)
+    return { a: point, b: point, gap, radius: gap / markerZoom.town, id, width, town }
+  }).sort((a, b) => b.width - a.width || a.id - b.id)
   const thresholds = new Map<number, number>()
+  // Only test the sparse landmarks against one another, once per layout. Rebuilt towns stay visible.
+  for (const [i, icon] of icons.entries()) {
+    if (icon.town) continue
+    let zoom = 0
+    for (let j = 0; j < i; j++) {
+      const other = icons[j]
+      const span = Math.max(Math.abs(icon.a.x - other.a.x), Math.abs(icon.a.y - other.a.y))
+      const clear = ((icon.width + other.width) / 2 + 6) / span
+      if (clear > (thresholds.get(other.id) ?? 0)) zoom = Math.max(zoom, clear)
+    }
+    if (zoom) thresholds.set(icon.id, Math.min(zoom, labelZoom))
+  }
+  const nearby = segmentIndex(icons, 0, (largestWidth + clearance) / markerZoom.town)
   for (const site of sites) {
     const start = markerZoom[site.footprint.scale]
     if (!start) continue

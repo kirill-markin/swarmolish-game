@@ -1,6 +1,6 @@
 import { advanceRun, crossingTicks, keepOverhang, passOffset, passTicks, projection, radius, productionDoor, rest, stride } from '../world-core.ts'
 import { citySectionAt, citySections, insideCity } from '../city-wall.ts'
-import { fortGeometry } from '../fort.ts'
+import { fortGeometry, outworks } from '../fort.ts'
 import { mix } from '../generation/campaign-base.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
 import { squareKind } from '../generation/settlement-squares.ts'
@@ -64,10 +64,11 @@ const raidTarget = foreignPost - 1
 const outward = { ne: -Math.PI / 4, se: Math.PI / 4, sw: 3 * Math.PI / 4, nw: -3 * Math.PI / 4 }
 
 function postFacings({ cityWall, fort, buildings, terrain, guards }: BattleInput): (number | undefined)[] {
+  const yards = outworks(cityWall)
   const entrances = cityWall?.bastion ? citySections(cityWall).filter(w => w.gate)
     : cityWall?.gates.map(index => citySectionAt(cityWall, index)) ?? []
-  if (cityWall?.outwork && !cityWall.bastion) {
-    for (const index of cityWall.outwork.gates) entrances.push(citySectionAt(cityWall.outwork, index))
+  if (!cityWall?.bastion) {
+    for (const yard of yards) for (const index of yard.gates) entrances.push(citySectionAt(yard, index))
   }
   const gates = entrances.map(({ x, y, side }) => ({ x, y, facing: outward[side] }))
   if (fort && terrain?.streets) {
@@ -95,8 +96,9 @@ function postFacings({ cityWall, fort, buildings, terrain, guards }: BattleInput
       const side = dx * (home.y - a.y) > dy * (home.x - a.x) ? 1 : -1
       return Math.atan2(-side * dx, side * dy)
     }
-    const yard = cityWall?.outwork
-    if (yard && insideCity(yard, home.x, home.y, 0)) return Math.atan2(yard.center.y - home.y, yard.center.x - home.x)
+    for (const yard of yards) {
+      if (insideCity(yard, home.x, home.y, 0)) return Math.atan2(yard.center.y - home.y, yard.center.x - home.x)
+    }
   })
 }
 
@@ -124,7 +126,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     posts: BattleInput['guards'][number][], settlementSpecs: BattleInput['unitSpecs']['settlement'][number][],
     healingBudget: number[], objectives: Point[], sizes: number[],
   }) {
-  const detours = new WeakMap<GuardSnapshot, { goal: Point, step: Point, until: number }>()
+  const detours = new WeakMap<GuardSnapshot, { goal: Point, step?: Point, until: number }>()
   const postFacing = postFacings(level)
   const raidOpening = isClearing(level)
   const guards = level.guards.map((home, index) => {
@@ -1253,18 +1255,30 @@ export function advanceGuards(
       waypoint = reachable(g.x, g.y, goal, body.radius, { range, post })
       if (!waypoint) continue
     } else if (!flying && !retreat) {
-      // A distant moving target can keep the same turn through a crowded city for a few steps.
-      // Check attacks and passage every tick, and reroute immediately after a stall.
+      // Share a distant turn across a few steps. A heavy guard unable to fit
+      // through a gate should not flood the whole city for each new target in the same crowd.
+      // Local attacks and movement collisions still use live positions.
       const end = trail ?? destination
       const far = level.cityWall?.bastion && distance > band.max + 96
-      const cached = far && g.idleTicks === 1 && state.detours.get(g)
-      if (cached && tick < cached.until && (end.x - cached.goal.x) ** 2 + (end.y - cached.goal.y) ** 2 < 32 ** 2
-        && (g.x - cached.step.x) ** 2 + (g.y - cached.step.y) ** 2 > 8 ** 2) {
-        waypoint = cached.step
-      } else {
+      const longMarch = far && distance > band.max + 320
+      const cached = level.cityWall?.bastion && state.detours.get(g)
+      if (cached && tick < cached.until) {
+        const drift = (end.x - cached.goal.x) ** 2 + (end.y - cached.goal.y) ** 2
+        if (!cached.step && goal && distance > band.max + 32 && drift < 96 ** 2) continue
+        if (cached.step && far && g.idleTicks === 1 && drift < (longMarch ? 80 : 32) ** 2
+          && (g.x - cached.step.x) ** 2 + (g.y - cached.step.y) ** 2 > 8 ** 2) waypoint = cached.step
+      }
+      if (!waypoint) {
         waypoint = approach(g.x, g.y, end, body.radius, goal && !trail ? band : undefined)
-        if (!waypoint) continue
-        if (far && waypoint !== end) state.detours.set(g, { goal: { x: end.x, y: end.y }, step: waypoint, until: tick + 5 + k % 4 })
+        if (!waypoint) {
+          if (level.cityWall?.bastion && goal && distance > band.max + 32) {
+            state.detours.set(g, { goal: { x: end.x, y: end.y }, until: tick + (far ? 24 : 10) + k % 5 })
+          }
+          continue
+        }
+        if (far && waypoint !== end) {
+          state.detours.set(g, { goal: { x: end.x, y: end.y }, step: waypoint, until: tick + (longMarch ? 18 + k % 8 : 5 + k % 4) })
+        } else if (cached) state.detours.delete(g)
       }
       if (goal && waypoint === goal && phase >= 0) waypoint = formations?.spread(k, goal, actions.clearMarch) ?? goal
     }

@@ -1834,6 +1834,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
         units[i + 4] = -1
       }
       const check = (index + tick) % 4 === 0
+      const infantry = level.playerRace && (kind === role.imp || kind === role.peasant || kind === role.shieldbearer)
+      const slowCheck = (index + tick) % 12 === 0
       const previousTarget = targets[index]
       let target = previousTarget
       if (!mixed) {
@@ -1847,7 +1849,9 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
         const watchGuards = attack.shape === 'arrow' && guards.length > 0
         const lost = target !== noTarget && (!alive(target)
           || (attack.shape !== 'heal' && targetAirborne(target) && !reachesAir(attack, travel)))
-        if (lost || (check && (units[i + 4] < 0 || watchGuards || target >= objectives.length))) {
+        const scan = check && (!infantry || slowCheck || target < 0 || target >= buildings.length || guardState?.active.length
+          || (objectives[target].x - x) ** 2 + (objectives[target].y - y) ** 2 <= (128 + sizes[target]) ** 2)
+        if (lost || (scan && (units[i + 4] < 0 || watchGuards || target >= objectives.length))) {
           const next = attack.shape === 'heal' ? nearestAlly(i, x, y) : nearestObjective(x, y, spec, attack)
           if (target !== next) {
             target = targets[index] = next
@@ -1948,9 +1952,11 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
         return
       }
       if (attack.shape === 'arrow') movement[index] = backing ? retreat : 0
-      // A stalled melee queue retries on the same staggered check as passing archers.
-      if (!check && !flying && !mixed && attack.shape === 'single' && target === previousTarget
-        && previousSwing === -1 && units[i + 3] < 0) return
+      const distant = infantry && gap > 48 && (wall || target < buildings.length)
+      // Back off only after repeated stalls. Never delay a pending archer exchange.
+      if (!flying && !mixed && attack.shape === 'single' && target === previousTarget
+        && previousSwing === -1 && units[i + 3] < 0
+        && (!check || (distant && !movement[index] && tick + units[i + 3] >= 8 && !slowCheck))) return
       const band: ActionRange = { min: contact + (attack.shape === 'arrow' ? attack.minRange : 0), max: contact + range }
       if (inFlight && goal && !attacksInAir) {
         const choice = nav.flightLanding(x, y, goal, band, radius, tick, previousLanding,
@@ -1962,7 +1968,11 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       }
       let aim = goal ? landing : destination
       if (goal && !flying && (!backing || mixed)) {
-        if (wall) {
+        // A stopped soldier needs an individual way out of the queue.
+        if (distant && units[i + 3] >= 0) {
+          aim = routes!.march(x, y, goal, radius, band, attack, wall ? target - objectives.length : undefined)
+          if (!aim) return
+        } else if (wall) {
           aim = routes!.siege!.wallApproach(target - objectives.length, x, y, radius, attack)
           if (!aim) return
         } else if (mixed) {

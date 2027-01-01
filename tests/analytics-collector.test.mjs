@@ -127,6 +127,8 @@ test('sequenced batches keep tests queryable but out of player events and openin
   for (const invalid of [
     { ...pause, event_seq: 0 }, { ...pause, event_seq: 1.5 }, { ...pause, is_test: 1 },
     { ...pause, properties: {} }, { ...pause, properties: { reason: 'unbounded' } },
+    { ...pause, event_type: 'quest_tracking_changed', properties: { quest: 'village', starred: 1 } },
+    { ...pause, event_type: 'quest_completed', properties: { quest: 'unknown' } },
     { ...legacyPause, properties: pause.properties }, { ...legacyPause, event_type: 'session_backgrounded' },
   ]) {
     assert.equal((await post([opening, invalid])).status, 400)
@@ -140,6 +142,23 @@ test('sequenced batches keep tests queryable but out of player events and openin
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM player_openings').get().n, 1)
   const rows = db.prepare('SELECT event_seq FROM player_events ORDER BY event_seq').all()
   assert.deepEqual(rows.map(row => row.event_seq), [1, 3])
+  const journal = [
+    ['lesson_completed', { lesson: 'village' }],
+    ['lesson_completed', { lesson: 'closeUpgrades' }],
+    ['menu_opened', { menu: 'journal' }],
+    ['lesson_started', { lesson: 'openJournal' }],
+    ['journal_tab_selected', { tab: 'bestiary' }],
+    ['bestiary_category_selected', { category: 'materials' }],
+    ['quest_tracking_changed', { quest: 'village', starred: true }],
+    ['lesson_completed', { lesson: 'starQuest' }],
+    ['lesson_skipped', { lesson: 'closeJournal' }],
+    ['quest_completed', { quest: 'village' }],
+  ]
+  assert.equal((await post(journal.map(([event_type, properties], i) => ({
+    ...opening, event_id: crypto.randomUUID(), event_seq: i + 4, event_type, properties,
+  })))).status, 204)
+  const saved = db.prepare('SELECT event_type, properties FROM player_events WHERE event_seq >= 4 ORDER BY event_seq').all()
+  assert.deepEqual(saved.map(r => [r.event_type, JSON.parse(r.properties)]), journal)
 })
 
 test('only legacy events expire while deduplication and daily quotas apply to all versions', t => {

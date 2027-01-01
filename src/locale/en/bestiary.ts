@@ -1,0 +1,33 @@
+import type { Location } from '../../generation/campaign-base.ts'
+
+export const categories = {
+  creatures: 'Creatures', spells: 'Spells', buildings: 'Buildings',
+  settlements: 'Settlements', materials: 'Materials', basics: 'Basics',
+}
+export const sections = 'Bestiary sections'
+export const range = 'Range'
+export const flammable = 'Flammable'
+export const fireproof = 'Fireproof'
+export const wizard = 'Wizard'
+export const wizardGuide = 'Drag the wizard to move his circle. Troops outside it vanish. Protect him or lose the campaign.'
+export const topics = [
+  ['Summoning', 'Choose a troop. Drag on open ground inside the circle or hold to send a steady stream.'],
+  ['Army & Skills', 'Mix factions freely. Drag a troop or spell onto the bar to give it a shortcut.'],
+  ['World limits', 'The starter swarm is unlimited. Other troops have a limit across the map. Recall them to free space.'],
+  ['Capture', 'Destroy every building and defeat every guard. Spend your points in Upgrades.'],
+  ['Walls', 'Break a gate or wall to draw inside. Each inner wall needs its own breach.'],
+  ['World map', 'Zoom out to scout. Battles pause while settlements appear as icons. Zoom in to fight.'],
+]
+
+export const settlements = {
+  Farmstead: 'A small settlement built around a hut. Try a swarm here first.',
+  Village: 'Look for isolated homes and mills. Check for walls before drawing near the center.',
+  Town: 'Send troops down side streets to find exposed buildings before you attack the center.',
+  Castle: 'A walled keep. Check the terrain for a passable route to the gate.',
+  Stronghold: 'A fortified settlement. Breach the perimeter with siege troops, then send in the swarm.',
+  City: 'A large district with several approaches. Destroy buildings that send reinforcements first.',
+  Fortress: 'A walled city. Look for an inner wall or moat before attacking the keep.',
+  Citadel: 'Several defensive lines protect the center. Secure each gate before moving the wizard up.',
+  Outpost: 'Guards a road to a metropolis. Capture it separately for its own reward.',
+  Metropolis: 'A vast city with moats, guarded bridges and a giant guardian. Attack one district at a time.',
+} satisfies Record<Location['kind'], string>

@@ -87,11 +87,16 @@ test('onboarding limits attacks until buying Fireball, then teaches selection an
   const replay = onboardingControls({ ...upgrade, capture: true }, 1, 2, [], false)
   assert.equal(replay.step, 'upgrade')
   assert.equal(replay.attack, false)
-  const purchased = { ...upgrade, upgrade: false }
+  const purchased = { ...upgrade, upgrade: false, closeUpgrades: false }
   const skills = [train('fireball.radius.1'), spell('fireball')]
   const recruits = [recruit(unit.infantry), recruit(unit.archer)]
   assert.equal(onboardingControls(upgrade, 1, 1, recruits, false).step, 'upgrade')
   assert.equal(onboardingControls(purchased, 1, 0, recruits, false).step, 'pan')
+  const closing = { ...upgrade, upgrade: false }
+  assert.deepEqual(onboardingControls(closing, 1, 0, skills, false),
+    { step: 'closeUpgrades', ...openingCamera, upgrade: true, attack: true })
+  const reloaded = restoreOnboardings(reopen({ ...midgame, ...saveOnboardings(closing) }, campaignCodec).campaign)
+  assert.equal(onboardingControls(reloaded, 1, 0, skills, false).step, 'selectFireball')
   assert.deepEqual(onboardingControls(purchased, 1, 0, skills, false),
     { step: 'selectFireball', ...openingCamera, upgrade: true, attack: true })
   assert.equal(onboardingControls(purchased, 2, 1, [...recruits, ...skills], false).step, 'selectFireball')
@@ -115,10 +120,21 @@ test('onboarding limits attacks until buying Fireball, then teaches selection an
   assert.deepEqual(onboardingControls(wizard, 1, 0, recruits, false), { step: 'wizard', ...unlocked })
   const final = { ...midgame, layout: 5, ...saveOnboardings({ ...wizard, wizard: false }) }
   const pending = restoreOnboardings(reopen(final, campaignCodec).campaign)
-  assert.deepEqual(onboardingControls(pending, 2, 0, recruits, false), { step: 'village', ...unlocked })
+  assert.deepEqual(onboardingControls(pending, 2, 0, recruits, false), { step: 'openJournal', ...unlocked })
+  const opened = { ...pending, openJournal: false }
+  assert.equal(onboardingControls(opened, 2, 0, recruits, false).step, 'starQuest')
+  const starred = { ...opened, starQuest: false }
+  assert.equal(onboardingControls(starred, 2, 0, recruits, false).step, 'closeJournal')
+  const tracked = { ...final, ...saveOnboardings(starred), trackedQuest: 'village' }
+  const restored = reopen(tracked, campaignCodec).campaign
+  assert.equal(restored.trackedQuest, 'village')
+  assert.equal(onboardingControls(restoreOnboardings(restored), 2, 0, recruits, false).step, undefined)
+  assert.throws(() => campaignCodec.decode({ ...tracked, trackedQuest: 'unknown' }), InvalidCampaignSave)
   const captured = { ...final, owned: [capital, { col: -1, row: 0 }, village] }
   const done = restoreOnboardings(reopen(captured, campaignCodec).campaign)
-  assert.deepEqual(onboardingControls(done, 3, 0, recruits, false), { step: undefined, ...unlocked })
+  assert.equal(done.starQuest, false)
+  assert.equal(onboardingControls(done, 3, 0, recruits, false).step, 'openJournal')
+  assert.equal(onboardingControls({ ...done, openJournal: false }, 3, 0, recruits, false).step, 'closeJournal')
   assert.deepEqual(onboardingControls(upgrade, 0, 0, [], false),
     { step: 'upgrade', ...unlocked, moveWizard: false })
   assert.deepEqual(onboardingControls(upgrade, 1, 0, [], false), { step: 'pan', ...unlocked, zoomLimited: true, moveWizard: false })
@@ -141,7 +157,8 @@ test('the upgrade restriction applies only near enemy settlements', () => {
 test('campaigns skip only recorded lessons and manual choices survive reopening', () => {
   const prior = restoreOnboardings(reopen(midgame, campaignCodec).campaign)
   assert.deepEqual(prior, { draw: false, erase: true, capture: false, zoom: true, pan: true, upgrade: false,
-    selectFireball: false, castFireball: false, home: true, wizard: true, village: true })
+    selectFireball: false, castFireball: false, home: true, wizard: true, closeUpgrades: false,
+    openJournal: true, starQuest: true, closeJournal: true })
   const legacy = { ...midgame, onboardings: { upgrade: true, switch: true } }
   const owned = restoreOnboardings(reopen(legacy, campaignCodec).campaign)
   assert.deepEqual(owned, { ...prior, selectFireball: true, castFireball: true })
@@ -153,8 +170,10 @@ test('campaigns skip only recorded lessons and manual choices survive reopening'
   const finishedHome = reopen({ ...midgame, onboardings: { zoom: false, home: false } }, campaignCodec).campaign
   assert.equal(restoreOnboardings(finishedHome).wizard, false)
   const finishedWizard = reopen({ ...midgame, onboardings: { wizard: false } }, campaignCodec).campaign
-  assert.equal(restoreOnboardings(finishedWizard).village, false)
-  const manual = { ...prior, erase: false, pan: false, draw: true, selectFireball: true, home: false, village: false }
+  assert.equal(restoreOnboardings(finishedWizard).openJournal, false)
+  const oldVillage = reopen({ ...midgame, onboardings: { wizard: false, village: true } }, campaignCodec).campaign
+  assert.equal(restoreOnboardings(oldVillage).openJournal, true)
+  const manual = { ...prior, erase: false, pan: false, draw: true, selectFireball: true, home: false, openJournal: false }
   const saved = { ...midgame, ...saveOnboardings(manual) }
   assert.deepEqual(restoreOnboardings(reopen(saved, campaignCodec).campaign), manual)
   assert.equal(onboardingControls({ ...manual, upgrade: false }, 2, 7, [], false).attack, true)
@@ -171,6 +190,7 @@ test('keyboard commands use hotbar slots and leave movement and modified keys al
   for (const key of 'WASD') assert.equal(keyCommand({ code: 'Key' + key }), undefined)
   assert.equal(keyCommand({ code: 'F1' }), undefined)
   assert.equal(keyCommand({ code: 'KeyB' }), 'army')
+  assert.equal(keyCommand({ code: 'KeyJ' }), 'journal')
   assert.equal(keyCommand({ code: 'Space' }), 'pause')
   assert.equal(keyCommand({ code: 'Escape' }), 'menu')
   for (const modifier of ['repeat', 'shiftKey', 'metaKey', 'ctrlKey', 'altKey']) {

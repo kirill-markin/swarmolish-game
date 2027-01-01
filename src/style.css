@@ -181,9 +181,6 @@ body:has(:is(#wizard-fall, #defeat)[open]) :is(header, #hint, #brushes, #magic, 
 }
 #notification button::after { content: ''; position: absolute; inset: -5px; }
 #notification button:is(:hover, :focus-visible) { color: #fff3ce; background: #553b40; }
-@media (min-width: 701px) {
-  body > #notification { max-width: min(460px, 100vw - 510px); }
-}
 #saving {
   position: fixed;
   right: max(var(--map-edge), env(safe-area-inset-right));
@@ -487,7 +484,7 @@ body:has(#game:active) #cursor.tracking::before {
 body:has(#game.empty, #atlas.dragging) #cursor { display: none; }
 
 body { --map-edge: clamp(12px, 2vw, 26px); }
-header > .kingdom, #upgrades { display: none; }
+header > .kingdom, #open-journal, #upgrades { display: none; }
 
 #army-picker, #handbook {
   box-sizing: border-box;

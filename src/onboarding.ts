@@ -5,12 +5,15 @@ import { identity } from './generation/campaign-base.ts'
 import { openingMilestones, type Rewards } from './progression.ts'
 
 export const westernVillageId = identity(-1, 0)
-export const lessons = ['draw', 'erase', 'capture', 'upgrade', 'selectFireball', 'castFireball', 'pan', 'zoom', 'home', 'wizard', 'village'] as const
+export const lessons = [
+  'draw', 'erase', 'capture', 'upgrade', 'closeUpgrades', 'selectFireball', 'castFireball',
+  'pan', 'zoom', 'home', 'wizard', 'openJournal', 'starQuest', 'closeJournal',
+] as const
 export type Lesson = typeof lessons[number]
 export type Onboardings = Readonly<Record<Lesson, boolean>>
 export const skippedOnboardings: Onboardings = {
-  draw: false, erase: false, capture: false, upgrade: false, selectFireball: false, castFireball: false,
-  pan: false, zoom: false, home: false, wizard: false, village: false,
+  draw: false, erase: false, capture: false, upgrade: false, closeUpgrades: false, selectFireball: false, castFireball: false,
+  pan: false, zoom: false, home: false, wizard: false, openJournal: false, starQuest: false, closeJournal: false,
 }
 
 function ownsFireball(rewards: Rewards) {
@@ -22,6 +25,10 @@ export function restoreOnboardings(progress: CampaignProgress): Onboardings {
   const home = progress.onboardings?.home ?? progress.onboardings?.zoom ?? true
   const wizard = progress.onboardings?.wizard ?? home
   const purchase = progress.onboardings?.upgrade ?? progress.openingMilestone === openingMilestones.factionChoice
+  const fireball = ownsFireball(progress.rewards)
+  const journal = progress.onboardings?.openJournal ?? wizard
+  const completed = progress.owned.some(({ col, row }) => identity(col, row) === westernVillageId)
+  const starQuest = (progress.onboardings?.starQuest ?? journal) && !completed && !progress.trackedQuest
   return {
     erase: true,
     capture: !progress.owned.length,
@@ -32,8 +39,12 @@ export function restoreOnboardings(progress: CampaignProgress): Onboardings {
     selectFireball: purchase,
     castFireball: purchase,
     ...progress.onboardings,
-    upgrade: purchase && !ownsFireball(progress.rewards),
-    village: (progress.onboardings?.village ?? wizard) && !progress.owned.some(({ col, row }) => identity(col, row) === westernVillageId),
+    upgrade: purchase && !fireball,
+    // Reloading also closes both dialogs.
+    closeUpgrades: (progress.onboardings?.closeUpgrades ?? purchase) && !fireball,
+    openJournal: journal,
+    starQuest,
+    closeJournal: (progress.onboardings?.closeJournal ?? journal) && (journal || starQuest),
     draw: !progress.lineDrawn,
   }
 }
@@ -55,11 +66,11 @@ export function onboardingControls(pending: Onboardings, captures: number, point
     if (!pending[key] || key === 'erase') return false
     if (key === 'capture') return attack
     if (key === 'upgrade') return teachPurchase
-    if (key === 'selectFireball' || key === 'castFireball') return fireball
+    if (key === 'closeUpgrades' || key === 'selectFireball' || key === 'castFireball') return fireball
     return true
   })
   const available = (key: Lesson) => !pending[key] || step === key
-  const learningSpell = step === 'upgrade' && points > 0 || step === 'selectFireball' || step === 'castFireball'
+  const learningSpell = step === 'upgrade' && points > 0 || step === 'closeUpgrades' || step === 'selectFireball' || step === 'castFireball'
   const confined = opening || captures === 1 && learningSpell && (pending.pan || pending.zoom)
   const camera = confined || step !== 'draw'
   return {

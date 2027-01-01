@@ -1,3 +1,4 @@
+import { zoomOut } from './locale/en/map-lessons.ts'
 import { mapHint } from './map-objectives.ts'
 import {
   atlasControls, homeLabel, needFireball, returnTo, settlementLabel, showKingdom, zoomInLabel, zoomOutLabel,
@@ -50,6 +51,10 @@ campaign.innerHTML = `
       <div id="battle-layer"></div>
       <div id="settlements"></div>
     </div>
+    <svg id="quest-marker" viewBox="-2 -2 24 31" aria-hidden="true">
+      <path id="quest-star" d="M10 1l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-2.9-5.6 2.9L5.5 12 1 7.6l6.2-.9z"/>
+      <path d="M5 21h10l-5 5z"/>
+    </svg>
   </div>
   <div id="upgrade-notice" class="panel" role="status" hidden>
     ${needFireball}
@@ -68,6 +73,7 @@ const plane = campaign.querySelector<HTMLElement>('#plane')!
 const terrain = campaign.querySelector('#lands')!
 const perimeter = campaign.querySelector('#perimeter')!
 const settlements = campaign.querySelector<HTMLElement>('#settlements')!
+const questMarker = campaign.querySelector<SVGSVGElement>('#quest-marker')!
 const summary = campaign.querySelector<HTMLElement>('#scout')!
 const tools = campaign.querySelector<HTMLElement>('.map-tools')!
 const home = campaign.querySelector<HTMLButtonElement>('#home')!
@@ -103,6 +109,7 @@ const ground = document.querySelector<HTMLCanvasElement>('#ground')!
 const actors = document.querySelector<HTMLCanvasElement>('#actors')!
 
 export { switchDebugFaction } from './debug-faction.ts'
+export { bindJournal } from './journal-controls.ts'
 export { battleAutosave } from './battle-autosave.ts'
 
 export type WorldMap = ReturnType<typeof bindCampaign>
@@ -135,7 +142,23 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     updateKingdom()
   }, grid)
   strays.setWizard(wizard.point)
-  document.querySelector('#demo')!.append(home.querySelector('svg')!.cloneNode(true))
+  const demo = document.querySelector('#demo')!
+  demo.append(home.querySelector('svg')!.cloneNode(true))
+  demo.insertAdjacentHTML('beforeend', `
+    <div id="zoom-controls" aria-hidden="true">
+      <span id="zoom-key"></span>
+      <svg viewBox="0 0 24 16" fill="#ffcd55">
+        <path fill="currentColor" d="M3 0h6v1h2v2h1v10h-1v2H9v1H3v-1H1v-2H0V3h1V1h2z"/>
+        <path fill="#211b2b" d="M4 0h4v7h4v1H0V7h4z"/>
+        <path d="M5 1h2v5H5z"/>
+        <path id="wheel-arrow" d="M18 2h2v7h4l-5 5-5-5h4z"/>
+      </svg>
+    </div>
+    <div id="move-keys" aria-hidden="true"><span>W</span><span>A</span><span>S</span><span>D</span></div>
+    <div id="fingers"></div>
+    <span id="button-demo" aria-hidden="true"></span>
+    <progress id="zoom-progress" aria-label="${zoomOut}" value="0"></progress>`)
+  const zoomProgress = demo.querySelector<HTMLProgressElement>('#zoom-progress')!
   bindLessonArrow()
   const updateKingdom = bindKingdomDialog(stats, () => owned.size,
     () => strays.troops.reduce((n, troop) => n + Number(troop.erased === undefined), 0), pause)
@@ -163,6 +186,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   const live = new Set<number>()
   let view = overview()
   let targets = new Set<number>()
+  let questTarget: number | undefined
   let refine: number | undefined
   let requestedAt = -Infinity
   let painting: Promise<void> | undefined
@@ -178,6 +202,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     button.style.top = site.y * projection + 'px'
     button.dataset.site = String(site.id)
     button.dataset.scale = scale
+    if (site.id === questTarget) button.setAttribute('aria-describedby', 'tracked-quest')
     const clearing = site.id === capital.id
     const label = document.createElement('span')
     label.innerHTML = `<strong>…</strong><span>${site.name}</span>`
@@ -336,6 +361,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     const { left, top, right, bottom } = viewport
     const pad = 100 / zoom
     visible = new Set()
+    let questSite: Location | undefined
     let selected: Location | undefined
     const sites: Location[] = []
     let nearest = Infinity
@@ -356,7 +382,8 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       } else {
         if (site.x < left - pad || site.x > right + pad || row < top - pad || row > bottom + pad) continue
         const { scale } = site.footprint
-        if (zoom < (thresholds.get(site.id) ?? 0) && !owned.has(site.id) && !targets.has(site.id) && site.id !== last.id) continue
+        if (zoom < (thresholds.get(site.id) ?? 0) && !owned.has(site.id) && !targets.has(site.id)
+          && site.id !== last.id && site.id !== questTarget) continue
         let pin = buttons.get(site.id)
         if (!pin) {
           pin = spot(site, scale)
@@ -366,7 +393,15 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
         if (zoom >= labelZoom) pin.rate()
       }
       visible.add(site.id)
+      if (site.id === questTarget) questSite = site
     }
+    if (questSite) {
+      const lift = detailed ? Math.max(38, 100 * zoom) : 38 * pinScale
+      const dx = (questSite.x - x) * zoom
+      const dy = (questSite.y * projection - y) * zoom - lift
+      questMarker.style.transform = `translate(${dx}px, ${dy}px)`
+    }
+    questMarker.style.visibility = questSite ? 'visible' : 'hidden'
     for (const [id, pin] of buttons) {
       if (!detailed && visible.has(id)) continue
       pin.button.remove()
@@ -469,6 +504,13 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
 
   return {
     jump: (site: Location) => camera.jump(focus(site)),
+    setQuestTarget(siteId: number | undefined) {
+      if (siteId === questTarget) return
+      if (questTarget !== undefined) buttons.get(questTarget)?.button.removeAttribute('aria-describedby')
+      questTarget = siteId
+      if (siteId !== undefined) buttons.get(siteId)?.button.setAttribute('aria-describedby', 'tracked-quest')
+      draw(view)
+    },
     setPaused(paused: boolean) {
       strays.move(!paused)
       showPause(paused)
@@ -523,7 +565,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       if (changed && !campaign.hidden) draw(view)
       if (!next.zoom && active && !detailed) camera.jump(focus(active))
     },
-    get zoomProgress() { return zoomOutProgress(view.zoom, worldLimits()) },
+    showZoomProgress() { zoomProgress.value = zoomOutProgress(view.zoom, worldLimits()) },
     get visible() { return !field.hidden && !!active && (visible.has(active.id) || extended && inReach || strays.troops.length > 0) },
     get density() { return tiles.density },
     get atlasTerrain() { return atlasTerrain() },

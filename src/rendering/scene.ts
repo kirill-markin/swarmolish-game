@@ -27,7 +27,7 @@ import { shellX, towerY } from './bombard.ts'
 import { arrowSize, arrowY, shotDirection } from './archer.ts'
 import { archer, faction, infantry, troop, type Faction, type SettlementUnit } from '../content/creatures.ts'
 import { deathPoseStride, deathStride, deathTicks, deflectionTicks, effectTicks, guardStrike, healthBarTicks, isVictory, passingPosition, projection, stepMs, stride, summonTicks, unitElevation, vanishTicks, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
-import { direction, directions, tile } from './troop.ts'
+import { direction, directions, standFrame, tile } from './troop.ts'
 import { impact } from './soldier.ts'
 import { damageStage } from './damage.ts'
 import { deathFrames, ring, ringFrame, ringRow } from './effects.ts'
@@ -743,7 +743,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     function drawBody(art: FieldArt, d: number, frame: number, x: number, y: number, elevation: number, race: Race, team: Faction | typeof untinted | typeof reinforced, pose: number, target: number | undefined) {
       const falling = pose >= firstDeathPose && pose < summonTransform(0)
       const summoning = pose >= summonTransform(0) && pose < shadowTransform
-      if (elevation > 0 && (pose === 0 || summoning) && frame >= 8) frame = 0
+      if (elevation > 0 && (pose === 0 || summoning) && frame >= standFrame) frame = 0
       const tile = unitFrame(art, d, frame)
       const page = Number(race === 'demons')
       const [width, height, shear] = unitTransforms[pose]
@@ -897,7 +897,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       let frame = unitAnimationFrame(idleSince === undefined ? current
         : { ...current, attackTick: -1, runPhase: -1, idleTicks }, power)
       // The Judge's low rest pose kneels with folded wings through the exposed recovery.
-      if (art === 'legendary' && race === 'humans' && !elevation && current.attackTick >= power.impactTick && frame === 0) frame = lyingFrame
+      if (art === 'legendary' && race === 'humans' && !elevation && idleSince === undefined && current.attackTick >= power.impactTick && frame === standFrame) frame = lyingFrame
       if (art === 'legendary' && race === 'demons' && current.runPhase >= 0 && idleSince === undefined) frame = Math.floor(current.runPhase / 3)
       if (!count && !elevation && !battlefield.guards[current.template ?? i].patrol && current.runPhase < 0 && current.attackTick < 0) {
         frame = relaxedFrame(frame, current.rest)
@@ -934,7 +934,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
         : swing < -1 ? Math.floor((now.tick + swing + 1) / 3) % 4
         : unitAnimationFrame({ x: data[i], y: data[i + 1], attackTick: swing, runPhase: phase, idleTicks: now.tick + phase }, power)
       const troopId = now.troopIds?.[i / stride]
-      if (art === 'legendary' && race === 'humans' && !elevation && swing >= power.impactTick && frame === 0) frame = lyingFrame
+      if (art === 'legendary' && race === 'humans' && !elevation && idleSince === undefined && swing >= power.impactTick && frame === standFrame) frame = lyingFrame
       if (art === 'legendary' && race === 'demons' && phase >= 0 && idleSince === undefined) frame = Math.floor(phase / 3)
       if ((victory || now.awaitingRaid) && !elevation && phase < 0 && swing === -1 && troopId !== undefined) {
         frame = relaxedFrame(frame, now.rests?.[i / stride])

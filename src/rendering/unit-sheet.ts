@@ -4,7 +4,7 @@ import { projection, rest } from '../world-core.ts'
 import { actionFrame, unitArt, type Power, type UnitArt, type UnitCatalog, type UnitSlot } from '../content/units.ts'
 import { wizardFrame } from './wizard-frame.ts'
 import { portraitSize } from './portrait-size.ts'
-import { directions, idleFrame, troopFrames } from './troop.ts'
+import { directions, idleFrame, standFrame, troopFrames } from './troop.ts'
 
 export const unitPageWidth = 4096
 export const unitViews = 8
@@ -88,11 +88,11 @@ export function unitAttackFrame(power: Power, tick: number) {
   const contact = actionFrame(power)
   const age = tick - contact
   if (age < 0) return tick < contact / 2 ? 4 : 5
-  return age < 3 ? 6 : age < 7 ? 7 : 0
+  return age < 3 ? 6 : age < 7 ? 7 : standFrame
 }
 
 export function relaxedFrame(frame: number, pose: number | undefined): number {
-  if (frame < 8) return frame
+  if (frame < standFrame) return frame
   return pose === rest.lie ? lyingFrame : pose === rest.sit ? seatedFrame : frame
 }
 

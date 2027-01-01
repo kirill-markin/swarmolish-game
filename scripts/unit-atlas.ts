@@ -2,7 +2,9 @@ import { fileURLToPath } from 'node:url'
 import { writeFile } from 'node:fs/promises'
 import sharp, { type Sharp } from 'sharp'
 import { packClose } from './pack-close.ts'
-import type { UnitCatalog, UnitArt } from '../src/content/units.ts'
+import { unit as slot, unitFor, type UnitCatalog, type UnitArt } from '../src/content/units.ts'
+import { bottomRows, contactInk, contactStrip } from '../src/rendering/contact.ts'
+import { sentryTransform, unitTransforms } from '../src/rendering/unit-effects.ts'
 import { paintUnitShadows } from './unit-shadows.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 import { figureColumn } from '../src/rendering/portrait-size.ts'
@@ -67,6 +69,26 @@ async function strip(crop: Sharp, size: number, columns: number) {
   return canvas
 }
 
+function unitSource(race: UnitCatalog['race'], name: string) {
+  const path = name.toLowerCase().replaceAll(' ', '-')
+  return sharp(fileURLToPath(new URL(`../art/units/${race}-${path}.png`, import.meta.url)))
+}
+
+export async function standingArchers(race: UnitCatalog['race']) {
+  const source = unitSource(race, unitFor(race, slot.archer).name)
+  const { height: side } = await source.metadata()
+  const size = Math.round(poseHeight[race].archer * cell / referenceHeight * closeScale * unitTransforms[sentryTransform][1] / 2) * 2
+  const feet = Math.round(size * baseline / cell)
+  // Clockwise atlas views in wall slot order: southwest, southeast, northeast, northwest.
+  return Promise.all([3, 1, 7, 5].map(async view => {
+    const column = columns + views[facing[view]].stand
+    const pose = source.clone().extract({ left: column * side, top: 0, width: side, height: side })
+    const canvas = await strip(pose.flop(facesWest(view)), size, 1)
+    if (view >= 5) contactStrip(canvas.getContext('2d')!, bottomRows(canvas), 0, 0, { thickness: 5, ink: contactInk }, (_, row) => row >= feet - 7)
+    return { canvas, feet }
+  }))
+}
+
 function paint(ctx: OffscreenCanvasRenderingContext2D, race: UnitCatalog['race'], art: UnitArt, source: OffscreenCanvas, idle: readonly OffscreenCanvas[], scale: number, band: UnitBand) {
   const { width, height, feet } = unitFrame(art, 0, 0)
   const fixed = race === 'humans' && (art === 'engineer' || art === 'flier' || art === 'legendary')
@@ -119,8 +141,7 @@ export async function unitAtlas({ race, order }: UnitCatalog, output: URL, save:
   for (const { art, name } of order) {
     const { width } = unitFrame(art, 0, 0)
     const row = figureColumn[art]
-    const path = name.toLowerCase().replaceAll(' ', '-')
-    const unit = sharp(fileURLToPath(new URL(`../art/units/${race}-${path}.png`, import.meta.url)))
+    const unit = unitSource(race, name)
     const { width: sourceWidth, height: side, hasAlpha } = await unit.metadata()
     if (sourceWidth !== (columns + idleColumns) * side || !hasAlpha) {
       throw new RangeError(`Invalid ${race} ${name} strip. Expected ${columns + idleColumns} transparent square cells.`)

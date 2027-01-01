@@ -1,7 +1,7 @@
 import { bottomRows, contactStrip } from '../src/rendering/contact.ts'
 import { defenseShadows } from '../src/rendering/shadows.ts'
 import { defenseShadow } from './structure-shadows.ts'
-import type { Race } from '../src/content/races.ts'
+import type { artwork } from './art.ts'
 import { materialRecipes } from '../src/content/materials.ts'
 import { cityTile, gatePanel, parapetTile } from '../src/rendering/city-art.ts'
 import { crack, fragment, rubbleContact } from '../src/rendering/damage.ts'
@@ -10,7 +10,7 @@ import type { Brush } from '../src/rendering/masonry.ts'
 import { pixels, random } from '../src/rendering/pixels.ts'
 import { gateHeight, rampartFrames, rubble, straightTile, wallSlope, wallTile } from '../src/rendering/rampart.ts'
 import { closeScale as scale } from '../src/rendering/unit-sheet.ts'
-import { parapet, placeGuard, wallGuards } from './parapet.ts'
+import { parapet, placeGuard } from './parapet.ts'
 import type { ArchitectureFrame } from './architecture.ts'
 import { registerSpan } from './architecture-offsets.ts'
 
@@ -27,8 +27,7 @@ function breakApart(tile: Brush, tier: number, phase: number) {
   }
 }
 
-export function* defenseArt(walls: CanvasImageSource, race: Race) {
-  const guards = wallGuards(walls, cell)
+export function* defenseArt({ race, walls, guards }: Awaited<ReturnType<typeof artwork>>) {
   const panels: ArchitectureFrame[] = []
   const shadows: ArchitectureFrame[] = []
   for (const [tier, material] of materialRecipes.entries()) {
@@ -80,7 +79,7 @@ export function* defenseArt(walls: CanvasImageSource, race: Race) {
           brush.ctx.clearRect((30 + x) * scale, 0, 4 * scale, (y - 16) * scale)
         }
       }
-      if (guard) placeGuard(brush.ctx, race, material, slot - 4, guard)
+      if (guard) placeGuard(brush.ctx, slot - 4, guard)
       return brush.canvas
     }
     const fort: ArchitectureFrame[] = []

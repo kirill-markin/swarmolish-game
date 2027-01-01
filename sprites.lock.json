@@ -1,6 +1,6 @@
 {
-  "inputs": "3cccc7f06758cdf0becbe62174e076f76fb6128687c77191790323fe2e8d0c13",
-  "manifest": "706fabcf2b369010c96e93264913dcbbba61484cf28d6d7691b3e0a4a4e62964",
+  "inputs": "cb5dcfd36549a362437666274f0dfcc227ba86f421bfd16f031e79a2760bf75b",
+  "manifest": "6f96c3bed8be33a7b17fce3369636fb7835ec7b352e7395f11f136ef614513ae",
   "sources": {
     "art/architecture/demons-civilian.png": "31120c5eeab653195cd4f9a2973f8998889270261302b0f5d847060c9b43e4ae",
     "art/architecture/demons-props.png": "aaea166ce67d123351c92323f495576382d451dd224693e32471e90777fcab3d",
@@ -8,6 +8,7 @@
     "art/architecture/demons-sculptures.png": "8fa329dfb899eb8cf59e0331820cdff70b7af005991843ddded66e692d385c50",
     "art/architecture/demons-sites.png": "8d069843f63c5be96c4ef8c814042cb9704f3749184fbd1cab0966d3c1f7be09",
     "art/architecture/demons-walls.png": "90404f99beec7aed6882babd0c1d464ead7270de987b059ae4cdcc5b80b67c30",
+    "art/architecture/gateposts.png": "38d94e5029a530a9bd5aa94962afadbdb37cf0704bdf8018898f583648e681eb",
     "art/architecture/humans-civilian.png": "62e92079cd6e8d8f4e5e4efc8d08288f4ad9e7f026123ca7c1e9af5320a2a54d",
     "art/architecture/humans-props.png": "9113752d3e0f2e823fe58123946812aca44d8e8bb19ac1bd1253839de49872c9",
     "art/architecture/humans-ruins.png": "42e61993ac6ce03bd521e825aad134de2cf0618bb7be87148790867dc68f2c3c",

@@ -4,7 +4,7 @@ import { atlasWidth, siteHeight } from './sheet.ts'
 import { vanishTop } from './vanish.ts'
 
 // Twelve columns below the third outpost strip, clear of the vanish frames on its right.
-// Four faces, two freestanding towers and two pairs of gate poses, each with three damage stages.
+// Four faces, two single gateposts and two pairs of gateposts seen from either side, each with three damage stages.
 export const cityGate = 6
 const stride = (cityGate + 4) * 3
 const origin = 2 * atlasWidth / 3

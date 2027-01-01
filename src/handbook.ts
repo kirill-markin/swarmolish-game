@@ -249,12 +249,12 @@ function defenseInfo(index: number, { level, snapshot }: HandbookContext) {
   }
   if (!cityWall || !snapshot.cityWall) throw new RangeError(`Missing city defense ${index}`)
   const slot = index - keepCount
-  const { gate, post, archer, straight, maxHp, material, zones } = citySections(cityWall)[slot]
+  const { gate, post, maxHp, material, zones } = citySections(cityWall)[slot]
   const { hp, open, breached, access } = snapshot.cityWall
   return {
     name: zones & outwork ? gate ? text.outpostGate : post ? text.outpostArchers : text.outpostWall
-      : archer || (cityWall.bastion && post && straight) ? text.wallArchers
-      : !(zones & outside) ? gate ? text.wardGate : text.wardWall : gate === 'main' ? text.mainGate : gate ? text.sideGate : post ? text.wallTower : text.cityWall,
+      : post && !gate ? text.wallArchers
+      : !(zones & outside) ? gate ? text.wardGate : text.wardWall : gate === 'main' ? text.mainGate : gate ? text.sideGate : text.cityWall,
     gate: !!gate, open: open[slot], breached: access === undefined ? breached : (access & zones) === zones, hp: hp[slot], max: maxHp,
     material, garrison: post && cityWall.garrison,
   }

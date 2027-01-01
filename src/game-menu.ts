@@ -171,9 +171,7 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
   }
 
   function showVictory(stats: KingdomStats, settlements: number, resume: () => void) {
-    const victory = document.querySelector<HTMLDialogElement>('#campaign-victory')!
-    victory.onclose = resume
-    showCampaignVictory(victory, stats, settlements, showResetConfirmation)
+    showCampaignVictory(stats, settlements, showResetConfirmation, resume)
   }
 
   return { show, showVictory }

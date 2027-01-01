@@ -1,5 +1,7 @@
-import { advanceRun, keepOverhang, projection, radius, productionDoor, stride } from '../world-core.ts'
+import { advanceRun, keepOverhang, projection, radius, productionDoor, rest, stride } from '../world-core.ts'
 import { citySectionAt, citySections, insideCity } from '../city-wall.ts'
+import { fortGeometry } from '../fort.ts'
+import { mix } from '../generation/campaign-base.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
 import { squareKind } from '../generation/settlement-squares.ts'
 import { marchAngle } from './march.ts'
@@ -9,6 +11,7 @@ import type { BattleInput } from './battle-input.ts'
 import type { District } from './civilians.ts'
 import { createGrid } from './grid.ts'
 import { raidEntrance } from './raid.ts'
+import { isClearing } from './worker-protocol.ts'
 import { actionFrame, boundFlightBowStep, choosePower, noTarget, powerCycle, pursuitRange, reachesAir, recordRelease, retreating, saveCycles, searchPowers, strikesInFlight, windingUp, type PowerCycle } from './powers.ts'
 import { blockedLanding, coincidentRetreatTurns, landingSearch, retreatAxis, turns, type ActionRange, type ActionRoute, type Landing, type Post, type navigation } from './navigation.ts'
 import type { SettlementUnit } from '../content/creatures.ts'
@@ -51,6 +54,49 @@ type ClearOfEnemies = (x: number, y: number, size: number, self: GuardSnapshot) 
 
 type GuardState = { -readonly [Key in keyof GuardSnapshot]: GuardSnapshot[Key] }
 
+const outward = { ne: -Math.PI / 4, se: Math.PI / 4, sw: 3 * Math.PI / 4, nw: -3 * Math.PI / 4 }
+
+function postFacings({ cityWall, fort, buildings, terrain, guards }: BattleInput): (number | undefined)[] {
+  const entrances = cityWall?.bastion ? citySections(cityWall).filter(w => w.gate)
+    : cityWall?.gates.map(index => citySectionAt(cityWall, index)) ?? []
+  if (cityWall?.outwork && !cityWall.bastion) {
+    for (const index of cityWall.outwork.gates) entrances.push(citySectionAt(cityWall.outwork, index))
+  }
+  const gates = entrances.map(({ x, y, side }) => ({ x, y, facing: outward[side] }))
+  if (fort && terrain?.streets) {
+    const facing = !fortGeometry(fort).diagonal ? Math.PI / 2
+      : fort.gate.x > buildings[fort.keep].x ? outward.se : outward.sw
+    gates.push({ ...fort.gate, facing })
+  }
+  const drillGrounds = terrain?.streets?.filter(s => squareKind(s) === 'parade')
+  return guards.map(home => {
+    if (home.reserveFor !== undefined || home.patrol) return
+    let nearest = 84 ** 2
+    let facing: number | undefined
+    for (const gate of gates) {
+      const distance = (gate.x - home.x) ** 2 + (gate.y - home.y) ** 2
+      if (distance < nearest) {
+        nearest = distance
+        facing = gate.facing
+      }
+    }
+    if (facing !== undefined) return facing
+    const square = drillGrounds?.find(s => distanceToSegmentSquared(home, s.a, s.b) <= s.radius ** 2)
+    if (square) {
+      const { a, b } = square
+      const dx = b.x - a.x, dy = b.y - a.y
+      const side = dx * (home.y - a.y) > dy * (home.x - a.x) ? 1 : -1
+      return Math.atan2(-side * dx, side * dy)
+    }
+    const yard = cityWall?.outwork
+    if (yard && insideCity(yard, home.x, home.y, 0)) return Math.atan2(yard.center.y - home.y, yard.center.x - home.x)
+  })
+}
+
+function idleFacing(seed: number, index: number, tick: number): number {
+  return (mix(seed ^ Math.imul(index + 1, 379) ^ tick) / 2 ** 31 - 1) * Math.PI
+}
+
 function guardState({ x, y, creature, reserveFor }: GuardHome, spawnedAt: number): GuardState {
   const hp = reserveFor === undefined || spawnedAt > 0 ? creature.body.maxHp : 0
   return { x, y, hp, spawnedAt, facing: Math.PI / 2, runPhase: -1, attackTick: -1, idleTicks: 0,
@@ -74,7 +120,15 @@ export function withRecruitSlots(level: BattleInput): BattleInput {
 
 export function createGuards(level: BattleInput, hp: readonly number[], grid: ReturnType<typeof createGrid>,
   clearOfEnemies: ClearOfEnemies, releaseTarget: (target: number) => void) {
-  const guards = level.guards.map(home => guardState(home, 0))
+  const postFacing = postFacings(level)
+  const raidOpening = isClearing(level)
+  const guards = level.guards.map((home, index) => {
+    const guard = guardState(home, 0)
+    if (!raidOpening && guard.hp && !home.patrol && home.creature.art !== 'legendary') {
+      guard.facing = postFacing[index] ?? idleFacing(level.seed, index, 0)
+    }
+    return guard
+  })
   const { settlement } = level.unitSpecs
   // Keep the normal post allowance for detours around obstacles at the edge of the fight.
   const mobilized = settlement.map(spec => canAttack(spec.powers) ? {
@@ -96,18 +150,6 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
   const gate = level.fort?.moat && level.fort.gate
   const sentries = level.guards.map((home, k) =>
     !!gate && Math.hypot(home.x - gate.x, home.y - gate.y) <= settlement[k].behavior.aggro)
-  const { cityWall } = level
-  const entrances: Point[] = cityWall?.bastion ? citySections(cityWall).filter(w => w.gate)
-    : cityWall?.gates.map(index => citySectionAt(cityWall, index)) ?? []
-  if (cityWall?.outwork && !cityWall.bastion) {
-    for (const index of cityWall.outwork.gates) entrances.push(citySectionAt(cityWall.outwork, index))
-  }
-  if (level.fort && level.terrain?.streets) entrances.push(level.fort.gate)
-  const drillGrounds = level.terrain?.streets?.filter(s => squareKind(s) === 'parade')
-  const fixedPosts = level.guards.map(home => home.reserveFor === undefined && !home.patrol
-    && ((cityWall?.outwork && insideCity(cityWall.outwork, home.x, home.y, 0))
-      || entrances.some(p => Math.hypot(p.x - home.x, p.y - home.y) < 84)
-      || drillGrounds?.some(s => distanceToSegmentSquared(home, s.a, s.b) <= s.radius ** 2)))
   const restUntil = new Int32Array(guards.length)
   const marchFacing = new Float64Array(guards.length).fill(NaN)
   const turnTicks = new Int8Array(guards.length)
@@ -392,7 +434,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
   }
 
   return {
-    guards, mobilized, locked, backing, landings, mixedPowers, patrolEnds, activities, sentries, fixedPosts, blockedExit, recruitPosts,
+    guards, mobilized, locked, backing, landings, mixedPowers, patrolEnds, activities, sentries, postFacing, blockedExit, recruitPosts,
     restUntil, marchFacing, turnTicks,
     recruitDoor: (tower: number) => reserves.get(tower)!.door,
     get occupancy() { return active.length ? occupancy ??= indexGuards() : undefined },
@@ -754,7 +796,13 @@ export function advanceGuards(
       if (!assigned) continue
       destination = assigned
     }
-    const wandering = !colossal && !recruit && !goal && !home.patrol && !state.fixedPosts[k] && !g.airborne
+    const watch = state.postFacing[k]
+    if (watch !== undefined && !goal && !colossal && !g.airborne && g.x === home.x && g.y === home.y) {
+      g.facing = watch
+      state.marchFacing[k] = NaN
+      continue
+    }
+    const wandering = !colossal && !recruit && !goal && !home.patrol && watch === undefined && !g.airborne
     if (wandering && tick < state.restUntil[k]) continue
     const distanceHome = wandering ? Math.hypot(home.x - g.x, home.y - g.y) : Infinity
     const nearby = distanceHome < 32 && visible(g, home.x, home.y)
@@ -762,7 +810,12 @@ export function advanceGuards(
     if (nearby && !attackers && !state.sentries[k] && distanceHome <= idleRadius + 1) {
       let activity = state.activities[k]
       if (!activity || tick >= activity.until) {
+        const previous = activity
         activity = state.activities[k] = nextActivity(home, g, k + 1, tick, activity, 'guard')
+        if (previous && !activity.walk && activity.pose === rest.stand && activity.start === tick) {
+          g.facing = idleFacing(level.seed, k, tick)
+          state.marchFacing[k] = NaN
+        }
       }
       g.rest = restPose(activity, tick)
       if (!activity.walk || tick < activity.start || (tick > activity.start && phase < 0)) continue

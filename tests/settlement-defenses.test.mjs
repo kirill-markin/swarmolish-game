@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { citySectionAt } from '../src/city-wall.ts'
 import { settlementUnit } from '../src/content/creatures.ts'
 import { unit } from '../src/content/units.ts'
 import { materialId } from '../src/content/materials.ts'
@@ -19,6 +20,22 @@ function resume(level, battle) {
   restored.restore(structuredClone(battle.save()))
   return restored
 }
+
+test('a gate guard resumes watching the approach after pursuing an attacker inside the walls', () => {
+  const cityWall = { center: { x: 0, y: 0 }, columns: 10, rows: 10, profile: 3, gates: [35], posts: [],
+    material: materialId.stone, maxHp: 12, gateMaxHp: 2 }
+  const gate = citySectionAt(cityWall, 35)
+  const home = { x: gate.x + 20, y: gate.y + 45, creature: settlementUnit('humans', unit.infantry) }
+  const battle = createHorde({ ...town, cityWall, guards: [home] }, 1)
+  battle.barriers.damage(gate.index, cityWall.gateMaxHp, undefined, assert.fail)
+  battle.select(unit.infantry)
+  assert.ok(battle.spawn({ x: home.x + 62, y: home.y + 4 }))
+  const pursuing = advance(battle, 7).guards[0]
+  assert.ok(pursuing.x > home.x && Math.cos(pursuing.facing) > 0)
+  battle.recallAll()
+  const guard = advance(battle, 30).guards[0]
+  assert.deepEqual([guard.x, guard.y, guard.facing], [home.x, home.y, -3 * Math.PI / 4])
+})
 
 test('a patrol responds far from its starting post and resumes the same leg after a reload', () => {
   const patrol = [{ x: 0, y: 0 }, { x: 60, y: 0 }, { x: 230, y: 0 }, { x: 400, y: 0 },

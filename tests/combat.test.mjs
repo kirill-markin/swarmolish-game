@@ -49,7 +49,7 @@ import { createStrays } from '../src/rendering/strays.ts'
 import { direction, directions } from '../src/rendering/troop.ts'
 import { nextActivity } from '../src/simulation/idle.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
-import { healthBarTicks, isVictory, levelViewport, projection, recruitDoor, stepMs, stride, summonTicks, troopSpacing } from '../src/world.ts'
+import { healthBarTicks, isVictory, levelViewport, projection, recruitDoor, rest, stepMs, stride, summonTicks, troopSpacing } from '../src/world.ts'
 
 function hutBattle() {
   return { ...firstBattle(42, 4), buildings: generateLevel(42, 1).buildings, guards: [] }
@@ -2556,13 +2556,14 @@ test('Peasants enter in a loose crowd on the western trail and both sides face d
   assert.equal(mirrored.size, 70)
 })
 
-test('crowded Peasants hold their facing when an idle walk is blocked', () => {
+test('idle Peasants can look around when standing but hold their facing when a walk is blocked', () => {
   const level = { ...firstBattle(42, 4), number: 2 }
   const battle = createHorde(level, 1)
   let previous = battle.snapshot()
   const activities = []
   const blockedUntil = level.guards.map(() => 0)
-  let resumed = false
+  assert.ok(new Set(previous.guards.map(g => direction(g.facing))).size > 1)
+  let resumed = false, turned = false
   for (let tick = 1; tick <= 600; tick++) {
     battle.advance()
     const current = battle.snapshot()
@@ -2571,10 +2572,12 @@ test('crowded Peasants hold their facing when an idle walk is blocked', () => {
       if (!activities[k] || tick >= activities[k].until) {
         activities[k] = nextActivity(level.guards[k], last, k + 1, tick, activities[k], 'guard')
       }
-      const { walk: goal, start } = activities[k]
+      const { walk: goal, start, pose } = activities[k]
       if (!goal || tick < start) {
         assert.equal(g.runPhase, -1)
-        assert.equal(g.facing, last.facing)
+        if (!goal && start === tick && pose === rest.stand) {
+          if (direction(g.facing) !== direction(last.facing)) turned = true
+        } else assert.equal(g.facing, last.facing)
         continue
       }
       const dx = goal.x - last.x, dy = goal.y - last.y
@@ -2590,6 +2593,7 @@ test('crowded Peasants hold their facing when an idle walk is blocked', () => {
     previous = current
   }
   assert.ok(resumed)
+  assert.ok(turned)
 })
 
 test('spells use world coordinates and one clock across empty land, captured districts and reload', { timeout: 5000 }, async t => {

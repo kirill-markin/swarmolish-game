@@ -752,7 +752,12 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       const falling = pose >= firstDeathPose && pose < summonTransform(0)
       const summoning = pose >= summonTransform(0) && pose < shadowTransform
       if (elevation > 0 && (pose === 0 || summoning) && frame >= standFrame) frame = animate ? hoverFrame(art, race, now.tick + extraTicks, target ?? 0) : 0
-      const tile = unitFrame(art, d, frame)
+      let tile = unitFrame(art, d, frame)
+      // Straight Judge flights use the raised standing wings at the top of the beat.
+      if (art === 'legendary' && race === 'humans' && (tile.band.first === 2 || tile.band.first === 6)
+        && (frame === 2 || frame === 0 && (!animate || !elevation))) {
+        tile = unitFrame(art, d, standFrame)
+      }
       const page = Number(race === 'demons')
       const [width, height, shear] = unitTransforms[pose]
       const left = snap(x - tile.left * width - tile.feet * shear)

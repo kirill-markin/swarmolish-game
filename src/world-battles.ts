@@ -1,5 +1,5 @@
 import { engagementRadius } from './simulation/engagement.ts'
-import type { Kingdom, Location } from './generation/campaign.ts'
+import type { GuardianParcel, Kingdom, Location } from './generation/campaign.ts'
 import type { SiteInspection } from './input/brush.ts'
 import type { createStrays } from './rendering/strays.ts'
 import type { createScene } from './rendering/scene.ts'
@@ -49,7 +49,7 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
   const layers = new Map<number, ReturnType<Scene['district']>>()
   let wanted: Location[] = []
   let active: Battle[] = []
-  let guardians: { site: Location, contains: (x: number, y: number) => boolean }[] = []
+  let guardians: { site: Location, parcel: GuardianParcel }[] = []
   let occupied: number[] | undefined
   let visible = 0
   let watching = false
@@ -229,8 +229,8 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
     const previous = occupied
     if (!guardians.length && !previous?.length) return
     const sites: number[] = []
-    for (const { site, contains } of guardians) {
-      if (!owned.has(site.id) && strays.occupies(site, contains)) sites.push(site.id)
+    for (const { site, parcel } of guardians) {
+      if (!owned.has(site.id) && strays.occupies(site, parcel)) sites.push(site.id)
     }
     if (previous?.length === sites.length && sites.every(id => previous.includes(id))) return
     occupied = sites
@@ -277,7 +277,7 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
     send({ type: 'region', sites, add, sessionId: session, revision, visible })
     guardians = ready.flatMap(({ site }) => {
       const parcel = owned.has(site.id) ? undefined : world.guardianParcel(site)
-      return parcel ? [{ site, contains: parcel.contains }] : []
+      return parcel ? [{ site, parcel }] : []
     })
     observeGuardians()
     connected = true

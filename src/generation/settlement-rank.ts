@@ -27,7 +27,7 @@ function landQuality(site: WorldSite, relief: WorldRelief, water: Waters) {
 
 export function rankSettlements(sites: readonly WorldSite[], routes: ReadonlyMap<number, ReadonlySet<WorldSite>>,
   spacing: ReadonlyMap<number, number>, relief: WorldRelief, water: Waters, ridges: readonly Ridge[]) {
-  // Negative columns are reserved for the campaign opening.
+  // Negative columns hold the reserved landmarks.
   const candidates = sites.filter(site => site.col >= 0).map(site => {
     const roads = routes.get(site.id)!.size
     const room = spacing.get(site.id)! / 2 - 144
@@ -81,7 +81,7 @@ export function rankSettlements(sites: readonly WorldSite[], routes: ReadonlyMap
   const small = new Set(ranked.filter(({ footprint }) => footprint.radius <= radii.town).map(r => r.site))
   const distanceTo = (a: WorldSite, b: WorldSite) => Math.hypot(a.x - b.x, a.y - b.y)
   const approachesTo = (site: WorldSite) => [...routes.get(site.id)!].filter(b =>
-    b.race === site.race && distanceTo(site, b) <= 3200 && small.has(b)).sort((a, b) => distanceTo(site, a) - distanceTo(site, b))
+    b.race === site.race && distanceTo(site, b) <= (site.giant ? 4300 : 3200) && small.has(b)).sort((a, b) => distanceTo(site, a) - distanceTo(site, b))
   for (const city of cities) {
     for (const fort of approachesTo(city).slice(0, 4)) outposts.add(fort)
   }
@@ -95,7 +95,7 @@ export function rankSettlements(sites: readonly WorldSite[], routes: ReadonlyMap
   }).sort((a, b) => b.score - a.score || a.site.id - b.site.id)
 
   // Keep the road graph and campaign addresses intact. Every approach fort is a settlement in its own right.
-  const limit = 3 + mix(relief.seed ^ 0x7d04) % 3
+  const limit = cities.filter(site => site.giant).length + 3 + mix(relief.seed ^ 0x7d04) % 3
   while (cities.length < limit) {
     const available = options.filter(({ site }) => cities.every(c => distanceTo(site, c) >= 14000))
     const best = available.find(({ site }) => cities.every(c => c.race !== site.race)) ?? available[0]

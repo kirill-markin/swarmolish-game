@@ -2,6 +2,7 @@ import { grandBlock } from '../city-wall.ts'
 import { identity, mix, type Location, type WorldLayout } from './campaign-base.ts'
 import { openingSize } from './opening-level.ts'
 import { maxTownCapacity, ordinaryTownCapacity, townKind } from './town.ts'
+import type { Point } from '../world.ts'
 import type { Scar } from './scars.ts'
 import type { WorldSite } from './world-network.ts'
 
@@ -12,9 +13,14 @@ const scales = {
 } as const satisfies Record<Kind, string>
 
 export const radii = { farm: 96, village: 156, town: 228, city: 300, citadel: 408, metropolis: 1368 }
-const outskirts = { farm: 72, village: 144, town: 144, city: 144, citadel: 192, metropolis: 264 }
+export const outskirts = { farm: 72, village: 144, town: 144, city: 144, citadel: 192, metropolis: 264 }
 export const approachMargin = 96
 export const metropolisCapacity = 320
+export const regionalCapacity = 450
+export const giantCapacity = 650
+export const giantRadius = 1944
+export const giantReserve = giantRadius + outskirts.metropolis + approachMargin
+export const giantSide = 2 * giantReserve
 
 export function metropolisSize(layout: WorldLayout) {
   const radius = layout >= 6 ? radii.metropolis : 1128
@@ -24,6 +30,15 @@ export function metropolisSize(layout: WorldLayout) {
     block: layout >= 6 ? grandBlock : [42, 40] as const,
     aspects: layout >= 6 ? 6 : 5,
   }
+}
+
+export function cityCapacity(site: WorldSite) {
+  return site.giant ? giantCapacity : site.landmark ? regionalCapacity : metropolisCapacity
+}
+
+export function inDistrict(site: WorldSite, p: Point, margin: number) {
+  if (!site.giant || p.x ** 2 + p.y ** 2 <= (radii.metropolis + outskirts.metropolis - margin) ** 2) return true
+  return site.wards?.some(w => (site.x + p.x - w.x) ** 2 + (site.y + p.y - w.y) ** 2 <= (w.radius - margin) ** 2)
 }
 
 export function settlement(kind: Kind) {
@@ -38,6 +53,7 @@ export function builtSite(site: WorldSite): WorldSite {
   const kind = townKind(town.level)
   const { footprint } = kind === 'Metropolis' ? site : settlement(kind)
   return { ...site, kind, footprint, race: town.race, starterVillage: undefined,
+    ...(kind !== site.kind && { giant: undefined, wards: undefined, landmark: undefined, channel: undefined }),
     outworkReserve: kind === site.kind ? site.outworkReserve : undefined }
 }
 

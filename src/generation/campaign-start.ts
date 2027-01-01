@@ -1,4 +1,5 @@
 import { mix, type WorldLayout } from './campaign-base.ts'
+import { reserveCapitals } from './capitals.ts'
 import { metropolisSize } from './settlement-size.ts'
 import { segmentDepth, worldCols, worldStep, type WorldGrid } from './world-grid.ts'
 import { drainage, waterways, worldRelief, type WaterGrid, type WorldRelief } from './world-relief.ts'
@@ -76,9 +77,12 @@ export function campaignTerrain(seed: number, layout: WorldLayout) {
     })) continue
     if (layout <= 6) return { relief, grid }
     const opening = openingSites(relief, grid, stillWater)
-    if (opening) return { relief, grid, opening }
+    if (!opening) continue
+    if (layout < 10) return { relief, grid, opening }
+    const capitals = reserveCapitals(relief, grid, stillWater)
+    if (capitals) return { relief, grid, opening, capitals }
   }
-  throw new Error(`Cannot fit the campaign opening on a large landmass for seed ${seed}`)
+  throw new Error(`Cannot fit the campaign landmarks on suitable land for seed ${seed}`)
 }
 
 // The opening sketch can precede the planner. Later crops carry its selection.

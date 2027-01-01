@@ -1,3 +1,4 @@
+import { role, type CombatRole } from '../content/combat-roles.ts'
 import type { BattleUnit } from '../content/creatures.ts'
 import { colossusStep } from '../colossus-step.ts'
 import type { Power, UnitSlot } from '../content/units.ts'
@@ -28,7 +29,7 @@ type Battle = {
   airborne: (target: number) => boolean
   frozen: (p: Point) => boolean
   heal: (target: number, amount: number) => void
-  hit: (target: number, damage: number, from: Point, kind: 'melee' | 'fire') => void
+  hit: (target: number, damage: number, from: Point, kind: 'melee' | 'fire', attacker: CombatRole) => void
   ignite: (target: number, x: number, y: number) => void
   knockBack: (target: number, from: Point, distance: number) => void
   blind: (index: number, ticks: number) => void
@@ -149,19 +150,20 @@ export function createColossi(battle: Battle) {
       })
       return
     }
+    const attacker = kind === 'judgment' || kind === 'pillar' ? role.judge : role.lord
     const quake = kind === 'quake'
     const fire = kind === 'hellfire' || kind === 'fireTrail' || kind === 'fissures'
     troops(area, source >= 0, target => {
       if ((quake || fire) && battle.airborne(target)) return
       if (quake) battle.knockBack(target, area, 35)
-      battle.hit(target, damage, area, fire ? 'fire' : 'melee')
+      battle.hit(target, damage, area, fire ? 'fire' : 'melee', attacker)
     })
     if (source >= 0) return
     if (!quake) {
       for (let i = 0; i < buildings; i++) {
         const site = battle.buildings[i]
         if (!inside(area, site, battle.sizeOf(i)) || !battle.point(i)) continue
-        battle.hit(i, damage, area, fire ? 'fire' : 'melee')
+        battle.hit(i, damage, area, fire ? 'fire' : 'melee', attacker)
         if (fire) battle.ignite(i, x, y)
       }
     }
@@ -172,7 +174,7 @@ export function createColossi(battle: Battle) {
       if (!walls.hp[i]) return false
       const p = walls.aim(i, x, y)
       const target = buildings + battle.guards.length + i
-      if (inside(area, p, battle.sizeOf(target))) battle.hit(target, area.wallDamage ?? damage, area, 'melee')
+      if (inside(area, p, battle.sizeOf(target))) battle.hit(target, area.wallDamage ?? damage, area, 'melee', attacker)
       return false
     })
   }
@@ -183,12 +185,12 @@ export function createColossi(battle: Battle) {
     const reach = 32
     for (const target of battle.nearby(source >= 0, origin, reach)) {
       if (target === battle.wizardHandle || !battle.point(target) || battle.airborne(target) || battle.sizeOf(target) > 6) continue
-      battle.hit(target, 80, origin, 'melee')
+      battle.hit(target, 80, origin, 'melee', role.lord)
     }
     if (source >= 0) return
     for (const [i, site] of battle.buildings.entries()) {
       if ((site.x - origin.x) ** 2 + (site.y - origin.y) ** 2 > (reach + battle.sizeOf(i)) ** 2) continue
-      battle.hit(i, 80, origin, 'melee')
+      battle.hit(i, 80, origin, 'melee', role.lord)
     }
   }
 

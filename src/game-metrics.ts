@@ -1,10 +1,27 @@
+import { noteAction } from './play-metrics.ts'
+import type { BrushResult } from './brush-metrics.ts'
 import type { Lesson } from './onboarding.ts'
-import type { PauseReason } from './analytics-schema.ts'
+import type { PauseReason, TrackArgs } from './analytics-schema.ts'
 import { addCount, type Counts } from './battle-counts.ts'
 
 // Only deltas from this page belong here. The saved kingdom can span many sessions.
 export function createGameMetrics(track: typeof import('./analytics.ts').track, setPlaying: typeof import('./analytics.ts').setPlaying) {
   const counts: Counts = new Map()
+  let generation = 0
+  let strokes: Extract<TrackArgs, ['brush_totals', object]>[1] | undefined
+  function brush(result: BrushResult) {
+    noteAction('draw')
+    strokes ??= { attempts: 0, durationMs: 0, summoned: 0, empty: 0, range: 0, cap: 0, cooldown: 0 }
+    strokes.attempts++
+    strokes.durationMs += result.durationMs
+    strokes.summoned += result.summoned
+    if (!result.summoned) strokes.empty++
+    if (result.range) strokes.range++
+    if (result.cap) strokes.cap++
+    if (result.cooldown) strokes.cooldown++
+    if (active === false) flush()
+  }
+
   let erased = 0
   let lesson: Lesson | undefined
   let drawn = false
@@ -23,6 +40,10 @@ export function createGameMetrics(track: typeof import('./analytics.ts').track, 
   }
 
   function flush() {
+    if (strokes) {
+      track('brush_totals', strokes)
+      strokes = undefined
+    }
     if (erased) {
       track('troops_erased', { count: erased })
       erased = 0
@@ -74,6 +95,8 @@ export function createGameMetrics(track: typeof import('./analytics.ts').track, 
   }
 
   function reset() {
+    generation++
+    strokes = undefined
     erased = 0
     if (lesson) track('lesson_started', { lesson })
     counts.clear()
@@ -95,5 +118,12 @@ export function createGameMetrics(track: typeof import('./analytics.ts').track, 
     previous = time
   }
 
-  return { observe, ready, playing, frame, flush, reset, showLesson, erase(count: number) { erased += count } }
+  return {
+    observe, ready, playing, frame, flush, reset, showLesson, brush,
+    get generation() { return generation },
+    erase(count: number) {
+      noteAction('erase')
+      erased += count
+    },
+  }
 }

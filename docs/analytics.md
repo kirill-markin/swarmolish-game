@@ -17,7 +17,7 @@ Choose the [read-only tool](analytics-reports.md) by question.
 The [D1 migration](../migrations/0001_analytics.sql) defines `events` and the per-session `openings` view. Each row has a unique event UUID, schema version, event type, JSON properties, client occurrence time and server receipt time in Unix milliseconds. Use occurrence time for play order and receipt time for legacy expiry. Client data is untrusted. Treat counts as estimates, especially for short visits, offline play and slow launches.
 
 - A random player ID persists in the browser's storage partition. Each load with sharing enabled or new opt-in starts a session. A campaign ID survives reloads until reset, import or opt-out. Clearing storage or switching browser, device or embed can create a new player. [Save files](save-files.md) contain none of these IDs. Restoring a campaign is distinct from returning on a later day.
-- Each event carries platform, build revision, approximate device class and source. Use short channel labels such as `?utm_source=reddit`. Otherwise the client categorizes known referrers or uses the distribution channel. Never use a personal identifier in a campaign link.
+- Each event carries platform, build revision, approximate device class and source. Use short labels such as `?utm_source=reddit&utm_medium=social&utm_campaign=playtest&utm_content=clip_a`. Without a valid source, the client categorizes known referrers or uses the distribution channel. From v7, the opening also stores medium, marketing campaign and content as lowercase ASCII letters, digits, underscores or hyphens (up to 40 characters). Invalid or missing tags become empty strings. Never use a personal identifier in a campaign link. The marketing tag is separate from the saved game’s random `campaign_id`.
 - From schema v3, [`collection_mode`](../migrations/0003_collection_mode.sql) records how sharing was enabled for that event. `explicit` means the player opted in through the welcome dialog or Settings, including a remembered choice. `automatic` means the regional default applied. Versions 1 and 2 have `unknown`. Standard reports pool all modes. Group or filter events by mode when needed. A mode can change across sessions and does not establish a player's location.
 - From [schema v4](../migrations/0004_playtest_telemetry.sql), `event_seq` starts at 1 per session and increases before queuing each event. Use it for within-session order. Retries preserve it. The [delivery report](../reports/delivery.sql) detects gaps up to the last received number. It cannot detect missing tails or whole sessions. Earlier events have no sequence number.
 - From v5, [activity timers](../src/analytics-time.ts) measure focused time. Menu time and simulation time are independent. Idle time starts after 60 seconds without keyboard, pointer or wheel input and can overlap either. Focus return restarts the 60 seconds. Never add idle to the other counters or treat it as proof someone left.
@@ -37,11 +37,16 @@ See the [shared schema](../src/analytics-schema.ts) for allowed properties and v
 
 | Event | What counts |
 | --- | --- |
-| `game_opened` | Session start stamped with page load time. `returning` means a stored campaign was loaded, even just after a reset. `imported` identifies imported campaigns. |
+| `game_opened` | Session start stamped with page load time. `returning` means a stored campaign was loaded, even just after a reset. `imported` identifies imported campaigns. V7 includes the session’s starting faction and marketing tags. |
 | `campaign_reset` | A successful reset from Settings or defeat, recorded under the old campaign before reload. The next campaign gets a new ID. |
-| `session_snapshot` | Last observed screen, lesson, settlements owned, upgrade points and whether a quest is tracked. Quests uses `journal`. Other Journal tabs use their own keys. |
+| `session_snapshot` | Last observed screen, lesson, settlements owned, upgrade points and whether a quest is tracked. Quests uses `journal`. Other Journal tabs use their own keys. V7 also stores the latest observed action category, including camera use, drawing or a blocked command. |
 | `game_ready` | Milliseconds from page load until the battle first accepts input. |
 | `army_drawn` | First observed summon in the session. |
+| `brush_totals` | Completed or interrupted troop strokes, total duration, summons and empty strokes. A stroke can hit range, capacity and cooldown limits and still place troops. [Delayed placements](../src/brush-metrics.ts) count toward their original stroke. |
+| `action_totals` | [Counters](../src/play-metrics.ts) for wizard requests, unreachable routes, stop limits, blocked spell actions and clicks on unaffordable upgrades. A click may just open details. |
+| `tool_selected` | Manual hotbar, keyboard, picker or map selection. Units use `unit:<contentId>`. Automatic choices and empty slots are excluded. |
+| `wizard_order` | A route was accepted, appended, replaced or cleared, or the wizard reached one stop. A superseded request can have no outcome. |
+| `control_used` | First observed keydown or pointer press for each input method in a session. No key values or positions. Methods can overlap. |
 | `building_destroyed` | First observed building destruction in the session. |
 | `lesson_started` | A tutorial step is shown or already active when sharing begins. Repainting the same hint does not count. |
 | `lesson_timing` | On completion or skip of an observed step, report focused, unrelated menu and idle milliseconds. Upgrade and quest steps each allow their own Journal tab. Other tabs count as time away. |
@@ -51,10 +56,10 @@ See the [shared schema](../src/analytics-schema.ts) for allowed properties and v
 | `settlement_progress` | Remaining and total buildings (including towers) and living defenders in each active battle in the sampled frame. Defender counts can increase with recruitment. |
 | `settlement_attempt_ended` | Capture means victory. An alarm ending after 120 simulated seconds without hostility counts as retreat if the site survives. Another alarm starts a retry. The [attempts report](../reports/attempts.sql) leaves unmatched starts unfinished. |
 | `settlement_captured` | Site, kind, current difficulty (zero means unrated), points earned and new balance. |
-| `upgrade_purchased` | Confirmed purchase with upgrade type, reward and cost. |
+| `upgrade_purchased` | Confirmed purchase with upgrade type, reward and cost. V7 includes the remaining balance after each item in a batch. |
 | `spell_cast` | The simulation accepts a cast. |
 | `wizard_died` | Wizard death and number of settlements owned at death. |
-| `combat_totals` | Summons, losses, hits, kills and buildings destroyed since the last flush. Sum deltas, never saved kingdom totals. |
+| `combat_totals` | Summons, losses, hits, kills and buildings destroyed since the last flush. Sum deltas, never saved kingdom totals. V7 adds `damage` (HP removed by strikes on defenders, buildings or walls) and `kills` (defender killing blows) by attacking troop. `killed` counts victims. Unattributed strikes including spells use `other`. Excludes civilians and passive collapse. |
 | `troops_erased` | Number of troops removed by the eraser since the last flush, including troops outside settlements. |
 | `camera_activity` | Counts of manual pan and zoom gestures and crossings into overview since the last flush. Excludes automatic flights and coordinates. |
 | `performance_sample` | Frames, elapsed milliseconds and FPS per 30 seconds of play or on pause. V5 includes short intervals, counts gaps strictly over 50 ms and records the longest in rounded milliseconds. |

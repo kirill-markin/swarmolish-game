@@ -9,24 +9,20 @@ import { wallDepthLimit, wallSlope } from './rampart.ts'
 import type { createDefenses } from './defenses.ts'
 import type { BattleBar, DamageGroup } from './combat-labels.ts'
 import { biomeFor } from '../content/biomes.ts'
-import { backgroundDepth, composeFrame, type DistrictFrame, type SceneFrame } from './frame.ts'
+import { backgroundDepth, composeFrame, depthMargin, exposed, neutral, reinforced, untinted, type DistrictFrame, type SceneFrame } from './frame.ts'
 import type { OpenCountry } from './strays.ts'
 import type { Race } from '../content/races.ts'
 import { armyUnit, unitCatalogs, unitFor, type Power, type UnitArt, type UnitSlot } from '../content/units.ts'
 import { bombard } from '../content/bombard.ts'
-import { bolt } from '../content/buildings.ts'
 import type { Site } from './site-art.ts'
-import { boulderX, spineX, spineSize } from './magic-tiles.ts'
-import { blast, fireArrow, fireTile, pulse, pulseTile } from './abilities.ts'
+import { blast } from './abilities.ts'
 import type * as BattleUi from '../later-battle-ui.ts'
 import {
-  abilityY, atlasWidth, badgeSize, badgeTile, boltTiles, landscapeY, siteSails,
+  abilityY, atlasWidth, badgeSize, badgeTile, landscapeY, siteSails,
   type Badge,
 } from './sheet.ts'
-import { shellX, towerY } from './bombard.ts'
-import { arrowSize, arrowY, shotDirection } from './archer.ts'
 import { archer, faction, infantry, troop, type Faction, type SettlementUnit } from '../content/creatures.ts'
-import { deathPoseStride, deathStride, deathTicks, deflectionTicks, effectTicks, guardStrike, healthBarTicks, isVictory, passingPosition, projection, stepMs, stride, summonTicks, unitElevation, vanishTicks, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
+import { deathPoseStride, deathStride, deathTicks, effectTicks, guardStrike, healthBarTicks, isVictory, passingPosition, projection, stepMs, stride, summonTicks, unitElevation, vanishTicks, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
 import { direction, directions, standFrame, tile } from './troop.ts'
 import { impact } from './soldier.ts'
 import { damageStage } from './damage.ts'
@@ -61,13 +57,7 @@ const stripRows = 256
 
 // A visible sprite can have its feet outside the viewport. Keep those rows distinct.
 const troopMargin = 184
-// Include the airborne Judge at full summon height, and its offset shadow.
-const depthMargin = 336
 const firstDeathPose = deathTransform(0, 0)
-const untinted = -1
-const exposed = 2
-const neutral = 3
-const reinforced = 4
 const transforms = unitTransforms.map(components => `vec4(${components.map(value => value.toFixed(5)).join(',')})`).join(',')
 const vertex = `#version 300 es
 layout(location=0) in vec2 position;
@@ -412,7 +402,7 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
     prepareFoundations, prepareWizard, unitTextures, prepareSheet, setSheet, prepareUnits, setUnits, get sheet() { return shown!.sheet } }
 }
 
-type BattleDrawing = () => Pick<typeof BattleUi, 'uploadFoundations' | 'propProfile' | 'basaltProfile' | 'sailProfile' | 'settlementMoat' | 'drawMagic' | 'drawSupport' | 'drawHealth' | 'createDefenses' | 'drawLabels' | 'projectSites' | 'standingFrame' | 'collapseFrame' | 'drawSiteEffects' | 'drawColossusAura'>
+type BattleDrawing = () => Pick<typeof BattleUi, 'uploadFoundations' | 'propProfile' | 'basaltProfile' | 'sailProfile' | 'settlementMoat' | 'drawMagic' | 'drawSupport' | 'drawHealth' | 'createDefenses' | 'drawLabels' | 'projectSites' | 'standingFrame' | 'collapseFrame' | 'drawSiteEffects' | 'drawColossusAura' | 'drawProjectiles' | 'drawPulses'>
 
 export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement, drawing: BattleDrawing) {
   const shared = renderer(canvas, ground)
@@ -952,63 +942,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       actor(x - impact.size / 2, snap(y) - (hit.elevation ?? 0) - 21 - age, impact.u + age * impact.size,
         impact.v, impact.size, impact.size, y, hit.flash)
     }
-    for (const shot of now.arrows) {
-      if (!combat) break
-      const t = 1 - (shot.impact - now.tick - alpha) / (shot.flightTicks ?? archer.attacks[0].flightTicks)
-      const dx = shot.toX - shot.x, dy = (shot.toY - shot.y) * projection
-      const stone = shot.projectile === 'boulder'
-      const arc = stone ? 240 : Math.min(60, Math.hypot(dx, shot.toY - shot.y))
-      const x = view.cx + shot.x + dx * t
-      const groundY = view.cy + shot.y * projection + dy * t
-      const sourceElevation = shot.sourceElevation ?? 0
-      const lift = (shot.elevation ?? 0) - sourceElevation
-      const height = 9 + sourceElevation + lift * t + arc * t * (1 - t)
-      cast(Math.round(x) + castX(height), Math.round(groundY) + castY(height),
-        stone ? (shot.flaming ? shade.shell : shade.rock) : shade.arrows[shotDirection(dx, dy)], Math.round(groundY))
-      const dir = shotDirection(dx, dy - lift + arc * (2 * t - 1))
-      if (stone) {
-        actor(Math.round(x) - 10, Math.round(groundY - height) - 10, shot.flaming ? shellX : boulderX,
-          shot.flaming ? towerY : abilityY, 20, 20, groundY, shot.faction)
-      } else if (shot.projectile === 'spine') {
-        actor(Math.round(x) - spineSize / 2, Math.round(groundY - height) - spineSize / 2,
-          spineX + dir * spineSize, abilityY, spineSize, spineSize, groundY, shot.faction)
-      } else if (shot.flaming) {
-        const frame = reducedMotion.matches ? 0 : now.tick % fireArrow.frames
-        const { u, v } = fireTile(dir, frame)
-        const size = fireArrow.size
-        actor(Math.round(x) - size / 2, Math.round(groundY - height) - size / 2, u, abilityY + v, size, size, groundY)
-      } else {
-        actor(Math.round(x) - 8, Math.round(groundY - height) - 8, dir * arrowSize, arrowY, arrowSize, arrowSize, groundY, shot.faction)
-      }
-    }
-    for (const shot of now.bolts) {
-      if (!combat) break
-      const t = 1 - (shot.impact - now.tick - alpha) / bolt.flightTicks
-      const dx = shot.toX - shot.x, dy = (shot.toY - shot.y) * projection
-      const x = view.cx + shot.x + dx * t
-      const groundY = view.cy + shot.y * projection + dy * t
-      const arc = Math.min(40, Math.hypot(dx, shot.toY - shot.y) / 2)
-      const arrival = 6 + (shot.elevation ?? 0)
-      const height = shot.height * (1 - t) + arrival * t + arc * t * (1 - t)
-      const fall = shot.height - arrival - arc * (1 - 2 * t)
-      cast(Math.round(x) + castX(height), Math.round(groundY) + castY(height), shade.arrows[shotDirection(dx, dy)], Math.round(groundY))
-      const { u, v, size } = boltTiles
-      actor(Math.round(x) - size / 2, Math.round(groundY - height) - size / 2, u + shotDirection(dx, dy + fall) * size, v,
-        size, size, groundY, faction.enemy)
-    }
-    for (const shot of now.shells) {
-      if (!combat) break
-      const origin = towers[shot.tower]
-      const x = view.cx + shot.x, y = view.cy + shot.y * projection
-      const age = now.tick - shot.impact
-      if (age >= 0) continue
-      const t = 1 + (age + alpha) / bombard.flightTicks
-      const px = origin.x + (x - origin.x) * t
-      const groundY = origin.y + (y - origin.y) * t
-      const height = (60 + 144 * t) * (1 - t)
-      cast(Math.round(px) + castX(height), Math.round(groundY) + castY(height), shade.shell, Math.round(groundY))
-      actor(Math.round(px) - 10, Math.round(groundY - height) - 10, shellX, towerY, 20, 20, groundY, faction.enemy)
-    }
+    if (combat && shots) drawing().drawProjectiles(view, now, towers, alpha, reducedMotion.matches, cast, actor)
     for (const site of sites) {
       const { index, maxHp } = site
       const current = hp[index], life = lastHp[index]
@@ -1020,31 +954,8 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
         && (now.tick - chippedAt[index] >= 10 || stage > damageStage(life, maxHp))) chippedAt[index] = now.tick
       drawing().drawSiteEffects(site, battlefield.race, now, stage, chippedAt[index], effects, reducedMotion.matches, siteEffect)
     }
-    for (const effect of now.effects) {
-      if (effect.kind === 'phoenix' || effect.kind === 'bloodSacrifice' || effect.kind === 'soulHarvest') continue
-      const age = now.tick - effect.tick + extraTicks
-      if (age >= effectTicks) continue
-      const frame = reducedMotion.matches ? 1 : Math.floor(age * pulse.frames / effectTicks)
-      const { u, v } = pulseTile(effect.kind, frame)
-      const x = snap(view.cx + effect.x), y = view.cy + effect.y * projection
-      const mark = effect.kind === 'expose'
-      actor(x - pulse.size / 2, snap(y) - pulse.feet - (mark ? 12 : 0), u, abilityY + v, pulse.size, pulse.size, y, mark ? exposed : untinted,
-        mark || effect.kind === 'rush' || effect.kind === 'cover' || effect.kind === 'disrupt' ? view.h + depthMargin : undefined)
-    }
-    const blocked = pulseTile('shields', 1)
-    for (const hit of deflections) {
-      const elapsed = now.tick + extraTicks - hit.tick
-      if (elapsed >= deflectionTicks) continue
-      const x = view.cx + hit.x, y = view.cy + hit.y * projection
-      const elevation = hit.elevation ?? 0
-      actor(Math.round(x) - pulse.size / 2, Math.round(y) - elevation - pulse.feet, blocked.u, abilityY + blocked.v, pulse.size, pulse.size, y, neutral)
-      const age = elapsed + alpha
-      if (!effects || reducedMotion.matches || hit.ricochet === undefined || age >= deflectionTicks) continue
-      const dx = Math.cos(hit.ricochet), dy = Math.sin(hit.ricochet) * projection
-      const feet = y + 2 * age * dy
-      const lift = 9 + 3 * age * (1 - age / deflectionTicks)
-      const u = shotDirection(2 * dx, 2 * dy - 3 * (1 - 2 * age / deflectionTicks)) * arrowSize
-      actor(Math.round(x + 2 * age * dx) - 8, Math.round(feet - elevation - lift) - 8, u, arrowY, arrowSize, arrowSize, feet)
+    if (now.effects.length || deflections.length) {
+      drawing().drawPulses(view, now, alpha, extraTicks, reducedMotion.matches, effects, snap, actor)
     }
     const countryStart = queued
     if (country) {

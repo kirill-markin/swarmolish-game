@@ -1,3 +1,4 @@
+import { lastAction } from './play-metrics.ts'
 import type { Lesson } from './onboarding.ts'
 import type { GameSnapshot } from './world.ts'
 import type { ScreenName } from './analytics-schema.ts'
@@ -21,7 +22,7 @@ export function sampleState(read: ReadState, menu: ScreenName | undefined, playi
   const { frame, owned, lesson, points, questTracked } = state
   const screen = menu ?? (state.defeated ? 'defeat' : !frame ? 'loading'
     : state.overview ? 'overview' : playing ? 'battle' : 'paused')
-  emit('session_snapshot', { screen, lesson: lesson ?? 'none', owned: owned.size, points, questTracked })
+  emit('session_snapshot', { screen, lesson: lesson ?? 'none', owned: owned.size, points, questTracked, lastAction })
   if (!frame) return
 
   function progress(site: number, battle: GameSnapshot) {

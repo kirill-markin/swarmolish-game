@@ -3,6 +3,7 @@ import { closeJournal } from './locale/en/map-lessons.ts'
 import { spellText } from './locale/en/content.ts'
 import type { Race } from './content/races.ts'
 import { track } from './analytics.ts'
+import { countAction } from './play-metrics.ts'
 import { armyUnit, armyUnitFor, unitFor } from './content/units.ts'
 import { unitJob } from './content/unit-jobs.ts'
 import { emblem } from './emblems.ts'
@@ -267,7 +268,7 @@ export function showTree(
           else choices.push(reward)
           render()
           if (!pending) selection.scrollLeft = selection.scrollWidth
-        }
+        } else if (!rank && !locked) countAction('upgrade:funds', 1)
         if (button.getBoundingClientRect().width < 24) camera.inspect(button)
         callout.show(entry, entries, jump)
       }
@@ -291,10 +292,12 @@ export function showTree(
       }
       savePurchase(army.draft, army.remaining, army.openingMilestone)
       dialog.querySelector('#journal-bestiary')!.replaceChildren()
+      let remaining = unspent
       for (const reward of army.selected) {
         const { cost } = byKey.get(rewardKey(reward))!.node
         const id = reward.kind === 'unit' ? 'unit-' + armyUnitFor(race, reward.troop).contentId : reward.id
-        track('upgrade_purchased', { kind: reward.kind, reward: id, cost })
+        remaining -= cost
+        track('upgrade_purchased', { kind: reward.kind, reward: id, cost, balance: remaining })
       }
       if (teaching && !guideClose()) return dialog.close()
       openingMilestone = army.openingMilestone

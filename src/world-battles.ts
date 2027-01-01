@@ -4,14 +4,15 @@ import type { createStrays } from './rendering/strays.ts'
 import type { createScene } from './rendering/scene.ts'
 import { loadSheet, loadUnits, type UnitSheet } from './rendering/sheets.ts'
 import { resolveBattleInput } from './simulation/battle-input.ts'
-import type { GameCommand, Region } from './simulation/worker-protocol.ts'
+import type { GameCommand } from './simulation/worker-save.ts'
+import type { Region } from './simulation/worker-protocol.ts'
 import { unitCatalogs } from './content/units.ts'
 import type { armyFor } from './progression.ts'
 import { isVictory, projection, pursuitRadius, type Brush, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
 
 type Scene = ReturnType<typeof createScene>
 type District = { site: Location, level: Level, ground: Level, scenery: ImageBitmap }
-type Sample = { point: Brush, tool: Tool, id: number | undefined }
+type Sample = { point: Brush, tool: Tool, id: number | undefined, results?: MessagePort[] }
 type Options = {
   world: Kingdom
   scene: Scene
@@ -61,9 +62,16 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
     held = undefined
   }
 
+  function afterBrush(reply: MessagePort) {
+    const last = queue.at(-1)
+    if (last) (last.results ??= []).push(reply)
+    else send({ type: 'brush-result', reply })
+  }
+
   function cancel() {
-    queue = []
     stopWorker()
+    for (const sample of queue) sendResults(sample)
+    queue = []
   }
 
   function cancelStroke() {
@@ -84,8 +92,10 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
     const samples = queue
     queue = []
     for (const sample of samples) {
-      if (sample.id !== undefined && !ids.has(sample.id)) endStroke()
-      else queue.push(sample)
+      if (sample.id !== undefined && !ids.has(sample.id)) {
+        endStroke()
+        if (sample.results) for (const reply of sample.results) afterBrush(reply)
+      } else queue.push(sample)
     }
   }
 
@@ -120,6 +130,10 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
     held = point.type === 'up' ? undefined : sample
   }
 
+  function sendResults(sample: Sample) {
+    if (sample.results) for (const reply of sample.results) send({ type: 'brush-result', reply })
+  }
+
   function flush() {
     let count = 0
     for (const sample of queue) {
@@ -127,6 +141,7 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
         if (sample.id !== undefined && !districts.has(sample.id)) break
         dispatch(sample, queue.length - count - 1)
       }
+      sendResults(sample)
       count++
     }
     queue.splice(0, count)
@@ -385,6 +400,6 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
     }
   }
 
-  return { move, suspend, disconnect, detachRegion, draw, nearest, sample, select, endStroke, cancelStroke, cancel, record, present, districts, byId, frame: districtFrame,
+  return { move, suspend, disconnect, detachRegion, draw, nearest, sample, select, afterBrush, endStroke, cancelStroke, cancel, record, present, districts, byId, frame: districtFrame,
     get connected() { return connected || wanted.length > 0 } }
 }

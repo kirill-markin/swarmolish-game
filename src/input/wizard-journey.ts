@@ -2,9 +2,10 @@ import { wizardStopLimit, wizardUnreachable } from '../locale/en/map.ts'
 import type { Point } from '../world.ts'
 
 const limit = 32
+type Outcome = 'accepted' | 'added' | 'replaced' | 'reached' | 'cancelled' | 'unreachable' | 'limit'
 
 export function createWizardJourney(current: () => Point, route: (from: Point, to: Point) => Promise<Point[]>,
-  changed: () => void, notice: (message: string) => void) {
+  changed: () => void, notice: (message: string) => void, observe: (outcome: Outcome) => void) {
   // The SVG trail runs backwards so its dashes stay anchored as the wizard walks.
   let path: Point[] = []
   const stops: Point[] = []
@@ -31,10 +32,12 @@ export function createWizardJourney(current: () => Point, route: (from: Point, t
       if (!end) {
         queue.length = 0
         replacing = false
+        observe('unreachable')
         notice(wizardUnreachable)
         changed()
         return
       }
+      const outcome = replacing ? stops.length ? 'replaced' : 'accepted' : 'added'
       if (replacing) {
         path = []
         stops.length = 0
@@ -43,6 +46,7 @@ export function createWizardJourney(current: () => Point, route: (from: Point, t
       queue.shift()
       stops.push(end)
       path = leg.toReversed().concat(path)
+      observe(outcome)
       changed()
     }
   }
@@ -59,17 +63,20 @@ export function createWizardJourney(current: () => Point, route: (from: Point, t
     },
     async append(to: Point) {
       if (pending.length + (replacing ? 0 : stops.length) >= limit) {
+        observe('limit')
         notice(wizardStopLimit(limit))
         return
       }
       if (pending.push(to) === 1) await plan(pending)
     },
     reachVertex() {
-      if (path.pop() !== stops[0]) return false
+      if (!stops.length || path.pop() !== stops[0]) return false
       stops.shift()
+      observe('reached')
       return true
     },
     clear() {
+      if (stops.length || pending.length) observe('cancelled')
       pending = []
       replacing = false
       path = []

@@ -12,6 +12,8 @@ import { createMix, listener, variations } from '../src/audio.ts'
 import { renderImpact, variants } from '../src/impacts.ts'
 import { spellVariants, spellVoice } from '../src/spell-voices.ts'
 import { spellCues } from '../src/spell-cues.ts'
+import { measureBrush } from '../src/brush-metrics.ts'
+import { createGameMetrics } from '../src/game-metrics.ts'
 import { brushAction } from '../src/input/brush.ts'
 import { districtView } from '../src/input/atlas.ts'
 import { campaignCodec } from '../src/campaign-codec.ts'
@@ -1501,6 +1503,57 @@ function simulationWorker(t) {
   }
   return { worker, next, recycle }
 }
+
+test('one brush combines worker placements and delayed country replies, then resets refusal flags', { timeout: 5000 }, async t => {
+  const { worker, next, recycle } = simulationWorker(t)
+  const catalog = unitCatalogs.humans
+  const roster = [unit.worker, unit.legendary]
+  const level = resolveBattleInput({ ...hutBattle(), terrain: undefined, playerRace: catalog.race, roster }, catalog, roster)
+  worker.postMessage({ type: 'prepare-defenses' })
+  assert.equal((await next()).type, 'defenses-ready')
+  worker.postMessage({ type: 'load', site: 1, sessionId: 1, level, paused: false })
+  recycle(await next())
+  worker.postMessage({ type: 'select', tool: unit.legendary })
+  const results = []
+  const metrics = createGameMetrics((event, properties) => results.push([event, properties]), assert.fail)
+  function start() {
+    const complete = Promise.withResolvers()
+    const draw = measureBrush({ generation: 0, brush(value) { metrics.brush(value); complete.resolve() } })
+    return { draw, async end() {
+      const reply = draw.end()
+      worker.postMessage({ type: 'brush-result', reply }, [reply])
+      await complete.promise
+    } }
+  }
+  const first = start()
+  const country = createStrays(assert.fail, () => false, assert.fail, () => {}, worldGrid(42, 4))
+  const ground = Promise.withResolvers()
+  country.equip(catalog.race)
+  country.connect({ openGround: () => ground.promise })
+  for (const type of ['down', 'up']) country.sample({ type, x: 2000, y: 0 }, unit.worker, first.draw)
+  for (const x of [-200, -100]) {
+    worker.postMessage({ type: 'down', x, y: 120 })
+    worker.postMessage({ type: 'stop' })
+    recycle(await next())
+  }
+  const pending = first.end()
+  const second = start()
+  worker.postMessage({ type: 'recallAll' })
+  worker.postMessage({ type: 'down', x: -180, y: 120 })
+  worker.postMessage({ type: 'stop' })
+  worker.postMessage({ type: 'select', tool: unit.worker })
+  worker.postMessage({ type: 'wizard', point: { x: 8000, y: 0 }, vulnerable: false })
+  worker.postMessage({ type: 'down', x: -180, y: 120 })
+  worker.postMessage({ type: 'stop' })
+  await second.end()
+  assert.equal(second.draw.result.range, true)
+  assert.equal(second.draw.result.cap, false)
+  ground.resolve(true)
+  await pending
+  metrics.flush()
+  assert.deepEqual(results, [['brush_totals', { attempts: 2, empty: 1, summoned: 2, range: 1, cap: 1,
+    cooldown: 1, durationMs: first.draw.result.durationMs + second.draw.result.durationMs }]])
+})
 
 test('open-country reservations and sleeping troops share a limit with the current district', { timeout: 5000 }, async t => {
   const { worker, next, recycle } = simulationWorker(t)

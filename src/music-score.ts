@@ -14,9 +14,12 @@ const changes = [
   [0, -2, 0, 3, 3, 2, -1, 0], [0, -1, 0, -1, -2, -3, -3, 0],
 ]
 const minor = [0, 2, 3, 5, 7, 8, 10], phrygian = [0, 1, 3, 5, 7, 8, 10]
-const answers = { bell: 'veil', flute: 'strings', strings: 'bell', veil: 'flute' } as const
+const voices = {
+  bell: ['bell', 'metal', 'choir'], flute: ['flute', 'bassFlute', 'cello'],
+  strings: ['strings', 'cello', 'choir'], veil: ['veil', 'choir', 'bassFlute'],
+} as const
 type Style = {
-  lead: keyof typeof answers
+  lead: keyof typeof voices
   scale: number[], pulse: number, cutoff: number, wet: number, beats: number[][]
 }
 const styles: Style[] = [
@@ -47,7 +50,9 @@ export function createComposer(seed: number) {
     const most = Math.floor(300 / ((steps + maxRest) * pulse))
     const finalBar = phraseBars * (least + rand(most - least + 1))
     let progression = pick(changes), call = pick(calls), reply = pick(replies)
-    let bar = 0, quiet = false
+    const palette = voices[style.lead]
+    let lead: typeof palette[number] = style.lead
+    let bar = 0, quiet = false, holdingBass = false
 
     function pitch(degree: number) {
       const semitones = style.scale[(degree + 7) % 7] + 12 * Math.floor(degree / 7)
@@ -55,6 +60,7 @@ export function createComposer(seed: number) {
     }
 
     function nextBar() {
+      if (bar && bar % phraseBars === 0) lead = vary<typeof lead>(palette, lead)
       if (bar && bar % 8 === 0) {
         progression = vary(changes, progression)
         quiet = !quiet && rand(3) === 0
@@ -63,8 +69,13 @@ export function createComposer(seed: number) {
       if (bar && bar % 2 === 0) reply = vary(replies, reply)
       const root = progression[bar % 8]
       const cadence = bar % 8 === 7
+      // Each progression resolves to the tonic and the next begins there too.
+      const tie = root === progression[(bar + 1) % 8] && (bar + 1) % phraseBars !== 0
+      const bassBars = holdingBass ? 0 : tie ? 2 : 1
+      holdingBass = bassBars === 2
       const motif = bar % 2 ? reply : call
-      const beats = pick(style.beats)
+      const sparse = quiet || lead === 'choir'
+      const beats = sparse || lead === 'metal' ? pick([[0], [1], [0, 3]]) : pick(style.beats)
       const melody = Array<number | null>(stepsPerBar).fill(null)
       if (cadence) melody[0] = pick([0, 0, 4])
       else if (bar % 4 !== 3 || rand(3)) {
@@ -74,15 +85,16 @@ export function createComposer(seed: number) {
           melody[beats[i]] = invert ? 4 - motif[i] : motif[i]
         }
       }
-      const lead = bar % 2 && quiet ? answers[style.lead] : style.lead
       const drone = bar % 4 === 0 && (style.lead !== 'strings' || !rand(2))
       const cutoff = style.cutoff * (.95 + .3 * Math.sin(bar * Math.PI / 8) + rand(16) / 100)
-      const plucks = cadence || quiet ? [] : style.lead === 'flute'
-        ? pick([[1, 3], [1, 3, 5], [2, 5]]) : pick([[], [3], [5]])
-      const drums = style.lead === 'strings' && !cadence && !quiet ? pick([[0, 3], [0, 3, 5], [0, 2, 3]]) : []
+      const pluck = lead === style.lead ? 'lute' : 'harp'
+      const drum = lead === 'strings' ? 'drum' : 'frame'
+      const drums = style.lead === 'strings' && !cadence && !sparse ? pick([[], [0], [3], [0, 3]]) : []
+      const plucks = cadence || sparse || drums.length ? [] : style.lead === 'flute'
+        ? pick([[1], [1, 3], [2, 5]]) : pick([[], [3], [5]])
       bar++
       const rest = bar % phraseBars === 0 ? minRest + rand(maxRest - minRest + 1) : 0
-      return { root, lead, melody, drone, cutoff, plucks, drums, rest, final: bar === finalBar }
+      return { root, bassBars, lead, melody, drone, cutoff, pluck, plucks, drum, drums, rest, final: bar === finalBar } as const
     }
 
     return { style, pulse, pitch, nextBar }

@@ -30,7 +30,7 @@ import { demoTroops, drawGoal, eraseGoal } from './lesson.ts'
 import { portrait, type Portraits } from './roster.ts'
 import { armyRaces, armyUnit, armyUnitFor } from './content/units.ts'
 import { armyPicker, bindHotbar } from './input/hotbar.ts'
-import { recallSkills } from './recall.ts'
+import { wizardActions } from './wizard-actions.ts'
 import { capitalSite, type Location } from './generation/campaign-base.ts'
 import { firstBattle, openingSize, worldVersion } from './generation/opening-level.ts'
 import { obstruction } from './terrain.ts'
@@ -82,7 +82,7 @@ window.addEventListener('unhandledrejection', ({ reason }) => showFailure(reason
 let pageAway = false
 let resumeRequired = false
 let workerPaused: boolean | undefined
-let aim: ReturnType<typeof import('./input/spell-aim.ts').aimSpell | typeof import('./input/kingdom-aim.ts').aimKingdom> | undefined
+let aim: ReturnType<typeof import('./input/spell-aim.ts').aimSpell | typeof import('./input/kingdom-aim.ts').aimKingdom | WorldMap['wizard']['aimMove']> | undefined
 let townPrompt = false
 let kingdomControls: import('./journal-controls.ts').KingdomControls
 function pauseGame() {
@@ -213,7 +213,7 @@ function walkWizard(point: Point, arrived: boolean) {
   syncWizard()
   map!.strays.setWizard(point)
   if (!changing) field?.follow(point)
-  aim?.paint()
+  aim?.paint?.()
   refresh()
   if (!arrived) return
   autosave?.changed()
@@ -517,7 +517,7 @@ const handbook = document.querySelector<HTMLDialogElement>('#handbook')!
 const handbookStatus = document.querySelector<HTMLElement>('#handbook-status')!
 const handbookEntry = document.querySelector<HTMLElement>('#handbook-entry')!
 const hint = document.querySelector<HTMLElement>('#hint')!
-document.querySelector('#demo')!.insertAdjacentHTML('beforeend', recallSkills.eraser.icon)
+document.querySelector('#demo')!.insertAdjacentHTML('beforeend', wizardActions.eraser.icon)
 const action = document.querySelector<HTMLElement>('#action')!
 const objective = document.querySelector('#objective')!
 const lessonProgress = document.createElement('span')
@@ -560,6 +560,11 @@ function lessonControls() {
 
 let controls = lessonControls()
 
+function clearAim() {
+  aim = undefined
+  hotbar.aim(undefined)
+}
+
 function selectKingdom(spell: KingdomCast, initial?: number) {
   if (!plannedWorld || !battleUi || !map || !current || !army.abilities.has(spell)) {
     notices.add(text.waitMap)
@@ -572,10 +577,7 @@ function selectKingdom(spell: KingdomCast, initial?: number) {
   else {
     aim = battleUi.aimKingdom({
       spell, initial, owned, world: plannedWorld, map, controls: kingdomControls, commit, report,
-      dismiss() {
-        aim = undefined
-        hotbar.aim(undefined)
-      },
+      dismiss: clearAim,
     })
     hotbar.aim(spell)
   }
@@ -611,6 +613,15 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
     return true
   }
   const atlas = map
+  if (spell === 'moveWizard') {
+    if (!atlas || campaign.hidden) {
+      notices.add(text.waitMap)
+      return false
+    }
+    aim = atlas.wizard.aimMove(clearAim)
+    hotbar.aim(spell)
+    return true
+  }
   if (!atlas || campaign.hidden || !battleUi || !current) {
     countAction('spell:loading', 1)
     notices.add(text.waitMap)
@@ -627,8 +638,7 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
   aim = ui.aimSpell({
     spell, army, wizard: () => wizard, presence: () => presence, view: () => atlas.spellView, focus: atlas.focusSpell, terrain: atlas.impactTerrain,
     dismiss(cast) {
-      aim = undefined
-      hotbar.aim(undefined)
+      clearAim()
       if (!cast && controls.step === 'castFireball') showLesson()
     },
     commit(target, end, impacts) {
@@ -763,7 +773,7 @@ function updateOnboarding() {
   applyControls(next)
   journal?.showStep(controls.step)
   guideHome()
-  hotbar.allowErase(!pending.erase || eraserReady)
+  hotbar.allowSkills(!pending.erase || eraserReady, controls.moveWizard)
   if (level) showLesson()
   startRaid()
 }
@@ -1496,7 +1506,7 @@ function moveCamera(near: Location | undefined, active: boolean, sites: Location
   const leaving = drawingScale && !active
   drawingScale = active
   audio.player?.move()
-  aim?.paint()
+  aim?.paint?.()
   nearby = near
   if (scaleChanged && controls.step) showLesson()
   if (active && (field?.connected || near?.id === site.id)) idleSince = undefined
@@ -1856,7 +1866,7 @@ function control(command: ControlCommand, via: 'hotbar' | 'keyboard') {
   else hotbar.activateMap(command.slot, via)
 }
 
-bindGameKeys(command => control(command, 'keyboard'))
+bindGameKeys(command => control(command, 'keyboard'), () => hotbar.moveSlot)
 window.addEventListener('focus', resumeView)
 
 function receive(data: SimulationFrame) {

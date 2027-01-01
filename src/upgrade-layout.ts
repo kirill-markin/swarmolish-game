@@ -37,6 +37,7 @@ function polar(degrees: number, radius: number): Point {
 export const sectorLabel = (index: number) => polar(sectorBearing(index), 969)
 export const wizardSkills = [
   { key: 'eraser', at: polar(64, 135), radius: 14 * scale },
+  { key: 'moveWizard', at: polar(90, 165), radius: 14 * scale },
   { key: 'recallAll', at: polar(116, 135), radius: 14 * scale },
 ] as const
 

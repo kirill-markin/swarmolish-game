@@ -1,7 +1,7 @@
 import type { unitTracks, spellTracks } from './content/training-ids.ts'
 import type { Ability, Spell, Upgrade } from './progression.ts'
 import atlas from './generated/emblems.webp.ts'
-import type { recallSkills } from './recall.ts'
+import { wizardActions, type WizardAction } from './wizard-actions.ts'
 
 // Cell indices in the 8 × 6 upgrade sheet. Recall has its own small hotbar sheet.
 const spells = {
@@ -22,7 +22,7 @@ const passives = {
   secondLife: 25, instantTransfiguration: hourglass, alliance: pairedCare, militaryEmpire: ranks, blessedLands: 18,
 } satisfies Record<Ability, number>
 
-const recalls = { eraser: 26, recallAll: 27 } satisfies Record<keyof typeof recallSkills, number>
+const recalls = { eraser: 26, recallAll: 27 } satisfies Record<Exclude<WizardAction, 'moveWizard'>, number>
 type StatKeys<T> = T extends object ? keyof T : never
 type Rosters = typeof unitTracks[keyof typeof unitTracks]
 type Stat = 'limit' | StatKeys<Rosters[keyof Rosters] | typeof spellTracks[Spell]>
@@ -58,7 +58,8 @@ export function futureSymbols() {
   return Object.entries(future).map(([id, index]) => cell(index, id)).join('')
 }
 
-export function emblem(id: Ability | Spell | Upgrade | keyof typeof recallSkills | 'owned' | 'future'): string {
+export function emblem(id: Ability | Spell | Upgrade | WizardAction | 'owned' | 'future'): string {
+  if (id === 'moveWizard') return wizardActions.moveWizard.icon
   if (id === 'future') return cell(future.mark)
   if (id === 'owned') return `<svg viewBox="0 0 20 20" aria-hidden="true">
     <path d="M1 9h4v3h3V9h3V6h3V3h5v5h-3v3h-3v3h-3v3H6v-2H4v-2H1z"/></svg>`

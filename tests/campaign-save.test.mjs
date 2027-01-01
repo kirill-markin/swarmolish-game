@@ -300,6 +300,22 @@ test('keyboard commands use hotbar slots and leave movement and modified keys al
   }
 })
 
+test('Move to Point prefers Z without replacing an older shortcut and stays removed across reloads', () => {
+  const { campaign } = campaignCodec.decode(opening)
+  const army = armyFor(campaign.rewards)
+  const z = shortcuts.indexOf('Z')
+  assert.equal(restoreSlots(army, undefined)[z], 'moveWizard')
+  const slots = restoreSlots(army, { [opening.rewards[0]]: z, 0: 0, '-2': shortcuts.indexOf('Q') })
+  assert.equal(slots[z], army.roster[0])
+  const moveSlot = slots.indexOf('moveWizard')
+  assert.equal(moveSlot, shortcuts.indexOf('E'))
+  assert.deepEqual(keyCommand({ code: 'KeyE', shiftKey: true }, moveSlot), { slot: moveSlot })
+  assert.equal(keyCommand({ code: 'KeyZ', shiftKey: true }, moveSlot), undefined)
+  const removed = assign(slots, 'moveWizard', undefined)
+  const saved = campaignCodec.encode({ ...campaign, hotbar: saveBindings(army, removed) })
+  assert.deepEqual(restoreSlots(army, campaignCodec.decode(saved).campaign.hotbar), removed)
+})
+
 test('hotbar keeps swaps and cleared slots across reload, including both recall skills and spells', () => {
   const { campaign } = campaignCodec.decode(midgame)
   const worker = armySlot('humans', unit.worker)
@@ -333,13 +349,14 @@ test('hotbar keeps swaps and cleared slots across reload, including both recall 
 test('Kingdom casts fill spare shortcuts and preserve existing assignments and explicit removals', () => {
   const { campaign } = campaignCodec.decode(midgame)
   const before = armyFor(campaign.rewards)
-  const original = restoreSlots(before)
+  const original = assign(restoreSlots(before), 'moveWizard', undefined)
   const bindings = saveBindings(before, original)
   const casts = ['raiseSettlement', 'transfiguration', 'teleport', 'capital', 'alliance', 'divineConquest']
   const rewards = [...campaign.rewards, ...casts.map(learn), learn('returnHome'), learn('secondLife')]
   const army = armyFor(rewards)
   const slots = restoreSlots(army, bindings)
   assert.ok(casts.every(id => slots.includes(id)))
+  assert.ok(!slots.includes('moveWizard'))
   assert.ok(original.every((id, i) => id === undefined || slots[i] === id))
   assert.ok(!slots.includes('returnHome') && !slots.includes('secondLife'))
   const moved = assign(assign(slots, 'teleport', 0), 'capital', undefined)
@@ -357,7 +374,7 @@ test('new spells prefer free letter keys, honor earlier assignments and never ov
   const added = restoreSlots(learned, saveBindings(initial, slots))
   assert.deepEqual(added.slice(q, q + 3), [unit.worker, 'timeStop', 'fireball'])
   assert.deepEqual(added.slice(0, 2), ['eraser', 'recallAll'])
-  assert.equal(added.filter(action => action !== undefined).length, 5)
+  assert.equal(added.filter(action => action !== undefined).length, 6)
   const full = armyFor([...unitCatalogs.demons.order.map(spec => recruit(spec.slot)),
     ...unitCatalogs.humans.order.map(spec => recruit(armySlot('humans', spec.slot)))])
   const filled = restoreSlots(full, undefined)

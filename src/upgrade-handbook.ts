@@ -5,12 +5,12 @@ import { raceName, unitName, spellText } from './locale/en/content.ts'
 import { unitJob } from './content/unit-jobs.ts'
 import { armyUnit, unitFor } from './content/units.ts'
 import { emblem } from './emblems.ts'
-import { contextualDamageRows, recallCard, renderCard, spellRows, unitFigure, unitRows } from './handbook.ts'
+import { contextualDamageRows, renderCard, spellRows, unitFigure, unitRows, wizardActionCard } from './handbook.ts'
 import type { Row } from './handbook-damage.ts'
 import type { Town } from './kingdom.ts'
 import { armyFor, isKingdomMagic, trainedLimits, trainUnit, type Rewards, type TreeNode } from './progression.ts'
 import { abilityLabels, trainingLabel } from './progression-labels.ts'
-import type { recallSkills } from './recall.ts'
+import type { WizardAction } from './wizard-actions.ts'
 
 const dialog = document.querySelector<HTMLDialogElement>('#handbook')!
 const entry = document.querySelector<HTMLElement>('#handbook-entry')!
@@ -22,8 +22,8 @@ function showEntry() {
   entry.scrollTop = 0
 }
 
-export function openRecall(tool: keyof typeof recallSkills) {
-  renderCard(entry, recallCard(tool))
+export function openWizardAction(tool: WizardAction) {
+  renderCard(entry, wizardActionCard(tool))
   showEntry()
 }
 

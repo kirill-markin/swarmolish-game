@@ -7,11 +7,11 @@ import { countAction } from './play-metrics.ts'
 import { armyUnit, armyUnitFor, unitFor } from './content/units.ts'
 import { unitJob } from './content/unit-jobs.ts'
 import { emblem } from './emblems.ts'
-import { openPreview, openRecall, openUpgrade } from './upgrade-handbook.ts'
+import { openPreview, openUpgrade, openWizardAction } from './upgrade-handbook.ts'
 import { armyFor, rewardKey, starterSlot, summonLimit, type Bonuses, type OpeningMilestone, type Reward, type Rewards } from './progression.ts'
 import { abilityLabels, trainingLabel } from './progression-labels.ts'
 import type { Town } from './kingdom.ts'
-import { recallSkills } from './recall.ts'
+import { wizardActions } from './wizard-actions.ts'
 import { portrait, recruitDescription, type Portraits } from './roster.ts'
 import { prepareUpgrades, routes } from './upgrade-draft.ts'
 import { arrangeCaptions } from './input/upgrade-captions.ts'
@@ -175,13 +175,13 @@ export function showTree(
   }
 
   for (const marker of wizardSkills) {
-    const { name, effect } = recallSkills[marker.key]
-    const button = tile(tree, marker, 'spell recall', name)
+    const { name, effect } = wizardActions[marker.key]
+    const button = tile(tree, marker, 'spell', name)
     button.classList.add('learned')
     button.ariaLabel = button.dataset.tooltip = name
     button.ariaDescription = effect
     button.innerHTML = emblem(marker.key)
-    register({ button, name, effect, status: text.learned, state: 'learned', learned: true, details: () => openRecall(marker.key) })
+    register({ button, name, effect, status: text.learned, state: 'learned', learned: true, details: () => openWizardAction(marker.key) })
   }
   for (const branch of branches()) {
     const sector = document.createElement('div')

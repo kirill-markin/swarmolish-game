@@ -16,6 +16,7 @@ import type { Point } from '../world.ts'
 import type { AtlasView } from './atlas.ts'
 import type { Army } from './hotbar-layout.ts'
 import { lakeShore, spellEnd, spellInReach, spellPoint } from './spell-geometry.ts'
+import { bindTarget } from './targeting.ts'
 import { spellDetails } from './spells.ts'
 
 type Aim = {
@@ -47,12 +48,9 @@ export function aimSpell({ spell, army, view, wizard, presence, terrain, commit,
   const reaches = (start: Point, end?: Point) => spellInReach(wizard(), range, start, end, fromKingdom)
   const directional = spell === 'iceWall' || spell === 'tornado'
   const layer = document.createElement('div')
-  layer.id = 'spell-target'
   const controls = document.createElement('div')
-  controls.id = 'spell-aim'
   controls.className = 'panel'
   controls.classList.toggle('legendary', legendary)
-  const field = document.querySelector<HTMLElement>('#atlas')!
   const { name, icon } = spellDetails(spell, army.upgrades)
   controls.innerHTML = `${icon}<div><b>${name}</b><span role="status"></span></div>
     <button class="panel volley" type="button" aria-pressed="false" aria-label="${volleyMode}" data-tooltip="${volleyMode}">3×</button>
@@ -67,6 +65,7 @@ export function aimSpell({ spell, army, view, wizard, presence, terrain, commit,
     track('armageddon_mode_changed', { impacts: volley ? 3 : 1 })
     chosen.length = 0
     fixed = undefined
+    cancelPress()
     reset()
   }
   const hint = controls.querySelector('span')!
@@ -105,10 +104,7 @@ export function aimSpell({ spell, army, view, wizard, presence, terrain, commit,
   if (meteors) footprint.remove()
   const cross = layer.querySelector('path')!
   confirm.hidden = !legendary
-  field.append(layer)
-  document.body.append(controls)
   const target = (screen: Point) => spellPoint(screen, view(), innerWidth, innerHeight)
-  let pointer: number | undefined
   let hover: Point | undefined
   let anchor: Point | undefined
   let fixed: Point | undefined
@@ -117,11 +113,7 @@ export function aimSpell({ spell, army, view, wizard, presence, terrain, commit,
   let previousHint: string | undefined
   let shore: Point | undefined
   let flooded = 0
-  let closed = false
-
-  function cancelPress() {
-    pointer = undefined
-  }
+  let committed = false
 
   function showLake(world: Kingdom | undefined) {
     if (world && fixed && fixed !== shore) {
@@ -146,7 +138,7 @@ export function aimSpell({ spell, army, view, wizard, presence, terrain, commit,
   }
 
   function paint() {
-    if (closed) return
+    if (signal.aborted) return
     const camera = view()
     const { zoom } = camera
     const center = wizard()
@@ -200,15 +192,6 @@ export function aimSpell({ spell, army, view, wizard, presence, terrain, commit,
     if (directional) cross.setAttribute('d', `M-6 0H6M0 -6V6M0 0L${dx * zoom} ${dy * zoom * projection}`)
   }
 
-  function close(cast = false) {
-    if (closed) return
-    closed = true
-    layer.remove()
-    controls.remove()
-    window.removeEventListener('keydown', key, true)
-    observer.disconnect()
-    dismiss(cast)
-  }
   function chooseLanding(screen: Point) {
     const point = target(screen)
     if (!reaches(point)) countAction('spell:range', 1)
@@ -224,66 +207,46 @@ export function aimSpell({ spell, army, view, wizard, presence, terrain, commit,
     if (!reaches(preview, end)) return countAction('spell:range', 1)
     if (legendary && confirm.disabled) return
     if (directional && !end) return
-    if (commit(preview, end, legendary ? [...chosen, preview].map(impactAt) : [])) close(true)
-  }
-  function key(e: KeyboardEvent) {
-    if (e.code !== 'Escape' && e.code !== 'Enter') return
-    e.preventDefault()
-    e.stopPropagation()
-    if (e.repeat) return
-    if (e.code === 'Escape' || e.target === cancel) close()
-    else if (e.target === mode) mode.click()
-    else if (legendary && !fixed && hover) chooseLanding(hover)
-    else cast()
-  }
-  const screen = (e: PointerEvent) => ({ x: e.clientX, y: e.clientY })
-  layer.onpointerdown = e => {
-    if (e.button !== 0 || !e.isPrimary || e.ctrlKey) return
-    pointer = e.pointerId
-    layer.setPointerCapture(pointer)
-    // A second finger can still turn this press into a pinch. Keep confirmed targets in world coordinates.
-    hover = screen(e)
-    if (directional && !anchor) {
-      const start = target(hover)
-      if (reaches(start)) anchor = start
-    }
-    paint()
-  }
-  layer.onpointerenter = layer.onpointermove = e => {
-    if (fixed || !e.isPrimary || (pointer !== undefined && pointer !== e.pointerId)) return
-    hover = screen(e)
-    paint()
-  }
-  layer.onpointerup = e => {
-    if (pointer !== e.pointerId) return
-    pointer = undefined
-    if (e.clientX < 0 || e.clientY < 0 || e.clientX >= innerWidth || e.clientY >= innerHeight) return reset()
-    hover = screen(e)
-    if (legendary) {
-      if (fixed) chosen.length = 0
-      fixed = undefined
-      chooseLanding(hover)
-    } else cast()
+    committed = commit(preview, end, legendary ? [...chosen, preview].map(impactAt) : [])
+    if (committed) close()
   }
   function reset() {
-    pointer = undefined
     anchor = hover = undefined
     paint()
   }
-  layer.onpointercancel = layer.onlostpointercapture = e => {
-    if (e.pointerId === pointer) reset()
-  }
-  layer.oncontextmenu = e => {
-    e.preventDefault()
-    close()
-  }
-  cancel.onclick = () => close()
-  confirm.onclick = cast
-  const observer = new MutationObserver(() => {
-    if (document.querySelector('dialog[open]')) close()
+  const screen = (e: PointerEvent) => ({ x: e.clientX, y: e.clientY })
+  const { close, cancelPress, signal } = bindTarget(layer, controls, cancel, {
+    start(e) {
+      hover = screen(e)
+      if (directional && !anchor) {
+        const start = target(hover)
+        if (reaches(start)) anchor = start
+      }
+      paint()
+    },
+    hover(e) {
+      if (fixed) return
+      hover = screen(e)
+      paint()
+    },
+    choose(e) {
+      hover = screen(e)
+      if (legendary) {
+        // A second finger can turn a press into a pinch. Keep confirmed targets until release.
+        if (fixed) chosen.length = 0
+        fixed = undefined
+        chooseLanding(hover)
+      } else cast()
+    },
+    confirm(e) {
+      if (e.target === mode) mode.click()
+      else if (legendary && !fixed && hover) chooseLanding(hover)
+      else cast()
+    },
+    reset,
+    dismiss: () => dismiss(committed),
   })
-  observer.observe(document.body, { subtree: true, attributeFilter: ['open'] })
-  window.addEventListener('keydown', key, true)
+  confirm.onclick = cast
   if (legendary) focus(range)
   paint()
   return { close, paint, cancelPress, legendary, spell }

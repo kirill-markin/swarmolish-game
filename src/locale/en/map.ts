@@ -26,6 +26,7 @@ export function settlementLabel(site: Location, kind: Location['kind'] | 'Cleari
   return title + rating + potential + race + ' · ' + biomeFor(site.biome).name + ' · ' + state
 }
 
+export const cancelMove = 'Cancel destination selection'
 export const wizardDestination = 'Drag to change destination. Shift-drag to add a stop.'
 export const wizardMove = 'Drag to move your wizard'
 export const wizardName = 'Wizard'

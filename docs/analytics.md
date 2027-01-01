@@ -11,7 +11,7 @@ Use the [read-only SQL guide](analytics-reports.md) for player questions. The ga
 
 ## What one row means
 
-The [D1 migration](../migrations/0001_analytics.sql) defines `events` and the per-session `openings` view. Each row has a unique event UUID, schema version, event type, JSON properties, client occurrence time and server receipt time in Unix milliseconds. Use occurrence time for play order and receipt time for expiry. Client data is untrusted. Treat counts as estimates, especially for short visits, offline play and slow launches.
+The [D1 migration](../migrations/0001_analytics.sql) defines `events` and the per-session `openings` view. Each row has a unique event UUID, schema version, event type, JSON properties, client occurrence time and server receipt time in Unix milliseconds. Use occurrence time for play order and receipt time for legacy expiry. Client data is untrusted. Treat counts as estimates, especially for short visits, offline play and slow launches.
 
 - A random player ID persists in the browser's storage partition. Each page load starts a session. A campaign ID survives reloads until reset or import. Clearing storage or switching browser, device or embed can create a new player. [Save files](save-files.md) contain none of these IDs. Restoring a campaign is distinct from returning on a later day.
 - Each event carries platform, build revision, approximate device class and source. Use short channel labels such as `?utm_source=reddit`. Otherwise the client categorizes known referrers or uses the distribution channel. Never use a personal identifier in a campaign link.
@@ -23,13 +23,20 @@ The [D1 migration](../migrations/0001_analytics.sql) defines `events` and the pe
 
 [Build flags](../vite.config.mjs) allow collection on the production website and approved itch game origins only. Development, previews, WebDriver, CrazyGames, Poki and standalone builds do not send events. Opening Debug stops further collection for that page. Use `?analytics=off` when testing production manually. Recheck portal rules and actual iframe origins before distribution.
 
-The Worker returns policy from `GET /analytics/config`. Global Privacy Control disables collection. The US default allows opt-out. Elsewhere, including an unknown location, a nonblocking choice precedes identification and sending. Settings can stop collection, drop the queue and remove the browser IDs. An opt-in starts fresh combat counters. The stored events expire separately. Cloudflare handles network addresses for delivery and rate limiting. The events table stores neither addresses nor country.
+The Worker returns policy from `GET /analytics/config`. Global Privacy Control disables collection. The US default allows opt-out. Elsewhere, including an unknown location, a nonblocking choice precedes identification and sending. Settings can stop collection, drop the queue and remove the browser IDs. An opt-in starts fresh combat counters. Cloudflare handles network addresses for delivery and rate limiting. The events table stores neither addresses nor country.
 
-[Delivery](../src/analytics-delivery.ts) keeps a bounded memory queue, sends ten events at a time with keepalive, and retries transient failures twice with the same IDs. Hiding the page and importing a file trigger immediate delivery. The [Worker](../worker/analytics.ts) checks origin, method, content, timestamps and the full batch. A single insert deduplicates retries. [Wrangler](../wrangler.jsonc) configures the limiter, D1 binding and daily cleanup. A daily trigger purges rows older than 90 complete UTC days. The initial limits are 10,000 new events per UTC day and 120,000 retained. Check the control row before interpreting a sudden drop.
+[Delivery](../src/analytics-delivery.ts) keeps a bounded memory queue, sends ten events at a time with keepalive, and retries transient failures twice with the same IDs. Hiding the page and importing a file trigger immediate delivery. The [Worker](../worker/analytics.ts) checks origin, method, content, timestamps and the full batch. A single insert deduplicates retries. [Wrangler](../wrangler.jsonc) configures the limiter, D1 binding and daily cleanup. The daily limit of 10,000 new events resets at midnight UTC. Check the control row before interpreting a sudden drop.
+
+## Retention and storage
+
+- [Schema version 2](../src/analytics-schema.ts) records have no automatic expiry. The [history migration](../migrations/0002_analytics_history.sql) removes the lifetime row cap. Keep the 90-day cleanup for version 1 rows, including new arrivals from older tabs and ZIPs. Never roll back to an unfiltered cleanup job against this database.
+- [Sharing choices](../src/analytics-consent.ts) preserve refusals. A prior 90-day opt-in or ID from the previous US default requires a fresh decision before sending version 2 events. Turning off sharing stops new collection. It does not erase stored history.
+- At 80% of the [10 GB production D1 limit](https://developers.cloudflare.com/d1/platform/limits/), the daily Worker job warns in Workers Logs and the SQL reader warns on stderr. Adjust the [capacity](../worker/analytics-storage.ts) if the plan changes. The warning never deletes events or blocks ingestion.
+- Periodically review whether older data is still needed. For manual cleanup, check the selected dates and counts with the read-only reader. Use a trusted operator connection for deletion. Select by `received_at` in UTC milliseconds, delete in small batches and recheck counts. The delete trigger updates `retained`. Removing early activity changes cohort dates and may separate sessions from their opening events.
 
 Apply new migrations with `npx wrangler d1 migrations apply swarmolish-analytics --remote` from a trusted deployment environment. Monitor limits with the read-only reader. For an emergency stop, an operator with D1 write access can run the update below in Cloudflare. Set enabled back to 1 to resume on subsequent loads. Keep write credentials out of reporting and client builds.
 
 ```sql
-SELECT enabled, day, today, daily_limit, retained, event_limit FROM analytics_control WHERE id = 1;
+SELECT enabled, day, today, daily_limit, retained FROM analytics_control WHERE id = 1;
 UPDATE analytics_control SET enabled = 0 WHERE id = 1;
 ```

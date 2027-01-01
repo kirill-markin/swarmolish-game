@@ -11,7 +11,9 @@ const endpoint = website + '/analytics/events'
 function database(t) {
   const db = new DatabaseSync(':memory:')
   t.after(() => db.close())
-  db.exec(readFileSync(new URL('../migrations/0001_analytics.sql', import.meta.url), 'utf8'))
+  for (const migration of ['0001_analytics', '0002_analytics_history']) {
+    db.exec(readFileSync(new URL('../migrations/' + migration + '.sql', import.meta.url), 'utf8'))
+  }
   return db
 }
 
@@ -64,7 +66,7 @@ test('production requests validate the full batch before writing and respect pri
     session_id: crypto.randomUUID(), campaign_id: crypto.randomUUID(), platform: 'website', game_version: 'abc123456789',
     device: 'desktop', source: 'direct', event_type: 'game_opened', properties: { returning: false, imported: false },
   }
-  const draw = { ...event, event_id: crypto.randomUUID(), event_type: 'army_drawn', properties: {} }
+  const draw = { ...event, schema_version: 2, event_id: crypto.randomUUID(), event_type: 'army_drawn', properties: {} }
   const post = async (headers, batch) => {
     const request = new Request(endpoint, { method: 'POST', headers, body: JSON.stringify(batch) })
     return (await archive.fetch(request, env)).status
@@ -78,32 +80,35 @@ test('production requests validate the full batch before writing and respect pri
   assert.equal(await post(headers, [event]), 429)
 })
 
-test('SQLite deduplicates retries, rolls back over-budget batches and frees storage on expiry', t => {
+test('only legacy events expire while deduplication and daily quotas apply to both versions', t => {
   const db = database(t)
-  db.exec('UPDATE analytics_control SET daily_limit = 2, event_limit = 3')
+  db.exec('UPDATE analytics_control SET daily_limit = 2')
   const insert = db.prepare(insertEvents)
-  function write(day, ...ids) {
+  function write(day, version, ...ids) {
     const time = day * 86_400_000
     insert.run(time, JSON.stringify(ids.map(event_id => ({
-      schema_version: 1, event_id, occurred_at: time - 10, player_id: 'p', session_id: 's',
+      schema_version: version, event_id, occurred_at: time - 10, player_id: 'p', session_id: 's',
       campaign_id: 'c', platform: 'website', game_version: 'abc123456789', device: 'desktop',
       source: 'direct', event_type: 'game_opened', properties: { returning: false, imported: true },
     }))))
   }
   const counters = db.prepare('SELECT today, retained, (SELECT count(*) FROM events) AS stored FROM analytics_control')
-  write(1, 'a', 'a')
-  write(1, 'a')
+  write(1, 1, 'a', 'a')
+  write(1, 1, 'a')
   assert.deepEqual({ ...counters.get() }, { today: 1, retained: 1, stored: 1 })
   assert.equal(db.prepare('SELECT imported FROM openings').get().imported, 1)
-  assert.throws(() => write(1, 'b', 'c'), /analytics_quota/)
+  assert.throws(() => write(1, 2, 'b', 'c'), /analytics_quota/)
   assert.deepEqual({ ...counters.get() }, { today: 1, retained: 1, stored: 1 })
-  write(1, 'b')
-  write(2, 'c')
-  assert.throws(() => write(2, 'd'), /analytics_quota/)
+  write(1, 2, 'b')
+  write(2, 1, 'c')
+  write(2, 2, 'd')
+  assert.deepEqual({ ...counters.get() }, { today: 2, retained: 4, stored: 4 })
   db.prepare(deleteExpired).run(2 * 86_400_000)
-  write(2, 'd')
+  assert.deepEqual(db.prepare('SELECT event_id FROM events ORDER BY event_id').all().map(row => row.event_id), ['b', 'c', 'd'])
+  db.prepare(deleteExpired).run(400 * 86_400_000)
+  assert.deepEqual(db.prepare('SELECT event_id FROM events ORDER BY event_id').all().map(row => row.event_id), ['b', 'd'])
   assert.deepEqual({ ...counters.get() }, { today: 2, retained: 2, stored: 2 })
   db.exec('UPDATE analytics_control SET enabled = 0')
-  assert.throws(() => write(3, 'e'), /analytics_disabled/)
+  assert.throws(() => write(3, 2, 'e'), /analytics_disabled/)
   assert.deepEqual({ ...counters.get() }, { today: 2, retained: 2, stored: 2 })
 })

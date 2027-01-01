@@ -1,12 +1,14 @@
 import { analyticsPlatform, type AnalyticsPlatform } from './platforms.ts'
 import { legacyTotals } from './stat-content.ts'
 import type { Fact, Sink } from './analytics.ts'
-import type { AnalyticsEvent, EventContext, PauseReason, TrackArgs } from './analytics-schema.ts'
+import type { AnalyticsEvent, EventContext, MenuName, PauseReason, TrackArgs } from './analytics-schema.ts'
 import { automaticKey, choiceKey, permission, playerKey, sharingChoice, testMode } from './analytics-consent.ts'
 import { delivery, endpoint, requestOptions } from './analytics-delivery.ts'
 import { startCameraMetrics, stopCameraMetrics, takeCameraMetrics } from './camera-metrics.ts'
 import * as privacy from './locale/en/privacy.ts'
 import { welcome } from './analytics-choice.ts'
+import { createActivity } from './analytics-time.ts'
+import { sampleState, type ReadState } from './analytics-state.ts'
 import './analytics.css'
 
 const campaignKey = 'swarmolish.analyticsCampaign'
@@ -27,8 +29,13 @@ function device() {
   return 'desktop'
 }
 
+const dialogs = new Map<string, MenuName>([
+  ['menu', 'settings'], ['kingdom', 'kingdom'], ['training', 'upgrades'],
+  ['army-picker', 'army'], ['journal', 'journal'], ['handbook', 'handbook'],
+])
+
 function session(platform: AnalyticsPlatform, collection_mode: EventContext['collection_mode'], is_test: boolean,
-  run: string | undefined, returning: boolean, imported: boolean) {
+  run: string | undefined, returning: boolean, imported: boolean, read: ReadState): Sink {
   const stored = localStorage.getItem(playerKey)
   const player_id = stored && uuid.test(stored) ? stored : crypto.randomUUID()
   if (stored !== player_id) localStorage.setItem(playerKey, player_id)
@@ -38,32 +45,49 @@ function session(platform: AnalyticsPlatform, collection_mode: EventContext['col
     ? id : crypto.randomUUID()
   if (run && id !== campaign_id) localStorage.setItem(campaignKey, run + ':' + campaign_id)
   const context: EventContext = {
-    player_id, platform, campaign_id, session_id: crypto.randomUUID(), schema_version: 4, collection_mode, is_test,
+    player_id, platform, campaign_id, session_id: crypto.randomUUID(), schema_version: 5, collection_mode, is_test,
     game_version: import.meta.env.VITE_SWARM_VERSION, source: source(platform), device: device(),
   }
   const out = delivery()
   let sequence = 0
-  function accept(fact: Fact) {
-    const reloading = fact.event_type === 'save_imported' || fact.event_type === 'campaign_reset'
-    if (reloading) flushCamera()
+  function enqueue(fact: Fact) {
     const properties = fact.event_type === 'combat_totals' && 'counts' in fact.properties
       ? { counts: Object.fromEntries(legacyTotals(Object.entries(fact.properties.counts))) }
       : fact.properties
     out.add({ ...context, ...fact, properties, event_id: crypto.randomUUID(), event_seq: ++sequence } as AnalyticsEvent)
-    if (reloading) out.drain()
   }
   function record(...[event_type, properties]: TrackArgs) {
-    accept({ event_type, properties, occurred_at: Date.now() })
+    enqueue({ event_type, properties, occurred_at: Date.now() })
   }
   function flushCamera() {
     const activity = takeCameraMetrics()
     if (activity) record('camera_activity', activity)
   }
 
-  accept({ event_type: 'game_opened', properties: { returning, imported }, occurred_at: Math.round(performance.timeOrigin) })
+  enqueue({ event_type: 'game_opened', properties: { returning, imported }, occurred_at: Math.round(performance.timeOrigin) })
   let since: number | undefined
   let playing: boolean | undefined
-  let backgrounded = false
+  let backgrounded = document.hidden
+  let focused = !backgrounded && document.hasFocus()
+  let interrupted = false
+  const activity = createActivity(performance.now(), focused, record)
+  // Use the live dialogs for the initial state. A buffered open may have closed before connection.
+  const connectedAt = Date.now()
+  for (const [id, menu] of dialogs) {
+    if (document.querySelector('#' + id + '[open]')) {
+      activity.observe(performance.now(), { event_type: 'menu_opened', properties: { menu } })
+    }
+  }
+  if (document.querySelector('#journal[open] #bestiary-tab[aria-selected="true"]')) {
+    activity.observe(performance.now(), { event_type: 'journal_tab_selected', properties: { tab: 'bestiary' } })
+  }
+
+  function checkpoint() {
+    heartbeat()
+    activity.flush(performance.now())
+    // The automatic pause runs before the blur or pagehide listener.
+    sampleState(read, activity.screen(), !!playing || interrupted, record)
+  }
   function heartbeat() {
     flushCamera()
     if (since === undefined) return
@@ -75,30 +99,70 @@ function session(platform: AnalyticsPlatform, collection_mode: EventContext['col
   function leave() {
     if (!backgrounded) {
       backgrounded = true
-      heartbeat()
+      focus()
       since = undefined
       record('session_backgrounded', {})
     }
     out.drain()
   }
   function visibility() {
-    if (document.hidden) leave()
-    else backgrounded = false
+    if (document.hidden) return leave()
+    if (backgrounded) {
+      backgrounded = false
+      record('session_foregrounded', {})
+    }
+    focus()
   }
-  const interval = setInterval(heartbeat, 30000)
+  function focus(event?: Event) {
+    const active = event?.type !== 'blur' && !backgrounded && document.hasFocus()
+    if (focused === active) return
+    focused = active
+    activity.focus(performance.now(), active)
+    if (active) interrupted = false
+    else checkpoint()
+  }
+  function input() {
+    activity.input(performance.now())
+  }
+  function close(event: Event) {
+    if (!(event.target instanceof HTMLDialogElement) || event.target.open) return
+    const menu = dialogs.get(event.target.id)
+    if (menu) activity.close(performance.now(), menu)
+  }
+  const interval = setInterval(() => {
+    if (focused) checkpoint()
+  }, 30000)
+  const inputs = ['keydown', 'pointerdown', 'pointermove', 'wheel']
+  for (const name of inputs) window.addEventListener(name, input, { capture: true, passive: true })
+  document.addEventListener('close', close, true)
+  window.addEventListener('focus', focus)
+  window.addEventListener('blur', focus)
   startCameraMetrics()
   window.addEventListener('pagehide', leave)
   window.addEventListener('pageshow', visibility)
   document.addEventListener('visibilitychange', visibility)
   return {
-    accept,
+    accept(fact) {
+      const reloading = fact.event_type === 'save_imported' || fact.event_type === 'campaign_reset'
+      if (reloading) checkpoint()
+      const bufferedMenu = fact.occurred_at < connectedAt &&
+        (fact.event_type === 'menu_opened' || fact.event_type === 'journal_tab_selected')
+      if (!bufferedMenu) activity.observe(performance.now(), fact)
+      enqueue(fact)
+      if (reloading) out.drain()
+    },
     playing(active: boolean, reason?: PauseReason) {
       if (active === playing) return
       heartbeat()
       if (playing !== undefined) {
         if (active) record('game_resumed', {})
-        else record('game_paused', { reason: reason ?? 'other' })
+        else {
+          record('game_paused', { reason: reason ?? 'other' })
+          interrupted = reason === 'background'
+          if (!interrupted && reason !== 'menu') sampleState(read, activity.screen(), false, record)
+        }
       }
+      if (playing === undefined) sampleState(read, activity.screen(), active, record)
       playing = active
       since = active ? performance.now() : undefined
     },
@@ -106,6 +170,10 @@ function session(platform: AnalyticsPlatform, collection_mode: EventContext['col
       out.stop()
       stopCameraMetrics()
       clearInterval(interval)
+      for (const name of inputs) window.removeEventListener(name, input, true)
+      document.removeEventListener('close', close, true)
+      window.removeEventListener('focus', focus)
+      window.removeEventListener('blur', focus)
       window.removeEventListener('pagehide', leave)
       window.removeEventListener('pageshow', visibility)
       document.removeEventListener('visibilitychange', visibility)
@@ -114,7 +182,7 @@ function session(platform: AnalyticsPlatform, collection_mode: EventContext['col
 }
 
 export async function connect(run: string | undefined, returning: boolean, imported: boolean,
-  pause: (open: boolean) => void, resetMetrics?: () => void): Promise<Sink | undefined> {
+  pause: (open: boolean) => void, resetMetrics: (() => void) | undefined, read: ReadState): Promise<Sink | undefined> {
   const params = new URLSearchParams(location.search)
   if (params.get('welcome') === 'preview') {
     const dismiss = welcome(() => dismiss(), pause)
@@ -169,7 +237,7 @@ export async function connect(run: string | undefined, returning: boolean, impor
     if (choice === 'off') return
     if (choice === 'explicit' || choice === 'automatic') {
       if (choice === 'automatic') localStorage.setItem(automaticKey, 'v2')
-      client = session(platform, choice, isTest, run, returning, imported)
+      client = session(platform, choice, isTest, run, returning, imported, read)
       if (ready) client.accept(ready)
       if (playing !== undefined) {
         resetMetrics?.()

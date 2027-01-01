@@ -161,8 +161,42 @@ test('sequenced batches keep tests queryable but out of player events and openin
   assert.deepEqual(saved.map(r => [r.event_type, JSON.parse(r.properties)]), journal)
 })
 
+test('session insights validate and persist alongside older performance samples', async t => {
+  const { db, env } = collector(t, 60)
+  const headers = { origin: website, 'CF-Connecting-IP': '192.0.2.1' }
+  const post = batch => archive.fetch(new Request(endpoint, { method: 'POST', headers, body: JSON.stringify(batch) }), env)
+  const session = {
+    schema_version: 5, collection_mode: 'explicit', occurred_at: Date.now(), is_test: false,
+    player_id: crypto.randomUUID(), session_id: crypto.randomUUID(), campaign_id: crypto.randomUUID(),
+    platform: 'website', game_version: 'abc123456789', device: 'desktop', source: 'direct',
+  }
+  const sample = { frames: 600, elapsedMs: 10000, fps: 60 }
+  const insights = [
+    ['performance_sample', { ...sample, slowFrames: 2, maxFrameMs: 120 }],
+    ['session_activity', { focusedMs: 70000, interfaceMs: 69000, idleMs: 10000 }],
+    ['lesson_timing', { lesson: 'starQuest', focusedMs: 70000, otherScreenMs: 56000, idleMs: 10000 }],
+    ['session_snapshot', { screen: 'bestiary', lesson: 'none', owned: 1, points: 0, questTracked: true }],
+    ['menu_closed', { menu: 'journal', focusedMs: 69000 }],
+    ['settlement_progress', { site: 1, buildingsLeft: 2, buildingsTotal: 3, defendersLeft: 0 }],
+    ['session_foregrounded', {}],
+  ]
+  const batch = insights.map(([event_type, properties], i) => ({
+    ...session, event_id: crypto.randomUUID(), event_seq: i + 1, event_type, properties,
+  }))
+  const legacy = { ...batch[0], schema_version: 4, event_id: crypto.randomUUID(), session_id: crypto.randomUUID(), properties: sample }
+  for (const invalid of [
+    { ...legacy, schema_version: 5 }, { ...batch[0], schema_version: 4 }, { ...batch[1], schema_version: 4 },
+    { ...batch[1], properties: { ...batch[1].properties, idleMs: -1 } },
+    { ...batch[3], properties: { ...batch[3].properties, screen: 'unbounded' } },
+  ]) assert.equal((await post([legacy, invalid])).status, 400)
+  assert.equal((await post([legacy, ...batch])).status, 204)
+  const stored = db.prepare('SELECT event_type, properties FROM player_events ORDER BY schema_version, event_seq').all()
+  assert.deepEqual(stored.map(r => [r.event_type, JSON.parse(r.properties)]), [['performance_sample', sample], ...insights])
+})
+
 test('only legacy events expire while deduplication and daily quotas apply to all versions', t => {
   const db = database(t)
+  assert.equal(db.prepare('SELECT daily_limit FROM analytics_control').get().daily_limit, 100000)
   db.exec('UPDATE analytics_control SET daily_limit = 2')
   const insert = db.prepare(insertEvents)
   function write(day, version, ...ids) {

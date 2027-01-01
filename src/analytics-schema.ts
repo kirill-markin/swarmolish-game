@@ -34,16 +34,25 @@ const v3Envelope = {
   collection_mode: oneOf('explicit', 'automatic'),
 }
 
-const envelope = {
+const v4Envelope = {
   ...v3Envelope,
   schema_version: (v: unknown): v is 4 => v === 4,
   is_test: flag,
   event_seq: positive,
 }
 
+const envelope = {
+  ...v4Envelope,
+  schema_version: (v: unknown): v is 5 => v === 5,
+}
+
 const legacyLessons = ['draw', 'erase', 'capture', 'upgrade', 'selectFireball', 'castFireball',
   'pan', 'zoom', 'home', 'wizard', 'village'] as const
-const lesson = oneOf(...legacyLessons, 'closeUpgrades', 'openJournal', 'starQuest', 'closeJournal')
+const lessons = [...legacyLessons, 'closeUpgrades', 'openJournal', 'starQuest', 'closeJournal'] as const
+const lesson = oneOf(...lessons)
+const menus = ['settings', 'kingdom', 'upgrades', 'handbook', 'army', 'journal'] as const
+const menu = oneOf(...menus)
+const screen = oneOf(...menus, 'bestiary', 'battle', 'overview', 'paused', 'defeat', 'loading')
 const quest = oneOf('village')
 const settlement = {
   site: integer, kind: matches(/^(Farmstead|Village|Town|City|Castle|Stronghold|Fortress|Citadel|Metropolis|Outpost)$/),
@@ -73,14 +82,14 @@ const legacyEvents = {
   save_exported: {},
 }
 
-const events = {
+const v4Events = {
   ...legacyEvents,
   game_paused: { reason: oneOf('manual', 'background', 'menu', 'overview', 'transition', 'defeat', 'welcome', 'other') },
   campaign_reset: { reason: oneOf('settings', 'defeat') },
   lesson_started: { lesson },
   lesson_skipped: { lesson },
   lesson_completed: { lesson },
-  menu_opened: { menu: oneOf('settings', 'kingdom', 'upgrades', 'handbook', 'army', 'journal') },
+  menu_opened: { menu },
   journal_tab_selected: { tab: oneOf('quests', 'bestiary') },
   bestiary_category_selected: { category: oneOf('creatures', 'spells', 'buildings', 'settlements', 'materials', 'basics') },
   quest_tracking_changed: { quest, starred: flag },
@@ -92,16 +101,30 @@ const events = {
   settlement_attempt_ended: { site: integer, outcome: oneOf('victory', 'retreat') },
 }
 
+const events = {
+  ...v4Events,
+  performance_sample: { ...v4Events.performance_sample, slowFrames: integer, maxFrameMs: integer },
+  session_foregrounded: {},
+  menu_closed: { menu, focusedMs: integer },
+  session_activity: { focusedMs: integer, interfaceMs: integer, idleMs: integer },
+  lesson_timing: { lesson, focusedMs: integer, otherScreenMs: integer, idleMs: integer },
+  session_snapshot: { screen, lesson: oneOf(...lessons, 'none'), owned: integer, points: integer, questTracked: flag },
+  settlement_progress: { site: integer, buildingsLeft: integer, buildingsTotal: integer, defendersLeft: integer },
+}
+
 type Properties<T extends Fields> = keyof T extends never ? Record<string, never> : Values<T>
 type Payload<T extends Record<string, Fields>> = {
   [K in keyof T]: { event_type: K, properties: Properties<T[K]> }
 }[keyof T]
 export type EventName = keyof typeof events
+export type MenuName = Values<typeof events.menu_opened>['menu']
+export type ScreenName = Values<typeof events.session_snapshot>['screen']
 export type PauseReason = Values<typeof events.game_paused>['reason']
 export type TrackArgs = { [K in EventName]: [K, Properties<typeof events[K]>] }[EventName]
 export type EventContext = Omit<Values<typeof envelope>, 'event_id' | 'occurred_at' | 'event_seq'>
 export type AnalyticsEvent =
   | (Values<typeof envelope> & Payload<typeof events>)
+  | (Values<typeof v4Envelope> & Payload<typeof v4Events>)
   | ((Values<typeof v3Envelope> | Values<typeof legacyEnvelope>) & Payload<typeof legacyEvents>)
 
 function validFields(value: Record<string, unknown>, fields: Fields, extra: number) {
@@ -115,8 +138,8 @@ export function parseBatch(value: unknown): AnalyticsEvent[] {
   for (const item of value) {
     if (!object(item)) throw new Error('Invalid game event')
     const version = item.schema_version
-    const fields = version === 4 ? envelope : version === 3 ? v3Envelope : legacyEnvelope
-    const catalog: Record<string, Fields> = version === 4 ? events : legacyEvents
+    const fields = version === 5 ? envelope : version === 4 ? v4Envelope : version === 3 ? v3Envelope : legacyEnvelope
+    const catalog: Record<string, Fields> = version === 5 ? events : version === 4 ? v4Events : legacyEvents
     if (!validFields(item, fields, 2)
       || typeof item.occurred_at !== 'number' || item.occurred_at < now - 86_400_000 || item.occurred_at > now + 60_000
       || typeof item.event_type !== 'string' || !Object.hasOwn(catalog, item.event_type)

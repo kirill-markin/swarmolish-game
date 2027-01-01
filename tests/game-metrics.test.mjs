@@ -18,12 +18,17 @@ test('battle metrics count each delta once and exclude paused frames', () => {
   for (const { order } of Object.values(unitCatalogs)) for (const { contentId } of order) stats.summon(contentId)
   metrics.ready(false)
   for (let time = 0; time <= 30_000; time += 20) metrics.frame(time)
+  metrics.frame(30_082.75)
+  metrics.frame(30_132.75)
+  metrics.frame(30_183)
   metrics.showLesson('erase')
   metrics.erase(10)
   metrics.erase(5)
   metrics.playing(false, 'menu')
   metrics.frame(90_000)
   metrics.playing(true)
+  metrics.frame(95_000)
+  metrics.frame(95_020)
   stats.receive(new Map([['destroyed:1723', 1]]))
   metrics.playing(false)
 
@@ -34,7 +39,11 @@ test('battle metrics count each delta once and exclude paused frames', () => {
   assert.deepEqual(data('troops_erased'), [{ count: 15 }])
   assert.equal(data('army_drawn').length, 1)
   assert.equal(data('building_destroyed').length, 1)
-  assert.deepEqual(data('performance_sample'), [{ frames: 1500, elapsedMs: 30_000, fps: 50 }])
+  assert.deepEqual(data('performance_sample'), [
+    { frames: 1500, elapsedMs: 30_000, fps: 50, slowFrames: 0, maxFrameMs: 20 },
+    { frames: 3, elapsedMs: 183, fps: 16, slowFrames: 2, maxFrameMs: 83 },
+    { frames: 1, elapsedMs: 20, fps: 50, slowFrames: 0, maxFrameMs: 20 },
+  ])
   const totals = new Map()
   for (const { counts } of data('combat_totals')) {
     assert.ok(Object.keys(counts).length <= 12)

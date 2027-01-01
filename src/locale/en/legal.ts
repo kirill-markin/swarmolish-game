@@ -18,7 +18,7 @@ export const privacyPolicy = `
   <p>Cloudflare hosts our site and analytics. It processes your IP address to deliver requests, limit abuse and determine which regional privacy settings apply. We have a legitimate interest in protecting the service. Game portals handle their own data under their privacy policies.</p>
   <h3>Optional statistics</h3>
   <p>On our site and itch.io, we use statistics to improve gameplay, spot errors and see whether players return. A random ID stored in your browser links visits over time. We don’t ask for your name or email to play.</p>
-  <p>We record session and campaign IDs, times, game version, platform, device type, referral source, loading speed, frame rate, error categories and actions such as battles, captures and upgrades. Our event records exclude your IP address and country.</p>
+  <p>We record session and campaign IDs, times, game version, platform, device type, referral source, loading speed, frame rate, error categories and actions such as battles, captures and upgrades. We measure time in menus and periods without input, and record game progress. We do not store keystrokes, pointer positions, IP addresses or country in these events.</p>
   <p>Where consent is required, sharing starts only with your permission. Where sharing starts automatically, we rely on our legitimate interest in improving the game. We respect Global Privacy Control.</p>
   <h3>Your choice</h3>
   <p>You can object to sharing or withdraw consent at any time in Settings under Privacy. Turning sharing off removes this browser’s analytics IDs and stops new reports. Past reports remain on file. Withdrawing consent does not affect the lawfulness of earlier processing.</p>

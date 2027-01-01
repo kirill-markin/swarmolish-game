@@ -129,6 +129,7 @@ test('sequenced batches keep tests queryable but out of player events and openin
     { ...pause, properties: {} }, { ...pause, properties: { reason: 'unbounded' } },
     { ...pause, event_type: 'quest_tracking_changed', properties: { quest: 'village', starred: 1 } },
     { ...pause, event_type: 'quest_completed', properties: { quest: 'unknown' } },
+    { ...pause, schema_version: 6, is_debug: false, event_type: 'journal_tab_selected', properties: { tab: 'unknown' } },
     { ...legacyPause, properties: pause.properties }, { ...legacyPause, event_type: 'session_backgrounded' },
   ]) {
     assert.equal((await post([opening, invalid])).status, 400)
@@ -157,8 +158,12 @@ test('sequenced batches keep tests queryable but out of player events and openin
   assert.equal((await post(journal.map(([event_type, properties], i) => ({
     ...opening, event_id: crypto.randomUUID(), event_seq: i + 4, event_type, properties,
   })))).status, 204)
+  const tabs = ['upgrades', 'kingdom'].map(tab => ['journal_tab_selected', { tab }])
+  assert.equal((await post(tabs.map(([event_type, properties], i) => ({
+    ...opening, schema_version: 6, is_debug: false, event_id: crypto.randomUUID(), event_seq: i + 4 + journal.length, event_type, properties,
+  })))).status, 204)
   const saved = db.prepare('SELECT event_type, properties FROM player_events WHERE event_seq >= 4 ORDER BY event_seq').all()
-  assert.deepEqual(saved.map(r => [r.event_type, JSON.parse(r.properties)]), journal)
+  assert.deepEqual(saved.map(r => [r.event_type, JSON.parse(r.properties)]), [...journal, ...tabs])
 })
 
 test('session insights validate and persist alongside older performance samples', async t => {

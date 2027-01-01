@@ -10,7 +10,6 @@ import { bindWizard, type WizardControls } from './input/wizard.ts'
 import { bindTooltips } from './input/tooltips.ts'
 import { bindPause } from './input/pause.ts'
 import { paintWizardRange, paintWizardTarget } from './rendering/wizard-range.ts'
-import { bindKingdomDialog } from './kingdom-dialog.ts'
 import type { KingdomStats } from './kingdom-stats.ts'
 import type { GameCommand } from './simulation/worker-protocol.ts'
 import type { PlayerColor } from './content/player-color.ts'
@@ -94,7 +93,7 @@ export type WorldMap = ReturnType<typeof bindCampaign>
 export function bindCampaign(capital: Location, layout: WorldLayout, owned: ReadonlyMap<number, Location>, color: PlayerColor, getLevel: () => Level,
   move: (near: Location | undefined, playing: boolean, sites: Location[]) => void,
   stop: () => void, report: (error: Error) => void, onInput: (action: CameraAction) => void, send: (cmd: GameCommand) => void,
-  stats: KingdomStats, pause: () => void, togglePause: () => void, wizardOptions: WizardControls) {
+  stats: KingdomStats, togglePause: () => void, wizardOptions: WizardControls) {
   const range = campaign.querySelector<HTMLCanvasElement>('#wizard-range')!
   const brush = range.getContext('2d')!
   const targetCanvas = campaign.querySelector<HTMLCanvasElement>('#wizard-target')!
@@ -115,10 +114,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       hideNotice = window.setTimeout(() => { notice.hidden = true }, 3200)
     }
     return true
-  }, send, contentId => {
-    stats.summon(contentId)
-    updateKingdom()
-  }, grid)
+  }, send, contentId => stats.summon(contentId), grid)
   strays.setWizard(wizard.point)
   const demo = document.querySelector('#demo')!
   demo.append(home.querySelector('svg')!.cloneNode(true))
@@ -142,8 +138,6 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     <progress id="zoom-progress" aria-label="${zoomOut}" value="0"></progress>`)
   const zoomProgress = demo.querySelector<HTMLProgressElement>('#zoom-progress')!
   bindLessonArrow()
-  const updateKingdom = bindKingdomDialog(stats, () => owned.size,
-    () => strays.troops.reduce((n, troop) => n + Number(troop.erased === undefined), 0), pause)
   home.setAttribute('aria-keyshortcuts', 'Home')
   const frame = () => ({ left: -innerWidth / 2, right: innerWidth / 2, top: -innerHeight / 2, bottom: innerHeight / 2 })
   const bounds = {
@@ -548,7 +542,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
         center: () => ({ x: view.x, y: view.y / projection }),
       })
     },
-    home, updateKingdom, strays, wizard, focusWizard, projectBattle, createBattlefield, inspectLayers,
+    home, strays, wizard, focusWizard, projectBattle, createBattlefield, inspectLayers,
     async warmMarkers() {
       await warmMarkers()
       await rateMarkers()
@@ -621,7 +615,6 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     captureRegion(sites: Location[]) {
       for (const site of sites) previews.capture(site.id)
       if (sites.length) territory(sites[sites.length - 1])
-      updateKingdom()
     },
     show(site: Location, initial: View, district: View, wheels: WheelEvent[], storage: { runId: string, firstVisit: boolean } | undefined) {
       territory(site)

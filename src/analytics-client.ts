@@ -8,6 +8,7 @@ import { startCameraMetrics, stopCameraMetrics, takeCameraMetrics } from './came
 import * as privacy from './locale/en/privacy.ts'
 import { welcome } from './analytics-choice.ts'
 import { createActivity } from './analytics-time.ts'
+import { journalTabs } from './journal-tabs.ts'
 import { sampleState, type ReadState } from './analytics-state.ts'
 import './analytics.css'
 
@@ -30,8 +31,7 @@ function device() {
 }
 
 const dialogs = new Map<string, MenuName>([
-  ['menu', 'settings'], ['kingdom', 'kingdom'], ['training', 'upgrades'],
-  ['army-picker', 'army'], ['journal', 'journal'], ['handbook', 'handbook'],
+  ['menu', 'settings'], ['army-picker', 'army'], ['journal', 'journal'], ['handbook', 'handbook'],
 ])
 
 function session(platform: AnalyticsPlatform, collection_mode: EventContext['collection_mode'], is_test: boolean,
@@ -81,9 +81,8 @@ function session(platform: AnalyticsPlatform, collection_mode: EventContext['col
       activity.observe(performance.now(), { event_type: 'menu_opened', properties: { menu } })
     }
   }
-  if (document.querySelector('#journal[open] #bestiary-tab[aria-selected="true"]')) {
-    activity.observe(performance.now(), { event_type: 'journal_tab_selected', properties: { tab: 'bestiary' } })
-  }
+  const tab = journalTabs.find(id => document.querySelector('#journal[open] #' + id + '-tab[aria-selected="true"]'))
+  if (tab) activity.observe(performance.now(), { event_type: 'journal_tab_selected', properties: { tab } })
 
   function checkpoint() {
     heartbeat()

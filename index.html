@@ -34,11 +34,8 @@
     <div id="game" inert aria-label="{{battlefield}}"></div>
     <header>
       <h1>Swarm<span>olish</span></h1>
-      <button class="kingdom panel" aria-label="{{kingdom}}" aria-haspopup="dialog" aria-controls="kingdom"></button>
       <div class="game-actions">
-        <button id="upgrades" class="panel" aria-haspopup="dialog" aria-controls="training">
-          {{upgrades}} <span id="points"></span>
-        </button>
+        <button id="upgrades" hidden aria-haspopup="dialog" aria-controls="journal"><span id="points"></span></button>
         <button id="gear" class="panel" data-tooltip="{{menu}}" aria-keyshortcuts="Escape" aria-label="{{menu}}" aria-haspopup="dialog" aria-controls="menu">
           <svg viewBox="0 0 20 20" aria-hidden="true">
             <path fill="currentColor" fill-rule="evenodd" d="M8 1h4v3h2V3h3v3h-1v2h3v4h-3v2h1v3h-3v-1h-2v3H8v-3H6v1H3v-3h1v-2H1V8h3V6H3V3h3v1h2zM8 7v1H7v4h1v1h4v-1h1V8h-1V7z"/>
@@ -66,7 +63,6 @@
       <button id="start-over" class="panel" autofocus>{{restart}}</button>
       <p class="save-status" data-save-status role="status"></p>
     </dialog>
-    <dialog id="kingdom" class="panel" aria-labelledby="kingdom-title" closedby="any"></dialog>
     <dialog id="menu" class="panel" aria-labelledby="menu-title" closedby="any">
       <div class="menu-heading">
         <h2 id="menu-title" tabindex="-1" autofocus>{{settings}}</h2>
@@ -128,7 +124,20 @@
       <div id="army-list"></div>
     </dialog>
     <dialog id="journal" class="panel" aria-labelledby="journal-title" closedby="any">
-      <div id="journal-body"></div>
+      <div id="journal-loading" role="status"></div>
+      <div id="journal-body" hidden>
+        <div class="journal-heading">
+          <h2 id="journal-title"></h2>
+          <div class="journal-tabs" role="tablist" aria-labelledby="journal-title"></div>
+          <button id="close-journal" class="panel dialog-close" aria-keyshortcuts="Escape">×</button>
+        </div>
+        <section id="journal-quests" role="tabpanel" aria-labelledby="quests-tab" hidden></section>
+        <section id="training" role="tabpanel" aria-labelledby="upgrades-tab" hidden></section>
+        <section id="kingdom" role="tabpanel" aria-labelledby="kingdom-tab" hidden></section>
+        <section id="journal-bestiary" role="tabpanel" aria-labelledby="bestiary-tab" hidden></section>
+        <p id="journal-guide" role="status"></p>
+        <p class="save-status" data-save-status role="status"></p>
+      </div>
     </dialog>
     <dialog id="handbook" aria-labelledby="handbook-title" closedby="closerequest">
       <div class="menu-heading">
@@ -156,7 +165,7 @@
     <script>
       document.addEventListener('contextmenu', event => event.preventDefault(), true)
       document.addEventListener('keydown', event => {
-        if (event.ctrlKey || event.metaKey || event.altKey || event.target.closest?.('.notice, #error, #save-status, #training, #journal')) return
+        if (event.ctrlKey || event.metaKey || event.altKey || event.target.closest?.('.notice, #error, #save-status, #journal')) return
         if (event.key === 'Tab' && !document.querySelector('#error:not([hidden]), #reload-campaign:not([hidden])')) event.preventDefault()
         if (event.target instanceof HTMLButtonElement && (event.key === 'Enter' || event.key === ' ')) event.preventDefault()
       })
@@ -169,9 +178,6 @@
         hint.hidden = !lesson
       }
     </script>
-    <dialog id="training" aria-labelledby="upgrade-title" closedby="any">
-      <p class="save-status" data-save-status role="status"></p>
-    </dialog>
     <div id="cursor"></div>
     <div id="notification" class="panel" hidden>
       <span role="status"></span>

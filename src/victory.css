@@ -1,30 +1,19 @@
-#training {
-  --tree-height: calc(100dvh - 194px);
-  width: min(1680px, 100vw - 32px);
-  max-width: none;
-  max-height: calc(100dvh - 16px);
-  padding: 0;
-  border: 2px solid #c18b53;
-  border-radius: 6px;
-  background: #28212f;
-  box-shadow: inset 0 3px #624449, inset 0 -4px #201d2b, 0 0 0 4px #191824;
-  color: #fff1ce;
-  text-shadow: 0 2px #181925;
+#preparation {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  height: 100%;
   text-align: center;
-  font-size: 24px;
   line-height: 1;
 }
-#training > .save-status { position: static; clip-path: none; margin: 0 10px 8px; font-size: 18px; }
-#training > .save-status:empty { display: none; }
 .tree-heading, .training-footer, .tree-key, .tree-key span {
   display: flex;
   align-items: center;
   gap: 18px;
 }
-.tree-heading { padding: 13px 20px; }
-#upgrade-title { font-size: 44px; }
+.tree-heading { padding: 5px 20px 10px; }
 #training button:focus-visible { outline: 3px solid #fff1ce; outline-offset: 3px; }
-.tree-key { margin-inline: auto; font-size: 19px; color: #e3cfc6; }
+.tree-key { font-size: 19px; color: #e3cfc6; }
 .tree-key span { gap: 8px; }
 .tree-key span::before {
   content: '';
@@ -49,7 +38,7 @@
   outline: 1px dashed #aa9fb5;
   box-shadow: none;
 }
-.upgrade-balance { color: #baa7a1; white-space: nowrap; }
+.upgrade-balance { margin-left: auto; color: #baa7a1; white-space: nowrap; }
 .upgrade-balance strong { font-size: 1.25em; font-weight: normal; }
 .upgrade-balance.has-points {
   position: relative;
@@ -72,7 +61,6 @@
 }
 #tree-scroll {
   overflow: clip;
-  max-height: var(--tree-height);
   overscroll-behavior: contain;
   border-block: 2px solid #705052;
   background:
@@ -350,18 +338,17 @@
 #buy-upgrades { flex: none; min-width: 144px; padding: 0 12px; white-space: nowrap; }
 #buy-upgrades:disabled { opacity: .55; cursor: default; transform: none; }
 @media (max-width: 1120px), (max-height: 744px) {
-  #training { --tree-height: calc(100dvh - 164px); font-size: 20px; }
-  .tree-heading, .training-footer { padding: 8px 12px 12px; gap: 12px; }
-  #upgrade-title { font-size: 32px; }
-  .tree-key { display: none; }
-  .upgrade-balance { margin-left: auto; }
+  #training { font-size: 20px; }
+  .tree-heading { padding: 2px 12px 6px; }
+  .tree-key { gap: 12px; font-size: 17px; }
+  .training-footer { padding: 8px 12px; gap: 12px; }
   #buy-upgrades { min-width: 110px; }
 }
+@media (max-width: 720px) {
+  .tree-key { display: none; }
+}
 @media (max-width: 680px) {
-  .tree-heading { flex-wrap: wrap; }
-  #close-training { width: 36px; height: 36px; }
-  #training { width: calc(100vw - 18px); font-size: 18px; --tree-height: calc(100dvh - 152px); }
-  #upgrade-title { font-size: 27px; }
+  #training { font-size: 18px; }
   .tree-heading, .training-footer { gap: 6px; padding-inline: 8px; }
   #reward-prompt { font-size: 16px; }
   #upgrade-selection { max-width: 62%; margin-right: auto; }
@@ -372,14 +359,11 @@
   .upgrade-callout strong { font-size: 21px; }
   .distant .rim-label { max-width: 5.2em; }
 }
-@media (max-width: 470px) {
-  #upgrade-title { align-self: flex-start; }
-  .upgrade-balance { font-size: 16px; }
-  #training .tree-heading { gap: 10px; }
-}
-@media (max-width: 345px) {
-  #upgrade-title { font-size: 22px; }
-  #training .tree-heading { gap: 7px; }
+@media (max-height: 480px) {
+  .tree-heading { padding-block: 0 4px; font-size: 16px; }
+  .training-footer { padding-block: 2px; min-height: 50px; }
+  #buy-upgrades { height: 42px; }
+  #upgrade-selection button { width: 36px; height: 36px; }
 }
 .upgrade-art {
   display: flex;

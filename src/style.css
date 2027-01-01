@@ -484,7 +484,7 @@ body:has(#game:active) #cursor.tracking::before {
 body:has(#game.empty, #atlas.dragging) #cursor { display: none; }
 
 body { --map-edge: clamp(12px, 2vw, 26px); }
-header > .kingdom, #open-journal, #upgrades { display: none; }
+#open-journal, #upgrades { display: none; }
 
 #army-picker, #handbook {
   box-sizing: border-box;

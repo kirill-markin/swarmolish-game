@@ -14,7 +14,7 @@ export const topics = [
   ['Summoning', 'Choose a troop. Drag on open ground inside the circle or hold to send a steady stream.'],
   ['Army & Skills', 'Mix factions freely. Drag a troop or spell onto the bar to give it a shortcut.'],
   ['World limits', 'The starter swarm is unlimited. Other troops have a limit across the map. Recall them to free space.'],
-  ['Capture', 'Destroy every building and defeat every guard. Spend your points in Upgrades.'],
+  ['Capture', 'Destroy every building and defeat every guard. Spend your points in the Upgrades tab of the Journal.'],
   ['Walls', 'Break a gate or wall to draw inside. Each inner wall needs its own breach.'],
   ['World map', 'Zoom out to scout. Battles pause while settlements appear as icons. Zoom in to fight.'],
 ]

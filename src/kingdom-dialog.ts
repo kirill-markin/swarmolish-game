@@ -1,8 +1,7 @@
-import { track } from './analytics.ts'
 import { statContent } from './stat-content.ts'
 import { buildingName, unitName } from './locale/en/content.ts'
 import { formatNumber as format } from './locale/en/format.ts'
-import { kingdomTitle, closeKingdom, settlementsOwned, troopsAlive, allTime, temporaryStats, groups, hits } from './locale/en/kingdom.ts'
+import { settlementsOwned, troopsAlive, allTime, temporaryStats, groups, hits } from './locale/en/kingdom.ts'
 import type { Stat } from './battle-counts.ts'
 import type { KingdomStats } from './kingdom-stats.ts'
 
@@ -48,24 +47,8 @@ const icons = [
   </svg>`],
 ] as const satisfies readonly [Stat, string][]
 
-export function bindKingdomDialog(stats: KingdomStats, settlements: () => number, strays: () => number, pause: () => void) {
-  const button = document.querySelector<HTMLButtonElement>('.kingdom')!
-  button.innerHTML = `
-    <svg viewBox="0 0 24 20" aria-hidden="true">
-      <path fill="#834031" d="M1 4h4v3h3V5h2V1h4v4h2v2h3V4h4v6h-2v8H3v-8H1z"/>
-      <path fill="#efa439" d="M1 3h3v3h2v2h3V5h2V1h2v4h2v3h3V6h2V3h3v5h-2v5H3V8H1zm3 12h16v2H4z"/>
-      <path fill="#ffda72" d="M2 5h2v3h2v2h4V6h1V4h2v3h-1v5H4V8H2zm14 4h3v2h-3zM4 15h11v1H4z"/>
-      <path fill="#6a3340" d="M9 9h2V7h2v2h2v4h-2v2h-2v-2H9z"/>
-      <path fill="#28b3aa" d="M10 10h1V9h2v1h1v2h-1v1h-2v-1h-1z"/>
-      <path fill="#fff8d2" d="M1 3h3v2H1zm10-2h2v3h-2zm9 2h3v2h-3zM11 9h1v2h-1zm-6 2h2v1H5z"/>
-    </svg>
-    <span>${kingdomTitle}</span>`
-  const dialog = document.querySelector<HTMLDialogElement>('#kingdom')!
-  dialog.innerHTML = `
-    <div class="menu-heading">
-      <h2 id="kingdom-title" tabindex="-1" autofocus>${kingdomTitle}</h2>
-      <form method="dialog"><button class="panel dialog-close" aria-label="${closeKingdom}">×</button></form>
-    </div>
+export function renderKingdom(panel: HTMLElement, stats: KingdomStats, settlements: number, strays: number) {
+  panel.innerHTML = `
     <div class="kingdom-now">
       <div><small>${settlementsOwned}</small><strong></strong></div>
       <div><small>${troopsAlive}</small><strong></strong></div>
@@ -73,42 +56,31 @@ export function bindKingdomDialog(stats: KingdomStats, settlements: () => number
     <small>${allTime}</small>
     <section></section>
     <p role="status" hidden>${temporaryStats}</p>`
-  const [owned, alive] = dialog.querySelectorAll('strong')
-  const rows = dialog.querySelector('section')!
-  const warning = dialog.querySelector('p')!
+  const [owned, alive] = panel.querySelectorAll('strong')
+  const rows = panel.querySelector('section')!
+  const warning = panel.querySelector('p')!
 
-  function update() {
-    if (!dialog.open) return
-    const totals = stats.totals()
-    warning.hidden = stats.persistent
-    owned.textContent = format(settlements())
-    alive.textContent = format(stats.alive + strays())
-    rows.replaceChildren(...icons.map(([key, icon]) => {
-      const entries = [...totals].filter(([name]) => name.startsWith(key + ':')).sort((a, b) => b[1] - a[1])
-      const total = entries.reduce((sum, [, count]) => sum + count, 0)
-      const group = document.createElement(entries.length ? 'details' : 'div')
-      const heading = document.createElement(entries.length ? 'summary' : 'div')
-      heading.innerHTML = icon + groups[key] + '<b>' + format(total) + '</b>'
-      group.append(heading)
-      for (const [name, count] of entries) {
-        const row = document.createElement('div')
-        const amount = document.createElement('span')
-        amount.textContent = format(count)
-        const item = name.slice(key.length + 1)
-        const spec = statContent(key, item)
-        const label = spec ? (key === 'destroyed' ? buildingName(spec) : unitName(spec)) : key === 'hits' ? hits.get(item) ?? item : item
-        row.append(label, amount)
-        group.append(row)
-      }
-      return group
-    }))
-  }
-  button.onclick = () => {
-    dialog.showModal()
-    track('menu_opened', { menu: 'kingdom' })
-    pause()
-    update()
-    dialog.scrollTop = 0
-  }
-  return update
+  const totals = stats.totals()
+  warning.hidden = stats.persistent
+  owned.textContent = format(settlements)
+  alive.textContent = format(stats.alive + strays)
+  rows.replaceChildren(...icons.map(([key, icon]) => {
+    const entries = [...totals].filter(([name]) => name.startsWith(key + ':')).sort((a, b) => b[1] - a[1])
+    const total = entries.reduce((sum, [, count]) => sum + count, 0)
+    const group = document.createElement(entries.length ? 'details' : 'div')
+    const heading = document.createElement(entries.length ? 'summary' : 'div')
+    heading.innerHTML = icon + groups[key] + '<b>' + format(total) + '</b>'
+    group.append(heading)
+    for (const [name, count] of entries) {
+      const row = document.createElement('div')
+      const amount = document.createElement('span')
+      amount.textContent = format(count)
+      const item = name.slice(key.length + 1)
+      const spec = statContent(key, item)
+      const label = spec ? (key === 'destroyed' ? buildingName(spec) : unitName(spec)) : key === 'hits' ? hits.get(item) ?? item : item
+      row.append(label, amount)
+      group.append(row)
+    }
+    return group
+  }))
 }

@@ -1,4 +1,9 @@
 import { track } from './analytics.ts'
+import { journalTabs, type JournalTab } from './journal-tabs.ts'
+import { renderKingdom } from './kingdom-dialog.ts'
+import type { KingdomStats } from './kingdom-stats.ts'
+import { kingdomTitle } from './locale/en/kingdom.ts'
+import { title as upgradeTitle } from './locale/en/upgrades.ts'
 import { renderBestiary } from './bestiary.ts'
 import type { Army } from './input/hotbar-layout.ts'
 import * as text from './locale/en/journal.ts'
@@ -8,7 +13,7 @@ import { campaignQuests, subtaskLabel, type Quest, type TrackedQuest } from './q
 import { marker, settlementSheet } from './rendering/atlas-settlements.ts'
 import './journal.css'
 
-type JournalState = Readonly<{ available: boolean, completed: boolean, tracked: TrackedQuest, lesson: Lesson | undefined }>
+type JournalState = Readonly<{ available: boolean, completed: boolean, tracked: TrackedQuest }>
 
 function renderQuests(panel: HTMLElement, state: JournalState, onStar: (tracked: TrackedQuest) => void) {
   if (!state.available) {
@@ -67,64 +72,113 @@ function renderQuests(panel: HTMLElement, state: JournalState, onStar: (tracked:
   return rows.find(row => row.quest.status === 'open')?.star
 }
 
-export function renderJournal(dialog: HTMLDialogElement, army: Army, state: JournalState, onStar: (tracked: TrackedQuest) => void) {
+const labels = { quests: text.quests, upgrades: upgradeTitle, kingdom: kingdomTitle, bestiary: text.bestiary }
+const panels = { quests: 'journal-quests', upgrades: 'training', kingdom: 'kingdom', bestiary: 'journal-bestiary' }
+
+type JournalActions = {
+  army: () => Army
+  prepareTree: () => Promise<() => void>
+  stats: KingdomStats
+  settlements: number
+  strays: () => number
+  changeStar: (tracked: TrackedQuest) => void
+  fail: (error: Error) => void
+}
+
+export function renderJournal(dialog: HTMLDialogElement, initial: JournalTab, state: JournalState, actions: JournalActions) {
   const body = dialog.querySelector<HTMLElement>('#journal-body')!
-  body.innerHTML = `
-    <div class="journal-heading">
-      <h2 id="journal-title" tabindex="-1" autofocus>${journalResource}</h2>
-      <div class="journal-tabs" role="tablist" aria-labelledby="journal-title">
-        <button id="quests-tab" role="tab" class="panel" aria-selected="true" aria-controls="journal-quests">${text.quests}</button>
-        <button id="bestiary-tab" role="tab" class="panel" aria-selected="false" tabindex="-1" aria-controls="journal-bestiary">${text.bestiary}</button>
-      </div>
-      <button id="close-journal" class="panel dialog-close" aria-label="${closeJournal.action}" data-tooltip="${closeJournal.action}" aria-keyshortcuts="Escape">×</button>
-    </div>
-    <section id="journal-quests" role="tabpanel" aria-labelledby="quests-tab"></section>
-    <section id="journal-bestiary" role="tabpanel" aria-labelledby="bestiary-tab" hidden></section>
-    <p id="journal-guide" role="status"></p>
-    <p class="save-status" data-save-status role="status"></p>`
+  body.hidden = false
+  body.querySelector('#journal-title')!.textContent = journalResource
   const close = body.querySelector<HTMLButtonElement>('#close-journal')!
+  close.ariaLabel = close.dataset.tooltip = closeJournal.action
   close.onclick = () => dialog.close()
   const guide = body.querySelector<HTMLElement>('#journal-guide')!
   const tabs = body.querySelector<HTMLElement>('.journal-tabs')!
-  const [questsTab, bestiaryTab] = tabs.querySelectorAll('button')
-  const [quests, bestiary] = body.querySelectorAll('section')
-  const star = renderQuests(quests, state, onStar)
-  let lesson = state.lesson
+  const items = journalTabs.map(tab => {
+    const panel = body.querySelector<HTMLElement>('#' + panels[tab])!
+    const button = document.createElement('button')
+    button.id = tab + '-tab'
+    button.role = 'tab'
+    button.className = 'panel'
+    button.textContent = labels[tab]
+    button.setAttribute('aria-controls', panel.id)
+    button.onclick = () => selectTab(tab)
+    return { tab, button, panel }
+  })
+  tabs.replaceChildren(...items.map(item => item.button))
+  const [quests, upgrades, kingdom, bestiary] = items
+  const star = renderQuests(quests.panel, state, actions.changeStar)
+  let lesson: Lesson | undefined
+  let selected: JournalTab | undefined
+  let loading = false
+  let ready = false
+
   function guideLesson(step: Lesson | undefined) {
     lesson = step
     const toStar = step === 'starQuest' && star?.hidden === false
-    questsTab.toggleAttribute('data-guide', toStar && !!quests.hidden)
-    star?.toggleAttribute('data-guide', toStar && !quests.hidden)
-    close.toggleAttribute('data-guide', step === 'closeJournal')
-    guide.textContent = step === 'closeJournal' ? closeJournal.action : toStar ? quests.hidden ? text.viewQuests : reopenJournal.detail : ''
+    const toTree = step === 'upgrade' && selected !== 'upgrades'
+    const closing = step === 'closeJournal' || step === 'closeUpgrades'
+    quests.button.toggleAttribute('data-guide', toStar && !!quests.panel.hidden)
+    upgrades.button.toggleAttribute('data-guide', toTree)
+    star?.toggleAttribute('data-guide', toStar && !quests.panel.hidden)
+    close.toggleAttribute('data-guide', closing)
+    guide.textContent = closing && (step === 'closeJournal' || selected !== 'upgrades') ? closeJournal.action
+      : toTree ? text.viewUpgrades : toStar ? quests.panel.hidden ? text.viewQuests : reopenJournal.detail : ''
   }
 
-  function selectTab(tab: 'quests' | 'bestiary') {
-    const showQuests = tab === 'quests'
-    if (showQuests === !quests.hidden) return
-    quests.hidden = !showQuests
-    bestiary.hidden = showQuests
-    questsTab.ariaSelected = String(showQuests)
-    bestiaryTab.ariaSelected = String(!showQuests)
-    questsTab.tabIndex = showQuests ? 0 : -1
-    bestiaryTab.tabIndex = showQuests ? -1 : 0
-    if (!showQuests && !bestiary.hasChildNodes()) renderBestiary(bestiary, army)
-    track('journal_tab_selected', { tab })
-    guideLesson(lesson)
+  function openTree() {
+    if (ready || loading) return
+    loading = true
+    upgrades.panel.setAttribute('aria-busy', 'true')
+    upgrades.panel.dataset.loading = text.loadingUpgrades
+    void actions.prepareTree().then(show => {
+      loading = false
+      if (!dialog.open || !body.contains(upgrades.button)) return
+      upgrades.panel.removeAttribute('aria-busy')
+      if (upgrades.panel.hidden) return
+      show()
+      ready = true
+    }).catch(actions.fail)
   }
-  questsTab.onclick = () => selectTab('quests')
-  bestiaryTab.onclick = () => selectTab('bestiary')
+
+  function selectTab(tab: JournalTab) {
+    if (tab === selected) return
+    if (selected || tab !== 'quests') track('journal_tab_selected', { tab })
+    selected = tab
+    for (const item of items) {
+      const active = item.tab === tab
+      item.panel.hidden = !active
+      item.button.ariaSelected = String(active)
+      item.button.tabIndex = active ? 0 : -1
+      if (active) item.button.focus({ preventScroll: true })
+    }
+    guideLesson(lesson)
+    if (tab === 'upgrades') openTree()
+    if (tab === 'kingdom' && !kingdom.panel.hasChildNodes()) {
+      renderKingdom(kingdom.panel, actions.stats, actions.settlements, actions.strays())
+    }
+    if (tab === 'bestiary' && !bestiary.panel.hasChildNodes()) renderBestiary(bestiary.panel, actions.army())
+  }
+
   tabs.onkeydown = event => {
-    let target: HTMLButtonElement
-    if (event.key === 'Home') target = questsTab
-    else if (event.key === 'End') target = bestiaryTab
-    else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') target = quests.hidden ? questsTab : bestiaryTab
+    const index = items.findIndex(item => item.button === event.target)
+    if (event.key === 'Home') selectTab('quests')
+    else if (event.key === 'End') selectTab('bestiary')
+    else if (event.key === 'ArrowLeft') selectTab(items.at(index - 1)!.tab)
+    else if (event.key === 'ArrowRight') selectTab(items[(index + 1) % items.length].tab)
     else return
     event.preventDefault()
-    target.focus()
-    target.click()
   }
-  guideLesson(lesson)
-  questsTab.focus({ preventScroll: true })
+  dialog.addEventListener('close', () => {
+    body.hidden = true
+    tabs.onkeydown = null
+    tabs.replaceChildren()
+    close.removeAttribute('data-guide')
+    for (const { panel } of items) {
+      panel.hidden = true
+      if (panel !== upgrades.panel) panel.replaceChildren()
+    }
+  }, { once: true })
+  selectTab(initial)
   return guideLesson
 }

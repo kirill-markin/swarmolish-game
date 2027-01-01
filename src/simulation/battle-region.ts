@@ -36,14 +36,19 @@ function makeRoom(battle: Horde, town: Horde, dx: number, dy: number, extent: Po
   }
 }
 
+function fromCountry({ slot, damage, hurtUntil }: IdleTroop, tick: number) {
+  return { slot, flying: false, damage, hurtTicks: (hurtUntil ?? 0) - tick } as const
+}
+
 export function settleArmy(battle: Horde, origin: Point, troops: IdleTroop[], summons: Summons) {
   const { bounds } = battle.military
   makeRoom(battle, battle, 0, 0, { x: bounds.width / 2, y: bounds.height / 2 })
   const joined: number[] = []
-  for (const { id, slot, x, y, damage } of troops) {
+  for (const troop of troops) {
+    const { id, slot, x, y } = troop
     const point = { x: x - origin.x, y: y - origin.y }
     const radius = bounds.unitSpecs.player[slot]!.body.radius
-    const soldier = { slot, flying: false, damage } as const
+    const soldier = fromCountry(troop, summons.tick)
     if (closestOpenPoint(point, radius, (x, y) => battle.arrive(x, y, soldier))) joined.push(id)
   }
   if (joined.length) addCount(summons.changes, 'army', joined.length)
@@ -141,9 +146,10 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
   function join(troops: IdleTroop[]) {
     const destination = idleTargets()
     const joined: number[] = []
-    for (const { id, slot, x, y, damage } of troops) {
+    for (const troop of troops) {
+      const { id, x, y } = troop
       const next = destination(x, y)
-      if (!next || !next.battle.arrive(x - next.x, y - next.y, { slot, flying: false, damage })) continue
+      if (!next || !next.battle.arrive(x - next.x, y - next.y, fromCountry(troop, summons.tick))) continue
       joined.push(id)
       checkpoint = next.id
     }

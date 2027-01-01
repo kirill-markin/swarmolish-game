@@ -63,14 +63,11 @@ export function previewDefenses(level: Level, current: GameSnapshot | undefined,
     const protectedSite = !portal && protectedBrush(level, current, x, y, size)
     const post = siteIndex < level.buildings.length ? level.towers.length + siteIndex : siteIndex - level.buildings.length
     const reserve = level.guards.findIndex(home => home.reserveFor === post)
-    if (reserve < 0) {
-      const action = drawBy(building, protectedSite)
-      return { action, site: siteIndex }
-    }
+    if (reserve < 0) return { action: drawBy(building, protectedSite) }
     const name = guardName(reserve)
     const bucket = trainingBucket(current, reserve)
     const count = deployed(current, reserve)
-    return { action: reserveStatus(building, name, bucket, count), reserve, site: siteIndex }
+    return { action: reserveStatus(building, name, bucket, count), reserve }
   }
   if (current) {
     const index = current.guards.findIndex((guard, i) => guard.hp && !guard.airborne && touches(guard, level.guards[guard.template ?? i].creature.body.radius))

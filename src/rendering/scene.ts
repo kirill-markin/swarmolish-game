@@ -24,7 +24,7 @@ import {
   type Badge,
 } from './sheet.ts'
 import { archer, ember, faction, fiery, gilded, infantry, jade, troop, type Equipment, type Faction, type SettlementUnit } from '../content/creatures.ts'
-import { deathPoseStride, deathStride, deathTicks, effectTicks, guardStrike, healthBarTicks, isVictory, passingPosition, projection, stepMs, stride, summonTicks, unitElevation, vanishTicks, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
+import { deathPoseStride, deathStride, deathTicks, effectTicks, guardStrike, isVictory, passingPosition, projection, stepMs, stride, summonTicks, unitElevation, vanishTicks, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
 import { direction, directions, standFrame, tile } from './troop.ts'
 import { impact } from './soldier.ts'
 import { damageStage } from './damage.ts'
@@ -447,7 +447,6 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
   let defenders: Defender[] = []
   let sessionId: number | undefined
   let lastHp: readonly number[] = []
-  const barUntil: number[] = []
   const chippedAt: number[] = []
   const fallen: (number | undefined)[] = []
   let feetBuffer = new Float32Array(0)
@@ -599,7 +598,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
   }
 
   function draw(view: View, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number, world?: {
-    district?: number, idleSince?: number, hoveredSite?: number, outer?: Float32Array, density?: number, atlasTerrain?: boolean, screen?: View, country?: OpenCountry, neighbors?: () => void
+    district?: number, idleSince?: number, outer?: Float32Array, density?: number, atlasTerrain?: boolean, screen?: View, country?: OpenCountry, neighbors?: () => void
   }) {
     const terrainDensity = world?.screen ? world.density ?? 1 : 1
     shared.magnify(view, world?.screen, terrainDensity, !!world?.atlasTerrain)
@@ -608,7 +607,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     const { bars, hits, labels } = shared
     bars.length = hits.length = labels.length = 0
     shared.layers.length = 0
-    stage(view, old, now, alpha, time, shared.sheet, now.district ?? world?.district, world?.idleSince, world?.hoveredSite, world?.country)
+    stage(view, old, now, alpha, time, shared.sheet, now.district ?? world?.district, world?.idleSince, world?.country)
     world?.neighbors?.()
     if (bars.length || hits.length) {
       const zoom = world?.screen ? shared.scale : Math.max(1, canvas.clientWidth / view.w)
@@ -619,17 +618,17 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     paint(fieldFrame, world?.outer)
   }
 
-  function overlay(id: number, level: Level, view: View, page: ImageBitmap, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number, idleSince?: number, hoveredSite?: number) {
+  function overlay(id: number, level: Level, view: View, page: ImageBitmap, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number, idleSince?: number) {
     if (battlefield !== level || view.cx !== shownView.cx || view.cy !== shownView.cy || view.h !== shownView.h || view.w !== shownView.w) {
       if (battlefield !== level) districtDefenses = undefined
       battlefield = level
       pan(view)
     }
-    stage(view, old, now, alpha, time, page, id, idleSince, hoveredSite)
+    stage(view, old, now, alpha, time, page, id, idleSince)
   }
 
   function stage(view: View, old: GameSnapshot, now: DisasterFrame, alpha: number, time: number, page: ImageBitmap,
-    id: number | undefined, idleSince?: number, hoveredSite?: number, country?: OpenCountry) {
+    id: number | undefined, idleSince?: number, country?: OpenCountry) {
     const { density } = shared
     const close = shared.inspecting ? shared.close : undefined
     const snap = (value: number) => Math.round(value * density) / density
@@ -645,10 +644,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       fallen.length = 0
       hp.forEach((value, i) => { if (!value) fallen[i] = -Infinity })
       lastHp = hp
-      for (const { index } of sites) {
-        chippedAt[index] = -Infinity
-        barUntil[index] = 0
-      }
+      for (const { index } of sites) chippedAt[index] = -Infinity
     }
     const extraTicks = idleSince === undefined ? 0 : Math.max(0, time - idleSince) / stepMs
     const idleTicks = Math.floor(extraTicks)
@@ -967,7 +963,6 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     for (const site of sites) {
       const { index, maxHp } = site
       const current = hp[index], life = lastHp[index]
-      if (current !== life) barUntil[index] = current ? now.tick + healthBarTicks : 0
       if (!current || current > life || reducedMotion.matches) chippedAt[index] = -Infinity
       if (!current) continue
       const stage = damageStage(current, maxHp)
@@ -990,10 +985,11 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
         const { width, height, feet, left, rows, shadowOffset, shadowRows } = wizardFrame
         const row = cy + y * projection
         const px = snap(cx + x) - left, py = snap(row) - feet
+        const maxHp = now.wizardHealthLimit ?? wizardMaxHp
         // The opening sheet can appear before the battle labels load.
-        if (now.wizardHp && drawing()) {
+        if (now.wizardHp && now.wizardHp < maxHp && drawing()) {
           shared.bars.push({ kind: 'unit', x: cx + x, bottom: row - wizardPoseHeight - 3, poseHeight: wizardPoseHeight,
-            fraction: now.wizardHp / (now.wizardHealthLimit ?? wizardMaxHp), team: faction.player })
+            fraction: now.wizardHp / maxHp, team: faction.player })
         }
         shadowStart -= 8
         if (!animated && starter) {
@@ -1033,6 +1029,11 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
         const frame = unitAnimationFrame({ x: unit.x, y: unit.y, attackTick: -1, runPhase: unit.phase, idleTicks: Math.floor(age) }, powers[0])
         const pose = relaxedFrame(frame, unit.rest)
         drawTroop(art, unit.facing, pose, x, y, elevation, troop.race, team, unit.slot + 1, age, 0)
+        if (unit.bar && now.summonTick !== undefined && now.summonTick < unit.bar.until) {
+          const height = poseHeight[troop.race][art]
+          shared.bars.push({ kind: 'unit', x, bottom: y - elevation - unitTop(height),
+            fraction: unit.bar.fraction, team: faction.player, poseHeight: height })
+        }
         if (art === 'legendary') aura(troop.race, x, y, elevation, unit.phase, unit.facing * 2 * Math.PI / directions)
       }
     }
@@ -1084,7 +1085,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
         fraction, team: spec?.faction ?? faction.player, poseHeight: height })
     }
     if (sites.length || guards.length) {
-      drawing().drawHealth(now, sites, defenders, barUntil, shared.bars, hoveredSite, lifted, defenderTeam)
+      drawing().drawHealth(now, sites, defenders, shared.bars, lifted, defenderTeam)
     }
     if (sites.length || now.effects.length || now.magic?.length || now.worldMagic?.length || now.colossi?.length || now.meals?.length || now.siteEffects?.length) {
       drawing().drawMagic(view, now, sites, alpha, extraTicks, reducedMotion.matches, effects, shared.labels, shared.upperRight, country?.origin, density)

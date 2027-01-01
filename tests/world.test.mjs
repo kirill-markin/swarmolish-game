@@ -63,7 +63,7 @@ import { spellStats } from '../src/content/spells.ts'
 import { idleRadius } from '../src/simulation/idle.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import { cellAt, center, distanceToSegmentSquared, obstruction, tile, trailDistances, trailWidth } from '../src/terrain.ts'
-import { isVictory, levelViewport, producerDoor, projection, recruitDoor, siteFootprint, siteMaterial, siteSpec, stride } from '../src/world.ts'
+import { healthBarTicks, isVictory, levelViewport, producerDoor, projection, recruitDoor, siteFootprint, siteMaterial, siteSpec, stride } from '../src/world.ts'
 import { recordBattleArena } from '../src/battle-checkpoint.ts'
 import { restoreBattleArena } from '../src/restore-battle-checkpoint.ts'
 
@@ -586,7 +586,7 @@ test('open-country Fireball releases casualties once and keeps survivors wounded
     strays.restore(data)
     return strays
   }
-  const center = { x: 0, y: 0 }
+  const center = { x: 0, y: 0, tick: 20 }
   const strays = load(new Float64Array([
     -20, 0, archer, -20, 0, 1,
     20, 0, archer, 20, 0, 1,
@@ -606,7 +606,7 @@ test('open-country Fireball releases casualties once and keeps survivors wounded
   assert.deepEqual(commands.filter(cmd => cmd.type === 'leave-country').map(cmd => cmd.id).sort(), [west.id, east.id])
   const restored = load(strays.save())
   assert.equal(restored.troops.length, 3)
-  assert.deepEqual([...restored.fireball(shore, 1, damage, 0)], [['fallen:10863', 1]])
+  assert.deepEqual([...restored.fireball({ ...shore, tick: 30 }, 1, damage, 0)], [['fallen:10863', 1]])
   const displaced = restored.nearTown(center, { width: 64, height: 64 })
   assert.deepEqual(displaced.map(t => [t.slot, t.damage, t.y]), [[infantry, damage + 8, mobile.y]])
   restored.regroup(() => true)
@@ -624,16 +624,20 @@ test('open-country ice stops knockback and healing reaches only wounded troops i
   const [east, west] = strays.troops
   const x = east.x + east.radius + 8
   strays.setMagic([{ kind: 'iceWall', x, y: -50, end: { x, y: 50 }, radius: 7 }])
-  strays.fireball({ x: 0, y: 0 }, 36, 4, fireballKnockback)
+  strays.fireball({ x: 0, y: 0, tick: 5 }, 36, 4, fireballKnockback)
   assert.equal(east.x, 15)
   assert.ok(west.x < -15)
-  strays.heal(east, 10, 3)
+  strays.heal({ ...east, tick: 10 }, 10, 3)
   assert.deepEqual([east.damage, west.damage], [1, 4])
+  assert.deepEqual([east.bar.until, west.bar.until], [10 + healthBarTicks, 5 + healthBarTicks])
   strays.setMagic(undefined)
-  strays.fireball({ x: 0, y: 0 }, 36, 1, fireballKnockback)
+  strays.fireball({ x: 0, y: 0, tick: 15 }, 36, 1, fireballKnockback)
   assert.ok(east.x > 15)
-  strays.heal(east, 10, 50)
+  strays.heal({ ...east, tick: 20 }, 10, 50)
+  strays.heal({ ...east, tick: 25 }, 10, 50)
   assert.equal(east.damage, 0)
+  assert.deepEqual(east.bar, { until: 20 + healthBarTicks, fraction: 1 })
+  assert.equal(strays.nearTown(east, { width: 64, height: 64 }).find(t => t.id === east.id).hurtUntil, east.bar.until)
 })
 
 test('long approaches respect body width and cannot cut a corner between a tree and high ground', () => {

@@ -59,19 +59,17 @@ export function drawSupport(
 
 export function drawHealth(
   now: GameSnapshot, sites: readonly ProjectedSite[], defenders: readonly Defender[],
-  barUntil: readonly number[], bars: BattleBar[], inspected: number | undefined, lifted: ReadonlyMap<number, number> | undefined,
-  team: Faction,
+  bars: BattleBar[], lifted: ReadonlyMap<number, number> | undefined, team: Faction,
 ) {
   const { guards, hp, tick } = now
   for (const { x, barTop, index, maxHp, artRadius } of sites) {
-    if (!hp[index] || tick >= barUntil[index] && inspected !== index) continue
+    if (!hp[index] || hp[index] >= maxHp) continue
     bars.push({ kind: 'building', x, bottom: barTop + 8, fraction: hp[index] / maxHp, team, radius: artRadius })
   }
   for (let i = 0; i < guards.length; i++) {
     const guard = guards[i]
     if (!guard.hp || tick >= (guard.hurtUntil ?? 0)) continue
     const { x, y, creature } = defenders[i]
-    if (guard.hp >= creature.body.maxHp) continue
     const art = creature.art ?? unitFor(creature.race, creature.id).art
     const height = poseHeight[creature.race][art]
     const lift = lifted?.get(i) ?? 0

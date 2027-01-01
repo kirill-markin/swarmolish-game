@@ -33,10 +33,10 @@ const summons: Summons = {
   output: import.meta.env?.VITE_SWARM_ANALYTICS === 'true' ? new Map() : undefined,
   tick: 0, ready: {}, reserved: {}, deployed: {}, castAt: {}, changes: new Map(),
   onHeal({ x, y }, radius, amount) {
-    (countryHits ??= []).push({ kind: 'healing', x, y, radius, amount })
+    (countryHits ??= []).push({ kind: 'healing', x, y, radius, amount, tick: summons.tick })
   },
   onFireball(point, radius, damage, knockback) {
-    (countryHits ??= []).push({ kind: 'fireball', ...point, radius, damage, knockback })
+    (countryHits ??= []).push({ kind: 'fireball', ...point, radius, damage, knockback, tick: summons.tick })
   },
 }
 const reservations = new Set<number>()

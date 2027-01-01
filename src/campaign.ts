@@ -16,12 +16,14 @@ import type { GameCommand } from './simulation/worker-protocol.ts'
 import type { PlayerColor } from './content/player-color.ts'
 import type { Kingdom, Location } from './generation/campaign.ts'
 import type { WorldLayout } from './generation/campaign-base.ts'
+import type { SettlementFootprint } from './generation/settlement-rank.ts'
 import { districtBounds, settlement } from './generation/settlement-size.ts'
-import { segmentIndex, worldGrid } from './generation/world-grid.ts'
+import { worldGrid } from './generation/world-grid.ts'
 import { atDrawingScale, atlasWindow, battleResumeView, battleView, battleWindow, districtView, bindAtlas, capitalView, constrainView, defeatView, fitAtlas, focusScale, homeView, inBattleReach, maxAtlasZoom, openingLimits, wizardLessonView, zoomOutProgress, type AtlasBounds, type AtlasView, type CameraAction, type CameraControls, type CameraLimits } from './input/atlas.ts'
 import { battleDensity } from './rendering/atlas-tiles.ts'
 import { groundCenter } from './rendering/landscape-layout.ts'
 import { landscape, type DistrictArt } from './rendering/atlas.ts'
+import { labelZoom, markerLayout } from './rendering/atlas-markers.ts'
 import { marker, settlementSheet, warmMarkers } from './rendering/atlas-settlements.ts'
 import { pendingTerritoryBounds } from './rendering/territory.ts'
 import { settlementArt, settlementPreviews } from './rendering/settlement-art.ts'
@@ -77,32 +79,6 @@ const questMarker = campaign.querySelector<SVGSVGElement>('#quest-marker')!
 const summary = campaign.querySelector<HTMLElement>('#scout')!
 const tools = campaign.querySelector<HTMLElement>('.map-tools')!
 const home = campaign.querySelector<HTMLButtonElement>('#home')!
-
-const labelZoom = .075
-const markerZoom = { farm: .045, village: .035, town: .025, city: 0, citadel: 0, metropolis: 0 }
-
-function markerThresholds(world: Kingdom) {
-  const metropolisGap = 68
-  const landmarks = world.plan.sites.filter(site => !markerZoom[site.footprint.scale] && !world.scarred(site))
-  const nearby = segmentIndex(landmarks.map(({ x, y, footprint: { scale } }) => {
-    const point = { x, y: y * projection }
-    const gap = scale === 'metropolis' ? metropolisGap : scale === 'citadel' ? 56 : 46
-    return { a: point, b: point, gap, radius: gap / markerZoom.town }
-  }), 0, metropolisGap / markerZoom.town)
-  const thresholds = new Map<number, number>()
-  for (const site of world.plan.sites) {
-    const start = markerZoom[site.footprint.scale]
-    if (!start) continue
-    // Stagger each tier by seed so panning never changes which neighbors appear.
-    let zoom = start + .01 * site.seed / 2 ** 32
-    const y = site.y * projection
-    for (const { a, gap } of nearby(site.x, y)) {
-      zoom = Math.max(zoom, gap / Math.hypot(a.x - site.x, a.y - y))
-    }
-    thresholds.set(site.id, Math.min(zoom, labelZoom))
-  }
-  return thresholds
-}
 
 const field = campaign.querySelector<HTMLElement>('#battle-layer')!
 const ground = document.querySelector<HTMLCanvasElement>('#ground')!
@@ -170,7 +146,8 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   }
   const overview = () => fitAtlas(bounds, frame(), .03)
   const buttons = new Map<number, ReturnType<typeof spot>>()
-  let thresholds = new Map<number, number>()
+  let markers = markerLayout([])
+  let markerRatingsStarted = false
   const buildings = new Map<number, ReturnType<typeof settlementArt>>()
   let previewsChanged = false
   const previews = settlementPreviews(owned.keys(), id => {
@@ -193,7 +170,25 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   let last: Location = capital
   surface.style.setProperty('--player-color', color)
   settlements.style.setProperty('--settlement-sheet', settlementSheet)
-  function spot(site: Location, scale: keyof typeof markerZoom) {
+  function layoutMarkers(kingdom: Kingdom) {
+    markers = markerLayout(kingdom.plan.sites.filter(site => !kingdom.scarred(site)))
+    for (const [id, width] of markers.widths) {
+      buttons.get(id)?.button.style.setProperty('--icon-min', width + 'px')
+    }
+  }
+
+  async function rateMarkers() {
+    if (!world || markerRatingsStarted || !markers.widths.size) return
+    markerRatingsStarted = true
+    // Leave room for movement and battle requests between districts in the planner.
+    for (const site of world.plan.sites) {
+      if (markers.widths.has(site.id)) await world.rate(site)
+    }
+    layoutMarkers(world)
+    if (view.zoom < labelZoom) draw(view)
+  }
+
+  function spot(site: Location, scale: SettlementFootprint['scale']) {
     const taken = owned.has(site.id)
     const open = targets.has(site.id)
     const button = document.createElement('button')
@@ -202,6 +197,8 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     button.style.top = site.y * projection + 'px'
     button.dataset.site = String(site.id)
     button.dataset.scale = scale
+    const width = markers.widths.get(site.id)
+    if (width) button.style.setProperty('--icon-min', width + 'px')
     if (site.id === questTarget) button.setAttribute('aria-describedby', 'tracked-quest')
     const clearing = site.id === capital.id
     const label = document.createElement('span')
@@ -351,6 +348,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     plane.style.setProperty('--pin-center', String(Math.max(0, Math.min(1, (labelZoom - zoom) / .04))))
     plane.classList.toggle('overview', zoom < .16)
     plane.classList.toggle('regional', zoom < labelZoom)
+    if (zoom < labelZoom && !markerRatingsStarted) void rateMarkers().catch(report)
     const previous = detailed
     detailed = atDrawingScale(zoom)
     campaign.classList.toggle('drawing', detailed)
@@ -382,7 +380,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       } else {
         if (site.x < left - pad || site.x > right + pad || row < top - pad || row > bottom + pad) continue
         const { scale } = site.footprint
-        if (zoom < (thresholds.get(site.id) ?? 0) && !owned.has(site.id) && !targets.has(site.id)
+        if (zoom < (markers.thresholds.get(site.id) ?? 0) && !owned.has(site.id) && !targets.has(site.id)
           && site.id !== last.id && site.id !== questTarget) continue
         let pin = buttons.get(site.id)
         if (!pin) {
@@ -533,7 +531,10 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       })
     },
     home, updateKingdom, strays, wizard, focusWizard, projectBattle, createBattlefield, inspectLayers,
-    warmMarkers,
+    async warmMarkers() {
+      await warmMarkers()
+      await rateMarkers()
+    },
     battleWindow: (site: Location) => battleWindow(districtView(site, view, innerWidth, innerHeight)),
     rememberBuildings: previews.present, restoreBuildings: previews.restore,
     showBattles(id: number, neighbors: readonly { id: number }[]) {
@@ -582,13 +583,13 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     refresh: () => draw(view),
     scar(impact: Scar) {
       openingGround = false
-      if (world) thresholds = markerThresholds(world)
+      if (world) layoutMarkers(world)
       tiles.scar(impact)
       draw(view)
     },
     connect(kingdom: Kingdom) {
       world = kingdom
-      thresholds = markerThresholds(world)
+      layoutMarkers(world)
       if (world.scars.length) openingGround = false
       showWizardTarget()
       tiles.connect(world.connectPainter, world.scars.length > 0)

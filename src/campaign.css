@@ -315,9 +315,9 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
 .location[data-scale=farm] { --icon-size: 36px; }
 .location[data-scale=village] { --icon-size: 44px; }
 .location[data-scale=town] { --icon-size: 56px; }
-.location[data-scale=city] { --icon-size: 76px; --icon-min: 26px; }
-.location[data-scale=citadel] { --icon-size: 100px; --icon-min: 36px; }
-.location[data-scale=metropolis] { --icon-size: 136px; --icon-min: 48px; }
+.location[data-scale=city] { --icon-size: 76px; }
+.location[data-scale=citadel] { --icon-size: 100px; }
+.location[data-scale=metropolis] { --icon-size: 136px; }
 .settlement-icon {
   position: absolute;
   left: 50%;
@@ -357,7 +357,8 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
   clip-path: polygon(0 0, 100% 0, 76% 50%, 100% 100%, 0 100%);
 }
 .regional .location:is([data-scale=city], [data-scale=citadel], [data-scale=metropolis]) .settlement-icon {
-  width: max(var(--icon-size), var(--icon-min) / var(--pin-scale));
+  --overview-width: min(var(--icon-min), var(--icon-size) * (1 + var(--pin-center)));
+  width: max(var(--icon-size), var(--overview-width) / var(--pin-scale));
   --rim: calc(2px * var(--pin-center) / var(--pin-scale));
   --ink: #1c1225;
   filter: drop-shadow(var(--rim) 0 var(--ink)) drop-shadow(calc(-1 * var(--rim)) 0 var(--ink))
@@ -412,6 +413,8 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
 #settlements .location[data-scale=citadel] { z-index: 2; }
 #settlements .location[data-scale=metropolis] { z-index: 3; }
 #settlements .location.hovered { z-index: 4; }
+.regional #settlements .location:has(.clearing) { z-index: 5; }
+.regional #settlements .location[aria-describedby=tracked-quest] { z-index: 6; }
 .location.hovered .settlement-icon { --marker-shadow: drop-shadow(0 0 2px white); }
 .location.hovered > span { outline: 1px solid white; }
 .overview .location > span { font-size: 14px; }

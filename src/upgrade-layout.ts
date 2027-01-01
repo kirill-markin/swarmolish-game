@@ -33,9 +33,11 @@ export const wizardSkills = [
   { key: 'recallAll', at: polar(116, 135), radius: 14 * scale },
 ] as const
 
-const passiveAngles: Record<Ability, number> = {
-  wideBrush: -101, magicalPresence: -45, magicalPresenceII: -45, vitality: 0, regeneration: 45, sappers: 79,
-  magicReserve: 101, soulHarvest: 135, bloodSacrifice: 180, spellEcho: 225, phoenix: -79,
+const passives: Record<Ability, Point> = {
+  wideBrush: polar(-97, 147), wideBrushII: polar(-97, 205), wideBrushIII: polar(-97, 263),
+  magicalPresence: polar(-45, 147), magicalPresenceII: polar(-45, 205),
+  vitality: polar(0, 147), regeneration: polar(45, 147), sappers: polar(79, 147), magicReserve: polar(101, 147),
+  soulHarvest: polar(135, 147), bloodSacrifice: polar(180, 147), spellEcho: polar(225, 147), phoenix: polar(-79, 147),
 }
 
 function corners([x, y]: Point, [u, v]: Point, bend: Placement[2]): Point[] {
@@ -74,8 +76,7 @@ export function upgradeMap(sector: Sector) {
     if (reward.kind === 'training') continue
     const parent = from.length ? anchors.get(from[0])! : wizard
     if (reward.kind === 'ability') {
-      const at = polar(passiveAngles[reward.id], from.length ? 205 : 147)
-      anchors.set(id, place(site, parent, at, 16))
+      anchors.set(id, place(site, parent, passives[reward.id], 16))
       continue
     }
     const [[x, y, bend], ...spurs] = clusters[sector][id]

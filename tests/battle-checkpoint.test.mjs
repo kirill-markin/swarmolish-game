@@ -16,7 +16,7 @@ import { productionPlots } from '../src/generation/settlement-ground.ts'
 import { planWorld } from '../src/generation/world-network.ts'
 import { createKingdomStats } from '../src/kingdom-stats.ts'
 import { onboardingControls, restoreOnboardings, skippedOnboardings } from '../src/onboarding.ts'
-import { armyFor, impReward } from '../src/progression.ts'
+import { armyFor, impReward, openingMilestones, spellIds } from '../src/progression.ts'
 import { restoreBattleArena } from '../src/restore-battle-checkpoint.ts'
 import { applySave, exportSave } from '../src/save-file.ts'
 import { decodeSave } from '../src/save-file-codec.ts'
@@ -257,8 +257,17 @@ test('a portable save keeps sleeping districts and counts, isolates identity and
   const save = await decodeSave(file)
   checkSave(save)
   await assert.rejects(decodeSave(file.slice(0, -4)), InvalidCampaignSave)
-  const future = new Blob([JSON.stringify({ ...JSON.parse(json), version: 3 })])
-  await assert.rejects(decodeSave(await new Response(future.stream().pipeThrough(new CompressionStream('gzip'))).blob()), UnsupportedCampaignSave)
+  const compressed = data => new Response(new Blob([JSON.stringify(data)]).stream().pipeThrough(new CompressionStream('gzip'))).blob()
+  const previous = JSON.parse(json)
+  await assert.rejects(decodeSave(await compressed({ ...previous, version: previous.version + 1 })), UnsupportedCampaignSave)
+  previous.version = 2
+  previous.campaign.version = 6
+  previous.campaign.openingMilestone = openingMilestones.started
+  previous.campaign.rewards.push(spellIds.fireball, 'fireball.cooldown.1')
+  const migrated = await decodeSave(await compressed(previous))
+  checkSave(migrated)
+  assert.equal(migrated.campaign.points, progress.points + 1)
+  assert.deepEqual(migrated.live, { ...save.live, simulation: { ...save.live.simulation, castAt: { fireball: -40 } } })
   const broken = structuredClone(save)
   broken.live.simulation.encounters.get(0).units = new Float32Array(0)
   assert.throws(() => checkSave(broken), /battlefield/)

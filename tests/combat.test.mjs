@@ -90,20 +90,20 @@ test('unit limits keep excess survivors, block replacements and free space on re
   before.select(knight)
   const [cap, raised] = unitCatalogs.humans.bySlot.get(unit.fast).summonLimits
   for (let i = 0; i < raised; i++) assert.ok(before.spawn({ x: -250 + i * 36, y: 120 }))
-  assert.ok(!before.spawn({ x: 100, y: 120 }))
+  assert.ok(!before.spawn({ x: 100, y: 60 }))
   const battle = createArmyHorde(level, 2)
   battle.restore(before.save())
   assert.equal(battle.count, raised)
   battle.select(hellhound)
-  assert.ok(battle.spawn({ x: 100, y: 120 }))
+  assert.ok(battle.spawn({ x: 100, y: 60 }))
   battle.select(knight)
-  assert.ok(!battle.spawn({ x: 100, y: 120 }))
+  assert.ok(!battle.spawn({ x: 100, y: 60 }))
   assert.equal(battle.snapshot().deployed[hellhound], 1)
   for (let i = 0; i < raised - cap; i++) battle.erase({ x: -250 + i * 36, y: 120 })
   assert.equal(battle.snapshot().deployed[knight], cap)
-  assert.ok(!battle.spawn({ x: 150, y: 120 }))
+  assert.ok(!battle.spawn({ x: 150, y: 60 }))
   battle.erase({ x: -250 + (raised - cap) * 36, y: 120 })
-  assert.ok(battle.spawn({ x: 150, y: 120 }))
+  assert.ok(battle.spawn({ x: 150, y: 60 }))
   battle.recallAll()
   assert.equal(battle.snapshot().deployed[knight], 0)
 })
@@ -418,8 +418,8 @@ test('drawing a horde wins generated battles only after the structures and defen
   for (const number of [2, 5]) {
     const arena = generateLevel(42, number)
     const level = number === 2 ? arena : { ...arena,
-      unitRanks: { [unit.infantry]: 5, [unit.flier]: 5, [unit.engineer]: 5, [unit.fast]: 5, [unit.archer]: 5 },
-      upgrades: { 'humans.flier.burningShots': 1, 'humans.archer.fireArrows': 1, 'humans.flier.damage': 3 } }
+      unitRanks: { [unit.infantry]: 5, [unit.flier]: 3, [unit.engineer]: 3, [unit.fast]: 4, [unit.archer]: 5 },
+      upgrades: { 'humans.flier.burningShots': 1, 'humans.archer.fireArrows': 1, 'humans.flier.damage': 1 } }
     const battle = createHorde(level, number, number === 5 ? unitCatalogs.humans : undefined)
     const stroke = createStroke(battle.spawn)
     const gateStroke = createStroke(battle.spawn)

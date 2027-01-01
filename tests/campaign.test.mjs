@@ -130,8 +130,8 @@ test('the first checkpoint and first capture can both be away from the capital w
 test('debug faction switches round-trip learned spells, ranks, recruits and shortcuts through a save', () => {
   const recruits = [unit.infantry, unit.archer, unit.engineer].map(troop => ({ kind: 'unit', troop }))
   const rewards = [impReward, ...recruits, { kind: 'spell', id: 'fireball' }, { kind: 'spell', id: 'healing' },
-    { kind: 'training', id: 'fireball.damage.1' }, { kind: 'training', id: 'fireball.damage.2' },
-    { kind: 'training', id: 'demons.archer.limit.1' }, { kind: 'training', id: 'demons.archer.firingRate.1' },
+    { kind: 'training', id: 'fireball.damage.1' },
+    { kind: 'training', id: 'demons.archer.limit.1' }, { kind: 'training', id: 'demons.archer.damage.1' },
     { kind: 'training', id: 'demons.archer.poison.1' }]
   const slots = ['eraser', unit.worker, unit.archer, unit.infantry, 'recallAll', 'healing', 'fireball']
   const hotbar = saveBindings(armyFor(rewards), slots)
@@ -144,7 +144,7 @@ test('debug faction switches round-trip learned spells, ranks, recruits and shor
   const army = armyFor(campaign.rewards)
   assert.equal(army.roster[0], armySlot('humans', unit.worker))
   assert.equal(army.unitRanks[armySlot('humans', unit.archer)], 2)
-  assert.equal(army.upgrades['humans.archer.firingRate'], 1)
+  assert.equal(army.upgrades['demons.archer.damage'], 1)
   assert.equal(army.upgrades['demons.archer.poison'], 1)
   assert.deepEqual(restoreSlots(army, campaign.hotbar).slice(4, 7), ['recallAll', 'healing', 'fireball'])
   assert.deepEqual(switchDebugFaction(campaign.rewards, campaign.hotbar), { rewards, hotbar })
@@ -157,27 +157,27 @@ test('unit limits, combat training and spells have independently priced one-time
   const opening = [impReward, recruit(armySlot('humans', unit.worker)), recruit(archer), recruit(unit.archer)]
   const draft = (points, choices) => prepareUpgrades(opening, points, choices, openingMilestones.expeditionAvailable)
   const caps = [1, 2, 3, 4].map(n => train('humans.archer.limit.' + n))
-  assert.deepEqual(draft(11, caps.slice(1)).selected, [])
-  assert.deepEqual(draft(10, caps).selected, caps.slice(0, 3))
-  const all = draft(11, [...caps, ...caps])
+  assert.deepEqual(draft(26, caps.slice(1)).selected, [])
+  assert.deepEqual(draft(25, caps).selected, caps.slice(0, 3))
+  const all = draft(26, [...caps, ...caps])
   assert.equal(all.remaining, 0)
   assert.deepEqual(all.selected, caps)
   const army = armyFor(all.draft)
   assert.equal(army.unitRanks[archer], 5)
   assert.equal(army.unitRanks[unit.archer], 1)
-  assert.equal(unitFor('humans', unit.archer).summonLimits[army.unitRanks[archer] - 1], 90)
+  assert.equal(unitFor('humans', unit.archer).summonLimits[army.unitRanks[archer] - 1], 1200)
 
   const range = train('humans.archer.range.1')
   const spell = { kind: 'spell', id: 'fireball' }
   const split = train('fireball.split.1')
-  assert.deepEqual(draft(5, [range, spell, split]).selected, [range, spell, split])
+  assert.deepEqual(draft(7, [range, spell, split]).selected, [range, spell, split])
   const independent = draft(5, [range, split, range])
   assert.deepEqual(independent.selected, [range])
   const trained = armyFor(independent.draft)
   assert.equal(trained.unitRanks[archer], 1)
   const bow = unitFor('humans', unit.archer)
   const spines = unitFor('demons', unit.archer)
-  assert.ok(trainUnit(bow, trained.upgrades).powers[0].trigger > bow.powers[0].trigger)
+  assert.equal(trainUnit(bow, trained.upgrades).powers[0].trigger, 150)
   assert.deepEqual(trainUnit(spines, trained.upgrades).powers, spines.powers)
 })
 

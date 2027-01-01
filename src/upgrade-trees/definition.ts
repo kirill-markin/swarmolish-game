@@ -11,14 +11,15 @@ export type Site = Readonly<{
 }>
 export type UpgradeTree = Readonly<{ sites: readonly Site[] }>
 
-const rankCosts = [1, 2, 3, 5, 8]
+const limitCosts = [1, 3, 7, 15]
 
 export function training(parent: Site, owner: string, tracks: Readonly<Record<string, number>>): Site[] {
   return Object.entries(tracks).flatMap(([stat, count]) => {
     const key = `${owner}.${stat}`
     return Array.from({ length: count }, (_, index): Site => {
       const id: Upgrade = `${key}.${index + 1}`
-      const cost = count === 1 ? 3 : rankCosts[index]
+      const cost = stat === 'limit' ? limitCosts[index] : stat === 'count' ? [4, 10][index]
+        : parent.cost >= 40 ? 12 : parent.cost >= 3 ? 5 : 3
       return { id, from: [index ? `${key}.${index}` : parent.id], reward: { kind: 'training', id }, cost }
     })
   })

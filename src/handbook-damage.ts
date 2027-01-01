@@ -14,7 +14,7 @@ const hp = (damage: number) => damage ? text.health(damage) : text.immune
 export const contextualDamageRows: ContextualDamageRows = ({ side, stats, race, id }, { army }) => {
   const player = side === 'player'
   const { art, combatRole } = unitFor(race, id)
-  const hit = (attack: Attack, target: DamageTarget) => hp(resolveDamage(attack, target))
+  const hit = (attack: Attack, target: DamageTarget) => hp(resolveDamage(attack, target, combatRole, player ? army.upgrades : undefined))
   const rows: Row[] = []
   for (const [index, power] of stats.powers.entries()) {
     if (power.shape === 'heal') continue

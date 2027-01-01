@@ -9,6 +9,16 @@ export const reassign = 'Drag icon to reassign.'
 export const emptySlot = 'Empty slot'
 export const dropTool = 'Drop a tool here'
 
+export function brushWidth(rows: number) {
+  return rows === 1 ? '1\nrow' : `${rows}\nrows`
+}
+
+export function brushTooltip(rows: number) {
+  return `Summon brush · ${brushWidth(rows).replace('\n', ' ')}`
+}
+
+export const changeBrushWidth = 'Change how many rows you draw. Tap once on the field for a single soldier.'
+
 export function slotLabel(key: string) {
   return `Empty slot ${key}`
 }

@@ -30,7 +30,11 @@
 #spell-aim button { height: 42px; min-width: 42px; padding-inline: 8px; }
 #spell-aim button[hidden] { display: none; }
 #spell-aim button:disabled { opacity: .46; cursor: default; }
-#spell-aim button:first-of-type:not(:disabled) { background: #972e29; border-color: #ffcd55; }
+#spell-aim.legendary { width: min(460px, 100vw - 24px); }
+#spell-aim.legendary div { min-height: 56px; }
+#spell-aim .volley { min-width: 46px; }
+#spell-aim .volley[aria-pressed=true] { border-color: #ffcd55; color: #ffda75; }
+#spell-aim .cast:not(:disabled) { background: #972e29; border-color: #ffcd55; }
 #map-spells {
   display: none;
   position: fixed;

@@ -1,5 +1,5 @@
-import { spellStatus, type Spell } from '../content/spells.ts'
-import { wizardHealth } from '../wizard.ts'
+import { spellCatalog, spellStatus, type Spell } from '../content/spells.ts'
+import { bloodSacrificeLosses, soulHarvestKills, wizardHealth } from '../wizard.ts'
 import { stepMs } from '../world-core.ts'
 import type { Level } from '../world.ts'
 
@@ -9,7 +9,7 @@ export type WizardLife = {
   recoverAt: number
   phoenixUsed?: boolean
   revivedAt?: number
-  harvest?: { until: number, kills: number, losses: number }
+  harvest?: { kills: number, losses: number, soulReadyAt: number, bloodReadyAt: number }
 }
 
 export const phoenixRadius = 120
@@ -35,35 +35,42 @@ export function phoenixWard(life: WizardLife, tick: number): boolean {
 
 type Cooldowns = Partial<Record<Spell, number>>
 
-// All districts contribute to the same budget. Aggregate once per battle tick,
-// independently of how many troops are caught by a single attack.
-export function harvestDeaths(life: WizardLife, tick: number, level: Pick<Level, 'abilities' | 'upgrades'>,
+const harvestDelay = 15 * second
+
+function refundCharge(castAt: Cooldowns, reserve: boolean, tick: number): boolean {
+  for (const id of (Object.keys(castAt) as Spell[]).reverse()) {
+    if (spellCatalog[id].tier !== 'common') continue
+    const status = spellStatus(id, reserve, castAt[id], tick)
+    if (status.charges === status.capacity) continue
+    castAt[id] = status.refundedAt
+    return true
+  }
+  return false
+}
+
+// All districts share the wizard's counters. A mass casualty event pays at most once per passive.
+export function harvestDeaths(life: WizardLife, tick: number, level: Pick<Level, 'abilities'>,
   castAt: Cooldowns, kills: number, losses: number, flash: (kind: 'bloodSacrifice' | 'soulHarvest') => void) {
   if (!life.hp) return
-  if (!life.harvest || tick >= life.harvest.until) life.harvest = { until: tick + 5 * second, kills: 0, losses: 0 }
-  const budget = life.harvest
-  if (losses && budget.losses < 40) {
-    const before = Math.floor(budget.losses / 10)
-    budget.losses = Math.min(40, budget.losses + losses)
-    const heal = Math.floor(budget.losses / 10) - before
-    const cap = wizardHealth(level.abilities)
-    if (heal && life.hp < cap) {
-      life.hp = Math.min(cap, life.hp + heal)
-      flash('bloodSacrifice')
+  const harvest = life.harvest ??= { kills: 0, losses: 0, soulReadyAt: 0, bloodReadyAt: 0 }
+  if (losses && tick >= harvest.bloodReadyAt) {
+    harvest.losses += losses
+    if (harvest.losses >= bloodSacrificeLosses) {
+      harvest.losses = 0
+      const cap = wizardHealth(level.abilities)
+      if (life.hp < cap) {
+        life.hp = Math.min(cap, life.hp + cap / 2)
+        harvest.bloodReadyAt = tick + harvestDelay
+        flash('bloodSacrifice')
+      }
     }
   }
-  if (!kills || budget.kills >= 20) return
-  const spent = Math.min(kills, 20 - budget.kills)
-  const reserve = !!level.abilities?.has('magicReserve')
-  let reduced = false
-  for (const id of Object.keys(castAt) as Spell[]) {
-    const start = castAt[id]!
-    if (!spellStatus(id, level.upgrades, reserve, start, tick).cooldown) continue
-    castAt[id] = start - spent * second / 10
-    reduced = true
-  }
-  if (reduced) {
-    budget.kills += spent
+  if (!kills || tick < harvest.soulReadyAt) return
+  harvest.kills += kills
+  if (harvest.kills < soulHarvestKills) return
+  harvest.kills = 0
+  if (refundCharge(castAt, !!level.abilities?.has('magicReserve'), tick)) {
+    harvest.soulReadyAt = tick + harvestDelay
     flash('soulHarvest')
   }
 }

@@ -1,4 +1,5 @@
 import { soldierRadius } from './content/battle-rules.ts'
+import type { Ability } from './progression.ts'
 import type { Attack, Movement } from './content/units.ts'
 import type { GameSnapshot, Point } from './world.ts'
 
@@ -7,6 +8,15 @@ export const radius = soldierRadius
 export const pursuitRadius = 1200
 export const eraserRadius = 7.5 * radius
 export const troopSpacing = 2 * radius + 0.25
+export const brushRows = [1, 3, 7, 15] as const
+export type BrushRows = typeof brushRows[number]
+
+export function maxBrushRows(abilities: ReadonlySet<Ability> | undefined): BrushRows {
+  if (abilities?.has('wideBrushIII')) return 15
+  if (abilities?.has('wideBrushII')) return 7
+  return abilities?.has('wideBrush') ? 3 : 1
+}
+
 // Orthographic camera 30° above ground. A world diagonal advances two pixels per row.
 export const projection = 1 / 2
 export const stride = 6

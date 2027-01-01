@@ -3,7 +3,9 @@ import { armyUnit, swapArmySlot, type UnitSlot } from './content/army-slots.ts'
 import type { Race } from './content/races.ts'
 import { starterSlot } from './progression.ts'
 import { resetSwappedTroops, swapSavedSlots, swapSlotKeys } from './simulation/saved-slots.ts'
-import { spellIds } from './content/spells.ts'
+import { spellCatalog, spellIds } from './content/spells.ts'
+import { stepMs } from './world-core.ts'
+import { bloodSacrificeLosses, soulHarvestKills } from './wizard.ts'
 import { InvalidCampaignSave, UnsupportedCampaignSave, object, whole, type CampaignProgress, type CampaignRecord } from './campaign-codec.ts'
 import type { SimulationSave } from './simulation/worker-save.ts'
 import type { SavedHorde } from './simulation/battle-horde.ts'
@@ -36,6 +38,12 @@ export function validateBattleHeader({ simulation, country, erased }: BattleHead
   if (!object(simulation.castAt) || Object.entries(simulation.castAt).some(([id, tick]) =>
     !Object.hasOwn(spellIds, id) || !whole(tick, Number.MIN_SAFE_INTEGER, simulation.tick))) {
     throw new InvalidCampaignSave('Invalid saved spell cooldown.')
+  }
+  const harvest = simulation.wizardLife?.harvest
+  if (harvest !== undefined && (!object(harvest) || !('until' in harvest) &&
+    (!whole(harvest.kills, 0, soulHarvestKills - 1) || !whole(harvest.losses, 0, bloodSacrificeLosses - 1)
+      || !whole(harvest.soulReadyAt, 0, Number.MAX_SAFE_INTEGER) || !whole(harvest.bloodReadyAt, 0, Number.MAX_SAFE_INTEGER)))) {
+    throw new InvalidCampaignSave('Invalid saved wizard rewards.')
   }
   for (const id of simulation.sites) {
     if (!whole(id, 0, Number.MAX_SAFE_INTEGER)) throw new InvalidCampaignSave('Invalid saved settlement.')
@@ -73,12 +81,24 @@ export function migrateLive(live: LiveBattle, campaign: CampaignProgress): LiveB
   return { simulation: { ...simulation, encounters, conditions: live.simulation.conditions }, country, erased }
 }
 
-export function readBattles(store: CampaignTransaction, header: Header, campaign: CampaignRecord): LiveBattle {
+export function migrateFireball({ simulation }: BattleHeader, rank: number) {
+  const { tick, castAt } = simulation
+  const start = castAt.fireball
+  if (start === undefined) return
+  // Keep the next charge due on its original tick, including one charge already held in reserve.
+  const second = Math.round(1000 / stepMs)
+  const period = spellCatalog.fireball.cooldown * second
+  const extra = rank * second
+  if (tick - start < 2 * period) castAt.fireball = start - (tick - start < period - extra ? extra : 2 * extra)
+}
+
+export function readBattles(store: CampaignTransaction, header: Header, campaign: CampaignRecord, oldFireballRank?: number): LiveBattle {
   if (header.version > liveVersion) throw new UnsupportedCampaignSave()
   if ((header.version !== 1 && header.version !== liveVersion) || header.runId !== campaign.runId || !whole(header.revision, 0, campaign.revision)) {
     throw new InvalidCampaignSave('Invalid saved battle state.')
   }
   validateBattleHeader(header)
+  if (oldFireballRank) migrateFireball(header, oldFireballRank)
   const legacy = header.version === 1 ? legacyRoster(campaign) : undefined
   const { simulation, country, erased } = legacy ? migrateHeader(header, legacy) : header
   if (campaign.revision !== header.revision) {
@@ -89,7 +109,7 @@ export function readBattles(store: CampaignTransaction, header: Header, campaign
   const encounters: SimulationSave['encounters'] = new Map()
   const conditions: SimulationSave['conditions'] = new Map()
   // Rewrite every district in this transaction. Incremental autosaves can omit sleeping battles indefinitely.
-  if (legacy) store.saveHeader({ ...header, version: liveVersion, simulation, country })
+  if (legacy || oldFireballRank) store.saveHeader({ ...header, version: liveVersion, simulation, country })
   for (const id of simulation.sites) {
     store.readDistrict(id, ({ battle, condition }) => {
       if (legacy) {

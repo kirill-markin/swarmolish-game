@@ -284,6 +284,12 @@ test('playtest reports combine v7 and v8 openings while the collector enforces e
     ['combat_totals', { counts: { 'damage:Imp': 7, 'kills:Imp': 1, 'killed:Peasant': 1 } }],
     ['upgrade_purchased', { reward: 'fireball', kind: 'spell', cost: 1, balance: 0 }],
     ['session_snapshot', { screen: 'battle', owned: 1, points: 0, questTracked: false, lesson: 'none', lastAction: 'draw' }],
+    ['upgrade_purchased', { reward: 'wideBrushIII', kind: 'ability', cost: 10, balance: 12 }],
+    ['upgrade_purchased', { reward: 'armageddon.volley.1', kind: 'training', cost: 12, balance: 0 }],
+    ['brush_width_changed', { rows: 15 }],
+    ['armageddon_mode_changed', { impacts: 3 }],
+    ['spell_cast', { spell: 'armageddon' }],
+    ['armageddon_cast', { impacts: 3 }],
   ].map(([event_type, properties], i) => ({ ...base, event_type, properties, event_seq: i + 1, event_id: crypto.randomUUID() }))
   const legacy = { ...batch[0], schema_version: 7, session_id: crypto.randomUUID(), event_id: crypto.randomUUID(),
     properties: { ...batch[0].properties, faction: 'demons' } }
@@ -293,6 +299,9 @@ test('playtest reports combine v7 and v8 openings while the collector enforces e
     { ...batch[3], schema_version: 6 }, { ...batch[7], schema_version: 6 },
     { ...batch[4], properties: { counts: { 'spell:range': 0 } } },
     { ...batch[4], properties: { counts: { 'unsupported:reason': 1 } } },
+    { ...batch[0], event_type: 'brush_width_changed', properties: { rows: 4 } },
+    { ...batch[0], event_type: 'armageddon_mode_changed', properties: { impacts: '3' } },
+    { ...batch[0], event_type: 'armageddon_cast', properties: { impacts: 2 } },
   ]) assert.equal((await post([batch[1], invalid])).status, 400)
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM events').get().n, 0)
   assert.equal((await post([legacy, ...batch])).status, 204)
@@ -305,6 +314,11 @@ test('playtest reports combine v7 and v8 openings while the collector enforces e
   const brush = rows.find(r => r.event_type === 'brush_totals')
   assert.deepEqual([brush.strokes, brush.avg_stroke_ms, brush.troops_per_stroke, brush.empty_strokes], [4, 450, 2.5, 2])
   assert.equal(rows.find(r => r.kind === 'spell').avg_balance_after_purchase, 0)
+  assert.equal(rows.find(r => r.reward === 'armageddon.volley.1').actions, 1)
+  assert.equal(rows.find(r => r.event_type === 'brush_width_changed').kind, 15)
+  assert.equal(rows.find(r => r.event_type === 'armageddon_mode_changed').kind, 3)
+  assert.equal(rows.find(r => r.event_type === 'armageddon_cast').kind, 3)
+  assert.equal(rows.find(r => r.event_type === 'spell_cast').actions, 1)
   assert.equal(report('combat').find(r => r.counter === 'damage:Imp').total, 7)
   assert.equal(report('acquisition')[0].content, 'post_3')
 })

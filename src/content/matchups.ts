@@ -1,4 +1,6 @@
 import { bolt, fireArrows } from './battle-rules.ts'
+import { role } from './combat-roles.ts'
+import type { Ranks } from './training.ts'
 import type { MaterialCombat, MaterialRecipe } from './materials.ts'
 import type { Attack, Body } from './units.ts'
 
@@ -24,7 +26,7 @@ function wholeDamage(damage: number): number {
 }
 
 // Damage before remaining HP, temporary shields and immunity.
-export function resolveDamage(attack: Attack, target: DamageTarget): number {
+export function resolveDamage(attack: Attack, target: DamageTarget, kind?: number, upgrades?: Ranks): number {
   const body = typeof target === 'string'
   const wall = !body && 'wall' in target
   if (wall && !('wallDamage' in attack)) return 0
@@ -32,7 +34,13 @@ export function resolveDamage(attack: Attack, target: DamageTarget): number {
   const matchup = attack.profile === undefined || surface === undefined ? 1 : matchups[attack.profile][surface]
   if (!matchup) return 0
   const base = wall && 'wallDamage' in attack ? attack.wallDamage : attack.damage
-  return wholeDamage(base * matchup)
+  const damage = wholeDamage(base * matchup)
+  if (upgrades) {
+    if (kind === role.peasant && surface === 'wood' && upgrades['humans.worker.woodDamage']) return damage + 4
+    if (kind === role.ram && wall && upgrades['humans.engineer.breachDamage']) return Math.round(damage * 8 / 3)
+    if (kind === role.crusher && surface === 'armored' && upgrades['demons.infantry.armorDamage']) return Math.round(damage * 2.5)
+  }
+  return damage
 }
 
 export function resolveGarrisonDamage(target: BodyClass): number {

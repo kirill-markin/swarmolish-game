@@ -21,6 +21,8 @@ function advance(battle, steps) {
 test('a Knight needs an uninterrupted run-up to charge an armored defender', () => {
   function openingHit(distance, rank) {
     const level = arena('humans', unit.fast, { 'humans.fast.chargeDamage': rank }, [[distance, 0]])
+    const defender = level.guards[0].creature
+    level.guards[0].creature = { ...defender, body: { ...defender.body, maxHp: 300 } }
     const battle = createArmyHorde(level, 1)
     assert.ok(battle.spawn({ x: 0, y: 0 }))
     const hp = battle.snapshot().guards[0].hp
@@ -31,9 +33,52 @@ test('a Knight needs an uninterrupted run-up to charge an armored defender', () 
     assert.fail('Knight did not engage')
   }
   const ordinary = openingHit(22, 0)
-  assert.equal(openingHit(22, 3), ordinary)
+  assert.equal(openingHit(22, 1), ordinary)
   assert.equal(openingHit(95, 0), 2 * ordinary)
-  assert.ok(openingHit(95, 3) > 2 * ordinary)
+  assert.equal(openingHit(95, 1), 5 * ordinary)
+})
+
+test('the Imp summon sprint survives a reload and ends after the opening dash', () => {
+  const level = arena('demons', unit.worker, { 'demons.worker.speed': 1 })
+  const battle = createArmyHorde(level, 1)
+  assert.ok(battle.spawn({ x: 0, y: 0 }))
+  advance(battle, 3)
+  const resumed = createArmyHorde(level, 2)
+  resumed.restore(battle.save())
+  const sprint = advance(resumed, 5)
+  assert.equal(sprint.data[0], 60)
+  assert.equal(advance(resumed, 1).data[0], Math.fround(60 + unitFor('demons', unit.worker).body.speed))
+})
+
+test('a Hellhound can leap over an allied medic only to reach wounded prey', () => {
+  const level = arena('demons', unit.fast, { 'demons.fast.leap': 1 })
+  const medic = settlementUnit('humans', unit.medic)
+  level.guards.push({ x: 42, y: 0, creature: medic })
+  level.roster.push(armySlot('humans', unit.medic))
+  const battle = createArmyHorde(level, 1)
+  assert.ok(battle.spawn({ x: 0, y: 0 }))
+  battle.select(level.roster[1])
+  assert.ok(battle.spawn({ x: 12, y: 0 }))
+  const saved = battle.save()
+  saved.guards.slots[0].hp--
+  const wounded = createArmyHorde(level, 2)
+  wounded.restore(saved)
+  assert.ok(advance(battle, 1).data[0] < 12)
+  assert.ok(advance(wounded, 1).data[0] > 24)
+  assert.ok(advance(wounded, 18).guards[0].hp < medic.body.maxHp - 1)
+})
+
+test('a trained Archer still releases the second shot after saving during a volley', () => {
+  const level = arena('humans', unit.archer, { 'humans.archer.firingRate': 1 })
+  const medic = settlementUnit('humans', unit.medic)
+  level.guards.push({ x: 75, y: 0, creature: medic })
+  const battle = createArmyHorde(level, 1)
+  assert.ok(battle.spawn({ x: 0, y: 0 }))
+  assert.equal(advance(battle, 14).arrows.length, 1)
+  const resumed = createArmyHorde(level, 2)
+  resumed.restore(battle.save())
+  assert.equal(advance(resumed, 6).arrows.length, 2)
+  assert.equal(advance(resumed, 10).guards[0].hp, medic.body.maxHp - 2 * unitFor('humans', unit.archer).powers[0].damage)
 })
 
 test('a trained Maw swallows several small guards and remains full across a reload', () => {
@@ -110,4 +155,17 @@ test('Harpies fly to a fight, land to strike and lift light troops during an abd
   const dropped = advance(battle, 15)
   assert.ok(!dropped.lifted?.length)
   assert.ok(dropped.guards[0].hp < lifted.guards[0].hp)
+})
+
+test('a Harpy killing a medic on landing can take off above the next defender', () => {
+  const level = arena('demons', unit.flier, { 'demons.flier.firstHit': 1, 'demons.flier.takeoff': 1 })
+  level.guards.push({ x: 56, y: 0, creature: settlementUnit('humans', unit.medic) },
+    { x: 85, y: 0, creature: settlementUnit('humans', unit.infantry) })
+  const battle = createArmyHorde(level, 1)
+  assert.ok(battle.spawn({ x: 0, y: 0 }))
+  assert.equal(advance(battle, 20).guards[0].hp, 0)
+  const resumed = createArmyHorde(level, 2)
+  resumed.restore(battle.save())
+  assert.deepEqual(advance(resumed, 20).airborne, [0])
+  assert.deepEqual(advance(resumed, 15).airborne, [])
 })

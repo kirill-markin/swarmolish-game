@@ -522,6 +522,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     },
     zoomToBattle: () => camera.fly(battleResumeView(view)),
     get spellView() { return view },
+    impactTerrain: () => world,
     focusSpell(reach: number) {
       camera.jump({ x: wizard.point.x, y: wizard.point.y * projection,
         zoom: Math.min(.2, innerWidth * .42 / reach, innerHeight * .7 / reach) })

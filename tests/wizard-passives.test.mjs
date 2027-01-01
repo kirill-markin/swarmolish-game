@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { settlementUnit } from '../src/content/creatures.ts'
+import { spellStatus } from '../src/content/spells.ts'
 import { unit } from '../src/content/units.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { createBattleHorde } from '../src/simulation/battle-horde.ts'
@@ -8,6 +9,7 @@ import { resolveBattleInput } from '../src/simulation/battle-input.ts'
 import * as defenses from '../src/simulation/defenses.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import { harvestDeaths, recoverWizard } from '../src/simulation/wizard-passives.ts'
+import { schedule } from '../src/simulation/world-magic.ts'
 import { wizardHealthLimit, wizardRadius } from '../src/wizard.ts'
 import { troopSpacing } from '../src/world-core.ts'
 
@@ -22,6 +24,25 @@ function battle(abilities, guards, state) {
     terrain: undefined, abilities, guards }, [unit.worker])
   return createBattleHorde(level, 1, defenses, state)
 }
+
+test('a moving brush can switch widths within its unlocked ranks while taps and Recall stay precise', () => {
+  for (const [rank, max] of [['wideBrush', 3], ['wideBrushII', 7], ['wideBrushIII', 15]]) {
+    const horde = battle(new Set([rank]), [], wizard())
+    const stroke = createStroke(horde.spawn, horde.brushWidth)
+    stroke.sample({ type: 'down', x: 0, y: 0, rows: 15 })
+    assert.equal(horde.count, 1)
+    stroke.sample({ type: 'move', x: troopSpacing, y: 0, rows: 15 })
+    assert.equal(horde.count, 1 + max)
+    stroke.sample({ type: 'up', x: 2 * troopSpacing, y: 0, rows: 1 })
+    assert.equal(horde.count, 2 + max)
+    const recalled = []
+    stroke.setEraser(point => recalled.push(point))
+    stroke.sample({ type: 'down', x: 0, y: 0, rows: 15 })
+    stroke.sample({ type: 'up', x: 2 * troopSpacing, y: 0, rows: 15 })
+    assert.equal(recalled.every(point => point.y === 0), true)
+    assert.equal(horde.count, 2 + max)
+  }
+})
 
 test('the wider brush draws three rows inside expanded wizard range and Recall pays no sacrifice', () => {
   const state = wizard()
@@ -49,7 +70,8 @@ test('Phoenix kills nearby guards on a lethal blow and cannot rescue a resumed c
   for (; state.tick < 120 && !state.wizardLife.phoenixUsed; state.tick++) first.advance()
   assert.equal(state.wizardLife.hp, wizardHealthLimit)
   assert.equal(first.snapshot().guards[0].hp, 0)
-  assert.equal(state.castAt.moonfall, -3)
+  assert.equal(state.wizardLife.harvest.kills, 1)
+  assert.equal(state.castAt.moonfall, 0)
   const saved = defenses.battleSaves(defenses, new Map([[1, first]]), state).save()
   const resumed = wizard()
   defenses.battleSaves(defenses, new Map(), resumed).restore(structuredClone(saved), [])
@@ -59,23 +81,49 @@ test('Phoenix kills nearby guards on a lethal blow and cannot rescue a resumed c
   assert.equal(resumed.wizardLife.hp, 0)
 })
 
-test('simultaneous battles share limits on healing and cooldown refunds', () => {
-  const { wizardLife, castAt } = wizard()
-  const abilities = new Set(['regeneration', 'bloodSacrifice', 'soulHarvest'])
+test('simultaneous battles share independent sacrifice and harvest cooldowns across reload', () => {
+  const state = wizard()
+  const abilities = new Set(['regeneration', 'bloodSacrifice', 'soulHarvest', 'magicReserve', 'spellEcho'])
+  const level = { abilities, spells: new Set(['fireball', 'healing', 'portal']) }
+  const cast = (id, tick) => schedule(level, state.castAt, tick, id, state.wizard)
+  cast('fireball', 0)
+  cast('healing', 1)
+  cast('fireball', 2)
+  cast('portal', 3)
   const flashes = []
-  const harvest = (count, tick) => harvestDeaths(wizardLife, tick, { abilities }, castAt, count, count, kind => flashes.push(kind))
-  harvest(9, 0)
-  assert.equal(wizardLife.hp, 1)
-  harvest(1000, 0)
-  harvest(1000, 1)
-  assert.equal(wizardLife.hp, 5)
-  assert.equal(castAt.moonfall, -60)
-  assert.deepEqual(flashes, ['soulHarvest', 'bloodSacrifice', 'soulHarvest'])
-  recoverWizard(wizardLife, abilities, 15)
-  recoverWizard(wizardLife, abilities, 29)
-  assert.equal(wizardLife.hp, 6)
-  recoverWizard(wizardLife, abilities, 30)
-  assert.equal(wizardLife.hp, 7)
-  harvest(10, 150)
-  assert.equal(wizardLife.hp, 8)
+  const harvest = (s, tick, kills, losses) => {
+    s.tick = tick
+    harvestDeaths(s.wizardLife, tick, level, s.castAt, kills, losses, kind => flashes.push(kind))
+  }
+  harvest(state, 10, 19, 29)
+  assert.deepEqual(flashes, [])
+  harvest(state, 15, 1, 0)
+  assert.deepEqual(flashes, ['soulHarvest'])
+  assert.equal(state.wizardLife.hp, 1)
+  const saved = defenses.battleSaves(defenses, new Map(), state).save()
+  const resumed = wizard()
+  defenses.battleSaves(defenses, new Map(), resumed).restore(structuredClone(saved), [])
+  const { wizardLife, castAt } = resumed
+  harvest(resumed, 16, 1000, 1)
+  harvest(resumed, 17, 1000, 1000)
+  assert.deepEqual(flashes, ['soulHarvest', 'bloodSacrifice'])
+  assert.equal(wizardLife.hp, 9)
+  assert.equal(spellStatus('fireball', true, castAt.fireball, 17).charges, 1)
+  assert.equal(spellStatus('fireball', true, castAt.fireball, 17).fullAt, 240)
+  assert.equal(spellStatus('healing', true, castAt.healing, 17).charges, 1)
+  assert.equal(castAt.portal, 3)
+  assert.equal(castAt.moonfall, 0)
+  recoverWizard(wizardLife, abilities, 18)
+  recoverWizard(wizardLife, abilities, 32)
+  assert.equal(wizardLife.hp, 10)
+  recoverWizard(wizardLife, abilities, 33)
+  assert.equal(wizardLife.hp, 11)
+  schedule(level, castAt, 460, 'healing', resumed.wizard)
+  harvest(resumed, 464, 20, 30)
+  assert.equal(flashes.length, 2)
+  harvest(resumed, 465, 20, 30)
+  assert.equal(spellStatus('healing', true, castAt.healing, 465).charges, 2)
+  assert.equal(wizardLife.hp, 11)
+  harvest(resumed, 466, 0, 30)
+  assert.equal(wizardLife.hp, 16)
 })

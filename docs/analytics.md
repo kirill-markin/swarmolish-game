@@ -59,13 +59,14 @@ See the [shared schema](../src/analytics-schema.ts) for allowed properties and v
 | `settlement_progress` | Remaining and total buildings (including towers) and living defenders in each active battle in the sampled frame. Defender counts can increase with recruitment. |
 | `settlement_attempt_ended` | Capture means victory. An alarm ending after 120 simulated seconds without hostility counts as retreat if the site survives. Another alarm starts a retry. The [attempts report](../reports/attempts.sql) leaves unmatched starts unfinished. |
 | `settlement_captured` | Site, kind, difficulty at capture (zero means unrated), points earned and new balance. Rewards vary with target level and kingdom development and include the extra point for the fifth capture. |
-| `kingdom_action` | One successful foundation (`found`), upgrade (`raise`), faction change (`convert`) or wizard teleport (`teleport`). Records the resulting settlement or destination site, faction and level, points spent and remaining balance. Unlocking the ability counts separately as an upgrade purchase. |
+| `kingdom_action` | Successful foundation (`found`), growth (`raise`), conversion (`convert`), teleport (`teleport`), capital designation (`capital`), alliance (`ally`), automatic foundation (`autoFound`) or resurrection (`secondLife`). Records the site, level, faction, cost and balance. Alliances report the allied faction. Resurrection reports the sacrificed capital before destruction. |
+| `conquest_faction_changed` | Player chooses a faction for Divine Conquest or turns it off. Automatic foundations and resurrections never replace the last player action. |
 | `settlement_focused` | Site selected for a camera flight from My Kingdom. Automatic camera moves after a cast are excluded. |
 | `upgrade_purchased` | Confirmed purchase with upgrade type, reward and cost. From v7, includes the remaining balance after each item in a batch. Migrating old training ranks and refunding removed ranks do not count as purchases. |
 | `spell_cast` | The simulation accepts a cast. A volley counts once, including when its impact areas overlap. |
 | `armageddon_mode_changed` | The player switches between one target and a three-target volley while aiming. A switch can be followed by cancellation. |
 | `armageddon_cast` | Target count for one accepted Armageddon (one or three showers, independent of meteor count). Use `spell_cast` alone for total casts across spells and builds. |
-| `wizard_died` | Wizard death and number of settlements owned at death. |
+| `wizard_died` | Campaign-ending death and number of settlements still owned. Phoenix and Second Life prevent defeat. |
 | `combat_totals` | Summons, losses, hits, kills and buildings destroyed since the last flush. Sum deltas, never saved kingdom totals. V7 adds `damage` (HP removed by strikes on defenders, buildings or walls) and `kills` (defender killing blows) by attacking troop. `killed` counts victims. Unattributed strikes including spells use `other`. Excludes civilians and passive collapse. |
 | `troops_erased` | Number of troops removed by the eraser since the last flush, including troops outside settlements. |
 | `camera_activity` | Counts of manual pan and zoom gestures and crossings into overview since the last flush. Excludes automatic flights and coordinates. |

@@ -1,4 +1,4 @@
-import { unitName } from './locale/en/content.ts'
+import { unitName } from './locale/en/units.ts'
 import { summonEffect } from './locale/en/tools.ts'
 import type { Race } from './content/races.ts'
 import { unitCatalogs, unitFor, type UnitSlot } from './content/units.ts'

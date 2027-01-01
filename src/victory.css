@@ -87,14 +87,15 @@
   z-index: -1;
   background:
     radial-gradient(circle calc(.085 * var(--size)) at var(--cx) var(--cy), #b37ae978, transparent),
-    radial-gradient(ellipse var(--spell-glow) at calc(var(--cx) - .11 * var(--size)) var(--spells-y), #ef623b26, transparent),
-    radial-gradient(ellipse var(--spell-glow) at calc(var(--cx) + .11 * var(--size)) var(--spells-y), #508bc934, transparent),
+    radial-gradient(ellipse var(--spell-glow) at calc(var(--cx) - .18 * var(--size)) var(--spells-y), #ef623b26, transparent),
+    radial-gradient(ellipse var(--spell-glow) at var(--cx) calc(var(--cy) - .29 * var(--size)), #508bc934, transparent),
+    radial-gradient(ellipse var(--spell-glow) at calc(var(--cx) + .18 * var(--size)) var(--spells-y), #f9bb2f26, transparent),
     radial-gradient(ellipse var(--army-glow) at calc(var(--cx) - .27 * var(--size)) var(--armies-y), #db365532, transparent),
     radial-gradient(ellipse var(--army-glow) at calc(var(--cx) + .27 * var(--size)) var(--armies-y), #dfab3b27, transparent);
   --spell-glow: calc(.2 * var(--size)) calc(.27 * var(--size));
   --army-glow: calc(.23 * var(--size)) calc(.22 * var(--size));
-  --spells-y: calc(var(--cy) - .27 * var(--size));
-  --armies-y: calc(var(--cy) - .11 * var(--size));
+  --spells-y: calc(var(--cy) - .22 * var(--size));
+  --armies-y: calc(var(--cy) - .05 * var(--size));
 }
 [data-sector=army] { --line: #edbeff; --shade: #613b87; }
 [data-sector=demons] { --line: #ff8291; --shade: #853644; }
@@ -127,6 +128,7 @@
 .constellation .halo { stroke: #e9af76; }
 .branches > path { stroke: var(--line); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
 .branches .locked { opacity: .63; }
+.branches .future { opacity: .5; stroke-dasharray: 14 14; }
 .branches .learned { stroke: var(--ui-success); }
 .branches .available { stroke: var(--ui-action); }
 .branches .selected, .branches .required { stroke: #fff3a5; stroke-width: 10; opacity: 1; }
@@ -215,6 +217,7 @@
   outline-offset: 4px;
 }
 .spell .node { rotate: 45deg; }
+.spell .node.future { --edge: #aa9fb5; --core: #463951; outline-style: dashed; }
 .spell .node svg { rotate: -45deg; }
 .ultimate .node { outline: 4px double var(--edge); outline-offset: 8px; }
 .ultimate .node.locked { --edge: #ffda92; }

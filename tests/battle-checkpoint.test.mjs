@@ -262,6 +262,11 @@ test('a portable save keeps sleeping districts and counts, isolates identity and
   const compressed = data => new Response(new Blob([JSON.stringify(data)]).stream().pipeThrough(new CompressionStream('gzip'))).blob()
   const previous = JSON.parse(json)
   await assert.rejects(decodeSave(await compressed({ ...previous, version: previous.version + 1 })), UnsupportedCampaignSave)
+  previous.version = 5
+  previous.campaign.version = 8
+  assert.deepEqual(await decodeSave(await compressed(previous)), save)
+  previous.version = 4
+  assert.deepEqual((await decodeSave(await compressed(previous))).campaign, save.campaign)
   previous.version = 2
   previous.campaign.version = 6
   previous.campaign.openingMilestone = openingMilestones.started
@@ -294,8 +299,10 @@ test('a portable save keeps sleeping districts and counts, isolates identity and
 test('a rebuilt capital restores its battle and conversion cooldown from a portable save', async t => {
   installCampaignStore(t)
   const source = await openCampaign(seed)
-  const town = { id: 0, race: 'demons', level: 4 }
+  const town = { id: 0, race: 'demons', level: 4, capital: true }
   const progress = { ...source.progress, owned: [capital], lastVictory: capital, battle: null,
+    openingMilestone: openingMilestones.started, conquestRace: 'demons',
+    rewards: [impReward, ...['raiseSettlement', 'capital', 'divineConquest'].map(id => ({ kind: 'ability', id }))],
     towns: [town], conversionReady: 1823 }
   const world = materializeWorld(planWorld(seed, progress.layout, { mode: progress.mode }))
   const site = world.capital
@@ -312,6 +319,7 @@ test('a rebuilt capital restores its battle and conversion cooldown from a porta
   const save = await decodeSave(file)
   checkSave(save)
   assert.deepEqual(save.campaign.towns, [town])
+  assert.equal(save.campaign.conquestRace, progress.conquestRace)
   assert.equal(save.campaign.conversionReady, 1823)
   assert.equal(save.campaign.battleArena, undefined)
   save.campaign.towns[0].level = 2

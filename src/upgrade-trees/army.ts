@@ -1,5 +1,5 @@
 import { spellTracks } from '../content/training-ids.ts'
-import type { Passive, Spell } from '../progression.ts'
+import type { Ability, Passive, Spell } from '../progression.ts'
 import { training, type Site, type UpgradeTree } from './definition.ts'
 
 const costs = {
@@ -17,11 +17,35 @@ export const army: UpgradeTree = {
   })),
 }
 
+type KingdomSkill = Exclude<Ability, Passive>
+
+function skill(id: KingdomSkill, cost: number, parent?: KingdomSkill): Site {
+  return { id, cost, from: parent ? [parent] : [], reward: { kind: 'ability', id } }
+}
+
 export const kingdom: UpgradeTree = {
   sites: [
-    { id: 'raiseSettlement', from: [], reward: { kind: 'ability', id: 'raiseSettlement' }, cost: 1 },
-    { id: 'transfiguration', from: ['raiseSettlement'], reward: { kind: 'ability', id: 'transfiguration' }, cost: 2 },
-    { id: 'teleport', from: ['raiseSettlement'], reward: { kind: 'ability', id: 'teleport' }, cost: 3 },
+    skill('raiseSettlement', 1),
+    skill('teleport', 3, 'raiseSettlement'),
+    skill('returnHome', 8, 'teleport'),
+    skill('royalRoads', 4, 'raiseSettlement'),
+    skill('greaterInfluence', 6, 'royalRoads'),
+    skill('arcaneTowers', 12, 'greaterInfluence'),
+    skill('borderlands', 20, 'arcaneTowers'),
+    skill('omnipresence', 24, 'greaterInfluence'),
+    skill('empireOfMagic', 90, 'borderlands'),
+    skill('greatArchitect', 6, 'raiseSettlement'),
+    skill('capital', 12, 'greatArchitect'),
+    skill('metropolis', 24, 'capital'),
+    skill('secondLife', 80, 'metropolis'),
+    skill('prosperity', 12, 'greatArchitect'),
+    skill('reconstruction', 24, 'prosperity'),
+    skill('divineConquest', 70, 'prosperity'),
+    skill('transfiguration', 2, 'raiseSettlement'),
+    skill('instantTransfiguration', 5, 'transfiguration'),
+    skill('alliance', 12, 'instantTransfiguration'),
+    skill('militaryEmpire', 24, 'alliance'),
+    skill('blessedLands', 36, 'militaryEmpire'),
   ],
 }
 

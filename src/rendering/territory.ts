@@ -2,9 +2,10 @@ import { mix } from '../generation/campaign-base.ts'
 import { segmentIndex, worldStep } from '../generation/world-grid.ts'
 import type { AtlasBounds } from '../input/atlas.ts'
 import { projection } from '../world-core.ts'
+import type { Holdings } from '../town-presence.ts'
 import type { Point } from '../world.ts'
 
-export type Territory = { path: string, bounds: AtlasBounds | undefined }
+export type Territory = Holdings & { path: string, bounds: AtlasBounds | undefined }
 
 // Staggered rows form triangles, so a boundary always exits by one other edge.
 const step = worldStep / 2
@@ -72,6 +73,8 @@ export function territoryPath(sites: readonly (Point & { id: number })[], owned:
     }
   }
 
+  const edges = new Int32Array(next.size * 4)
+  let offset = 0
   let path = ''
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity
   for (const start of next.keys()) {
@@ -83,8 +86,15 @@ export function territoryPath(sites: readonly (Point & { id: number })[], owned:
       points.push(midpoint(edge))
       edge = end
     } while (edge !== start)
+    let previous = projectedVertex(points, points.length - 1)
     for (let i = 0; i < points.length; i++) {
-      const { x, y } = projectedVertex(points, i)
+      const vertex = projectedVertex(points, i)
+      const { x, y } = vertex
+      edges[offset++] = previous.x
+      edges[offset++] = previous.y / projection
+      edges[offset++] = x
+      edges[offset++] = y / projection
+      previous = vertex
       path += (i ? 'L' : 'M') + x + ',' + y
       left = Math.min(left, x)
       top = Math.min(top, y)
@@ -93,5 +103,5 @@ export function territoryPath(sites: readonly (Point & { id: number })[], owned:
     }
     path += 'Z'
   }
-  return { path, bounds: path ? { left, top, right, bottom } : undefined }
+  return { path, edges, bounds: path ? { left, top, right, bottom } : undefined }
 }

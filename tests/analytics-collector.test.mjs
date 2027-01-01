@@ -265,12 +265,12 @@ test('only legacy events expire while deduplication and daily quotas apply to al
   assert.deepEqual({ ...counters.get() }, { today: 2, retained: 2, stored: 2 })
 })
 
-test('playtest reports combine v7 and v8 openings while the collector enforces each version', async t => {
+test('playtest reports combine v7 and v8 openings with v9 kingdom actions while the collector enforces each version', async t => {
   const { db, env } = collector(t, 30)
   const headers = { origin: website, 'CF-Connecting-IP': '192.0.2.1' }
   const post = batch => archive.fetch(new Request(endpoint, { method: 'POST', headers, body: JSON.stringify(batch) }), env)
   const base = {
-    schema_version: 8, collection_mode: 'explicit', occurred_at: Date.now(), is_test: false, is_debug: false,
+    schema_version: 9, collection_mode: 'explicit', occurred_at: Date.now(), is_test: false, is_debug: false,
     player_id: crypto.randomUUID(), session_id: crypto.randomUUID(), campaign_id: crypto.randomUUID(),
     platform: 'website', game_version: 'abc123456789', device: 'desktop', source: 'reddit',
   }
@@ -298,7 +298,14 @@ test('playtest reports combine v7 and v8 openings while the collector enforces e
     ['kingdom_action', { ...town, kind: 'found', site: 18, level: 1, cost: 1, balance: 11 }],
     ['kingdom_action', { ...town, kind: 'convert', faction: 'humans', cost: 0, balance: 11 }],
     ['kingdom_action', { ...town, kind: 'teleport', faction: 'humans', cost: 0, balance: 11 }],
+    ['conquest_faction_changed', { faction: 'humans' }],
+    ['conquest_faction_changed', { faction: 'off' }],
+    ['kingdom_action', { ...town, kind: 'capital', cost: 0 }],
+    ['kingdom_action', { ...town, kind: 'ally', faction: 'humans', cost: 0 }],
+    ['kingdom_action', { ...town, kind: 'autoFound', site: 23, level: 32, cost: 0 }],
+    ['kingdom_action', { ...town, kind: 'secondLife', cost: 0 }],
   ].map(([event_type, properties], i) => ({ ...base, event_type, properties, event_seq: i + 1, event_id: crypto.randomUUID() }))
+  batch[0].schema_version = 8
   const legacy = { ...batch[0], schema_version: 7, session_id: crypto.randomUUID(), event_id: crypto.randomUUID(),
     properties: { ...batch[0].properties, faction: 'demons' } }
   for (const invalid of [
@@ -307,10 +314,11 @@ test('playtest reports combine v7 and v8 openings while the collector enforces e
     { ...batch[3], schema_version: 6 }, { ...batch[7], schema_version: 6 },
     { ...batch[4], properties: { counts: { 'spell:range': 0 } } },
     { ...batch[4], properties: { counts: { 'unsupported:reason': 1 } } },
-    { ...batch.at(-1), schema_version: 7 },
+    { ...batch.at(-1), schema_version: 7 }, { ...batch.at(-1), schema_version: 8 },
     { ...batch.at(-1), properties: { ...town, level: 0 } },
     { ...batch.at(-1), properties: { ...town, kind: 'unknown' } },
     { ...batch.at(-1), properties: { ...town, faction: 'unknown' } },
+    { ...batch.at(-1), event_type: 'conquest_faction_changed', properties: { faction: 'unknown' } },
     { ...batch[0], event_type: 'brush_width_changed', properties: { rows: 4 } },
     { ...batch[0], event_type: 'armageddon_mode_changed', properties: { impacts: '3' } },
     { ...batch[0], event_type: 'armageddon_cast', properties: { impacts: 2 } },
@@ -333,6 +341,10 @@ test('playtest reports combine v7 and v8 openings while the collector enforces e
   assert.deepEqual([raise.town_faction, raise.town_level, raise.points_spent, raise.avg_balance_after_kingdom_action],
     ['demons', 8, 3, 12])
   assert.equal(rows.find(r => r.kind === 'teleport').points_spent, 0)
+  assert.equal(rows.find(r => r.kind === 'ally').town_faction, 'humans')
+  assert.equal(rows.find(r => r.kind === 'autoFound').town_level, 32)
+  assert.equal(rows.find(r => r.kind === 'secondLife').town_level, 8)
+  assert.deepEqual(rows.filter(r => r.event_type === 'conquest_faction_changed').map(r => r.town_faction).sort(), ['humans', 'off'])
   assert.equal(rows.find(r => r.reward === 'armageddon.volley.1').actions, 1)
   assert.equal(rows.find(r => r.event_type === 'brush_width_changed').kind, 15)
   assert.equal(rows.find(r => r.event_type === 'armageddon_mode_changed').kind, 3)

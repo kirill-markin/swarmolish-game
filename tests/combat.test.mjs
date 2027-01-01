@@ -2040,6 +2040,61 @@ test('a lone wizard can draw pursuit, retreat to recover and die without losing 
   assert.equal((await next()).type, 'drained')
 })
 
+test('Second Life trades a sleeping capital for the wizard and preserves its visiting army on reload', { timeout: 5000 }, async t => {
+  const { worker, next, recycle } = simulationWorker(t)
+  const send = command => worker.postMessage(command)
+  const abilities = new Set(['secondLife', 'phoenix', 'vitality'])
+  const point = { x: 500, y: 0 }
+  const origin = { x: 0, y: 0 }
+  const prepare = arena => resolveBattleInput({ ...arena, abilities }, [unit.worker])
+  const town = { id: 0, race: 'humans', level: 1, capital: true }
+  const capital = prepare({ ...hutBattle(), terrain: undefined, town })
+  const enemy = prepare({ ...hutBattle(), terrain: undefined, buildings: [{ ...hutBattle().buildings[0], x: -250, garrison: undefined }],
+    guards: [{ creature: settlementUnit('humans', unit.infantry), x: 24, y: 0 }] })
+  send({ type: 'prepare-defenses' })
+  assert.equal((await next()).type, 'defenses-ready')
+  send({ type: 'load', site: 0, sessionId: 1, origin, level: capital, paused: false })
+  recycle(await next())
+  send({ type: 'down', x: -180, y: 0 })
+  send({ type: 'stop' })
+  const visiting = await next()
+  assert.equal(visiting.count, 1)
+  const survivor = visiting.troopIds[0]
+  recycle(visiting)
+  send({ type: 'region', sites: [{ id: 1, ...point }], add: [{ id: 1, level: enemy }], sessionId: 1 })
+  recycle(await next())
+  send({ type: 'wizard', point, hp: 1, vulnerable: true, phoenixUsed: true })
+  for (let i = 0; i < 80; i++) {
+    send({ type: 'tick' })
+    const frame = await next()
+    recycle(frame)
+    if (!frame.wizardHp) break
+  }
+  send({ type: 'region', sites: [], add: [], sessionId: 1 })
+  const lethal = await next()
+  assert.equal(lethal.wizardHp, 0)
+  recycle(lethal)
+  send({ type: 'save' })
+  assert.equal((await next()).state.wizardLife.hp, 0)
+  const level = prepare(firstBattle(42, 4))
+  const landing = { x: 24, y: -12 }
+  send({ type: 'rebuild', origin, entry: { id: 0, level, captured: true }, troops: [], sessionId: 1, landing })
+  const revived = await next()
+  assert.equal(revived.wizardHp, wizardMaxHp * 2)
+  assert.equal(revived.phoenixUsed, true)
+  recycle(revived)
+  send({ type: 'save' })
+  const { state } = await next()
+  assert.deepEqual(state.wizard, landing)
+  assert.equal(state.wizardLife.hp, wizardMaxHp * 2)
+  assert.equal(state.encounters.get(1).alarm.wartime, true)
+  const ruins = createBattleHorde(level, 2, defenses, undefined, origin)
+  ruins.restore(state.encounters.get(0))
+  assert.ok(ruins.cleared)
+  assert.equal(ruins.town, undefined)
+  assert.deepEqual([...ruins.snapshot().troopIds], [survivor])
+})
+
 test('a castle and a bombard tower can each aim at and hit the wizard alone', () => {
   const castle = { ...hutBattle(), buildings: [{ x: 0, y: 0, maxHp: 100, buildingId: buildingCatalogs.humans.strongholds.keep[0].contentId }] }
   for (const arena of [castle, { ...castle, buildings: [], towers: [{ x: 0, y: 0, maxHp: 100 }] }]) {

@@ -5,7 +5,7 @@ export const permission = 'yes-v2'
 
 export function sharingChoice(storage: Pick<Storage, 'getItem'>, requireConsent: boolean) {
   const choice = storage.getItem(choiceKey)
-  if (choice === permission) return 'share'
+  if (choice === permission) return 'explicit'
   if (choice === 'yes') return requireConsent ? 'ask' : 'off'
   if (choice !== null) return 'off'
   if (requireConsent) return 'ask'

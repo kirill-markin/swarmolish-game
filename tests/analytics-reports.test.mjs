@@ -1,15 +1,10 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { readQuery, reportQuery } from '../scripts/analytics-query.ts'
+import { database } from './analytics-database.mjs'
 
 function analytics(t) {
-  const db = new DatabaseSync(':memory:')
-  t.after(() => db.close())
-  for (const migration of ['0001_analytics', '0002_analytics_history']) {
-    db.exec(readFileSync(new URL('../migrations/' + migration + '.sql', import.meta.url), 'utf8'))
-  }
+  const db = database(t)
   const insert = db.prepare(`INSERT INTO events
     (event_id, occurred_at, received_at, schema_version, player_id, session_id, campaign_id,
      platform, game_version, device, source, event_type, properties)

@@ -1,7 +1,7 @@
 import { analyticsPlatform, type AnalyticsPlatform } from './platforms.ts'
 import { legacyTotals } from './stat-content.ts'
 import type { Fact, Sink } from './analytics.ts'
-import type { AnalyticsEvent, TrackArgs } from './analytics-schema.ts'
+import type { AnalyticsEvent, EventContext, TrackArgs } from './analytics-schema.ts'
 import { automaticKey, choiceKey, permission, playerKey, sharingChoice } from './analytics-consent.ts'
 import { delivery, endpoint, requestOptions } from './analytics-delivery.ts'
 import * as privacy from './locale/en/privacy.ts'
@@ -26,7 +26,8 @@ function device() {
   return 'desktop'
 }
 
-function session(platform: AnalyticsPlatform, run: string | undefined, returning: boolean, imported: boolean) {
+function session(platform: AnalyticsPlatform, collection_mode: EventContext['collection_mode'],
+  run: string | undefined, returning: boolean, imported: boolean) {
   const stored = localStorage.getItem(playerKey)
   const player_id = stored && uuid.test(stored) ? stored : crypto.randomUUID()
   if (stored !== player_id) localStorage.setItem(playerKey, player_id)
@@ -35,9 +36,9 @@ function session(platform: AnalyticsPlatform, run: string | undefined, returning
   const campaign_id = run && previous === run && uuid.test(id)
     ? id : crypto.randomUUID()
   if (run && id !== campaign_id) localStorage.setItem(campaignKey, run + ':' + campaign_id)
-  const context = {
-    player_id, platform, campaign_id, session_id: crypto.randomUUID(),
-    game_version: import.meta.env.VITE_SWARM_VERSION, schema_version: 2, source: source(platform), device: device(),
+  const context: EventContext = {
+    player_id, platform, campaign_id, session_id: crypto.randomUUID(), schema_version: 3, collection_mode,
+    game_version: import.meta.env.VITE_SWARM_VERSION, source: source(platform), device: device(),
   }
   const out = delivery()
   function accept(fact: Fact) {
@@ -143,10 +144,10 @@ export async function connect(run: string | undefined, returning: boolean, impor
   function refresh() {
     const choice = sharingChoice(localStorage, policy.requireConsent !== false)
     if (choice === 'off') return
-    if (choice === 'share' || choice === 'automatic') {
+    if (choice === 'explicit' || choice === 'automatic') {
       if (choice === 'automatic') localStorage.setItem(automaticKey, 'v2')
       if (playing !== undefined) resetMetrics?.()
-      client = session(platform, run, returning, imported)
+      client = session(platform, choice, run, returning, imported)
       if (ready) client.accept(ready)
       if (playing !== undefined) client.playing(playing)
       checkbox.checked = true

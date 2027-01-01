@@ -14,7 +14,7 @@ test('only the current grant extends retention and regional defaults never overr
   data.set(choiceKey, 'yes')
   assert.deepEqual(choices(), ['off', 'ask'])
   data.set(choiceKey, permission)
-  assert.deepEqual(choices(), ['share', 'share'])
+  assert.deepEqual(choices(), ['explicit', 'explicit'])
   data.set(choiceKey, 'no')
   assert.deepEqual(choices(), ['off', 'off'])
 })

@@ -28,7 +28,7 @@ When adding or changing a mechanic, decide what state must survive a reload, kee
 
 **Keep the first battle instant.** Before the first frame, load only what the first battle needs. Every screen prepares the next likely one in the background. Paint battle sprites at build time and detailed terrain in a worker, never on the main thread, and never let a transition block it. Reserve space for late content so nothing shifts. Measure startup before and after changes to loading.
 
-When adding or changing gameplay, onboarding, economy, loading or save behavior, review the [analytics guide](docs/analytics.md). Record new player actions and outcomes at their authoritative source. Keep the shared schema, reports and documentation including the event catalog current.
+When adding or changing gameplay, onboarding, economy, loading or save behavior, review the [analytics guide](docs/analytics.md). Record new player actions and outcomes at their authoritative source. Keep the shared schema, reports and documentation including the event catalog current. When the critical path, onboarding or missions change, update the [Overview funnel](docs/analytics-reports.md#progression) and its tests while preserving historical paths.
 
 Use the [read-only tools](docs/analytics-reports.md) to analyze player behavior in D1 (`player_events`, `player_openings` exclude tests) and HTTP traffic in Cloudflare zone analytics. Never infer refusals from the difference.
 

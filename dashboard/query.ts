@@ -1,4 +1,5 @@
 import { parseOverview } from './overview.ts'
+import { progression } from './progression.ts'
 
 const day = 86_400_000
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10)
@@ -33,7 +34,7 @@ export function overviewQuery(sql: string, filters: URLSearchParams, now: number
 
 type Row = Record<string, string | number | null>
 
-export function overviewResult([start, end]: number[], rows: Row[]) {
+export function overviewResult([start, end]: number[], rows: Row[], progress: Row[], pageLoads: number | null) {
   const [current, previous, ...daily] = rows
   if (current?.period !== 'current' || previous?.period !== 'previous' ||
       daily.length !== (end - start) / day ||
@@ -42,6 +43,6 @@ export function overviewResult([start, end]: number[], rows: Row[]) {
   }
   return parseOverview({
     from: iso(start), to: iso(end - day), previousFrom: iso(start - (end - start)), previousTo: iso(start - day),
-    current, previous, daily,
+    current, previous, daily, pageLoads, progression: progression(progress),
   })
 }

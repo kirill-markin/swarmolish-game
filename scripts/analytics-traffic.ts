@@ -1,7 +1,6 @@
-import { analyticsRequest } from './analytics-request.ts'
+import { get, rootHtml, singleZone, site, timestamp, windowFilter, zoneQuery } from './analytics-zone.ts'
 
 const dayMs = 86_400_000
-const timestamp = (ms: number) => new Date(ms).toISOString().slice(0, 19) + 'Z'
 
 export function trafficWindow(args: string[], now: number) {
   const [day] = args
@@ -13,9 +12,6 @@ export function trafficWindow(args: string[], now: number) {
   return { start: timestamp(start), end: timestamp(Math.min(start + dayMs, now)) }
 }
 
-const windowFilter = 'datetime_geq: $start, datetime_lt: $end, requestSource: "eyeball"'
-const site = `${windowFilter}, clientRequestHttpHost: "swarmolish.com"`
-const get = `${site}, clientRequestHttpMethodName: "GET"`
 const statuses = (filter: string) => `httpRequestsAdaptiveGroups(limit: 1000, filter: { ${filter} }) {
   count sum { edgeResponseBytes } dimensions { edgeResponseStatus }
 }`
@@ -23,7 +19,7 @@ const statuses = (filter: string) => `httpRequestsAdaptiveGroups(limit: 1000, fi
 const query = `query Traffic($zone: String!, $start: Time!, $end: Time!) {
   viewer { zones(filter: { zoneTag: $zone }) {
     website: ${statuses(site)}
-    rootHtml: ${statuses(`${get}, clientRequestPath: "/", edgeResponseContentTypeName: "html", edgeResponseStatus: 200`)}
+    rootHtml: ${statuses(rootHtml)}
     config: ${statuses(`${get}, clientRequestPath: "/analytics/config"`)}
     assets: ${statuses(`${get}, clientRequestPath_like: "/assets/%"`)}
     cdn: ${statuses(`${windowFilter}, clientRequestHttpHost: "assets.swarmolish.com", clientRequestHttpMethodName: "GET"`)}
@@ -53,14 +49,9 @@ function totals(rows: unknown) {
 }
 
 export function trafficReport(data: unknown) {
-  if (!data || typeof data !== 'object' || !('viewer' in data) || !data.viewer ||
-      typeof data.viewer !== 'object' || !('zones' in data.viewer) ||
-      !Array.isArray(data.viewer.zones) || data.viewer.zones.length !== 1) {
-    throw new Error('Expected one Cloudflare zone. Check SWARMOLISH_ZONE_ID and Analytics Read access.')
-  }
-  const [zone] = data.viewer.zones
+  const zone = singleZone(data)
   const origin = zone?.origin
-  const ms = origin?.[0]?.avg?.originResponseDurationMs
+  const ms = Array.isArray(origin) && origin[0]?.avg?.originResponseDurationMs
   if (!Array.isArray(origin) || origin.length > 1 || (origin.length &&
       (!Number.isSafeInteger(origin[0]?.count) || origin[0].count <= 0 || !Number.isFinite(ms) || ms <= 0))) {
     throw new Error('Invalid Cloudflare origin timing')
@@ -76,10 +67,6 @@ if (import.meta.main) {
   const range = trafficWindow(process.argv.slice(2), Date.now())
   const zone = process.env.SWARMOLISH_ZONE_ID
   const token = process.env.SWARMOLISH_ZONE_READ_TOKEN
-  if (!zone || !/^[a-f0-9]{32}$/i.test(zone)) throw new Error('Set SWARMOLISH_ZONE_ID')
-  if (!token) throw new Error('Set SWARMOLISH_ZONE_READ_TOKEN with only zone Analytics Read access')
-  const body = JSON.stringify({ query, variables: { zone, ...range } })
-  const result = await analyticsRequest('GraphQL', 'https://api.cloudflare.com/client/v4/graphql', token, body)
-  if (result?.errors?.length) throw new Error('Cloudflare traffic query failed: ' + result.errors[0].message)
-  console.log(JSON.stringify({ ...range, ...trafficReport(result?.data) }, null, 2))
+  const data = await zoneQuery(zone, token, query, range)
+  console.log(JSON.stringify({ ...range, ...trafficReport(data) }, null, 2))
 }

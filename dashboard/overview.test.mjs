@@ -3,7 +3,10 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { database } from '../tests/analytics-database.mjs'
 import { overviewQuery, overviewResult } from './query.ts'
+import { paths, milestones } from './progression.ts'
+import { lessons } from '../src/onboarding.ts'
 
+const progression = readFileSync(new URL('./progression.sql', import.meta.url), 'utf8')
 const raw = readFileSync(new URL('./overview.sql', import.meta.url), 'utf8')
 const day = 86_400_000
 const today = Date.parse('2026-03-10')
@@ -16,23 +19,28 @@ function fixture(t) {
   const insert = db.prepare(`INSERT INTO events
     (event_id, occurred_at, received_at, schema_version, player_id, session_id, campaign_id,
      platform, game_version, device, source, event_type, properties, collection_mode, event_seq)
-    VALUES (?, ?, ?, 8, ?, ?, 'campaign', 'website', 'build', 'desktop', 'demo', ?, ?, 'automatic', ?)`)
+    VALUES (?, ?, ?, ?, ?, ?, 'campaign', 'website', ?, 'desktop', 'demo', ?, ?, ?, ?)`)
   let id = 0
-  function visit(player, daysAgo, opening) {
+  function visit(player, daysAgo, opening, edition) {
     const session = String(++id)
     const start = today - daysAgo * day
     let seq = 0
     function send(offset, type, properties) {
-      insert.run(String(++id), start + offset, start + offset, player, session, type, JSON.stringify(properties), ++seq)
+      insert.run(String(++id), start + offset, start + offset, edition ? 4 : 8, player, session, edition ?? 'build',
+        type, JSON.stringify(properties), daysAgo % 2 ? 'explicit' : 'automatic', ++seq)
     }
     send(0, 'game_opened', opening)
     return send
   }
+  function progressRows(filters) {
+    const { sql, params } = overviewQuery(progression, new URLSearchParams(filters), now)
+    return db.prepare(sql).all(...params, JSON.stringify(paths))
+  }
   function overview(filters) {
     const { sql, params } = overviewQuery(raw, new URLSearchParams(filters), now)
-    return overviewResult(params, db.prepare(sql).all(...params))
+    return overviewResult(params, db.prepare(sql).all(...params), progressRows(filters), null)
   }
-  return { visit, overview }
+  return { visit, overview, progressRows }
 }
 
 test('overview compares equal ranges, weights active sessions and isolates the first fresh visit from QA and reloads', t => {
@@ -123,4 +131,58 @@ test('overview defaults to seven UTC days for players and rejects ambiguous or i
     'audience=all', 'audience=players&audience=qa', 'sql=SELECT+1', 'to=2027-01-04',
     'from=2026-02-29', 'from=2027-01-03&to=2027-01-02', 'from=2026-01-01&to=2027-01-02',
   ]) assert.throws(() => query(filters), RangeError)
+})
+
+test('progression follows the current lesson order and scales by distinct mission count', () => {
+  assert.deepEqual(paths.journal, ['summon', ...lessons])
+  assert.deepEqual(milestones(1), [1])
+  assert.deepEqual(milestones(204), [1, 2, 3, 5, 10, 15, 20, 30, 50, 100, 200])
+})
+
+test('progression follows first IDs across visits, respecting skips, inserted lessons, and late Debug', t => {
+  const { visit, overview, progressRows } = fixture(t)
+  const range = 'from=2026-03-08&to=2026-03-08'
+  const first = visit('a', 2, fresh)
+  first(1, 'lesson_completed', { lesson: 'erase' })
+  first(1, 'army_drawn', {})
+  first(1, 'lesson_completed', { lesson: 'draw' })
+  first(1, 'lesson_completed', { lesson: 'draw' })
+  const later = visit('a', 1, restored)
+  later(0, 'quest_completed', { quest: 'village' })
+  for (const lesson of lessons.slice(1)) later(1, 'lesson_completed', { lesson })
+  const classic = visit('b', 2, fresh, 'f5c3177e8f71')
+  classic(1, 'army_drawn', {})
+  for (const lesson of paths.classic.slice(1)) classic(1, 'lesson_completed', { lesson })
+  classic(1, 'lesson_completed', { lesson: 'village' })
+  const skip = visit('c', 2, fresh)
+  skip(1, 'army_drawn', {})
+  skip(2, 'lesson_skipped', { lesson: 'draw' })
+  skip(3, 'lesson_completed', { lesson: 'draw' })
+  const debug = visit('d', 2, fresh)
+  debug(1, 'army_drawn', {})
+  debug(2, 'debug_closed', {})
+  visit('e', 3, fresh)
+  visit('e', 2, restored)
+  visit('f', 2, { ...restored, imported: true })
+  const unordered = visit('g', 2, restored)
+  unordered(1, 'lesson_completed', { lesson: 'draw' })
+  unordered(2, 'army_drawn', {})
+  const steps = overview(range).progression
+  const counts = id => {
+    const { eligible, reached, completed, skipped } = steps.find(row => row.id === id)
+    return [eligible, reached, completed, skipped]
+  }
+  assert.deepEqual(counts('opened'), [4, 4, 4, 0])
+  assert.deepEqual(counts('draw'), [4, 4, 2, 1])
+  assert.deepEqual(counts('closeUpgrades'), [3, 1, 1, 0])
+  assert.deepEqual(counts('selectFireball'), [4, 2, 2, 0])
+  assert.deepEqual(counts('trained'), [4, 2, 2, 0])
+  assert.deepEqual(counts('missions-1'), [4, 2, 1, 0])
+  assert.equal(overview(range + '&audience=qa').progression[1].completed, 1)
+  later(2, 'quest_completed', { quest: 'village' })
+  later(3, 'quest_completed', { quest: 'village' })
+  assert.equal(overview(range).progression.find(row => row.id === 'missions-1').completed, 2)
+  assert.equal(Math.max(...progressRows(range).map(row => row.missions)), 1)
+  later(4, 'quest_completed', { quest: 'second' })
+  assert.equal(Math.max(...progressRows(range).map(row => row.missions)), 2)
 })

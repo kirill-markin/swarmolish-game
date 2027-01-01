@@ -7,7 +7,18 @@ const measures = ['avg_seconds', 'median_seconds', 'sessions_per_player'] as con
 export type Summary = Record<typeof counts[number], number> & Record<typeof measures[number], number | null>
 type Day = Pick<Summary, 'new_players' | 'dau' | 'avg_seconds'> & { date: string }
 
+export interface ProgressStep {
+  id: string
+  label: string
+  eligible: number
+  reached: number
+  completed: number
+  skipped: number
+}
+
 export interface Overview {
+  pageLoads: number | null
+  progression: ProgressStep[]
   from: string
   to: string
   previousFrom: string
@@ -27,7 +38,7 @@ function date(value: unknown) {
   return value
 }
 
-function count(value: unknown) {
+export function count(value: unknown) {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw new Error('Invalid player count')
   return value
 }
@@ -46,10 +57,21 @@ function summary(value: unknown): Summary {
   return result
 }
 
+function progressStep(value: unknown): ProgressStep {
+  const { id, label, eligible, reached, completed, skipped } = record(value)
+  if (typeof id !== 'string' || typeof label !== 'string') throw new Error('Invalid progression step')
+  const step = { id, label, eligible: count(eligible), reached: count(reached), completed: count(completed), skipped: count(skipped) }
+  if (step.completed + step.skipped > step.reached || step.reached > step.eligible) throw new Error('Invalid progression counts')
+  return step
+}
+
 export function parseOverview(value: unknown): Overview {
   const data = record(value)
   if (!Array.isArray(data.daily)) throw new Error('Invalid daily series')
+  if (!Array.isArray(data.progression) || !data.progression.length) throw new Error('Missing progression')
   return {
+    pageLoads: data.pageLoads === null ? null : count(data.pageLoads),
+    progression: data.progression.map(progressStep),
     from: date(data.from), to: date(data.to), previousFrom: date(data.previousFrom), previousTo: date(data.previousTo),
     current: summary(data.current), previous: summary(data.previous),
     daily: data.daily.map(value => {

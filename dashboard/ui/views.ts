@@ -25,6 +25,14 @@ function rate(n: number, total: number) {
   return total ? count(n / total * 100) + '%' : '—'
 }
 
+function bar(value: number, total: number) {
+  const fill = element('div')
+  fill.style.width = (total ? 100 * value / total : 0) + '%'
+  const track = element('div', fill)
+  track.className = 'track'
+  return track
+}
+
 function funnel(current: Summary, previous: Summary) {
   const panel = element('section', element('h2', 'First session'),
     element('p', 'Share of first-time players starting fresh who reach each step in order.'))
@@ -33,13 +41,41 @@ function funnel(current: Summary, previous: Summary) {
     ['captured', 'First capture'], ['captured_two', 'Second capture'],
   ] as const
   for (const [field, label] of steps) {
-    const bar = element('div')
-    bar.style.width = current.opened ? 100 * current[field] / current.opened + '%' : '0%'
-    const row = element('div', label, element('div', bar), element('b', count(current[field])),
+    const row = element('div', label, bar(current[field], current.opened), element('b', count(current[field])),
       element('b', rate(current[field], current.opened)), element('small', 'Prev ' + rate(previous[field], previous.opened)))
     row.className = 'step'
     panel.append(row)
   }
+  return panel
+}
+
+function progression(steps: Overview['progression'], pageLoads: Overview['pageLoads']) {
+  const traffic = element('p', 'Estimated website loads · ',
+    element('b', pageLoads === null ? 'Unavailable for this period' : count(pageLoads)),
+    element('small', 'Cloudflare counts successful homepage requests, including reloads, bots and tests. This estimate is separate from player counts.'))
+  traffic.className = 'traffic'
+  const table = element('table', element('thead', element('tr',
+    ...['Step', 'Players', 'Of start', 'Step rate'].map(title => element('th', title)))))
+  const body = table.createTBody()
+  const largestLoss = Math.max(0, ...steps.map(step => step.reached - step.completed))
+  steps.forEach(({ id, label, completed, eligible, reached, skipped }, index) => {
+    const name = element('span', label)
+    if (eligible !== steps[0].eligible) name.append(element('small', count(eligible) + ' eligible'))
+    if (skipped) name.append(element('small', count(skipped) + ' skipped'))
+    if (largestLoss && reached - completed === largestLoss) {
+      name.append(element('strong', 'Largest drop · −' + count(largestLoss)))
+    }
+    const step = element('th', element('div', name, bar(completed, eligible)))
+    step.scope = 'row'
+    const row = element('tr', step, element('td', element('b', count(completed))),
+      element('td', rate(completed, eligible)), element('td', index ? rate(completed, reached) : '—'))
+    row.dataset.step = id
+    body.append(row)
+  })
+  const panel = element('section', element('h2', 'Progression'), traffic,
+    element('p', 'Each player first seen in this period counts once per step, in order, across visits through today. ',
+      'Bars show completion as a share of starters whose version included that step. Step rate shows conversion from the previous applicable step.'), table)
+  panel.className = 'progression'
   return panel
 }
 
@@ -105,7 +141,7 @@ function chart(days: Day[], title: string, key: 'dau' | 'new_players' | 'avg_sec
     element('footer', days[0].date, element('span', days.at(-1)!.date)))
 }
 
-export function render(results: Element, { current: c, previous: p, daily }: Overview) {
+export function render(results: Element, { current: c, previous: p, daily, progression: steps, pageLoads }: Overview) {
   const audience = element('section', element('h2', 'Audience'),
     element('p', 'New players in this period and active players over the last 1, 7 and 30 days through the end date.'),
     element('dl', metric('New players', count(c.new_players), count(p.new_players)),
@@ -124,4 +160,5 @@ export function render(results: Element, { current: c, previous: p, daily }: Ove
       element('div', chart(daily, 'New players', 'new_players'), chart(daily, 'Active players', 'dau'),
         chart(daily, 'Average session', 'avg_seconds'))))
   }
+  results.append(progression(steps, pageLoads))
 }

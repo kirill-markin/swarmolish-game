@@ -6,6 +6,7 @@
   src: url('/node_modules/@fontsource/jersey-10/files/jersey-10-latin-400-normal.woff2') format('woff2');
 }
 
+html { touch-action: pan-x pan-y; }
 body {
   --hud-size: 48px;
   --slot: min(var(--hud-size), 13vw, 11vh);

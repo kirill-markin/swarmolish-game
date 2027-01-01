@@ -4,7 +4,7 @@ import { races, type Race } from './content/races.ts'
 import { armyUnit, type UnitCatalog } from './content/units.ts'
 import { abilityIds, spellIds, type Reward } from './progression.ts'
 
-export const arenaVersion = 11
+export const arenaVersion = 12
 export const campaignVersion = 10
 export const catalogVersion = 5
 type EncodedTown = [id: number, race: number, level: number, ally?: number, capital?: 1]

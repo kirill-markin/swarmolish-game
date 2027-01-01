@@ -20,7 +20,7 @@ import { campaignCodec } from '../src/campaign-codec.ts'
 import { freshCampaign } from '../src/campaign-save.ts'
 import { bindSimulation, openingAssets } from '../src/simulation/worker-client.ts'
 import { createKingdomStats } from '../src/kingdom-stats.ts'
-import { citySections, insideCity, crossesCityWall, wardGate } from '../src/city-wall.ts'
+import { citySections, insideCity, crossesCityWall, wardGate, outworkZone, outside } from '../src/city-wall.ts'
 import { crossesWall, crossesWater, enclose, fortGeometry, fortPoint, moatGeometry } from '../src/fort.ts'
 import { ground } from '../src/content/ground.ts'
 import { buildingCatalogs } from '../src/content/buildings.ts'
@@ -819,6 +819,43 @@ test('a shared detour reaches farther troops but only bodies that fit through th
   assert.ok(far.x > -96 && far.y < 0)
   assert.equal(detour(-96, 7), undefined)
   assert.deepEqual(detour(-96, 6), far)
+})
+
+test('siege troops target and breach each of four detached yards independently', () => {
+  const town = walledTown()
+  const yards = [{ x: 660, y: 0 }, { x: -660, y: 0 }, { x: 0, y: 660 }, { x: 0, y: -660 }].map(center => ({
+    ...town.cityWall, center, profile: 3, columns: 5, rows: 5, cuts: [0, 0, 0, 0], gates: [2, 12], material: materialId.wood,
+  }))
+  const cityWall = { ...town.cityWall, profile: 3, outwork: yards[0], additionalOutworks: yards.slice(1) }
+  const level = resolveBattleInput({ ...town, fort: undefined, width: 1800, height: 1800, cityWall }, [unit.worker])
+  const bodies = { grid: createGrid(), units: new Float32Array(), guards: [] }
+  const barriers = defenses.createBarriers(level, point => routes.invalidate(undefined, point), () => bodies)
+  const nav = navigation(level, (x, y, size) => !barriers.blocked(x, y, size), (p, x, y) => barriers.clearPath(x, y, p, 0))
+  const routes = defenses.createDefenseRoutes(level, level.buildings.map(b => b.maxHp), barriers, nav)
+  barriers.updateGates(true)
+  const { siege } = routes
+  const { body, powers } = level.unitSpecs.player[unit.worker]
+  const target = (start, goal) => siege.sectionAhead(start.x, start.y, goal, body.radius, powers[0])
+  let access = outside
+  for (const [i, yard] of yards.entries()) {
+    const { center } = yard
+    const next = yards[i + 1]?.center
+    const start = { x: center.x * .7, y: center.y * .7 }
+    const index = target(start, center)
+    assert.equal(barriers.sections[index].zones, outside | outworkZone(i))
+    if (next) assert.equal(barriers.sections[target(center, next)].zones, outside | outworkZone(i))
+    const side = barriers.sections.findIndex(w => !w.gate && w.zones === (outside | outworkZone(i)))
+    assert.equal(barriers.targets[side].wall.resistance, 'wood')
+    assert.ok(siege.wallApproach(index, start.x, start.y, body.radius, powers[0]))
+    assert.ok(barriers.protectedArea(center.x, center.y, 3))
+    barriers.damage(index, 1000, undefined, assert.fail)
+    access |= outworkZone(i)
+    assert.equal(barriers.snapshot().cityWall.access, access)
+    assert.equal(barriers.breached.city, false)
+    assert.equal(barriers.protectedArea(center.x, center.y, 3), false)
+    assert.equal(target(start, center), -1)
+    if (next) assert.equal(barriers.sections[target(center, next)].zones, outside | outworkZone(i + 1))
+  }
 })
 
 test('a shared wall approach keeps its detour until the end of a multi-building demolition tick', () => {

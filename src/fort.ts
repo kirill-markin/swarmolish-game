@@ -65,6 +65,7 @@ export type Outwork = Rampart & Readonly<{ profile: 3, cuts: readonly number[] }
 
 export type CityWall = Rampart & Readonly<{
   outwork?: Outwork
+  additionalOutworks?: readonly Outwork[]
   profile?: 3
   cuts?: readonly number[] // Clockwise corner trims from north. Negative east/west values add an inward dogleg.
   bastion?: true
@@ -75,6 +76,10 @@ export type CityWall = Rampart & Readonly<{
   cliff?: true
   garrison?: Garrison
 }>
+
+export function outworks(city: Pick<CityWall, 'outwork' | 'additionalOutworks'> | undefined): readonly Outwork[] {
+  return city?.outwork ? [city.outwork, ...(city.additionalOutworks ?? [])] : []
+}
 
 type Bounds = Readonly<{ left: number, right: number, top: number, bottom: number }>
 type Geometry = ReturnType<typeof fortGeometry>

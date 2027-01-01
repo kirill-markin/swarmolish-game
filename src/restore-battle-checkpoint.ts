@@ -8,8 +8,8 @@ import { ground, grounds, type Ground } from './content/ground.ts'
 import { materialFor } from './content/materials.ts'
 import { races, type Race } from './content/races.ts'
 import { guardStrike, tuneStrike, unitCatalogs } from './content/units.ts'
-import { fortGeometry, fortPoint, worldPoint, fortProfiles, initialFortOverlap, moatGeometry, overlaps, crossesWater, type CityWall, type FortProfile, type Moat } from './fort.ts'
-import { giantCapacity, giantSide, metropolisCapacity, metropolisSize, regionalCapacity } from './generation/settlement-size.ts'
+import { fortGeometry, fortPoint, worldPoint, fortProfiles, initialFortOverlap, moatGeometry, overlaps, crossesWater, type CityWall, type FortProfile, type Moat, type Outwork } from './fort.ts'
+import { fortifiedGiantCapacity, fortifiedRegionalCapacity, giantCapacity, giantSide, metropolisCapacity, metropolisSize, regionalCapacity } from './generation/settlement-size.ts'
 import { sanctumRadius } from './generation/settlement-squares.ts'
 import { cellAt, obstruction, tile, type Street, type Terrain } from './terrain.ts'
 import {
@@ -21,6 +21,8 @@ type Area = Pick<Level, 'width' | 'height'>
 const cityLimits = { side: 3072, keeps: 256, towers: 256, guards: 512, plots: 1024 }
 const metropolis = metropolisSize(6)
 const metropolisLimits = [
+  { layout: 11, side: 2 * metropolis.reserve, capacity: fortifiedRegionalCapacity, guardians: 1 },
+  { layout: 11, side: giantSide, capacity: fortifiedGiantCapacity, guardians: 2 },
   { layout: 10, side: 2 * metropolis.reserve, capacity: regionalCapacity, guardians: 1 },
   { layout: 6, side: 2 * metropolis.reserve, capacity: metropolisCapacity, guardians: 1 },
   { layout: 10, side: giantSide, capacity: giantCapacity, guardians: 2 },
@@ -306,11 +308,8 @@ function readDefenses(design: Parameters<typeof sideStart>[0], entrances: unknow
   return { material: readMaterial(material), maxHp, gateMaxHp, gates, posts }
 }
 
-function readFortifiedCity(perimeter: unknown, detached: unknown, area: Area): CityWall {
-  const [base, x, y, cols, rows, material, hp, gateHp, gates, posts, corners] = tuple(detached, 11, 'outwork')
-  if (base !== 6 && base !== 10) invalid('outwork city version')
-  const city = readCityWall(perimeter, area, base)
-  if (!city.garrison || city.cliff) invalid('outwork city')
+function readOutwork(value: unknown, area: Area, city: CityWall, others: readonly Outwork[]): Outwork {
+  const [x, y, cols, rows, material, hp, gateHp, gates, posts, corners] = tuple(value, 10, 'outwork')
   const center = point(x, y, area, 0, 'outwork center')
   if (!Number.isInteger(center.x) || !Number.isInteger(center.y) || insideCity(city, center.x, center.y, 0)) invalid('outwork center')
   const outline = {
@@ -320,11 +319,30 @@ function readFortifiedCity(perimeter: unknown, detached: unknown, area: Area): C
   }
   const outwork = { ...outline, ...readDefenses(outline, gates, posts, material, hp, gateHp) }
   if (outwork.gates.length > 2 || !outwork.posts.length) invalid('outwork defenses')
+  if (others.some(other => other.material !== outwork.material)) invalid('outwork material')
+  if (others.some(other => insideCity(outwork, other.center.x, other.center.y, 0))) invalid('outwork overlap')
   for (const section of citySections(outwork)) {
     point(section.x, section.y, area, -24, 'outwork bounds')
-    if (cityClearance(city, section.x, section.y) > -24) invalid('outwork separation')
+    if (cityClearance(city, section.x, section.y) > -24
+      || others.some(other => cityClearance(other, section.x, section.y) > -24)) invalid('outwork separation')
   }
-  return { ...city, outwork }
+  return outwork
+}
+
+function readFortifiedCity(perimeter: unknown, detached: unknown, area: Area, version: BattleArena['version']): CityWall {
+  if (version === 11) {
+    const [base, ...wall] = tuple(detached, 11, 'outwork')
+    if (base !== 6 && base !== 10) invalid('outwork city version')
+    const city = readCityWall(perimeter, area, base)
+    if (!city.garrison || city.cliff) invalid('outwork city')
+    return { ...city, outwork: readOutwork(wall, area, city, []) }
+  }
+  const city = readCityWall(perimeter, area, 10)
+  if (!city.garrison) invalid('outwork city')
+  const forts: Outwork[] = []
+  for (const wall of list(detached, 2, 4, 'outworks')) forts.push(readOutwork(wall, area, city, forts))
+  const [outwork, ...additionalOutworks] = forts
+  return { ...city, outwork, additionalOutworks }
 }
 
 function validateCity(level: Level, city: CityWall, sections: readonly CitySection[], moat: Moat | undefined) {
@@ -424,8 +442,9 @@ function readGuard(value: unknown, level: Level, moat: Moat | undefined, walls: 
 export function restoreBattleArena(arena: BattleArena): Level {
   const extended = arena.version >= 3
   const [battleSeed, version, difficulty, factionId, biomeId, w, h, keeps, outposts, fortification, posts, ground, perimeter, streets, detached] =
-    tuple(arena.level, arena.version === 11 ? 15 : extended ? 14 : 12, 'layout')
+    tuple(arena.level, arena.version >= 11 ? 15 : extended ? 14 : 12, 'layout')
   const grand = arena.version >= 10 && metropolisLimits.find(({ layout, side }) => arena.layout >= layout && w === side && h === side)
+  if (arena.version === 12 && (!grand || grand.layout < 11)) invalid('outwork layout')
   const limits = grand ? { ...cityLimits, side: grand.side, keeps: grand.capacity, towers: grand.capacity }
     : extended ? cityLimits : compactArenaLimits
   const seed = integer(battleSeed, 0, 0xffffffff, 'seed')
@@ -445,7 +464,7 @@ export function restoreBattleArena(arena: BattleArena): Level {
     return site
   })
   const fort = fortification === null ? undefined : readFort(fortification, race, area, buildings)
-  const cityWall = arena.version === 11 ? readFortifiedCity(perimeter, detached, area)
+  const cityWall = arena.version >= 11 ? readFortifiedCity(perimeter, detached, area, arena.version)
     : extended && perimeter !== null ? readCityWall(perimeter, area, arena.version) : undefined
   if (grand && (!cityWall?.bastion || buildings.length + towers.length > grand.capacity)) invalid('metropolis size')
   const level: Level = {

@@ -7,7 +7,7 @@ import { citySections, crossesCityWall, insideCity } from '../city-wall.ts'
 import { baseDamage } from '../content/creatures.ts'
 import { materialAt, materialId } from '../content/materials.ts'
 import { buildingCatalogs, recruitAt, type OutpostSpec } from '../content/buildings.ts'
-import { extent, protectedGround, fortGeometry, outerBank, overlaps, overlapsWater } from '../fort.ts'
+import { extent, protectedGround, fortGeometry, outerBank, outworks, overlaps, overlapsWater } from '../fort.ts'
 import { inSupportRange } from '../simulation/support-rules.ts'
 import type { random } from '../random.ts'
 import { distanceToSegmentSquared, tile } from '../terrain.ts'
@@ -115,14 +115,17 @@ export function streetPosts(plan: ReturnType<typeof settlementPlan>,
   const door = portal && producerDoor(level, portal.reserveFor, postRadius(portal.creature))
   const walls = cityWall ? citySections(cityWall) : []
   const moat = fort && settlementMoat(fort, keep, cityWall)
-  const sanctum = cityWall?.bastion ? streets.find(s => squareKind(s) === 'sanctum') : undefined
-  const paired = sanctum && defenders[1]?.creature.art === 'legendary'
+  const sanctums = cityWall?.bastion ? streets.filter(s => squareKind(s) === 'sanctum') : []
+  const yards = outworks(cityWall)
+  const paired = plan.layout === 10 && defenders[1]?.creature.art === 'legendary'
   const candidates = [plaza, ...streets.flatMap(({ a, b }) => {
     const steps = Math.ceil(Math.hypot(a.x - b.x, a.y - b.y) / 16)
     return Array.from({ length: steps }, (_, i) => ({ x: a.x + (b.x - a.x) * i / steps, y: a.y + (b.y - a.y) * i / steps }))
   })]
   for (const defender of defenders) {
-    if (sanctum && defender.creature.art === 'legendary') {
+    if (sanctums.length && defender.creature.art === 'legendary') {
+      const sanctum = sanctums[paired ? 0 : homes.length]
+      if (!sanctum) throw new RangeError(`Missing guardian square for seed ${level.seed}`)
       const flank = paired ? (homes.length ? 40 : -40) : 0
       const patrol: GuardHome['patrol'] = paired
         ? [squarePoint(sanctum, 0, flank), squarePoint(sanctum, 1, flank)] : [sanctum.a, sanctum.b]
@@ -131,8 +134,8 @@ export function streetPosts(plan: ReturnType<typeof settlementPlan>,
     }
     const size = postRadius(defender.creature)
     const p = candidates.find(p => (!cityWall?.bastion || insideCity(cityWall, p.x, p.y, size))
-      && (!sanctum || distanceToSegmentSquared(p, sanctum.a, sanctum.b) >= (sanctum.radius + size) ** 2)
-      && (!cityWall?.outwork || !insideCity(cityWall.outwork, p.x, p.y, 0))
+      && sanctums.every(s => distanceToSegmentSquared(p, s.a, s.b) >= (s.radius + size) ** 2)
+      && !yards.some(yard => insideCity(yard, p.x, p.y, 0))
       && (!cityWall?.cliff || p.y > -72) && Math.hypot(p.x - keep.x, p.y - keep.y) >= 43 + size + 4
       && (!fort || Math.hypot(p.x - fort.gate.x, p.y - fort.gate.y) > 85)
       && !(portal && door && distanceToSegmentSquared(p, door, portal) < (postRadius(portal.creature) + size + 8) ** 2)
@@ -191,7 +194,11 @@ export function populateLots(level: Level, lots: readonly SettlementLot[], choic
   for (const spec of choices) {
     const material = materialAt(spec.materialSchedule, tier)
     const producing = recruitAt(spec, number, race) !== undefined
-    const candidates = [...available].filter(lot => !lot.trade && (!lot.battery || lot.battery === spec.art) && lot.radius >= spec.radius)
+    // A reserved tower has no recruit exit. Skip scanning and ranking the entire city for its spot.
+    const battery = layout >= 11 && (spec.art === 'watchtower' || spec.art === 'bombard')
+      ? lots.find(p => p.battery === spec.art && p.radius >= spec.radius && available.has(p)) : undefined
+    const candidates = battery ? [battery] : [...available].filter(lot =>
+      !lot.trade && (!lot.battery || lot.battery === spec.art) && lot.radius >= spec.radius)
     const district = spec.art === 'barracks' || spec.art === 'stables' || spec.art === 'menagerie' ? 'parade'
       : cityWall?.winding && spec.art === 'hospital' ? 'civic' : cityWall?.winding && spec.art === 'workshop' ? 'market' : undefined
     const grounds = squares.filter(s => squareKind(s) === district)
@@ -207,12 +214,12 @@ export function populateLots(level: Level, lots: readonly SettlementLot[], choic
     } else if (grounds.length) {
       const gap = (p: Point) => Math.min(...grounds.map(({ a, b }) => distanceToSegmentSquared(p, a, b)))
       candidates.sort((a, b) => gap(a) - gap(b))
-    } else if ((cityWall?.bastion || site.kind === 'Outpost') && (spec.bombard || spec.countsAs === 'watchtower' && spec.garrison)) {
+    } else if (!battery && (cityWall?.bastion || site.kind === 'Outpost') && (spec.bombard || spec.countsAs === 'watchtower' && spec.garrison)) {
       defendGates(candidates, gates, towers, spec)
     } else if (spec.countsAs === 'watchtower' && (growth(site) === 'outlying' || bank?.crossing)) {
       const vantage = (p: Point) => bank ? p.x * bank.normal.x + p.y * bank.normal.y : p.x ** 2 + p.y ** 2
       candidates.sort((a, b) => vantage(b) - vantage(a))
-    } else if (bends.length && spec.art === 'watchtower' && spec.garrison) {
+    } else if (!battery && bends.length && spec.art === 'watchtower' && spec.garrison) {
       const priorities = new Map(candidates.map(lot => {
         const d = (p: Point) => Math.hypot(p.x - lot.x, p.y - lot.y)
         const corner = bends.reduce((gap, p) => Math.min(gap, d(p)), 180)
@@ -224,7 +231,7 @@ export function populateLots(level: Level, lots: readonly SettlementLot[], choic
     } else if (spec.plot) candidates.sort((a, b) => Number(!!b.farmLane) - Number(!!a.farmLane)
       || Math.hypot(b.x, b.y) - Math.hypot(a.x, a.y))
     else candidates.sort((a, b) => Number(a.suburb) - Number(b.suburb) || a.radius - b.radius)
-    if (cityWall?.outwork) candidates.sort((a, b) => Number(!!b.battery) - Number(!!a.battery))
+    if (cityWall?.outwork || layout >= 11) candidates.sort((a, b) => Number(!!b.battery) - Number(!!a.battery))
     if (yards) {
       const priority = (lot: SettlementLot) => lot.yard === spec.contentId ? 1 : lot.yard ? -1 : 0
       candidates.sort((a, b) => priority(b) - priority(a))

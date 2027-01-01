@@ -1,7 +1,8 @@
+import { barracksRow, cornerTowers, noteShorelines } from './city-batteries.ts'
 import { cityChannelClear } from './city-river.ts'
 import { settlementMoat } from '../city-moat.ts'
 import { sideStart, insideCity, isGrandMetropolis, wardClearance, cityClearance, cityGeometry, citySections, crossesCityWall } from '../city-wall.ts'
-import { crossesWater, overlapsWater, fortPoint, fortRadius, type CityWall, type Fort } from '../fort.ts'
+import { outworks, crossesWater, overlapsWater, fortPoint, fortRadius, type CityWall, type Fort } from '../fort.ts'
 import type { BuildingId, OutpostSpec } from '../content/buildings.ts'
 import type { random } from '../random.ts'
 import { distanceToSegmentSquared, type Street } from '../terrain.ts'
@@ -27,6 +28,7 @@ export type SettlementLot = Point & {
   suburb: boolean
   bend?: true
   farmLane?: boolean
+  shoreline?: true
   yard?: BuildingId
   trade?: (typeof squareTrades)[keyof typeof squareTrades][number]
   battery?: 'watchtower' | 'bombard' | 'barracks'
@@ -37,7 +39,8 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
   keep: Point, layout: WorldLayout) {
   const scale = site.footprint.scale
   const rows = !!city && scale !== 'village'
-  const lots: SettlementLot[] = city?.outwork ? outworkLots(city.outwork, streets.length - 1) : []
+  const forts = outworks(city)
+  const lots = forts.flatMap((fort, i) => outworkLots(fort, streets.length - forts.length + i))
   const farmLanes = new Set<number>()
   if (site.seed % 2 && scale !== 'farm') {
     // Prefer a quiet dead end over the through road for the mill yard.
@@ -56,7 +59,7 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
   const moat = fort && settlementMoat(fort, keep, city)
   // Leave planting strips on the longer interior approaches before filling house rows.
   const length = (s: Street) => Math.hypot(s.a.x - s.b.x, s.a.y - s.b.y)
-  const avenues = city?.ward ? streets.filter(s => s.kind !== 'lane' && !squareKind(s) && length(s) >= 135
+  const avenues = city?.ward && !(city.bastion && layout >= 11) ? streets.filter(s => s.kind !== 'lane' && !squareKind(s) && length(s) >= 135
     && insideCity(city, (s.a.x + s.b.x) / 2, (s.a.y + s.b.y) / 2, 45))
     .sort((a, b) => length(b) - length(a)).slice(0, city.bastion ? 3 : 1) : []
   const large = { farm: 0, village: 0, town: 1, city: 2, citadel: 3, metropolis: 8 }[scale]
@@ -100,7 +103,7 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
 
   function available(p: Point, size: number, front: Point, moving?: SettlementLot) {
     if (lotIndex && !clearFrontage(p, size, front, moving)) return false
-    if (city?.outwork && cityClearance(city.outwork, p.x, p.y) > -size - 24) return false
+    if (forts.some(fort => cityClearance(fort, p.x, p.y) > -size - 24)) return false
     if (avenues.some(s => distanceToSegmentSquared(p, s.a, s.b) < (size + s.radius + 40) ** 2)) return false
     if (furniture.some(q => distanceToSegmentSquared(q, p, front) < (size + 26) ** 2)) return false
     if (p.x ** 2 + p.y ** 2 > (edge - size - 20) ** 2
@@ -139,8 +142,13 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
     return dry(p, size + 8)
   }
 
+  if (layout >= 11 && city && sections && !city.cliff && (city.bastion || scale === 'city' || scale === 'citadel')) {
+    cornerTowers(city, sections, streets, lots, available)
+    if (city.bastion) barracksRow(streets, lots, available)
+  }
+
   // Reserve a detached checkpoint across a through road before filling the suburbs.
-  const checkpoints: Point[] = city?.outwork ? [city.outwork.center] : []
+  const checkpoints = forts.map(fort => fort.center)
   if (city?.winding) {
     for (const [street, s] of streets.entries()) {
       if (checkpoints.length >= 2) break
@@ -245,7 +253,7 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
       const kind = squareKind(s)
       if (!kind) continue
       const distance = (p: Point) => distanceToSegmentSquared(p, s.a, s.b)
-      const nearby = lots.filter(p => !p.suburb && !p.trade && p.radius <= 25 && distance(p) < (s.radius + 100) ** 2)
+      const nearby = lots.filter(p => !p.suburb && !p.battery && !p.trade && p.radius <= 25 && distance(p) < (s.radius + 100) ** 2)
         .sort((a, b) => distance(a) - distance(b))
       const center = squarePoint(s, .5, 0)
       for (const trade of squareTrades[kind]) {
@@ -299,6 +307,8 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
       }
     }
   }
+
+  if (layout >= 11 && (scale === 'town' || scale === 'city')) noteShorelines(lots, edge, dry)
 
   const farm = lots.filter(p => p.farmLane && p.radius === 25)
     .sort((a, b) => Math.hypot(b.x, b.y) - Math.hypot(a.x, a.y))[0]

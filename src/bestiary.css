@@ -31,6 +31,7 @@
   background: #684035;
   border-color: #b98653;
 }
+.bestiary-sections button:active { transform: none; border-color: #ffda75; }
 .bestiary label:has(:focus-visible) { outline: 2px solid #9af4ed; outline-offset: -3px; }
 .bestiary-index, .bestiary article {
   overflow: auto;

@@ -106,6 +106,7 @@ const events = {
   performance_sample: { ...v4Events.performance_sample, slowFrames: integer, maxFrameMs: integer },
   session_foregrounded: {},
   menu_closed: { menu, focusedMs: integer },
+  quest_target_focused: { quest },
   session_activity: { focusedMs: integer, interfaceMs: integer, idleMs: integer },
   lesson_timing: { lesson, focusedMs: integer, otherScreenMs: integer, idleMs: integer },
   session_snapshot: { screen, lesson: oneOf(...lessons, 'none'), owned: integer, points: integer, questTracked: flag },

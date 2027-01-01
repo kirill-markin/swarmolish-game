@@ -1,37 +1,21 @@
 import { track } from './analytics.ts'
-import type { CampaignProgress } from './campaign-codec.ts'
 import { renderBestiary } from './bestiary.ts'
 import type { Army } from './input/hotbar-layout.ts'
 import * as text from './locale/en/journal.ts'
-import { captureVillage, closeJournal, journalResource, reopenJournal } from './locale/en/map-lessons.ts'
-import { westernVillageId, type Lesson } from './onboarding.ts'
+import { closeJournal, journalResource, reopenJournal } from './locale/en/map-lessons.ts'
+import type { Lesson } from './onboarding.ts'
+import { campaignQuests, subtaskLabel, type Quest, type TrackedQuest } from './quests.ts'
 import { marker, settlementSheet } from './rendering/atlas-settlements.ts'
 import './journal.css'
 
-export type TrackedQuest = CampaignProgress['trackedQuest']
 type JournalState = Readonly<{ available: boolean, completed: boolean, tracked: TrackedQuest, lesson: Lesson | undefined }>
-type Quest = Readonly<{
-  id: NonNullable<TrackedQuest>
-  title: string
-  description: string
-  status: 'open' | 'completed'
-  icon: HTMLElement
-  subtasks: readonly { label: string, optional?: boolean }[]
-}>
 
 function renderQuests(panel: HTMLElement, state: JournalState, onStar: (tracked: TrackedQuest) => void) {
   if (!state.available) {
     panel.textContent = text.noQuests
     return
   }
-  const quests: readonly Quest[] = [{
-    id: 'village',
-    title: captureVillage,
-    description: text.villageRoute,
-    status: state.completed ? 'completed' : 'open',
-    icon: marker({ id: westernVillageId, kind: 'Village', race: 'humans' }),
-    subtasks: [{ label: text.buildings }, { label: text.guards }],
-  }]
+  const quests = campaignQuests(state.completed)
   panel.innerHTML = `
     <div id="quest-list" role="group" aria-label="${text.quests}"></div>
     <article id="quest-details" aria-labelledby="quest-title" tabindex="0"></article>`
@@ -71,11 +55,12 @@ function renderQuests(panel: HTMLElement, state: JournalState, onStar: (tracked:
     }
     if (selected === quest) return
     selected = quest
+    const steps = [...quest.instructions, ...quest.subtasks.map(subtaskLabel)]
     details.innerHTML = `
       <h3 id="quest-title">${quest.title}</h3>
       <p>${quest.description}</p>
-      <ul>${quest.subtasks.map(task => `<li>${task.optional ? text.optional(task.label) : task.label}</li>`).join('')}</ul>`
-    details.prepend(quest.icon)
+      <ul>${steps.map(step => `<li>${step}</li>`).join('')}</ul>`
+    details.prepend(marker(quest.target))
     details.scrollTop = 0
   }
   select(quests.find(quest => quest.id === starred) ?? quests[0])

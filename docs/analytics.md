@@ -65,6 +65,7 @@ See the [shared schema](../src/analytics-schema.ts) for allowed properties and v
 | `journal_tab_selected` | The player switches between Quests and Bestiary. Excludes the default tab on open. |
 | `bestiary_category_selected` | The player switches Bestiary categories. Excludes the initial category. |
 | `quest_tracking_changed` | The player stars or unstars a quest. Automatic removal on completion and restoring a save do not count. |
+| `quest_target_focused` | The camera accepts a request from the tracked quest title to focus on its target. The flight can be interrupted. |
 | `quest_completed` | A campaign objective is met, even if the quest was never starred. Restoring completed quests does not count. |
 | `game_paused` | The simulation stops. From v4 the reason is manual, background, menu, overview, transition, defeat, welcome or other. |
 | `game_resumed` | The simulation resumes after a pause. |

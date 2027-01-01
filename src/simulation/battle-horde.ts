@@ -1790,7 +1790,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       const perimeter = perimeters[k] ??= defenses!.createPerimeter(sizes[k] + radius + legacyInfantry.trigger)
       perimeter.update(grid, units, objectives[k].x, objectives[k].y)
     }
-    formations?.advance(units, targets, count, tick, routes!)
+    formations?.advance(units, targets, movement, count, tick, routes!)
     for (let i = 0; i < count * stride; i += stride) {
       advanceSoldier(i)
       if (cleared) return
@@ -1921,7 +1921,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       const backing = (!inFlight || attacksInAir) && retreating(attack, gap, movement[index] === retreat)
       const range = attack.trigger
       const legacyMelee = !mixed && !level.playerRace && spec.id === troop.infantry && attack.shape === 'single'
-      if (goal && (!inFlight || attacksInAir) && !backing && gap <= range && (wall || kind === role.lord || kind === role.catapult || (attacksInAir && inFlight) || (attack.shape === 'arrow' && targetAirborne(target)) || visible(goal, x, y))) {
+      const slot = !backing && previousSwing === -1 && units[i + 3] >= 0 && formations?.steer(index, target, x, y, gap, tick)
+      if (!slot && goal && (!inFlight || attacksInAir) && !backing && gap <= range && (wall || kind === role.lord || kind === role.catapult || (attacksInAir && inFlight) || (attack.shape === 'arrow' && targetAirborne(target)) || visible(goal, x, y))) {
         movement[index] = 0
         marchFacing[index] = NaN
         const direction = Math.atan2(ty, tx)
@@ -1974,7 +1975,6 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       }
       let aim = goal ? landing : destination
       if (goal && !flying && (!backing || mixed)) {
-        const slot = formations?.steer(index, target, x, y, gap, tick)
         if (slot) {
           aim = slot
           speedFactor *= slot.speed
@@ -2064,7 +2064,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
           if (checkPass && cos === 1) {
             const passed = attack.shape === 'single'
               ? tryPass(i, blocker, dx, dy, speed)
-              : attack.shape === 'arrow' && joinRank(i, blocker, target, range, attack)
+              : !slot && attack.shape === 'arrow' && joinRank(i, blocker, target, range, attack)
             if (passed) break
           }
           // A flier can switch occupancy layers between candidate steps.
@@ -2151,6 +2151,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     const identities = new Int32Array(storage, units.byteLength, troopIds.length)
     const rests = idlePosts.size ? new Uint8Array(storage, units.byteLength + troopIds.byteLength, count) : undefined
     data.set(units)
+    if (!cleared) formations?.march(data, targets, movement, tick)
     for (let k = 0; k < count; k++) {
       const i = k * stride
       if (rests) {

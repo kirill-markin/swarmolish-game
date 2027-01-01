@@ -13,8 +13,9 @@ test('a nested portal build requires local lazy modules, workers and their asset
   t.after(() => rm(root, { recursive: true, force: true }))
   await writeFile(join(root, 'index.html'), '<script type="module" src="./start.js"></script>')
   await writeFile(join(root, 'start.js'), "import('./battle.js')")
-  await writeFile(join(root, 'battle.js'), "new Worker(new URL('./army.js', import.meta.url), { type: 'module' })")
+  await writeFile(join(root, 'battle.js'), "import rain from './rain.mp3'; fetch(rain); new Worker(new URL('./army.js', import.meta.url), { type: 'module' })")
   await writeFile(join(root, 'army.js'), "postMessage(new URL('./units.webp', import.meta.url).href)")
+  await writeFile(join(root, 'rain.mp3'), 'rain')
   await writeFile(join(root, 'units.webp'), 'sprite')
   const configFile = fileURLToPath(new URL('../vite.config.mjs', import.meta.url))
   await build({ root, configFile, base: './', mode: 'standalone', logLevel: 'silent',
@@ -23,7 +24,7 @@ test('a nested portal build requires local lazy modules, workers and their asset
   const files = ['index.html', ...(await readdir(join(dist, 'assets'))).map(name => 'assets/' + name)]
   const audit = entries => checkPortalFiles(dist, entries, platforms.standalone)
   await audit(files)
-  for (const prefix of ['assets/battle-', 'assets/army-', 'assets/units-']) {
+  for (const prefix of ['assets/battle-', 'assets/army-', 'assets/units-', 'assets/rain-']) {
     await assert.rejects(audit(files.filter(file => !file.startsWith(prefix))), /nonportable reference/)
   }
   const lazy = join(dist, files.find(file => file.startsWith('assets/battle-')))

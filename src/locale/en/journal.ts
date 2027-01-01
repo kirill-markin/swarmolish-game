@@ -11,3 +11,5 @@ export const optional = (task: string) => `${task} (optional)`
 export const villageRoute = 'Follow the trail west from the clearing.'
 export const buildings = 'Destroy the hut and windmill.'
 export const guards = 'Defeat every guard.'
+export const loadingUpgrades = 'Opening Upgrades…'
+export const viewUpgrades = 'Open Upgrades to buy Fireball'

@@ -1,7 +1,9 @@
 import * as text from './locale/en/upgrades.ts'
+import { closeJournal } from './locale/en/map-lessons.ts'
 import { spellText } from './locale/en/content.ts'
 import type { Race } from './content/races.ts'
 import { track } from './analytics.ts'
+import { countAction } from './play-metrics.ts'
 import { armyUnit, armyUnitFor, unitFor } from './content/units.ts'
 import { unitJob } from './content/unit-jobs.ts'
 import { emblem } from './emblems.ts'
@@ -20,17 +22,16 @@ import type { Point } from './upgrade-trees/definition.ts'
 import { seal } from './upgrade-seal.ts'
 import './victory.css'
 
-const training = document.querySelector<HTMLDialogElement>('#training')!
+const dialog = document.querySelector<HTMLDialogElement>('#journal')!
+const training = dialog.querySelector<HTMLElement>('#training')!
 training.insertAdjacentHTML('afterbegin', `
   <section id="preparation">
     <div class="tree-heading">
-      <h2 id="upgrade-title" tabindex="-1" autofocus>${text.title}</h2>
       <div class="tree-key">
         <span>${text.learned}</span><span>${text.available}</span><span class="selection-key">${emblem('owned')}${text.selected}</span>
         <span>${text.locked}</span><span>${text.futureFaction}</span>
       </div>
       <div class="upgrade-balance" role="status"><strong id="upgrade-points"></strong> <span id="point-label"></span></div>
-      <button id="close-training" class="panel dialog-close" aria-label="${text.close}">×</button>
     </div>
     <div class="tree-view">
       <div id="tree-scroll">
@@ -43,7 +44,7 @@ training.insertAdjacentHTML('afterbegin', `
       <button id="buy-upgrades" class="panel" aria-describedby="reward-prompt" disabled>${text.buy}</button>
     </div>
   </section>`)
-const close = training.querySelector<HTMLButtonElement>('#close-training')!
+const close = dialog.querySelector<HTMLButtonElement>('#close-journal')!
 const buy = training.querySelector<HTMLButtonElement>('#buy-upgrades')!
 const selection = training.querySelector<HTMLElement>('#upgrade-selection')!
 const counter = training.querySelector('.upgrade-balance')!
@@ -53,12 +54,10 @@ const tree = training.querySelector<HTMLElement>('#rewards')!
 const viewport = training.querySelector<HTMLElement>('#tree-scroll')!
 const callout = bindUpgradeCallout(viewport, tree)
 const camera = bindUpgradeCamera(viewport, tree, callout)
-close.onclick = () => training.close()
-training.addEventListener('close', () => {
-  if (training.open) return
+dialog.addEventListener('close', () => {
+  if (dialog.open) return
   tree.replaceChildren()
   selection.replaceChildren()
-  close.removeAttribute('data-guide')
   buy.removeAttribute('data-guide')
   buy.onclick = null
 })
@@ -269,7 +268,7 @@ export function showTree(
           else choices.push(reward)
           render()
           if (!pending) selection.scrollLeft = selection.scrollWidth
-        }
+        } else if (!rank && !locked) countAction('upgrade:funds', 1)
         if (button.getBoundingClientRect().width < 24) camera.inspect(button)
         callout.show(entry, entries, jump)
       }
@@ -283,21 +282,24 @@ export function showTree(
     buy.disabled = !teaching && cost === 0
     buy.textContent = cost ? text.buyFor(cost) : text.buy
     buy.onclick = () => {
-      if (!training.open || buy.disabled) return
+      if (!dialog.open || training.hidden || buy.disabled) return
       callout.dismiss()
       if (needsFireball) {
         camera.inspect(fireball)
         notify(army.remaining ? text.needFireball
-          : text.needPoint, training)
+          : text.needPoint, dialog)
         return
       }
       savePurchase(army.draft, army.remaining, army.openingMilestone)
+      dialog.querySelector('#journal-bestiary')!.replaceChildren()
+      let remaining = unspent
       for (const reward of army.selected) {
         const { cost } = byKey.get(rewardKey(reward))!.node
         const id = reward.kind === 'unit' ? 'unit-' + armyUnitFor(race, reward.troop).contentId : reward.id
-        track('upgrade_purchased', { kind: reward.kind, reward: id, cost })
+        remaining -= cost
+        track('upgrade_purchased', { kind: reward.kind, reward: id, cost, balance: remaining })
       }
-      if (teaching && !guideClose()) return training.close()
+      if (teaching && !guideClose()) return dialog.close()
       openingMilestone = army.openingMilestone
       purchased = army.draft
       unspent = army.remaining
@@ -305,13 +307,10 @@ export function showTree(
       render()
       close.focus({ preventScroll: true })
     }
-    close.toggleAttribute('data-guide', guideClose())
-    prompt.textContent = guideClose() ? text.close : teaching ? text.buyFireball : army.complete ? text.mastered
+    prompt.textContent = guideClose() ? closeJournal.action : teaching ? text.buyFireball : army.complete ? text.mastered
       : cost ? text.confirm : text.selectUpgrade
   }
   render()
-  training.showModal()
-  track('menu_opened', { menu: 'upgrades' })
   arrangeCaptions(tree)
   camera.open()
 }

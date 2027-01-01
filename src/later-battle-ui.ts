@@ -18,6 +18,7 @@ export { uploadFoundations, propProfile, basaltProfile, sailProfile } from './re
 export { createDefenses } from './rendering/defenses.ts'
 export { drawLabels } from './rendering/combat-labels.ts'
 export { projectSites, standingFrame, collapseFrame, drawSiteEffects } from './rendering/site-art.ts'
+export { drawProjectiles, drawPulses } from './rendering/projectiles.ts'
 export { drawMagic } from './rendering/magic.ts'
 export { drawColossusAura } from './rendering/colossus-aura.ts'
 export { drawHealth, drawSupport } from './rendering/support.ts'

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import archive from '../worker/archive.ts'
 import { deleteExpired, insertEvents } from '../worker/analytics.ts'
+import { reportQuery } from '../scripts/analytics-query.ts'
 import { database } from './analytics-database.mjs'
 
 const website = 'https://swarmolish.com'
@@ -129,6 +130,7 @@ test('sequenced batches keep tests queryable but out of player events and openin
     { ...pause, properties: {} }, { ...pause, properties: { reason: 'unbounded' } },
     { ...pause, event_type: 'quest_tracking_changed', properties: { quest: 'village', starred: 1 } },
     { ...pause, event_type: 'quest_completed', properties: { quest: 'unknown' } },
+    { ...pause, schema_version: 6, is_debug: false, event_type: 'journal_tab_selected', properties: { tab: 'unknown' } },
     { ...legacyPause, properties: pause.properties }, { ...legacyPause, event_type: 'session_backgrounded' },
   ]) {
     assert.equal((await post([opening, invalid])).status, 400)
@@ -157,8 +159,12 @@ test('sequenced batches keep tests queryable but out of player events and openin
   assert.equal((await post(journal.map(([event_type, properties], i) => ({
     ...opening, event_id: crypto.randomUUID(), event_seq: i + 4, event_type, properties,
   })))).status, 204)
+  const tabs = ['upgrades', 'kingdom'].map(tab => ['journal_tab_selected', { tab }])
+  assert.equal((await post(tabs.map(([event_type, properties], i) => ({
+    ...opening, schema_version: 6, is_debug: false, event_id: crypto.randomUUID(), event_seq: i + 4 + journal.length, event_type, properties,
+  })))).status, 204)
   const saved = db.prepare('SELECT event_type, properties FROM player_events WHERE event_seq >= 4 ORDER BY event_seq').all()
-  assert.deepEqual(saved.map(r => [r.event_type, JSON.parse(r.properties)]), journal)
+  assert.deepEqual(saved.map(r => [r.event_type, JSON.parse(r.properties)]), [...journal, ...tabs])
 })
 
 test('session insights validate and persist alongside older performance samples', async t => {
@@ -213,7 +219,7 @@ test('Debug signals and later gameplay persist independently of test mode alongs
   }))
   for (const invalid of [
     { ...legacy, event_type: 'debug_opened' }, { ...legacy, is_debug: false },
-    { ...legacy, schema_version: 6 }, { ...batch[0], schema_version: 7 },
+    { ...legacy, schema_version: 6 }, { ...batch[0], schema_version: 8 },
     { ...batch[1], is_debug: 1 }, { ...batch[1], properties: { key: 'D' } },
   ]) assert.equal((await post([legacy, invalid])).status, 400)
   assert.equal(db.prepare('SELECT count(*) AS n FROM events').get().n, 0)
@@ -257,4 +263,45 @@ test('only legacy events expire while deduplication and daily quotas apply to al
   db.exec('UPDATE analytics_control SET enabled = 0')
   assert.throws(() => write(3, 2, 'e'), /analytics_disabled/)
   assert.deepEqual({ ...counters.get() }, { today: 2, retained: 2, stored: 2 })
+})
+
+test('v7 playtest counters reach player reports and reject malformed batches without changing v6', async t => {
+  const { db, env } = collector(t, 30)
+  const headers = { origin: website, 'CF-Connecting-IP': '192.0.2.1' }
+  const post = batch => archive.fetch(new Request(endpoint, { method: 'POST', headers, body: JSON.stringify(batch) }), env)
+  const base = {
+    schema_version: 7, collection_mode: 'explicit', occurred_at: Date.now(), is_test: false, is_debug: false,
+    player_id: crypto.randomUUID(), session_id: crypto.randomUUID(), campaign_id: crypto.randomUUID(),
+    platform: 'website', game_version: 'abc123456789', device: 'desktop', source: 'reddit',
+  }
+  const batch = [
+    ['game_opened', { returning: false, imported: false, faction: 'demons', campaign: 'jan', medium: 'social', content: 'post_3' }],
+    ['control_used', { method: 'touch' }], ['control_used', { method: 'keyboard' }],
+    ['tool_selected', { tool: 'unit:18792', via: 'keyboard' }],
+    ['action_totals', { counts: { 'upgrade:funds': 3, 'wizard:requested': 2, 'spell:range': 7 } }],
+    ['wizard_order', { outcome: 'accepted' }],
+    ['brush_totals', { attempts: 4, durationMs: 1800, summoned: 10, empty: 2, range: 1, cap: 2, cooldown: 0 }],
+    ['combat_totals', { counts: { 'damage:Imp': 7, 'kills:Imp': 1, 'killed:Peasant': 1 } }],
+    ['upgrade_purchased', { reward: 'fireball', kind: 'spell', cost: 1, balance: 0 }],
+    ['session_snapshot', { screen: 'battle', owned: 1, points: 0, questTracked: false, lesson: 'none', lastAction: 'draw' }],
+  ].map(([event_type, properties], i) => ({ ...base, event_type, properties, event_seq: i + 1, event_id: crypto.randomUUID() }))
+  for (const invalid of [
+    { ...batch[0], properties: { ...batch[0].properties, content: 'https://other.invalid/private' } },
+    { ...batch[3], schema_version: 6 }, { ...batch[7], schema_version: 6 },
+    { ...batch[4], properties: { counts: { 'spell:range': 0 } } },
+    { ...batch[4], properties: { counts: { 'unsupported:reason': 1 } } },
+  ]) assert.equal((await post([batch[1], invalid])).status, 400)
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM events').get().n, 0)
+  assert.equal((await post(batch)).status, 204)
+  const report = name => db.prepare(reportQuery([name]).sql).all()
+  const [session] = report('sessions')
+  assert.deepEqual([session.faction, session.touch_sessions, session.keyboard_sessions, session.mouse_sessions], ['demons', 1, 1, 0])
+  const rows = report('gameplay')
+  assert.equal(rows.find(r => r.kind === 'unit:18792').via, 'keyboard')
+  assert.equal(rows.find(r => r.kind === 'spell:range').occurrences, 7)
+  const brush = rows.find(r => r.event_type === 'brush_totals')
+  assert.deepEqual([brush.strokes, brush.avg_stroke_ms, brush.troops_per_stroke, brush.empty_strokes], [4, 450, 2.5, 2])
+  assert.equal(rows.find(r => r.kind === 'spell').avg_balance_after_purchase, 0)
+  assert.equal(report('combat').find(r => r.counter === 'damage:Imp').total, 7)
+  assert.equal(report('acquisition')[0].content, 'post_3')
 })

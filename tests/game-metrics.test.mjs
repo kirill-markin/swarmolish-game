@@ -79,3 +79,18 @@ test('legacy aliases preserve combat totals across all catalogs and mixed save f
   local.set('summoned:18792', 3)
   assert.deepEqual(readTotals(wire), local)
 })
+
+test('completed strokes aggregate once per window and do not cross a change in sharing', () => {
+  const events = []
+  const metrics = createGameMetrics((name, data) => events.push([name, data]), () => {})
+  const stroke = { durationMs: 260, summoned: 4, cap: true, range: false, cooldown: false }
+  metrics.brush(stroke)
+  const generation = metrics.generation
+  metrics.reset()
+  assert.notEqual(metrics.generation, generation)
+  metrics.brush(stroke)
+  metrics.brush({ ...stroke, summoned: 0, range: true })
+  metrics.flush()
+  metrics.flush()
+  assert.deepEqual(events, [['brush_totals', { attempts: 2, durationMs: 520, summoned: 4, empty: 1, range: 1, cap: 2, cooldown: 0 }]])
+})

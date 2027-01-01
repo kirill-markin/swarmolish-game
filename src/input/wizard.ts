@@ -4,6 +4,8 @@ import { distanceToSegmentSquared } from '../terrain.ts'
 import type { Scar } from '../generation/scars.ts'
 import { heading, type WizardPose } from './wand.ts'
 import { createWizardJourney } from './wizard-journey.ts'
+import { track } from '../analytics.ts'
+import { countAction } from '../play-metrics.ts'
 import { wizardTargetRadius } from '../wizard.ts'
 import type { AtlasView } from './atlas.ts'
 import icon from '../generated/wizard.webp.ts'
@@ -75,7 +77,10 @@ export function bindWizard(surface: HTMLElement, { pose, order, route, moved, no
   let point: Point = { x: pose.x, y: pose.y }
   let view: AtlasView
   let detailed = false
-  const trip = createWizardJourney(() => point, route, drawTrail, notice)
+  const trip = createWizardJourney(() => point, route, drawTrail, notice, outcome => {
+    if (outcome === 'limit' || outcome === 'unreachable') countAction(`wizard:${outcome}`, 1)
+    else track('wizard_order', { outcome })
+  })
   function drawTrail() {
     stops.replaceChildren(...trip.stops.slice(0, -1).map(p => {
       const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle')
@@ -166,6 +171,7 @@ export function bindWizard(surface: HTMLElement, { pose, order, route, moved, no
       y: (view.y + (e.clientY - innerHeight / 2) / view.zoom) / projection }
     // The center is reachable even when the edge of the ring clips a tree.
     const drop = target && inside(target, to) ? target : to
+    countAction('wizard:requested', 1)
     order()
     const request = drag.append ? trip.append(drop) : trip.replace(drop)
     cancel()

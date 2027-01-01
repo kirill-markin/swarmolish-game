@@ -11,6 +11,7 @@ export function bindUpgradeCamera(viewport: HTMLElement, tree: HTMLElement, call
   dismiss: () => void
 }) {
   const dialog = viewport.closest('dialog')!
+  const panel = viewport.closest<HTMLElement>('[role=tabpanel]')!
   const controls = document.createElement('div')
   controls.className = 'tree-camera'
   controls.innerHTML = `
@@ -35,7 +36,7 @@ export function bindUpgradeCamera(viewport: HTMLElement, tree: HTMLElement, call
   function paint() {
     cancelAnimationFrame(pending)
     pending = 0
-    if (!project || !dialog.open) return
+    if (!project || !dialog.open || panel.hidden) return
     applyPinch()
     if (view === painted) return
     painted = view
@@ -58,7 +59,7 @@ export function bindUpgradeCamera(viewport: HTMLElement, tree: HTMLElement, call
       pan(-velocity.x * dt, -velocity.y * dt)
     }
     paint()
-    if (last && dialog.open) schedule()
+    if (last && dialog.open && !panel.hidden) schedule()
   }
 
   function stopKeys() {
@@ -68,8 +69,8 @@ export function bindUpgradeCamera(viewport: HTMLElement, tree: HTMLElement, call
   }
 
   window.addEventListener('keydown', e => {
-    if (!dialog.open || e.ctrlKey || e.metaKey || e.altKey || !isPanKey(e.code)) return
-    if (e.target instanceof HTMLInputElement || document.querySelector('dialog[open]:not(#training)')) return
+    if (!project || !dialog.open || panel.hidden || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || !isPanKey(e.code)) return
+    if (e.target instanceof HTMLInputElement || document.querySelector('dialog[open]:not(#journal)')) return
     e.preventDefault()
     if (e.repeat) return
     keys.add(e.code)
@@ -222,7 +223,11 @@ export function bindUpgradeCamera(viewport: HTMLElement, tree: HTMLElement, call
   window.addEventListener('blur', clear)
 
   new ResizeObserver(() => {
-    if (dialog.open && (tree.clientWidth !== frame.width || tree.clientHeight !== frame.height)) overview()
+    if (!project || !dialog.open) return
+    if (panel.hidden) {
+      clear()
+      callout.dismiss()
+    } else if (tree.clientWidth !== frame.width || tree.clientHeight !== frame.height) overview()
   }).observe(viewport)
   return { open, branch, inspect }
 }

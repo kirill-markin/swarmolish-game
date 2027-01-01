@@ -1,7 +1,6 @@
 import type { Stat } from '../../battle-counts.ts'
 
 export const kingdomTitle = 'My Kingdom'
-export const closeKingdom = 'Close kingdom'
 export const settlementsOwned = 'Settlements'
 export const troopsAlive = 'Troops alive'
 export const allTime = 'All time'

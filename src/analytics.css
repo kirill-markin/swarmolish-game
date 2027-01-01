@@ -28,7 +28,7 @@
 #welcome-play { width: 100%; color: #ffda75; background: #553b40; }
 #welcome-play:disabled { opacity: .58; cursor: default; transform: none; }
 #welcome-play:enabled:hover { background: #674647; color: #fff1ce; }
-#welcome-play:focus-visible, #analytics-choice input:focus-visible { outline: 2px solid #ffcd55; outline-offset: 3px; }
+#analytics-choice input:focus-visible { outline: 2px solid #ffcd55; outline-offset: 3px; }
 @media (max-height: 460px) {
   #analytics-choice { width: min(600px, 100vw - 28px); padding: 12px 18px; font-size: 20px; }
   #welcome-title { font-size: 32px; }

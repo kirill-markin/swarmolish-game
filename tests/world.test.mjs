@@ -1456,7 +1456,8 @@ test('queued wizard stops follow reachable landings in order and survive invalid
   const walk = async (from, to) => finishRoute(wizardRoute(world, undefined, from, to))
   const notices = []
   let point = wizardStart
-  const trip = createWizardJourney(() => point, walk, () => {}, message => notices.push(message))
+  const outcomes = []
+  const trip = createWizardJourney(() => point, walk, () => {}, message => notices.push(message), outcome => outcomes.push(outcome))
   const citadel = plan.sites.find(s => s.id === 175876)
   const clearing = { x: 180, y: 0 }
   const first = await walk(point, citadel)
@@ -1474,12 +1475,14 @@ test('queued wizard stops follow reachable landings in order and survive invalid
   }
   assert.deepEqual(arrivals, [first.at(-1), clearing])
   assert.equal(trip.goal, undefined)
+  assert.deepEqual(outcomes, ['accepted', 'added', 'unreachable', 'unreachable', 'reached', 'reached'])
 })
 
 test('wizard orders count pending stops, discard superseded searches and clear on defeat', async () => {
   const notices = []
   const walk = async (from, to) => finishRoute(wizardRoute(world, undefined, from, to))
-  const trip = createWizardJourney(() => wizardStart, walk, () => {}, message => notices.push(message))
+  const outcomes = []
+  const trip = createWizardJourney(() => wizardStart, walk, () => {}, message => notices.push(message), outcome => outcomes.push(outcome))
   const clearing = { x: 180, y: 0 }
   await Promise.all(Array.from({ length: 33 }, (_, i) => trip.append(i % 2 ? wizardStart : clearing)))
   assert.equal(trip.stops.length, 32)
@@ -1489,6 +1492,8 @@ test('wizard orders count pending stops, discard superseded searches and clear o
   const pending = trip.append(wizardStart)
   trip.clear()
   await pending
+  trip.clear()
+  assert.deepEqual(outcomes, ['limit', ...Array(32).fill('added'), 'replaced', 'cancelled'])
   assert.equal(trip.walking, false)
   assert.equal(trip.goal, undefined)
 })

@@ -95,7 +95,7 @@ export function bindUpgradeCallout(viewport: HTMLElement, tree: HTMLElement) {
 
   const dialog = viewport.closest('dialog')!
   dialog.addEventListener('cancel', event => {
-    if (!current || panel.hidden) return
+    if (!current || panel.closest('[hidden]')) return
     event.preventDefault()
     dismiss()
   })

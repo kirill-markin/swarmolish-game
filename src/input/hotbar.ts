@@ -1,4 +1,5 @@
 import { track } from '../analytics.ts'
+import { countAction } from '../play-metrics.ts'
 import { workerJob } from '../locale/en/content.ts'
 import {
   armyTitle, atLimit, coolingDown, countdown, dropTool, emptySlot as emptySlotLabel, inspectLabel,
@@ -109,27 +110,32 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     pickerButtons?.forEach((button, action) => button.ariaDisabled = String(locked(action)))
   }
 
-  function activateSlot(index: number) {
-    activate(slots[index], index)
+  function activateSlot(index: number, via: 'hotbar' | 'keyboard') {
+    activate(slots[index], via, index)
   }
 
-  function activate(action: Action | undefined, index?: number) {
+  function activate(action: Action | undefined, via: 'hotbar' | 'keyboard' | 'picker' | 'map', index?: number) {
     if (bar.inert || locked(action)) return
     if (action !== undefined && isCast(action)) {
-      if (readiness(action)?.seconds) return
+      if (readiness(action)?.seconds) return countAction('spell:cooldown', 1)
       picker.close()
-      if (cast(action) && action === 'recallAll' && slots.includes(action)) {
+      if (!cast(action)) return
+      if (action === 'recallAll' && slots.includes(action)) {
         clearTimeout(recallTimer)
         strip.classList.add('recalling')
         recallTimer = window.setTimeout(() => strip.classList.remove('recalling'), 220)
       }
-      return
+    } else {
+      recruit = undefined
+      selected = action
+      emptySlot = action === undefined ? index : undefined
+      applySelection()
+      picker.close()
     }
-    recruit = undefined
-    selected = action
-    emptySlot = action === undefined ? index : undefined
-    applySelection()
-    picker.close()
+    if (action !== undefined) {
+      const tool = typeof action === 'number' ? 'unit:' + armyUnitFor(army.playerRace, action).contentId : action
+      track('tool_selected', { tool, via })
+    }
   }
 
   function activeTool() {
@@ -269,7 +275,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
         if (!picker.open || pickerButtons) return
         pickerButtons = renderArmy(list, army, action => ({
           name: describe(action).name, icon: icon(action),
-        }), (button, action) => drag.bind(button, () => action, () => activate(action), inspect), inspect)
+        }), (button, action) => drag.bind(button, () => action, () => activate(action, 'picker'), inspect), inspect)
         updateLocks()
         pickerStatus.textContent = ''
       } catch (reason) {
@@ -313,7 +319,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
       button.className = 'panel'
       button.dataset.spell = id
       button.append(icon(id), document.createElement('small'))
-      button.onclick = () => activate(id)
+      button.onclick = () => activate(id, 'map')
       legendary.set(id, button)
       mapSpells.append(button)
     }
@@ -340,9 +346,9 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
       } else updateLocks()
     },
     activateSlot, openPicker,
-    activateMap(index: number) {
+    activateMap(index: number, via: 'hotbar' | 'keyboard') {
       const action = slots[index]
-      if (frame && action !== undefined && isCast(action) && legendary.has(action)) activate(action)
+      if (frame && action !== undefined && isCast(action) && legendary.has(action)) activate(action, via)
     },
   }
 }

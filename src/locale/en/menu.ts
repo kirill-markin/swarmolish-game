@@ -27,7 +27,7 @@ export const lessonNames: Record<Lesson, string> = {
   closeJournal: 'Close the Journal',
   pan: 'Move the map',
   upgrade: 'Buy Fireball',
-  closeUpgrades: 'Close Upgrades',
+  closeUpgrades: 'Close the Journal after buying Fireball',
   selectFireball: 'Select Fireball',
   castFireball: 'Cast Fireball',
 }

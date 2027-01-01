@@ -3,7 +3,8 @@ import { inWizardRange, magicRange } from '../wizard.ts'
 import { armyUnitFor, unitCatalogs, type UnitDefinition, type UnitContentId, type UnitSlot } from '../content/units.ts'
 import { addCount, type Counts } from '../battle-counts.ts'
 import { trainUnit } from '../progression.ts'
-import type { GameCommand, IdleTroop } from '../simulation/worker-protocol.ts'
+import type { GameCommand } from '../simulation/worker-save.ts'
+import type { IdleTroop } from '../simulation/worker-protocol.ts'
 import type { Kingdom } from '../generation/campaign.ts'
 import { hitBy, type Scar } from '../generation/scars.ts'
 import { worldStep, type WorldGrid } from '../generation/world-grid.ts'
@@ -21,7 +22,8 @@ export type OpenCountry = {
   troops: readonly Pick<Stray, 'x' | 'y' | 'born' | 'id' | 'rest' | 'erased' | 'blastAngle' | 'slot' | 'facing' | 'phase'>[]
 }
 
-type Placement = Point & { slot: UnitSlot, radius: number, reservation?: number }
+type Measurement = ReturnType<typeof import('../brush-metrics.ts').measureBrush>
+type Placement = Point & { slot: UnitSlot, radius: number, reservation?: number, done?: () => void }
 
 type Stray = Point & {
   slot: UnitSlot, radius: number, colossus: boolean, born: number, erased?: number, blastAngle?: number, damage: number, first: number
@@ -42,6 +44,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
   let upgrades: Level['upgrades']
   let health = new Map<UnitSlot, number>()
   let tool: Tool | undefined
+  let measurement: Measurement | undefined
   const troops: Stray[] = []
   const cells = new Map<number, Set<Stray>>()
   const walls: MagicEffect[] = []
@@ -51,8 +54,11 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
   let shoreRevision = 0
   const placements = new Set<Placement>()
   let pending: (() => void)[] = []
+  function release(placement: Placement) {
+    if (placements.delete(placement)) placement.done?.()
+  }
   function finish(placement: Placement, placed?: number, ticks?: number) {
-    placements.delete(placement)
+    release(placement)
     const { slot, reservation } = placement
     if (reservation !== undefined) send({ type: 'finish-summon', slot, request: reservation, placed, ticks })
   }
@@ -77,15 +83,19 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
     }
     if (!playing && dismissed) removeErased(now, now)
   }
-  function reserve(placement: Placement) {
+  function reserve(placement: Placement, draw: Measurement | undefined) {
     return new Promise<boolean>(resolve => {
       const { port1, port2 } = new MessageChannel()
       port1.onmessage = ({ data }) => {
         port1.close()
-        resolve(data)
+        if (draw && placements.has(placement) && typeof data === 'object') {
+          if (data.cap) draw.result.cap = true
+          if (data.cooldown) draw.result.cooldown = true
+        }
+        resolve(data === true)
       }
       placement.reservation = ++nextRequest
-      send({ type: 'summon', slot: placement.slot, request: placement.reservation, reply: port2 })
+      send({ type: 'summon', slot: placement.slot, request: placement.reservation, reply: port2, detail: !!draw })
     })
   }
   function maxHp(slot: UnitSlot) {
@@ -183,18 +193,22 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
   }
 
   const stroke = createStroke(point => {
-    if (tool === undefined || tool === 'eraser' || (wizard && !inWizardRange(wizard, point, abilities))) return
+    if (tool === undefined || tool === 'eraser') return
+    const draw = measurement
+    if (wizard && !inWizardRange(wizard, point, abilities)) {
+      if (draw) draw.result.range = true
+      return
+    }
     const slot = tool
     const spec = armyUnitFor(race, slot)
     const { contentId, body: { radius }, spawnCooldownTicks } = spec
-    const request = { x: point.x, y: point.y, slot, radius }
+    const request = { x: point.x, y: point.y, slot, radius, done: draw?.reserve() }
     const overlaps = (other: Point & { radius: number }) =>
       (point.x - other.x) ** 2 + (point.y - other.y) ** 2 < (radius + other.radius) ** 2
     placements.add(request)
     const probe = () => {
       if (!placements.has(request) || blocked(point) || blockedByIce(point, radius)) {
-        placements.delete(request)
-        return
+        return finish(request)
       }
       void world!.openGround(point, radius).then(async open => {
         if (!open || !placements.has(request)) return
@@ -202,7 +216,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
           for (const t of nearbyHomes(point, 2 * radius + idleRadius)) {
             if (t.erased === undefined && t.slot === slot && overlaps(t)) return
           }
-          if (!await reserve(request) || !placements.has(request)) return
+          if (!await reserve(request, draw) || !placements.has(request)) return
         }
         // A wall can rise while the terrain or summon reservation is pending.
         if (blockedByIce(point, radius)) return finish(request)
@@ -219,6 +233,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
         const born = performance.now()
         for (const troop of replaced) dismiss(troop, born)
         const troop = place(point, point, slot, spec, false, born, 0)
+        if (draw) draw.result.summoned++
         finish(request, troop.id, spawnCooldownTicks)
         summoned(contentId)
         if (troop.colossus) return
@@ -226,7 +241,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
         void world!.openGround(point, radius + idleRadius + 1).then(room => {
           if (revision === shoreRevision) troop.room = room
         }).catch(report)
-      }).finally(() => placements.delete(request)).catch(report)
+      }).finally(() => release(request)).catch(report)
     }
     if (world) probe()
     else pending.push(probe)
@@ -457,7 +472,8 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       const now = performance.now()
       for (const troop of troops) dismiss(troop, now)
     },
-    sample(point: Brush, selected: Tool | undefined) {
+    sample(point: Brush, selected: Tool | undefined, draw?: Measurement) {
+      measurement = draw
       erasedByBrush = 0
       tool = selected
       stroke.setEraser(tool === 'eraser' ? erase : undefined)

@@ -2,6 +2,7 @@ import {
   cancelSpell, castSpell, chooseEnd, chooseSite, chooseTarget, drawDirection, outOfRange, permanentImpact,
 } from '../locale/en/skills.ts'
 import { isLegendary, spellStats } from '../content/spells.ts'
+import { countAction } from '../play-metrics.ts'
 import type { Spell } from '../progression.ts'
 import { magicRange } from '../wizard.ts'
 import { projection } from '../world-core.ts'
@@ -113,9 +114,15 @@ export function aimSpell({ spell, army, view, wizard, commit, focus, dismiss }: 
     observer.disconnect()
     dismiss(cast)
   }
+  function chooseLanding(screen: Point) {
+    fixed = target(screen)
+    paint()
+    if (confirm.disabled) countAction('spell:range', 1)
+  }
   function cast() {
     paint()
-    if (!preview || !spellInReach(wizard(), range, preview, end)) return
+    if (!preview) return
+    if (!spellInReach(wizard(), range, preview, end)) return countAction('spell:range', 1)
     if (legendary && !fixed) return
     if (directional && !end) return
     if (commit(preview, end, radius)) close(true)
@@ -126,10 +133,8 @@ export function aimSpell({ spell, army, view, wizard, commit, focus, dismiss }: 
     e.stopPropagation()
     if (e.repeat) return
     if (e.code === 'Escape' || e.target === cancel) close()
-    else if (legendary && !fixed && hover) {
-      fixed = target(hover)
-      paint()
-    } else cast()
+    else if (legendary && !fixed && hover) chooseLanding(hover)
+    else cast()
   }
   const screen = (e: PointerEvent) => ({ x: e.clientX, y: e.clientY })
   layer.onpointerdown = e => {
@@ -154,10 +159,8 @@ export function aimSpell({ spell, army, view, wizard, commit, focus, dismiss }: 
     pointer = undefined
     if (e.clientX < 0 || e.clientY < 0 || e.clientX >= innerWidth || e.clientY >= innerHeight) return reset()
     hover = screen(e)
-    if (legendary) {
-      fixed = target(hover)
-      paint()
-    } else cast()
+    if (legendary) chooseLanding(hover)
+    else cast()
   }
   function reset() {
     pointer = undefined

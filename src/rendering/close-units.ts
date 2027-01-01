@@ -67,7 +67,7 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram,
   const weights = gl.getUniformLocation(program, 'weights[0]')
   const units = new Int32Array(closeBatch)
   const bounds = new Float32Array(4 * closeBatch)
-  const fade = new Float32Array(2 * closeBatch)
+  const fade = new Float32Array(3 * closeBatch)
   let timer: number | undefined
   function release(entry: Entry) {
     entry.pending?.abort()
@@ -181,13 +181,14 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram,
       bounds[4 * i + 1] = entry.y
       bounds[4 * i + 2] = entry.width
       bounds[4 * i + 3] = entry.height
-      fade[2 * i] = entry.weight
-      fade[2 * i + 1] = entry.row
+      fade[3 * i] = entry.weight
+      fade[3 * i + 1] = entry.row
+      fade[3 * i + 2] = 'art' in entry ? entry.art === 'wizard' ? wizardFrame.rows : entry.band.poses.length : 0
     }
     gl.activeTexture(gl.TEXTURE0)
     gl.uniform1iv(pages, units)
     gl.uniform4fv(rect, bounds)
-    gl.uniform2fv(weights, fade)
+    gl.uniform3fv(weights, fade)
   }
 
   // At extreme zoom a capped icon can occupy just one WebGL pixel. Composite

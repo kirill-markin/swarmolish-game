@@ -1,5 +1,6 @@
 import type { Fact, track } from './analytics.ts'
 import type { MenuName, TrackArgs } from './analytics-schema.ts'
+import type { JournalTab } from './journal-tabs.ts'
 
 type Timing = Extract<TrackArgs, ['lesson_timing', object]>[1]
 const idleDelay = 60_000
@@ -17,11 +18,11 @@ export function createActivity(now: number, focused: boolean, emit: typeof track
   let idleMs = 0
   let timing: Timing | undefined
   const menus: { menu: MenuName, focusedMs: number }[] = []
-  let bestiary = false
+  let tab: JournalTab = 'quests'
 
   function screen() {
     const menu = menus.at(-1)?.menu
-    return menu === 'journal' && bestiary ? 'bestiary' : menu
+    return menu === 'journal' && tab !== 'quests' ? tab : menu
   }
 
   function advance(time: number) {
@@ -63,11 +64,11 @@ export function createActivity(now: number, focused: boolean, emit: typeof track
       const { menu } = properties
       if (menus.some(entry => entry.menu === menu)) return
       advance(time)
-      if (menu === 'journal') bestiary = false
+      if (menu === 'journal') tab = 'quests'
       menus.push({ menu, focusedMs: 0 })
     } else if (event_type === 'journal_tab_selected' && 'tab' in properties) {
       advance(time)
-      bestiary = properties.tab === 'bestiary'
+      tab = properties.tab
     } else if ('lesson' in properties && properties.lesson !== 'none') {
       const { lesson } = properties
       if (event_type === 'lesson_started' && timing?.lesson !== lesson) {

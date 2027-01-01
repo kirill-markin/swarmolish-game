@@ -4,17 +4,19 @@ import { addCount } from '../battle-counts.ts'
 import type { BuildingCondition, Level, Point } from '../world.ts'
 import type { createBattleHorde, SavedHorde, Summons } from './battle-horde.ts'
 import type { BattleGround } from '../generation/world-settlements.ts'
-import type { GameCommand, WorkerReply } from './worker-protocol.ts'
+import type { GameCommand as BaseCommand, WorkerReply } from './worker-protocol.ts'
 import { hitBy, type Scar } from '../generation/scars.ts'
 
 // Saves carry changed districts only. Restore receives the complete set from storage.
-export type SimulationSave = Omit<Summons, 'changes' | 'brushErasures' | 'reserved' | 'deployed' | 'onFireball' | 'onHeal'> & {
+export type SimulationSave = Omit<Summons, 'changes' | 'brushErasures' | 'brush' | 'output' | 'reserved' | 'deployed' | 'onFireball' | 'onHeal'> & {
   army: number
   sites: number[]
   encounters: Map<number, SavedHorde>
   conditions: Map<number, BuildingCondition>
 }
 
+type Summon = Extract<BaseCommand, { type: 'summon' }>
+export type GameCommand = Exclude<BaseCommand, Summon> | (Summon & { detail?: boolean }) | { type: 'brush-result', reply: MessagePort }
 type Load = Extract<GameCommand, { type: 'load' | 'restart' }>
 export type SimulationCommand = Exclude<GameCommand, Load> | (Load & { field?: BattleGround })
   | { type: 'restore', state: SimulationSave, captured: number[] }

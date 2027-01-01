@@ -1,3 +1,5 @@
+import { journalTabs } from './journal-tabs.ts'
+
 type Check<T> = (value: unknown) => value is T
 type Fields = Record<string, Check<unknown>>
 type Values<T extends Fields> = { [K in keyof T]: T[K] extends Check<infer V> ? V : never }
@@ -10,12 +12,15 @@ const matches = (pattern: RegExp): Check<string> => (v): v is string => typeof v
 const oneOf = <const T extends string>(...options: T[]): Check<T> =>
   (v): v is T => typeof v === 'string' && options.includes(v as T)
 const uuid = matches(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/)
-const counts = (v: unknown): v is Record<string, number> => {
-  if (!object(v)) return false
-  const entries = Object.entries(v)
-  return entries.length > 0 && entries.length <= 12 && entries.every(([key, n]) =>
-    /^(summoned|fallen|hits|killed|destroyed):[A-Za-z0-9 ’'-]{1,48}$/.test(key) && positive(n))
+function counters(key: (name: string) => boolean): Check<Record<string, number>> {
+  return (v): v is Record<string, number> => {
+    if (!object(v)) return false
+    const entries = Object.entries(v)
+    return entries.length > 0 && entries.length <= 12 && entries.every(([name, n]) => key(name) && positive(n))
+  }
 }
+const combatKey = matches(/^(summoned|fallen|hits|killed|destroyed):[A-Za-z0-9 ’'-]{1,48}$/)
+const counts = counters(combatKey)
 
 const legacyEnvelope = {
   schema_version: (v: unknown): v is 1 | 2 => v === 1 || v === 2,
@@ -46,10 +51,15 @@ const v5Envelope = {
   schema_version: (v: unknown): v is 5 => v === 5,
 }
 
-const envelope = {
+const v6Envelope = {
   ...v5Envelope,
   schema_version: (v: unknown): v is 6 => v === 6,
   is_debug: flag,
+}
+
+const envelope = {
+  ...v6Envelope,
+  schema_version: (v: unknown): v is 7 => v === 7,
 }
 
 const legacyLessons = ['draw', 'erase', 'capture', 'upgrade', 'selectFireball', 'castFireball',
@@ -119,12 +129,36 @@ const v5Events = {
   settlement_progress: { site: integer, buildingsLeft: integer, buildingsTotal: integer, defendersLeft: integer },
 }
 
-const events = {
+const v6Events = {
   ...v5Events,
+  journal_tab_selected: { tab: oneOf(...journalTabs) },
   debug_opened: {},
   debug_closed: {},
   debug_collapsed: {},
   debug_expanded: {},
+}
+
+const actions = ['wizard:requested', 'wizard:unreachable', 'wizard:limit', 'spell:range',
+  'spell:cooldown', 'spell:zoom', 'spell:locked', 'spell:loading', 'upgrade:funds'] as const
+const action = oneOf(...actions)
+export const isLastAction = oneOf(...actions, 'none', 'draw', 'camera', 'erase', 'menu_opened', 'tool_selected',
+  'spell_cast', 'upgrade_purchased', 'wizard_order', 'quest_tracking_changed', 'quest_target_focused',
+  'journal_tab_selected', 'bestiary_category_selected', 'save_imported', 'save_exported', 'campaign_reset')
+export type Action = typeof actions[number]
+export type LastAction = typeof isLastAction extends Check<infer V> ? V : never
+const tag = matches(/^[a-z0-9_-]{0,40}$/)
+const events = {
+  ...v6Events,
+  game_opened: { ...legacyEvents.game_opened, faction: oneOf('demons', 'humans'), medium: tag, campaign: tag, content: tag },
+  session_snapshot: { ...v5Events.session_snapshot, lastAction: isLastAction },
+  upgrade_purchased: { ...legacyEvents.upgrade_purchased, balance: integer },
+  combat_totals: { counts: counters(key => combatKey(key) || /^(damage|kills):[A-Za-z0-9 ’'-]{1,48}$/.test(key)) },
+  action_totals: { counts: counters(action) },
+  brush_totals: { attempts: positive, durationMs: integer, summoned: integer, empty: integer,
+    range: integer, cap: integer, cooldown: integer },
+  tool_selected: { tool: matches(/^(?:unit:[0-9]{1,8}|[a-z][A-Za-z0-9]{0,31})$/), via: oneOf('hotbar', 'keyboard', 'picker', 'map') },
+  wizard_order: { outcome: oneOf('accepted', 'added', 'replaced', 'reached', 'cancelled') },
+  control_used: { method: oneOf('keyboard', 'mouse', 'pen', 'touch') },
 }
 
 type Properties<T extends Fields> = keyof T extends never ? Record<string, never> : Values<T>
@@ -139,6 +173,7 @@ export type TrackArgs = { [K in EventName]: [K, Properties<typeof events[K]>] }[
 export type EventContext = Omit<Values<typeof envelope>, 'event_id' | 'occurred_at' | 'event_seq'>
 export type AnalyticsEvent =
   | (Values<typeof envelope> & Payload<typeof events>)
+  | (Values<typeof v6Envelope> & Payload<typeof v6Events>)
   | (Values<typeof v5Envelope> & Payload<typeof v5Events>)
   | (Values<typeof v4Envelope> & Payload<typeof v4Events>)
   | ((Values<typeof v3Envelope> | Values<typeof legacyEnvelope>) & Payload<typeof legacyEvents>)
@@ -149,7 +184,8 @@ const schemas: Record<number, { fields: Fields, catalog: Record<string, Fields> 
   3: { fields: v3Envelope, catalog: legacyEvents },
   4: { fields: v4Envelope, catalog: v4Events },
   5: { fields: v5Envelope, catalog: v5Events },
-  6: { fields: envelope, catalog: events },
+  6: { fields: v6Envelope, catalog: v6Events },
+  7: { fields: envelope, catalog: events },
 }
 
 function validFields(value: Record<string, unknown>, fields: Fields, extra: number) {

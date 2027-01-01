@@ -123,20 +123,26 @@ test('Journal milestones count fresh visits once and distinguish tracking from c
   const { visit, report } = analytics(t)
   const play = visit('a', 1, fresh)
   play('menu_opened', { menu: 'journal' })
+  play('journal_tab_selected', { tab: 'upgrades' })
+  play('journal_tab_selected', { tab: 'kingdom' })
   play('journal_tab_selected', { tab: 'bestiary' })
   play('bestiary_category_selected', { category: 'materials' })
   for (const starred of [true, false, true]) play('quest_tracking_changed', { quest: 'village', starred })
   play('quest_target_focused', { quest: 'village' })
-  visit('b', 1, fresh)('quest_completed', { quest: 'village' })
+  const legacy = visit('b', 1, fresh)
+  legacy('menu_opened', { menu: 'upgrades' })
+  legacy('quest_completed', { quest: 'village' })
   visit('a', 0, restored)('quest_completed', { quest: 'village' })
   const [first] = report('onboarding')
   assert.deepEqual([first.opened_journal, first.starred_quest, first.completed_quest], [1, 1, 1])
+  assert.equal(first.opened_upgrades, 2)
   const rows = report('gameplay')
   assert.deepEqual(rows.filter(r => r.event_type === 'quest_tracking_changed').map(r => [r.starred, r.actions]),
     [[1, 2], [0, 1]])
   assert.equal(rows.find(r => r.event_type === 'quest_completed').actions, 2)
   assert.equal(rows.find(r => r.event_type === 'quest_target_focused').kind, 'village')
-  assert.equal(rows.find(r => r.event_type === 'journal_tab_selected').kind, 'bestiary')
+  assert.deepEqual(rows.filter(r => r.event_type === 'journal_tab_selected').map(r => r.kind).sort(),
+    ['bestiary', 'kingdom', 'upgrades'])
   assert.equal(rows.find(r => r.event_type === 'bestiary_category_selected').kind, 'materials')
 })
 
@@ -259,6 +265,48 @@ test('attempts pair across reloads, count retries and keep unfinished sites sepa
   assert.equal(village.unfinished_with_progress, 0)
   assert.deepEqual([unfinished.site, unfinished.unfinished, unfinished.unfinished_with_progress], [4, 2, 1])
   assert.deepEqual([unfinished.avg_buildings_left, unfinished.avg_buildings_total, unfinished.avg_defenders_left], [1, 4, 0])
+})
+
+test('progress across reloads without a start forms a separate attempt after each outcome', t => {
+  const { visit, report } = analytics(t)
+  const progress = { site: 1, buildingsLeft: 2, buildingsTotal: 2, defendersLeft: 6 }
+  const target = { site: 1, kind: 'Village', difficulty: 2 }
+  const play = visit('a', 2, restored)
+  play('settlement_progress', progress)
+  const resume = visit('a', 1, restored)
+  resume('settlement_progress', progress)
+  resume('settlement_attempt_ended', { site: 1, outcome: 'retreat' })
+  resume('settlement_attempt_ended', { site: 1, outcome: 'victory' })
+  resume('settlement_progress', { ...progress, buildingsLeft: 1 })
+  resume('settlement_attempt_started', target)
+  const [orphan, started] = report('attempts')
+  assert.equal(orphan.origin, 'resumed_without_start')
+  assert.deepEqual([orphan.attempts, orphan.retreats, orphan.victories, orphan.unfinished], [3, 1, 1, 1])
+  assert.equal(orphan.avg_buildings_left, 1)
+  assert.deepEqual([orphan.kind, orphan.difficulty, orphan.avg_wall_seconds, orphan.avg_observed_active_seconds],
+    [null, null, null, null])
+  assert.equal(started.origin, 'started')
+  assert.deepEqual([started.retries, started.attempts, started.timed_attempts, started.active_samples], [0, 1, 0, 0])
+})
+
+test('battle times clip overlapping play intervals at both ends and leave unmeasured play unknown', t => {
+  const { db, visit, report } = analytics(t)
+  for (const player of ['a', 'b']) {
+    const start = visit(player, 2, fresh)
+    start('settlement_attempt_started', { site: 1, kind: 'Village', difficulty: 2 })
+    if (player === 'a') {
+      start('play_time', { activeMs: 12000 })
+      visit(player, 2, restored)('play_time', { activeMs: 1000 })
+    }
+    const resume = visit(player, 1, restored)
+    resume('settlement_attempt_ended', { site: 1, outcome: 'victory' })
+    if (player === 'a') resume('play_time', { activeMs: 4500 })
+  }
+  db.exec(`UPDATE events SET occurred_at = occurred_at + CASE event_type
+    WHEN 'game_opened' THEN 0 WHEN 'play_time' THEN 12000 ELSE 10000 END`)
+  const [result] = report('attempts')
+  assert.deepEqual([result.timed_attempts, result.avg_wall_seconds], [2, 86400])
+  assert.deepEqual([result.active_samples, result.avg_observed_active_seconds], [1, 4.5])
 })
 
 test('delivery detects missing opening numbers and repeated numbers independently per session', t => {

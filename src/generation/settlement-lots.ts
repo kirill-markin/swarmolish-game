@@ -1,9 +1,11 @@
 import { settlementMoat } from '../city-moat.ts'
 import { sideStart, insideCity, isGrandMetropolis, wardClearance, cityClearance, cityGeometry, citySections, crossesCityWall } from '../city-wall.ts'
 import { crossesWater, overlapsWater, fortPoint, fortRadius, type CityWall, type Fort } from '../fort.ts'
+import type { BuildingId, OutpostSpec } from '../content/buildings.ts'
 import type { random } from '../random.ts'
 import { distanceToSegmentSquared, type Street } from '../terrain.ts'
 import type { Point } from '../world.ts'
+import { segmentIndex } from './world-grid.ts'
 import { metropolisCapacity } from './settlement-size.ts'
 import type { WorldLayout } from './campaign-base.ts'
 import type { WorldSite } from './world-network.ts'
@@ -24,6 +26,7 @@ export type SettlementLot = Point & {
   suburb: boolean
   bend?: true
   farmLane?: boolean
+  yard?: BuildingId
   trade?: (typeof squareTrades)[keyof typeof squareTrades][number]
   battery?: 'watchtower' | 'bombard' | 'barracks'
 }
@@ -282,4 +285,36 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
     || Number(a.suburb) - Number(b.suburb)
     || (a.suburb && a.radius === 25 ? a.street - b.street : 0))
   return { lots, bends }
+}
+
+// Exchange an ordinary parcel for a roomier surveyed lot without changing the building budget.
+export function reserveYards(occupied: readonly SettlementLot[], lots: readonly SettlementLot[], keep: Point, choices: readonly OutpostSpec[]) {
+  const selected = [...occupied]
+  const spare = new Set(lots.slice(occupied.length))
+  for (const { yard, contentId, radius } of choices) {
+    if (!yard) continue
+    const ordinary = (lot: SettlementLot) => !lot.trade && !lot.battery && !lot.yard && lot.radius >= radius
+    const slot = selected.findLastIndex(p => ordinary(p) && p.radius <= Math.max(radius, 25))
+    const near = segmentIndex(selected.map(a => ({ a, b: a, radius: 0 })), yard.spacing, yard.spacing)
+    let best: SettlementLot | undefined, score = -Infinity
+    for (const lot of [...selected, ...spare]) {
+      const vacant = spare.has(lot)
+      if (!ordinary(lot) || (vacant && slot < 0)) continue
+      const d = (p: Point) => (lot.x - p.x) ** 2 + (lot.y - p.y) ** 2
+      let room = Math.min(d(keep), yard.spacing ** 2)
+      for (const { a } of near(lot.x, lot.y)) {
+        if (a !== lot && (!vacant || a !== selected[slot])) room = Math.min(room, d(a))
+      }
+      const rank = Math.sqrt(room) + (lot.suburb ? 44 : 0) + (lot.farmLane ? 12 : 0) + Math.min(20, Math.sqrt(d(lot.frontage)) / 4)
+      if (rank > score) {
+        best = lot
+        score = rank
+      }
+    }
+    if (best) {
+      const index = spare.delete(best) ? slot : selected.indexOf(best)
+      selected[index] = { ...best, yard: contentId }
+    }
+  }
+  return selected
 }

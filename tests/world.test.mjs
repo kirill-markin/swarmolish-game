@@ -761,6 +761,31 @@ test('only the campaign gives the western village a lone hut, mill and small gua
   assert.deepEqual(recordBattleArena(campaign, worldDistrict(world, village, true, recorded)), arena)
 })
 
+test('mill yards fill open ground on the outskirts and leave roads and paths clear', () => {
+  const { seed, layout } = freshCampaign(417, false)
+  const region = materializeWorld(planWorld(seed, layout))
+  for (const id of [166460, 104440, 119568]) {
+    const site = region.sites.find(s => s.id === id)
+    const level = worldDistrict(region, site)
+    const sites = [...level.buildings, ...level.towers]
+    const mill = sites.find((_, i) => siteSpec(level, i).plot)
+    const { plots, world: { roads, paths } } = level.terrain
+    assert.ok(plots.length >= (level.cityWall ? 15 : 54))
+    assert.ok(sites.every(p => p === mill || Math.hypot(p.x - mill.x, p.y - mill.y) > 110))
+    if (level.cityWall) assert.ok(!insideCity(level.cityWall, mill.x, mill.y, 0))
+    for (const [i, p] of plots.entries()) {
+      assert.equal(p.width, 56)
+      assert.equal(p.height, 64)
+      const size = p.width / 2
+      assert.equal(obstruction(level, p.x, p.y, size), undefined)
+      assert.ok(segmentDepth(site.x + p.x, site.y + p.y, [...roads, ...paths]) <= -size - 3)
+      assert.ok(plots.slice(0, i).every(q => Math.abs(p.x - q.x) + Math.abs(p.y - q.y) >= size + q.width / 2))
+    }
+    const arena = recordBattleArena({ seed, layout, battle: site }, level)
+    assert.deepEqual(restoreBattleArena(arena).terrain.plots, plots)
+  }
+})
+
 test('island and mainland campaigns keep the same terrain in the atlas and outlying battles', () => {
   const fractions = []
   for (const seed of [401, 64]) {

@@ -8,14 +8,14 @@ import { overlapsWater, protectedGround } from '../fort.ts'
 import { citySections, cityZones, north, outside, south } from '../city-wall.ts'
 import type { Ornament } from '../content/ornaments.ts'
 import { neighborhood, type PropBlock } from './neighborhood.ts'
-import { identity } from './campaign-base.ts'
+import { identity, type WorldLayout } from './campaign-base.ts'
 import { campaignDefenses } from './level.ts'
 import { settlementEdge, settlementPlan, settlementRoutes } from './settlement-plan.ts'
 import { clipSettlementRoads, legacyOpening, openingRoads, savedRoadBounds, type RoadBounds } from './settlement-roads.ts'
 import { firstBattle, worldVersion } from './opening-level.ts'
 import { assignPatrols, productionPlots } from './settlement-ground.ts'
 import { cellAt, center, obstruction, pathWidth, tile, walkable, type DistrictMoat, type Ground, type Street, type Terrain } from '../terrain.ts'
-import { projection, pursuitRadius, siteFootprint, siteSpec, type Level, type Point } from '../world.ts'
+import { projection, pursuitRadius, siteFootprint, siteSpec, towerSpec, type Level, type Point } from '../world.ts'
 import { groveClearance, groveSpacing, worldTrees, type GroundLot, type GroveCrop } from './world-trees.ts'
 import { roadSamples, segmentDepth, segmentIndex, worldStep, type Segment } from './world-grid.ts'
 import { worldCells } from './world-cells.ts'
@@ -89,12 +89,19 @@ function inside({ width, height }: Bounds, p: Point) {
   return Math.abs(p.x) <= width / 2 && Math.abs(p.y) <= height / 2
 }
 
-function districtLots(site: WorldSite, level: Level) {
+function districtLots(site: WorldSite, level: Level, layout: WorldLayout) {
   const { buildings, towers, guards, fort, cityWall } = level
   const lot = (p: Point, radius: number) => ({ x: p.x + site.x, y: p.y + site.y, radius })
   const lots: GroundLot[] = [...buildings, ...towers].map((p, i) => ({
     ...lot(p, siteFootprint(p, siteSpec(level, i)).radius + 18), building: true,
   }))
+  // Only the leading structure footprints block the wizard. Yards exclude groves.
+  if (layout >= 9) {
+    for (const tower of towers) {
+      const { yard } = towerSpec(level.race, tower)
+      if (yard) lots.push(lot(tower, yard.radius))
+    }
+  }
   for (const guard of guards) lots.push(lot(guard, 36))
   if (fort) lots.push(lot(buildings[fort.keep], fort.moat === 'double' ? 258 : 194))
   if (cityWall) {
@@ -206,10 +213,10 @@ function districtLayout(world: GeneratedWorld, site: WorldSite, recorded: Record
   if (recorded && recorded.version >= 16 && 'samples' in network.footpaths) {
     // Crown sizes use the original street posts, before patrols moved the guards.
     const lots = site.id && streets && level.version >= 21
-      ? districtLots(site, { ...level, guards: districtSource(world, site, undefined).level.guards }) : undefined
+      ? districtLots(site, { ...level, guards: districtSource(world, site, undefined).level.guards }, world.relief.layout) : undefined
     grove = { ...network.footpaths.bounds, version: level.version, cells: recorded.terrain.cells, lots }
   }
-  return { level, avenues, lanes, paths, lots: districtLots(site, level), grove, site, streets, network, moat: districtMoat(level) }
+  return { level, avenues, lanes, paths, lots: districtLots(site, level, world.relief.layout), grove, site, streets, network, moat: districtMoat(level) }
 }
 
 type District = ReturnType<typeof districtLayout>
@@ -466,8 +473,8 @@ export function worldDistrict(world: GeneratedWorld, site: WorldSite, patrols = 
   }
   const terrain = level.terrain ?? { ...movementTerrain(world, site, level, geometry), streets }
   const settled = { ...level, terrain: { ...terrain, world: shared } }
-  const plots = level.terrain ? level.terrain.plots : productionPlots(settled)
   const guards = !level.terrain && patrols ? assignPatrols(settled) : level.guards
+  const plots = level.terrain ? level.terrain.plots : productionPlots(world.relief.layout >= 9 ? { ...settled, guards } : settled)
   const details = streets && neighborhood({ ...settled, guards }, streets, plots ?? [])
   return { ...level, guards, terrain: { ...terrain, plots, world: { ...shared, ...details } } }
 }

@@ -178,6 +178,7 @@ export function populateLots(level: Level, lots: readonly SettlementLot[], choic
     if (cliff && p.y < -76 + size || site.valley && Math.abs(p.y) > 174 - size) return false
     return !bank || Math.abs(p.x * bank.normal.x + p.y * bank.normal.y - bank.offset) > 46 + size * Math.SQRT2
   }
+  const yards = lots.some(p => p.yard)
   for (const spec of choices) {
     const material = materialAt(spec.materialSchedule, tier)
     const producing = recruitAt(spec, number, race) !== undefined
@@ -207,6 +208,10 @@ export function populateLots(level: Level, lots: readonly SettlementLot[], choic
       || Math.hypot(b.x, b.y) - Math.hypot(a.x, a.y))
     else candidates.sort((a, b) => Number(a.suburb) - Number(b.suburb) || a.radius - b.radius)
     if (cityWall?.outwork) candidates.sort((a, b) => Number(!!b.battery) - Number(!!a.battery))
+    if (yards) {
+      const priority = (lot: SettlementLot) => lot.yard === spec.contentId ? 1 : lot.yard ? -1 : 0
+      candidates.sort((a, b) => priority(b) - priority(a))
+    }
     for (const lot of candidates) {
       const { x, y } = lot
       const tower = { x, y, buildingId: spec.contentId, material, garrison: spec.garrison,

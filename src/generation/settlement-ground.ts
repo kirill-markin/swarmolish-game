@@ -7,6 +7,7 @@ import { keepOverhang, projection, radius, producerDoor, siteSpec, towerSpec, ty
 import { roadBetween } from './battle-roads.ts'
 import { segmentDepth, segmentIndex } from './world-grid.ts'
 import { postRadius } from './recruits.ts'
+import { yardPlots } from './yard-plots.ts'
 import { streetGarrison } from './street-garrison.ts'
 
 type Lands = Level & { terrain: Terrain }
@@ -28,6 +29,7 @@ function plotRoads({ terrain, width, height }: Lands) {
 
 export function productionPlots(level: Lands): Plot[] {
   const { buildings, towers, guards, fort, terrain } = level
+  if (terrain.world && terrain.world.water.layout >= 9) return yardPlots(level, terrain.world)
   const plotsBySite = towers.flatMap((tower, i) => {
     const { plot, radius } = towerSpec(level.race, tower)
     return plot ? [{ tower, i, radius }] : []

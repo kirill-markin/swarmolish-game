@@ -584,14 +584,15 @@ export function settlementRoutes(world: WorldSurface, site: WorldSite) {
 export function settlementPlan(world: WorldSurface, site: WorldSite) {
   const { roll, dry, ...routes } = settlementRoutes(world, site)
   const { streets, edge, plaza, cityWall, fort } = routes
-  const { lots, bends } = settlementLots(site, streets, edge, plaza, cityWall, fort, roll, dry, routes.keep, world.relief.layout)
+  const { layout } = world.relief
+  const { lots, bends } = settlementLots(site, streets, edge, plaza, cityWall, fort, roll, dry, routes.keep, layout)
   if (site.starterVillage) {
     const distance = (p: Point) => Math.hypot(p.x - routes.keep.x, (p.y - routes.keep.y) * projection)
     const mill = lots.filter(p => !p.trade).sort((a, b) => distance(b) - distance(a))[0]
     if (!mill) throw new RangeError(`No windmill lot in ${site.name} on seed ${site.seed}`)
-    return { ...routes, bends, lots: [mill] }
+    return { ...routes, layout, bends, lots: [mill] }
   }
   const ordered = growLots(site, lots, streets, edge, bends.length ? edge : 0)
   if (cityWall?.outwork) ordered.sort((a, b) => Number(b.street === streets.length - 1) - Number(a.street === streets.length - 1))
-  return { ...routes, bends, lots: ordered }
+  return { ...routes, layout, bends, lots: ordered }
 }

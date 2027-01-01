@@ -134,7 +134,7 @@ function districtSource(world: GeneratedWorld, source: WorldSite, recorded: Reco
         || Math.abs(dy + p.y) >= recorded.height / 2 + approachMargin)
     }
   }
-  return { ...campaignDefenses(site, plan), streets: plan.streets }
+  return { ...campaignDefenses(site, plan, world.mode), streets: plan.streets }
 }
 
 // Count the initial district before patrols, terrain grids or live reinforcements.

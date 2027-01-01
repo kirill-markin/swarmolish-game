@@ -32,7 +32,7 @@ import { settlementEdge, settlementPlan } from '../src/generation/settlement-pla
 import { clipSettlementRoads, regionalLines } from '../src/generation/settlement-roads.ts'
 import { settlement } from '../src/generation/settlement-rank.ts'
 import { ground } from '../src/content/ground.ts'
-import { materialFor } from '../src/content/materials.ts'
+import { materialFor, materialId } from '../src/content/materials.ts'
 import { bodyClass, resolveDamage } from '../src/content/matchups.ts'
 import { settlementUnit } from '../src/content/creatures.ts'
 import { armySlot, unit, unitCatalogs, unitFor } from '../src/content/units.ts'
@@ -761,21 +761,54 @@ test('new capitals use the middle half of each axis and start on connected land 
   }
 })
 
-test('new campaigns show a defended Human Metropolis and leave an easier route away from it', () => {
+test('new campaigns offer three wooden settlements of increasing size near the defended Human Metropolis', () => {
   for (const seed of [18, 72, 417]) {
     const { layout, mode } = freshCampaign(seed, false)
     const world = materializeWorld(planWorld(seed, layout, { mode }))
     const [capital, village] = world.sites
-    const city = campaignSites(world).at(-2, 0)
+    const sites = campaignSites(world)
+    const city = sites.at(-2, 0)
     assert.equal(city.kind, 'Metropolis')
     assert.equal(city.race, 'humans')
     assert.ok(Math.hypot(city.x, city.y) < 2700)
-    assert.ok(world.sites.some(s => s.kind === 'Farmstead' && Math.hypot(s.x, s.y) < 2700 && s.x * city.x + s.y * city.y < 0))
+    const farm = sites.at(-3, 0)
+    assert.ok(farm.x * city.x + farm.y * city.y < 0)
+    function woodenCount(site) {
+      const level = worldDistrict(world, site)
+      const structures = [...level.buildings, ...level.towers]
+      if (level.cityWall) assert.equal(level.cityWall.material, materialId.wood)
+      assert.ok(structures.every(b => b.material === materialId.wood))
+      return structures.length
+    }
+    for (const [site, kind, min, max] of [
+      [farm, 'Farmstead', 1, 4], [sites.at(-3, 1), 'Village', 5, 7], [sites.at(-3, 2), 'Village', 10, 15],
+    ]) {
+      assert.equal(site.kind, kind)
+      assert.ok(Math.hypot(site.x, site.y) < 2700)
+      const count = woodenCount(site)
+      assert.ok(count >= min && count <= max)
+    }
+    for (const race of ['humans', 'demons']) {
+      const ordinary = world.sites.find(s => s.col >= 0 && s.kind === 'Village' && s.race === race && defenseTier(s) === 8)
+      woodenCount(ordinary)
+    }
+    const town = world.sites.find(s => s.kind === 'Town')
+    assert.equal(worldDistrict(world, town).buildings[0].material, materialId.stone)
     const district = worldDistrict(world, city)
     assert.equal(district.fort.moat, 'tiered')
     assert.equal(materialFor(siteMaterial(district, 0)).art, 'stone')
     assert.ok(district.guards.some(g => g.creature.id === unit.legendary))
     assert.deepEqual([capital.difficulty, village.difficulty], [1, 2])
+  }
+})
+
+test('layout 11 campaigns and Free Play retain stone in stronger villages', () => {
+  for (const mode of ['campaign', 'freePlay']) {
+    const layout = mode === 'campaign' ? 11 : freshCampaign(0, false, mode).layout
+    const world = materializeWorld(planWorld(0, layout, { mode }))
+    assert.equal(campaignSites(world).at(-3, 1), undefined)
+    const site = world.sites.find(s => s.kind === 'Village' && defenseTier(s) === 8)
+    assert.equal(worldDistrict(world, site).buildings[0].material, materialId.stone)
   }
 })
 

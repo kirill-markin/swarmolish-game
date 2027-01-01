@@ -15,7 +15,7 @@ import { distanceToSegmentSquared } from '../terrain.ts'
 import { random } from '../random.ts'
 import { groveClearance } from './world-trees.ts'
 import { minQueue, segmentDepth, segmentIndex, worldCols, worldStep, type Segment } from './world-grid.ts'
-import { campaignSurface, campaignTerrain, westernVillage, type OpeningSites } from './campaign-start.ts'
+import { campaignSurface, campaignTerrain, villageSpacing, westernVillage, type OpeningSites } from './campaign-start.ts'
 import { type drainage, unitInterval, waterways, type WaterGrid, type WorldRelief } from './world-relief.ts'
 import { lavaDepth, ridgeHit, ridgeTerrain, worldRidges, type Ridge } from './world-scenery.ts'
 import type { Point } from '../world.ts'
@@ -31,6 +31,7 @@ export type WorldSite = Location & {
   potential?: number
   capitalPotential?: number
   floodedEdge?: true
+  openingVillage?: 'small' | 'large'
   starterVillage?: true, outworkReserve?: number, bank?: Riverfront, cliff?: true, valley?: true,
   cell: number, environment: string, roadRadius: 11 | 15, footprint: SettlementFootprint
 }
@@ -74,11 +75,11 @@ function settlements(relief: WorldRelief, water: Waters, heightsAt: Float32Array
       }
     }
   }
-  function place(cell: number, col: number, row: number, kind: 'Farmstead' | 'Metropolis' | 'Capital', roadRadius: WorldSite['roadRadius']) {
+  function place(cell: number, col: number, row: number, kind: 'Farmstead' | 'Village' | 'Metropolis' | 'Capital', roadRadius: WorldSite['roadRadius']) {
     const id = identity(col, row), seed = mix(relief.seed ^ id)
     const { x, y } = gridPoint(cell), z = heightsAt[cell]
     // Mark the exclusion disc once instead of searching all earlier sites per probe.
-    const spacing = kind === 'Capital' ? capitalSpacing : kind === 'Metropolis' ? metropolisSize(relief.layout).spacing : 1000
+    const spacing = kind === 'Capital' ? capitalSpacing : kind === 'Metropolis' ? metropolisSize(relief.layout).spacing : villageSpacing
     const reach = Math.floor(spacing / worldStep)
     for (let j = -reach; j <= reach; j++) {
       for (let i = -reach; i <= reach; i++) {
@@ -100,12 +101,18 @@ function settlements(relief: WorldRelief, water: Waters, heightsAt: Float32Array
     const size = kind === 'Capital'
       ? { giant: true, kind: 'Metropolis', footprint: { scale: 'metropolis', radius: giantRadius } } as const
       : settlement(kind)
-    sites.push({ id, cell, col, row, x, y, seed, environment: land, name,
-      race, biome, roadRadius, difficulty: 0, ...size })
+    const site: WorldSite = { id, cell, col, row, x, y, seed, environment: land, name,
+      race, biome, roadRadius, difficulty: 0, ...size }
+    sites.push(site)
+    return site
   }
   if (opening) {
     place(opening.city, -2, 0, 'Metropolis', 15)
     place(opening.farm, -3, 0, 'Farmstead', 11)
+    if (opening.villages) {
+      place(opening.villages[0], -3, 1, 'Village', 11).openingVillage = 'small'
+      place(opening.villages[1], -3, 2, 'Village', 15).openingVillage = 'large'
+    }
   }
   capitals.forEach((cell, index) => place(cell, -4 - index, 0, 'Capital', 15))
   const stride = 4
@@ -126,7 +133,7 @@ function settlements(relief: WorldRelief, water: Waters, heightsAt: Float32Array
           if (occupied[cell]) continue
           const { x, y } = gridPoint(cell), z = heightsAt[cell]
           const wet = water.wetness(x, y, z)
-          if (Math.hypot(x, y) < 1150 || Math.hypot(x - westernVillage.x, y - westernVillage.y) < 1000 || z < 72 || z > 3730 || wet > -24 || lavaDepth(relief, x, y, relief.inferno(x, y), wet) > -10) continue
+          if (Math.hypot(x, y) < 1150 || Math.hypot(x - westernVillage.x, y - westernVillage.y) < villageSpacing || z < 72 || z > 3730 || wet > -24 || lavaDepth(relief, x, y, relief.inferno(x, y), wet) > -10) continue
           if (streams[cell] > -614) continue
           const probes = [[-152, -125], [-152, 125], [152, -125], [152, 125]]
           const heights = probes.map(([dx, dy]) => relief.elevation(x + dx, y + dy))

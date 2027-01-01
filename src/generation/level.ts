@@ -5,6 +5,7 @@ import { races, type Race, type Tier } from '../content/races.ts'
 import { baseDamage, settlementUnit } from '../content/creatures.ts'
 import { guardStrike, tuneStrike, unit, unitCatalogs } from '../content/units.ts'
 import { enclose, extent, fortGeometry, moatGeometry, outerBank, overlaps, overlapsWater, span, type Fort } from '../fort.ts'
+import type { GameMode } from '../game-mode.ts'
 import { random } from '../random.ts'
 import { keepOverhang, projection, radius, siteSpec, towerSpec, type DefenderTuning, type GuardHome, type Level, type Point, type Tower } from '../world.ts'
 import { tile } from '../terrain.ts'
@@ -376,7 +377,7 @@ const districtSizes = {
   metropolis: { min: 210, max: 250, guards: 30, watches: 16 },
 }
 
-export function campaignDefenses(site: WorldSite, plan: ReturnType<typeof settlementPlan>) {
+export function campaignDefenses(site: WorldSite, plan: ReturnType<typeof settlementPlan>, mode: GameMode) {
   const number = defenseTier(site)
   const { seed, race, biome, footprint: { scale } } = site
   const { width, height, keep, lots, fort, cityWall } = plan
@@ -386,10 +387,11 @@ export function campaignDefenses(site: WorldSite, plan: ReturnType<typeof settle
   const size = districtSizes[scale]
   const large = cityWall && isGrandMetropolis(cityWall)
   const limit = large ? cityCapacity(site)
-    : site.wards && scale === 'citadel' ? 190 : site.wards && scale === 'city' ? 110 : size.max
+    : site.wards && scale === 'citadel' ? 190 : site.wards && scale === 'city' ? 110
+    : site.openingVillage === 'small' ? 7 : size.max
   const minimum = site.giant ? site.fortified ? 650 : 500
     : site.fortified && site.landmark && large ? 320
-    : site.wards && scale === 'city' ? size.max : size.min
+    : site.wards && scale === 'city' ? size.max : site.openingVillage === 'large' ? 10 : size.min
   const capacity = Math.min(limit, lots.length + 1)
   const target = site.town ? Math.min(capacity, Math.ceil(site.town.level * .7))
     : capacity <= minimum ? capacity : minimum + roll(capacity - minimum + 1)
@@ -403,7 +405,8 @@ export function campaignDefenses(site: WorldSite, plan: ReturnType<typeof settle
   const church = guardCount > 0 && village && number >= 5 && strongholds.abbey.length > 0 && !roll(5)
   const seat = farm || number < 3 ? strongholds.hut : church ? strongholds.abbey
     : village || number < 5 || site.kind === 'Town' ? strongholds.manor : strongholds.keep
-  const tier = number <= 5 ? 1 : number
+  const wooden = mode === 'campaign' && plan.layout >= 12 && (farm || village)
+  const tier = number <= 5 || wooden ? 1 : number
   const building = settle({ ...keep, hits: Math.floor(settings.health) }, choose(seat, roll)!, tier, plan, seat)
   const level: Level = {
     seed, number, version: worldVersion, race, biome, width, height, buildings: [building], towers: [], guards: [],

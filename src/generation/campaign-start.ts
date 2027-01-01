@@ -5,10 +5,10 @@ import { segmentDepth, worldCols, worldStep, type WorldGrid } from './world-grid
 import { drainage, waterways, worldRelief, type WaterGrid, type WorldRelief } from './world-relief.ts'
 
 export const westernVillage = { x: -1152, y: 48 }
-export type OpeningSites = { city: number, farm: number }
+export type OpeningSites = { city: number, farm: number, villages?: [number, number] }
+export const villageSpacing = 1000
 
-// Keep both landmarks in the first local overview. The farm gives the player
-// a way to grow away from the city even on sparsely populated coasts.
+// Keep the opening in the first local overview, with the farm away from the city.
 function openingSites(relief: WorldRelief, grid: WaterGrid, stillWater: ReturnType<typeof waterways>['stillWater']): OpeningSites | undefined {
   const { reserve, spacing } = metropolisSize(relief.layout)
   const reach = 7 * worldStep
@@ -21,7 +21,7 @@ function openingSites(relief: WorldRelief, grid: WaterGrid, stillWater: ReturnTy
       const { x, y } = relief.grid.gridPoint(cell)
       const radius = Math.hypot(x, y)
       const village = Math.hypot(x - westernVillage.x, y - westernVillage.y)
-      if (radius < 1400 || radius > reach || village < 1000) continue
+      if (radius < 1400 || radius > reach || village < villageSpacing) continue
       const z = relief.elevation(x, y)
       if (z < 72 || stillWater(x, y, z) > -15) continue
       const bank = -segmentDepth(x, y, rivers)
@@ -34,7 +34,14 @@ function openingSites(relief: WorldRelief, grid: WaterGrid, stillWater: ReturnTy
   for (const city of candidates) {
     if (city.space < spacing || city.bank < reserve) continue
     const farm = candidates.find(p => p.x * city.x + p.y * city.y < 0)
-    if (farm) return { city: city.cell, farm: farm.cell }
+    if (!farm) continue
+    if (relief.layout < 12) return { city: city.cell, farm: farm.cell }
+    const villages = candidates.filter(p => Math.hypot(p.x - city.x, p.y - city.y) >= spacing
+      && Math.hypot(p.x - farm.x, p.y - farm.y) >= villageSpacing)
+    for (const small of villages) {
+      const large = villages.find(p => Math.hypot(p.x - small.x, p.y - small.y) >= villageSpacing)
+      if (large) return { city: city.cell, farm: farm.cell, villages: [small.cell, large.cell] }
+    }
   }
 }
 

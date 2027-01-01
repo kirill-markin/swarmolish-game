@@ -69,7 +69,7 @@ function sectionStart({ columns, rows }: Block, side: Side) {
 function layout(site: WorldSite) {
   const roll = random(site.seed ^ 0x7d24f6)
   const { scale } = site.footprint
-  const walled = site.kind === 'Village' ? roll(8) === 0
+  const walled = site.kind === 'Village' ? !site.openingVillage && roll(8) === 0
     : site.kind === 'Town' ? roll(3) === 0 : site.kind === 'City' ? roll(5) !== 0 : scale !== 'farm'
   const catalog = !site.bank && !site.valley && walled && defenseTier(site) >= 3 ? buildingCatalogs[site.race].fortifications : undefined
   const edge = !site.wards && !catalog && scale !== 'farm' && scale !== 'village'

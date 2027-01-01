@@ -93,21 +93,11 @@ body:has(#campaign:not([hidden])) #save-status {
   top: auto;
   bottom: calc(var(--bar-bottom) + var(--rows) + 54px);
 }
-body {
-  --map-button: 48px;
-  --home-bottom: calc(var(--bar-bottom) + var(--rows) + 60px);
-  --pause-right: var(--home-bottom);
-  --pause-space: calc(var(--pause-right) + var(--map-button) + 12px);
-}
-.map-tools button, #pause-game {
+body { --map-button: 48px; }
+.map-tools button {
   width: var(--map-button);
   height: var(--map-button);
-}
-#pause-game {
-  position: fixed;
-  z-index: 3;
-  right: var(--pause-right);
-  bottom: max(var(--map-edge), env(safe-area-inset-bottom));
+  font-size: 34px;
 }
 #pause-game svg { width: 64%; filter: drop-shadow(0 2px #181925); }
 #pause-banner {
@@ -119,19 +109,8 @@ body {
 }
 #pause-game[hidden], #pause-banner[hidden],
 #pause-game[data-paused=true] path:first-child, #pause-game:not([data-paused=true]) path:last-child { display: none; }
-body:has(:is(#wizard-fall, #defeat)[open]) :is(#pause-game, #pause-banner) { visibility: hidden; }
+body:has(:is(#wizard-fall, #defeat)[open]) #pause-banner { visibility: hidden; }
 body:has(#pause-banner:not([hidden])) > #notification { --notice-top: calc(var(--map-edge) + var(--gear-size) + 26px); }
-@media (min-width: 900px) and (min-height: 481px) and (pointer: fine) {
-  body:has(#campaign.drawing) #hint { right: clamp(var(--pause-space), 100vw - 940px, 330px); }
-}
-@media (min-width: 701px) and (max-width: 899px) and (min-height: 481px) and (pointer: fine) {
-  body:has(#campaign.drawing) #hint { bottom: calc(var(--map-edge) + var(--map-button) + 14px); }
-}
-@media (max-width: 700px), (max-height: 480px), (pointer: coarse) {
-  /* Keep the button within or to the right of the two-row hotbar's empty last slot. */
-  body { --pause-right: min(var(--home-bottom), 50vw - 2.5 * var(--slot) - 3 * var(--slot-gap) - var(--map-button)); }
-  #pause-game { bottom: var(--bar-bottom); }
-}
 @media (max-width: 540px) {
   #pause-banner {
     padding-inline: 6px;
@@ -143,9 +122,6 @@ body:has(#pause-banner:not([hidden])) > #notification { --notice-top: calc(var(-
 @media (max-width: 420px) {
   #pause-banner { position: absolute; right: 0; top: calc(100% + 12px); }
   .game-actions { grid-column: 2 / 4; }
-}
-@media (max-width: 460px) {
-  body:has(#pause-game:not([hidden])) #saving { bottom: calc(var(--bar-bottom) + var(--rows) + 48px); }
 }
 .kingdom { gap: 12px; padding: 0 16px; margin-right: auto; }
 .kingdom svg { width: 1.4em; }
@@ -478,9 +454,10 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
 #atlas.dragging, #atlas.dragging .location { cursor: grabbing; }
 #campaign > :is(.panel, .map-tools) { position: absolute; }
 #scout {
+  --tool-space: calc(var(--edge) + var(--map-button) + 12px);
   padding: 10px 18px;
   width: max-content;
-  max-width: calc(100vw - 2 * var(--pause-space));
+  max-width: calc(100vw - 2 * var(--tool-space));
   justify-content: center;
   text-align: center;
   font-size: .9em;
@@ -493,17 +470,18 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
   #scout {
     left: var(--edge);
     translate: none;
-    max-width: calc(100vw - var(--edge) - var(--pause-space));
+    max-width: calc(100vw - var(--edge) - var(--tool-space));
   }
 }
 .map-tools {
+  --tool-gap: 10px;
+  --home-bottom: calc(var(--bar-bottom) + var(--rows) + 60px);
   right: var(--edge);
-  bottom: var(--home-bottom);
+  bottom: calc(var(--home-bottom) - var(--map-button) - var(--tool-gap));
   display: flex;
   flex-direction: column-reverse;
-  gap: 10px;
+  gap: var(--tool-gap);
 }
-.map-tools button { font-size: 34px; }
 #home { position: relative; }
 #home svg { width: 24px; }
 [data-demo=home] #demo .home-icon {
@@ -629,8 +607,15 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
   body { --map-button: 44px; }
 }
 @media (max-height: 480px) {
-  body { --map-button: 34px; --home-bottom: 30vh; }
-  .map-tools { gap: 4px; }
+  body { --map-button: 34px; }
+  .map-tools { --tool-gap: 4px; --home-bottom: 30vh; }
+}
+@media (max-width: 500px) and (min-height: 400px) {
+  /* Clear the centered hotbar and the save indicator above it. */
+  .map-tools { bottom: calc(var(--bar-bottom) + var(--rows) + 80px); }
+}
+@media (max-width: 460px) and (max-height: 399px) {
+  body:has(#campaign:not([hidden])) #saving { bottom: var(--bar-bottom); }
 }
 @media (max-height: 440px) {
   #scout { max-width: 36vw; padding: 6px; font-size: 16px; }

@@ -1,7 +1,6 @@
 #kingdom-tip {
-  --width: min(280px, 100vw - 24px);
   position: absolute;
-  left: clamp(12px, calc(var(--x) - var(--width) / 2), calc(100vw - var(--width) - 12px));
+  top: max(min(45dvh, var(--hud-bottom) + 82px), var(--y));
   pointer-events: none;
   flex-direction: column;
   align-items: start;
@@ -9,9 +8,7 @@
   padding: 8px 12px;
   font-size: 18px;
   line-height: 1;
-  width: var(--width);
-  translate: 0 calc(-100% - 22px);
+  width: min(280px, 100vw - 24px);
 }
-#kingdom-tip.below { translate: 0 22px; }
 #kingdom-tip[hidden] { display: none; }
 #kingdom-tip b { color: var(--ui-action); }

@@ -98,14 +98,14 @@ export function createAmbience(context: AudioContext, output: AudioNode) {
     const now = context.currentTime
     if (pick < 0) {
       const { source, filter, gain } = filtered(context, noise, local)
-      const hz = between(470, 850)
-      filter.type = 'bandpass'
-      filter.Q.value = 32
-      filter.frequency.setValueAtTime(hz, now)
-      filter.frequency.exponentialRampToValueAtTime(hz * between(.88, 1.14), now + 1.8)
-      pulse(gain, now, .095 * level, .85, 2)
-      source.start(now, between(0, .85))
-      accent(source, now + 2.85)
+      const span = between(3, 5)
+      filter.type = 'lowpass'
+      filter.Q.value = -6
+      filter.frequency.value = between(530, 1150)
+      pulse(gain, now, .046 * level, span * .4, span * .6)
+      source.loop = true
+      source.start(now, between(0, 3))
+      accent(source, now + span)
     } else if (pick < forest * .4) {
       const bird = context.createOscillator()
       const song = context.createGain()

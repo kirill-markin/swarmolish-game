@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { endpoint } from '../src/analytics-delivery.ts'
-import { analyticsPlatform } from '../src/platforms.ts'
+import { analyticsPlatform, feedbackEndpoint } from '../src/platforms.ts'
+import { feedbackChunk } from './feedback-entry.ts'
 
 const base = new URL('https://portal.invalid/games/swarmolish/')
 
@@ -19,7 +20,10 @@ export async function checkPortalFiles(dist: string, files: string[], { analytic
       throw new Error('Unexpected feedback in ' + file)
     }
     const telemetry = analytics && file.startsWith('assets/analytics-client-')
+    const form = feedback && feedbackChunk.test(file)
+    if (form && code.includes('feedback-email')) throw new Error('Unexpected email field in ' + file)
     for (const [url] of code.matchAll(/(?:(?:https?|wss?):|(?<=["'`]))\/\/[^\s"'`<>\\]+/gi)) {
+      if (form && url === feedbackEndpoint) continue
       if (url === 'http://www.w3.org/2000/svg' || telemetry && (url === endpoint || analyticsPlatform(url))) continue
       throw new Error(`Unexpected external URL ${url} in ${file}`)
     }
@@ -36,10 +40,13 @@ export async function checkPortalFiles(dist: string, files: string[], { analytic
 
     if (/["'`]\/assets\//.test(code)) throw new Error('Root-relative asset URL in ' + file)
     const fetches = /\bfetch\(\s*["'`]([^"'`]+)["'`]/g
-    for (const [, path] of code.matchAll(fetches)) link(path, 'index.html')
+    for (const [, path] of code.matchAll(fetches)) {
+      if (form && path === feedbackEndpoint) continue
+      link(path, 'index.html')
+    }
     if (file.endsWith('.js')) {
       // Includes lazy imports, the worker retry URL and Vite's generated asset URLs.
-      const assets = /["'`]([^"'\s`]+\.(?:js|css|webp|woff2|svg)(?:\?[^"'`]*)?)["'`]/g
+      const assets = /["'`]([^"'\s`]+\.(?:js|css|webp|mp3|woff2|svg)(?:\?[^"'`]*)?)["'`]/g
       for (const [, path] of code.replace(fetches, '').matchAll(assets)) link(path, file)
       const workers = [...code.matchAll(/new Worker\(new URL\((?:new URL\()?["'`]([^"'`]+)["'`],import\.meta\.url[^;]*?type:["'`]module["'`]/g)]
       if (workers.length !== code.split('new Worker(').length - 1) throw new Error('Cannot audit module workers in ' + file)

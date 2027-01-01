@@ -63,6 +63,37 @@ export function aimKingdom({ spell, world, map, owned, controls, initial, dismis
   let valid = false
   let rating: Location | undefined
 
+  function center(site: Location) {
+    const { x, y, zoom } = map.spellView
+    return { x: innerWidth / 2 + (site.x - x) * zoom, y: innerHeight / 2 + (site.y * projection - y) * zoom }
+  }
+
+  const brushes = document.querySelector<HTMLElement>('#brushes')!
+  let bar: DOMRect | undefined
+  let tipHeight = 0
+  let tipWidth = 0
+
+  function positionTip() {
+    if (!selected) return
+    const { x, y } = center(selected)
+    const left = Math.max(12, Math.min(x - tipWidth / 2, innerWidth - tipWidth - 12))
+    const bottom = bar?.height && left < bar.right && left + tipWidth > bar.left ? bar.top : innerHeight
+    const below = y + 40
+    const top = below + tipHeight + 12 <= bottom ? below : y - 64 - tipHeight
+    tip.style.left = `${left}px`
+    tip.style.setProperty('--y', `${Math.min(top, bottom - tipHeight - 12)}px`)
+  }
+
+  const size = new ResizeObserver(() => {
+    bar = brushes.getBoundingClientRect()
+    tipWidth = tip.offsetWidth
+    tipHeight = tip.offsetHeight
+    positionTip()
+  })
+  size.observe(layer)
+  size.observe(brushes)
+  size.observe(tip)
+
   function preview() {
     if (!selected) return
     const site = owned.get(selected.id)
@@ -101,11 +132,7 @@ export function aimKingdom({ spell, world, map, owned, controls, initial, dismis
       title.textContent = selected?.name ?? ''
       preview()
     }
-    if (selected) {
-      tip.style.setProperty('--x', `${cursor.x}px`)
-      tip.style.top = `${cursor.y}px`
-      tip.classList.toggle('below', cursor.y < Math.min(256, innerHeight / 2))
-    }
+    positionTip()
   }
 
   function refresh() {
@@ -118,6 +145,7 @@ export function aimKingdom({ spell, world, map, owned, controls, initial, dismis
     if (closed) return
     closed = true
     clearInterval(timer)
+    size.disconnect()
     observer.disconnect()
     window.removeEventListener('keydown', key, true)
     layer.remove()
@@ -180,10 +208,7 @@ export function aimKingdom({ spell, world, map, owned, controls, initial, dismis
   const timer = window.setInterval(refresh, 200)
   // The journal centers the camera before aiming. At world edges that view may be clamped.
   const anchor = initial === undefined ? undefined : world.byId(initial)
-  if (anchor) {
-    const { x, y, zoom } = map.spellView
-    hover = { x: innerWidth / 2 + (anchor.x - x) * zoom, y: innerHeight / 2 + (anchor.y * projection - y) * zoom }
-  }
+  if (anchor) hover = center(anchor)
   refresh()
   paint()
   return { spell, legendary: true as const, paint, cancelPress, close }

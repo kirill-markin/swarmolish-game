@@ -1,4 +1,4 @@
-import { website } from '../src/platforms.ts'
+import { feedbackPlatform, platforms, website, type Platform } from '../src/platforms.ts'
 import type { AnalyticsEnv } from './analytics.ts'
 
 type Mail = { from: string, to: string, subject: string, text: string }
@@ -13,7 +13,7 @@ export type Background = { waitUntil(task: Promise<void>): void }
 type Feedback = {
   category: 'bug' | 'idea' | 'other'
   message: string
-  email: string
+  email?: string
   screenshot: string
   build: string
   device: 'desktop' | 'mobile' | 'tablet'
@@ -45,12 +45,14 @@ function screenshotValid(value: string) {
   return false
 }
 
-function valid(value: unknown): value is Feedback {
+function valid(value: unknown, platform: Platform): value is Feedback {
   if (!value || typeof value !== 'object') return false
   const { category, message, email, screenshot, build, device } = value as Record<string, unknown>
   return (category === 'bug' || category === 'idea' || category === 'other') &&
     typeof message === 'string' && message.length <= 2000 && !!message.trim() && !message.includes('\0') &&
-    typeof email === 'string' && email.length <= 254 && (!email || emailPattern.test(email)) &&
+    (platforms[platform].feedbackEmail
+      ? typeof email === 'string' && email.length <= 254 && (!email || emailPattern.test(email))
+      : email === undefined) &&
     typeof build === 'string' && /^(?:[0-9a-f]{12}|source)$/.test(build) &&
     (device === 'desktop' || device === 'mobile' || device === 'tablet') &&
     typeof screenshot === 'string' && (!screenshot || screenshotValid(screenshot))
@@ -88,14 +90,24 @@ export async function retryFeedback(env: FeedbackEnv) {
 }
 
 export async function feedback(request: Request, env: FeedbackEnv, context: Background) {
-  const headers = new Headers({ 'Cache-Control': 'no-store' })
+  const headers = new Headers({ 'Cache-Control': 'no-store', Vary: 'Origin' })
   const status = (code: number) => new Response(null, { status: code, headers })
-  if (request.method !== 'POST') {
-    headers.set('Allow', 'POST')
+  if (request.method !== 'POST' && request.method !== 'OPTIONS') {
+    headers.set('Allow', 'POST, OPTIONS')
     return status(405)
   }
+  const origin = request.headers.get('Origin') ?? ''
+  const platform = feedbackPlatform(origin)
+  if (new URL(request.url).origin !== website || !platform) return status(403)
+  headers.set('Access-Control-Allow-Origin', origin)
+  if (request.method === 'OPTIONS') {
+    headers.set('Access-Control-Allow-Methods', 'POST')
+    headers.set('Access-Control-Allow-Headers', 'Content-Type')
+    headers.set('Access-Control-Max-Age', '600')
+    return status(204)
+  }
   const ip = request.headers.get('CF-Connecting-IP')
-  if (!ip || new URL(request.url).origin !== website || request.headers.get('Origin') !== website) return status(403)
+  if (!ip) return status(403)
   if (!/^application\/json(?:;|$)/i.test(request.headers.get('Content-Type') ?? '')) return status(415)
   if (Number(request.headers.get('Content-Length')) > bodyLimit) return status(413)
   const { ANALYTICS: db, FEEDBACK_LIMIT: limiter, FEEDBACK_EMAIL: email } = env
@@ -122,14 +134,14 @@ export async function feedback(request: Request, env: FeedbackEnv, context: Back
     } catch {
       return status(400)
     }
-    if (!valid(body)) return status(400)
+    if (!valid(body, platform)) return status(400)
     const id = crypto.randomUUID()
     const now = Date.now()
     const { meta } = await db.prepare(`
       INSERT INTO feedback (id, created_at, category, message, email, screenshot, build, device)
       SELECT ?, ?, ?, ?, ?, ?, ?, ?
       WHERE (SELECT COUNT(*) FROM feedback WHERE created_at >= ?) < 90
-    `).bind(id, now, body.category, body.message.trim(), body.email, body.screenshot, body.build, body.device,
+    `).bind(id, now, body.category, body.message.trim(), body.email ?? '', body.screenshot, body.build, body.device,
       now - now % 86_400_000).run()
     if (!meta.changes) return status(429)
     if (email) context.waitUntil(deliver(db, email, id))

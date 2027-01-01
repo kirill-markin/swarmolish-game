@@ -7,15 +7,36 @@
 #kingdom-cast form {
   display: grid;
   gap: 12px;
-  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
-  align-items: center;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-#kingdom-cast button.panel { min-height: 48px; height: auto; font: inherit; padding: 8px; cursor: pointer; }
-#kingdom-cast :is(button[data-race], label, .dropdown) { grid-column: 1 / -1; }
-#kingdom-cast button:is([aria-pressed=true], #cast-town) {
+#kingdom-cast button { min-height: 48px; height: auto; }
+#kingdom-cast form > button { padding: 8px; }
+#kingdom-cast form > button:only-child, #cast-faction, #cast-faction > span, #cast-faction [data-race=off] { grid-column: 1 / -1; }
+#cast-faction {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  font-size: clamp(16px, 5vw, 22px);
+}
+#cast-faction > span { display: grid; align-items: center; min-height: 2em; }
+#cast-faction button { flex-direction: column; gap: 4px; padding: 7px 1px; }
+#cast-faction svg { width: 42px; height: 42px; image-rendering: pixelated; }
+#kingdom-cast button:is([aria-pressed=true], #cast-town:enabled) {
   color: var(--ui-action);
   border-color: var(--ui-action);
   background: var(--ui-selected);
+}
+#kingdom-cast button:is([aria-disabled=true], :disabled) {
+  cursor: not-allowed;
+  background: #28212d;
+  color: #bfb3b0;
+  border-color: #765c51;
+  transform: none;
+}
+#cast-faction [aria-disabled=true] svg { filter: grayscale(1); opacity: .55; }
+@media (max-height: 560px) {
+  #kingdom-cast-info { margin: 8px 0; }
+  #cast-faction svg { width: 30px; height: 30px; }
 }
 .settlement-light {
   position: fixed;

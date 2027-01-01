@@ -2,6 +2,8 @@ import { device } from './device.ts'
 import * as text from './locale/en/feedback.ts'
 import styles from './feedback.css?inline'
 
+const allowReply = import.meta.env.VITE_SWARM_FEEDBACK_EMAIL === 'true'
+
 function screenshot() {
   const scale = Math.min(1, 1280 / Math.max(innerWidth, innerHeight))
   const image = document.createElement('canvas')
@@ -61,20 +63,20 @@ function bindFeedback() {
     <h2 id="feedback-title" tabindex="-1" autofocus>${text.title}</h2>
     <form autocomplete="off">
       <fieldset aria-label="${text.category}">
-        ${(['bug', 'idea', 'other'] as const).map(key => `
-          <label><input type="radio" name="category" value="${key}">${text[key]}</label>`).join('')}
+        ${Object.entries(text.categories).map(([key, label]) => `
+          <label><input type="radio" name="category" value="${key}">${label}</label>`).join('')}
       </fieldset>
       <label>${text.message}
         <textarea id="feedback-message" required maxlength="2000" rows="4" placeholder="${text.prompt}"></textarea>
       </label>
-      <label>${text.email}
+      ${allowReply ? `<label>${text.email}
         <input id="feedback-email" type="email" maxlength="254">
-      </label>
+      </label>` : ''}
       <div class="feedback-attachment">
         <img alt="${text.preview}" hidden>
         <button type="button" class="panel" id="feedback-attach">${text.attach}</button>
       </div>
-      <p>${text.privacy}</p>
+      <p>${allowReply ? text.privacy : text.privacyWithoutReply}</p>
       <div role="status" id="feedback-status"></div>
       <div class="feedback-actions">
         <button type="button" class="panel" id="feedback-cancel">${text.cancel}</button>
@@ -87,7 +89,7 @@ function bindFeedback() {
     </div>`
   const form = dialog.querySelector('form')!
   const message = form.querySelector('textarea')!
-  const email = form.querySelector<HTMLInputElement>('#feedback-email')!
+  const invalid = allowReply ? text.invalid : text.invalidMessage
   const attach = form.querySelector<HTMLButtonElement>('#feedback-attach')!
   const preview = form.querySelector('img')!
   const status = form.querySelector<HTMLElement>('[role=status]')!
@@ -121,7 +123,8 @@ function bindFeedback() {
     event.preventDefault()
     if (send.disabled) return
     const body = JSON.stringify({
-      category: new FormData(form).get('category'), message: message.value.trim(), email: email.value.trim(),
+      category: new FormData(form).get('category'), message: message.value.trim(),
+      ...(allowReply ? { email: form.querySelector<HTMLInputElement>('#feedback-email')!.value.trim() } : {}),
       screenshot: preview.getAttribute('src') ?? '', build: import.meta.env.VITE_SWARM_VERSION, device: device(),
     })
     const fields = form.querySelectorAll<HTMLElement>('fieldset, label, .feedback-attachment, .feedback-actions')
@@ -129,13 +132,13 @@ function bindFeedback() {
     send.disabled = true
     status.textContent = text.sending
     try {
-      const result = await fetch('/feedback', {
+      const result = await fetch(import.meta.env.VITE_SWARM_FEEDBACK_URL, {
         method: 'POST', credentials: 'omit', redirect: 'error', referrerPolicy: 'strict-origin',
         headers: { 'Content-Type': 'application/json' }, body, signal: AbortSignal.timeout(15000),
       })
       if (result.status !== 204) {
         console.warn('Feedback rejected.', { status: result.status })
-        status.textContent = result.status === 429 ? text.busy : result.status === 400 ? text.invalid : text.failed
+        status.textContent = result.status === 429 ? text.busy : result.status === 400 ? invalid : text.failed
         return
       }
       form.hidden = true

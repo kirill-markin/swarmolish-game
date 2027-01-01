@@ -217,6 +217,7 @@
         if (!(event.target instanceof HTMLScriptElement) || event.target.type !== 'module') return
         document.querySelector('#error-message').textContent = {{js.loadError}}
         document.querySelector('#error').hidden = false
+        /* load-error-form */
       }, true)
     </script>
     <script type="module" src="/src/main.ts"></script>

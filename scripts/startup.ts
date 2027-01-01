@@ -14,7 +14,7 @@ const latencyMs = 150
 const chunkSize = 2048
 
 const types: Readonly<Record<string, string>> = {
-  '.svg': 'image/svg+xml', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2',
+  '.svg': 'image/svg+xml', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.mp3': 'audio/mpeg', '.woff2': 'font/woff2',
 }
 
 type File = Readonly<{ type: string, body: Buffer, gzip: boolean }>

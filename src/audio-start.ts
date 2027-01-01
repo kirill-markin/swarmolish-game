@@ -67,7 +67,7 @@ export function startAudio(source: AudioSource) {
       return player?.regenerate()
     },
     async preload() {
-      if (preferences.volume || preferences.ambience || preferences.music) await load()
+      if (preferences.volume || preferences.ambience) await load()
     },
   }
 }

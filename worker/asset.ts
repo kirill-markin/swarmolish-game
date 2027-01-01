@@ -5,6 +5,7 @@ const types = new Map([
   ['css', 'text/css'],
   ['woff2', 'font/woff2'],
   ['webp', 'image/webp'],
+  ['mp3', 'audio/mpeg'],
 ])
 
 export function archiveAsset(filename: string): { key: string, type: string } | undefined {

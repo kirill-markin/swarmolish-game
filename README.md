@@ -20,9 +20,13 @@ Your troops pick nearby targets, move and fight on their own. **Destroy every bu
 
 Select the glowing **Recall** brush and sweep over 20 soldiers at your own pace. You can keep drawing while you practice. When Peasants charge out of the trees, select the glowing soldier brush and draw reinforcements. Defeat the Peasants to claim the capital. Buy Fireball in Upgrades, select it on the hotbar and cast it within the wizard’s circle. Watch where you aim. Friendly troops caught on the ground also take damage. Move the map to explore nearby territory, then zoom all the way out to see the world. Press **Home** at the bottom right to find your wizard. To skip or repeat a lesson, open **Settings → Advanced → Onboardings**.
 
-With the tutorial off, you can capture any settlement first. Each badge shows the difficulty. A dashed border marks your territory. Tap an enemy settlement to fly closer or pan anywhere and zoom in to draw within the wizard’s reach. You can draw one line through several settlements and watch all the fights at once. Survivors pursue nearby enemies across borders.
+With the tutorial off, you can capture any settlement first. Each enemy badge shows the difficulty. Tap an enemy settlement to fly closer or pan anywhere and zoom in to draw within the wizard’s reach. You can draw one line through several settlements and watch all the fights at once. Survivors pursue nearby enemies across borders.
 
 ![A winged guardian watches over snowy Greenhold, its markets, avenues and turquoise moat.](https://assets.swarmolish.com/v1-7572c2874c3ce43ef68e1cf679bd39f0b6b71d70e64815742a72e80bd42343e9.png)
+
+Zoom out to see the dashed border of your kingdom. Use **Raise Settlement** to rebuild a captured site and grow it into a town or city. The badge under your flag shows its current level and how far it can grow.
+
+![Six rebuilt Demon settlements inside the dashed border, with the level-128 citadel of Upper Elmhold west of snowy enemy Greenhold.](https://assets.swarmolish.com/v1-711cd5bec4901326873995e7cc3fcb21322494e3e545bb52619dbeb86c258587.png)
 
 **Battles continue when you look away.** On the overview, watch for fighting near settlement icons and keep an eye on your wizard. You can send him walking and cast spells at any zoom. The overview bar shows combat spells once their radius reaches 200. Use **Army & Skills** or a shortcut for smaller spells. Zoom in until you see buildings to draw or recall individual troops.
 
@@ -54,6 +58,8 @@ Watch for patrols on the streets. Residents can repair damage during a siege. Ke
 ## Build your army
 
 Spend points in **Upgrades**. Zoom in to reveal icons and values. Select a node to see its cost, effect and prerequisite path. **Buy** confirms your selection. Closing the tree discards pending purchases. Each step has its own node, and you can eventually learn everything.
+
+![The Journal’s upgrade wheel with the wizard at the center, surrounded by branches for troops, spells and kingdom upgrades.](https://assets.swarmolish.com/v1-3bae4baa848a5473d36578a0a64e0bf302d6ffca91b17d98f33ac1f59b940f41.png)
 
 - **Humans and Demons** share one point balance. Start with the Imp. Spend one point to recruit the Peasant and open the Human branch. Mix both factions in the same battle.
 - **Squares** unlock troops. Each type after the starter has a limit across the entire world. Losing or recalling a soldier frees a place. Follow the Archer’s limit circles to raise the cap from 20 to 90, or invest in Fire Arrows to ignite wood.

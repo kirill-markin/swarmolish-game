@@ -19,9 +19,30 @@ const server = await createServer({
       if (!id.endsWith('/src/main.ts')) return
       const seeded = replaceOnce(source, '\nconst seed = newSeed()', '\nconst seed = 417')
       const unsaved = replaceOnce(seeded, 'await openCampaign(seed).catch', 'await Promise.resolve(undefined).catch')
-      return replaceOnce(unsaved, 'restorePreferences()', `Object.assign(preferences, { volume: 0, ambience: 0, music: 0, numbers: false })`) + `
+      const quiet = replaceOnce(unsaved, 'restorePreferences()', `Object.assign(preferences, { volume: 0, ambience: 0, music: 0, numbers: false })`)
+      return replaceOnce(quiet, 'freshCampaign(seed, false)', 'readmeCampaign()') + `
         import { unit } from './content/units.ts'
+        import { identity } from './generation/campaign-base.ts'
         import { saveBindings, shortcuts } from './input/hotbar-layout.ts'
+
+        function readmeCampaign() {
+          const fresh = freshCampaign(seed, false)
+          if (location.search !== '?kingdom') return fresh
+          const sites = [
+            { col: 0, row: 0, level: 64 },
+            { col: -1, row: 0, level: 32 },
+            { col: 118, row: 106, level: 128 },
+            { col: 118, row: 110, level: 64 },
+            { col: 118, row: 114, level: 16 },
+            { col: -3, row: 0, level: 8 },
+          ]
+          const rewards: Rewards = [...fresh.rewards, { kind: 'spell', id: 'fireball' }, { kind: 'ability', id: 'raiseSettlement' }]
+          const towns: Town[] = sites.map(({ col, row, level }) => ({ id: identity(col, row), level, race: 'demons' }))
+          return {
+            ...fresh, ...saveOnboardings(skippedOnboardings), rewards, towns,
+            owned: sites, openingMilestone: openingMilestones.expeditionAvailable,
+          }
+        }
 
         const pointer = new Image(76, 76)
         pointer.src = '/src/input/wand.svg'
@@ -45,6 +66,12 @@ const server = await createServer({
           capture(kingdom.capital)
         }
         window.readme = {
+          async kingdom() {
+            if (!towns.length || !drawn || campaign.hidden) throw new Error('Wait for the game at /?kingdom')
+            await worldMap()
+            map.camera.jump({ x: -1240, y: 10, zoom: .216 })
+            map.wizard.teleport({ x: -1000, y: 1100 })
+          },
           async prepareAttack() {
             await prepareCapture()
             const recruits = [unit.worker, unit.archer, unit.fast, unit.infantry, unit.flier, unit.medic, unit.legendary]

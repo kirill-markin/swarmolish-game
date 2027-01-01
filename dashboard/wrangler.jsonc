@@ -1,6 +1,6 @@
 {
   "name": "swarmolish-analytics",
-  "compatibility_date": "2026-12-01",
+  "compatibility_date": "2026-12-22",
   "main": "./dist/worker/worker.js",
   "workers_dev": false,
   "preview_urls": false,

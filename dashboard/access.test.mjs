@@ -6,7 +6,7 @@ import { authorized, issuer } from './access.ts'
 test('Access requires a signed, current app assertion for the owner and the dashboard origin', async () => {
   const { privateKey, publicKey } = await generateKeyPair('RS256')
   const env = { ACCESS_AUD: 'dashboard', OWNER_EMAIL: 'owner@example.test' }
-  const url = 'https://analytics.swarmolish.com/api/sessions'
+  const url = 'https://analytics.swarmolish.com/api/overview'
   const getKey = async () => publicKey
   const headers = { 'Cf-Access-Authenticated-User-Email': env.OWNER_EMAIL }
   assert.equal(await authorized(new Request(url, { headers }), env, getKey), false)

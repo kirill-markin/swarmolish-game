@@ -1,7 +1,7 @@
 import { authorized, keys, type Access } from './access.ts'
 import { readD1 } from '../scripts/analytics-d1.ts'
-import { reportQuery, rowLimit } from './reports.ts'
-import { readTraffic } from './traffic.ts'
+import { overviewQuery, overviewResult } from './query.ts'
+import overview from './overview.sql?raw'
 import config from '../wrangler.jsonc?raw'
 
 const databaseId: string = JSON.parse(config).d1_databases.find(
@@ -12,8 +12,6 @@ interface Env extends Access {
   ASSETS: { fetch(request: Request): Promise<Response> }
   CLOUDFLARE_ACCOUNT_ID: string
   SWARMOLISH_D1_READ_TOKEN: string
-  SWARMOLISH_ZONE_ID: string
-  SWARMOLISH_ZONE_READ_TOKEN: string
 }
 
 async function serve(request: Request, env: Env) {
@@ -22,20 +20,15 @@ async function serve(request: Request, env: Env) {
   const { pathname, searchParams } = new URL(request.url)
   if (!pathname.startsWith('/api/')) return env.ASSETS.fetch(request)
 
-  const report = pathname.slice('/api/'.length)
+  if (pathname !== '/api/overview') return new Response(null, { status: 404 })
   try {
-    if (report === 'traffic') return Response.json(await readTraffic(searchParams, env))
-    const query = reportQuery(report, searchParams)
+    const query = overviewQuery(overview, searchParams, Date.now())
     const rows = await readD1(env.CLOUDFLARE_ACCOUNT_ID, databaseId, env.SWARMOLISH_D1_READ_TOKEN, JSON.stringify(query))
-    const hasMore = rows.length > rowLimit
-    if (hasMore && report !== 'retention') {
-      return Response.json({ error: 'Over 1,000 rows. Narrow the date range.' }, { status: 422 })
-    }
-    return Response.json({ rows: rows.slice(0, rowLimit), hasMore })
+    return Response.json(overviewResult(query.params, rows))
   } catch (error) {
     if (error instanceof RangeError) return Response.json({ error: error.message }, { status: 400 })
-    console.error('Report unavailable', { report, reason: error instanceof Error ? error.name : 'unknown' })
-    return Response.json({ error: 'Could not load this report from Cloudflare. Check the date range and retry.' }, { status: 502 })
+    console.error('Overview unavailable', { reason: error instanceof Error ? error.name : 'unknown' })
+    return Response.json({ error: 'Could not load the overview from Cloudflare. Check the date range and retry.' }, { status: 502 })
   }
 }
 

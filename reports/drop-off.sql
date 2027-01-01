@@ -40,6 +40,5 @@ SELECT platform, imported, last_action,
        COUNT(*) FILTER (WHERE latest_open > opened_at AND latest_open >= last_event) AS reopened,
        COUNT(*) FILTER (WHERE latest_active_open > opened_at AND latest_active_open >= last_event) AS played_again
 FROM history WHERE last_receipt <= unixepoch('now', '-30 minutes') * 1000
-  /* dashboard:session */
 GROUP BY platform, imported, last_action, action_detail, last_intent, screen, lesson
 ORDER BY sessions DESC, platform, imported, last_action, action_detail, last_intent, screen, lesson;

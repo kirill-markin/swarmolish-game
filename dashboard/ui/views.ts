@@ -1,155 +1,127 @@
-import type { Report } from './catalog.ts'
-import type { readTraffic } from '../traffic.ts'
+import type { Overview, Summary } from '../overview.ts'
 
-type Cell = string | number | null
-export type Row = Record<string, Cell>
+type Day = Overview['daily'][number]
 
-export function element<K extends keyof HTMLElementTagNameMap>(tag: K, ...children: (string | Node)[]) {
+function element<K extends keyof HTMLElementTagNameMap>(tag: K, ...children: (string | Node)[]) {
   const node = document.createElement(tag)
   node.append(...children)
   return node
 }
 
 const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
-const format = (value: Cell) => value === null ? '—' : typeof value === 'number' ? number.format(value) : value || '(empty)'
-const heading = (key: string) => key.charAt(0).toUpperCase() + key.slice(1).replaceAll('_', ' ').replace(/ pct$/, ' %')
+const count = (value: number | null) => value === null ? '—' : number.format(value)
+function time(seconds: number | null) {
+  if (seconds === null) return '—'
+  if (seconds < 1) return '<1s'
+  const s = Math.round(seconds)
+  return s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + s % 60 + 's'
+}
 
-function summary(values: Row) {
+function metric(title: string, value: string, previous: string) {
+  return element('div', element('dt', title), element('dd', value), element('dd', 'Prev ' + previous))
+}
+
+function rate(n: number, total: number) {
+  return total ? count(n / total * 100) + '%' : '—'
+}
+
+function funnel(current: Summary, previous: Summary) {
+  const panel = element('section', element('h2', 'First session'),
+    element('p', 'Share of first-time players starting fresh who reach each step in order.'))
+  const steps = [
+    ['opened', 'Opened game'], ['drew', 'Drew army'],
+    ['captured', 'First capture'], ['captured_two', 'Second capture'],
+  ] as const
+  for (const [field, label] of steps) {
+    const bar = element('div')
+    bar.style.width = current.opened ? 100 * current[field] / current.opened + '%' : '0%'
+    const row = element('div', label, element('div', bar), element('b', count(current[field])),
+      element('b', rate(current[field], current.opened)), element('small', 'Prev ' + rate(previous[field], previous.opened)))
+    row.className = 'step'
+    panel.append(row)
+  }
+  return panel
+}
+
+function retention(current: Summary, previous: Summary) {
   const list = element('dl')
-  for (const [label, value] of Object.entries(values)) {
-    list.append(element('div', element('dt', label), element('dd', format(value))))
+  for (const day of [1, 7, 30] as const) {
+    const eligible = current[`eligible_${day}`]
+    const returned = current[`retained_${day}`]
+    const item = metric('Day ' + day, rate(returned, eligible),
+      rate(previous[`retained_${day}`], previous[`eligible_${day}`]))
+    item.append(element('dd', eligible ? count(returned) + ' of ' + count(eligible) : 'No eligible players'))
+    list.append(item)
   }
-  return list
+  return element('section', element('h2', 'Retention'),
+    element('p', 'Players returning exactly 1, 7 or 30 days after first play. Return dates must be completed UTC days in this period.'), list)
 }
 
-const total = (rows: Row[], key: string) => rows.reduce((sum, row) => sum + Number(row[key]), 0)
-
-export function sessions(rows: Row[]) {
-  return summary({
-    'Session opens': total(rows, 'opens'), 'Game ready': total(rows, 'ready'),
-    'Active sessions': total(rows, 'active_sessions'), 'Played ≥ 1 min': total(rows, 'played_one_minute'),
+function chart(days: Day[], title: string, key: 'dau' | 'new_players' | 'avg_seconds') {
+  const format = key === 'avg_seconds' ? time : count
+  const peak = Math.max(...days.map(day => day[key] ?? 0))
+  const value = element('strong')
+  const plot = element('div')
+  plot.className = 'plot'
+  const bars = days.map(day => {
+    const bar = element('div')
+    bar.style.height = (peak ? 100 * (day[key] ?? 0) / peak : 0) + '%'
+    const column = element('div', bar)
+    plot.append(column)
+    return column
   })
+  let selected = days.length - 1
+  function select(index: number) {
+    bars[selected].classList.remove('selected')
+    selected = index
+    bars[selected].classList.add('selected')
+    const day = days[selected]
+    value.textContent = day.date + ' · ' + format(day[key])
+    plot.setAttribute('aria-valuenow', String(selected))
+    plot.setAttribute('aria-valuetext', value.textContent)
+  }
+  plot.tabIndex = 0
+  plot.setAttribute('role', 'slider')
+  plot.setAttribute('aria-label', title + ' by day')
+  plot.setAttribute('aria-valuemin', '0')
+  plot.setAttribute('aria-valuemax', String(selected))
+  plot.onkeydown = event => {
+    const positions: Record<string, number> = {
+      ArrowLeft: selected - 1, ArrowDown: selected - 1, ArrowRight: selected + 1, ArrowUp: selected + 1,
+      Home: 0, End: days.length - 1,
+    }
+    if (!Object.hasOwn(positions, event.key)) return
+    event.preventDefault()
+    select(Math.max(0, Math.min(days.length - 1, positions[event.key])))
+  }
+  plot.onpointerdown = plot.onpointermove = event => {
+    const rect = plot.getBoundingClientRect()
+    const index = Math.floor((event.clientX - rect.left) / rect.width * days.length)
+    if (bars[index] && index !== selected) select(index)
+  }
+  select(selected)
+  const high = peak ? 'Peak ' + format(peak) : ''
+  return element('article', element('h3', title, element('small', high)), value, plot,
+    element('footer', days[0].date, element('span', days.at(-1)!.date)))
 }
 
-export function traffic(data: Awaited<ReturnType<typeof readTraffic>>) {
-  const { website, rootHtml, config, assets, cdn, origin } = data
-  const groups = { Website: website, '↳ HTML': rootHtml, '↳ Config': config, '↳ Assets': assets, CDN: cdn }
-  const statuses = [...new Set(Object.values(groups).flatMap(group => Object.keys(group.byStatus)))].sort()
-  const rows = Object.entries(groups).map(([endpoint, group]) => ({
-    endpoint, requests: group.requests, response_bytes: group.responseBytes,
-    ...Object.fromEntries(statuses.map(code => ['HTTP ' + code, group.byStatus[Number(code)] ?? 0])),
-  }))
-  const stats = summary({
-    'Website requests': website.requests, 'HTML loads': rootHtml.requests,
-    'Timed origin requests': origin.timedRequests, 'Mean origin time (ms)': origin.averageMs,
-  })
-  const note = element('p', `${data.start} – ${data.end}. HTML, config and assets are subsets of the website total. CDN is separate.`)
-  return { rows, stats, note }
-}
-
-function points(report: Report, rows: Row[], metric: string) {
-  if (report.id === 'activation' || report.id === 'onboarding') {
-    return report.metrics.map(key => ({ label: heading(key), value: total(rows, key) }))
+export function render(results: Element, { current: c, previous: p, daily }: Overview) {
+  const audience = element('section', element('h2', 'Audience'),
+    element('p', 'New players in this period and active players over the last 1, 7 and 30 days through the end date.'),
+    element('dl', metric('New players', count(c.new_players), count(p.new_players)),
+      metric('DAU', count(c.dau), count(p.dau)), metric('WAU', count(c.wau), count(p.wau)),
+      metric('MAU', count(c.mau), count(p.mau))))
+  const engagement = element('section', element('h2', 'Engagement'),
+    element('p', 'Active time per session and sessions per active player.'),
+    element('dl', metric('Average', time(c.avg_seconds), time(p.avg_seconds)),
+      metric('Median', time(c.median_seconds), time(p.median_seconds)),
+      metric('Sessions / player', count(c.sessions_per_player), count(p.sessions_per_player))))
+  results.replaceChildren(audience, engagement, funnel(c, p), retention(c, p))
+  if (!c.new_players && !c.opened && c.avg_seconds === null) {
+    results.prepend(element('aside', 'No new players or active play in this period. Try a different date range or audience.'))
+  } else if (daily.length > 1) {
+    results.append(element('section', element('h2', 'Daily trends'),
+      element('div', chart(daily, 'New players', 'new_players'), chart(daily, 'Active players', 'dau'),
+        chart(daily, 'Average session', 'avg_seconds'))))
   }
-  const group = report.group
-  if (group) {
-    const groups = new Map<string, number>()
-    for (const row of rows) {
-      const label = format(row[group])
-      const value = row[metric]
-      if (typeof value === 'number') groups.set(label, (groups.get(label) ?? 0) + value)
-    }
-    return Array.from(groups, ([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value)
-  }
-  return rows.flatMap(row => {
-    const value = row[metric]
-    if (typeof value !== 'number') return []
-    const label = {
-      retention: `${row.platform} · ${row.cohort_utc} · D${row.day_number}`,
-      engagement: `${row.platform} · ${row.days}d`,
-      'first-five': `${row.platform} · Min ${row.minute}`,
-      audit: `${row.platform} · ${row.traffic}`,
-      traffic: String(row.endpoint),
-    }[report.id]
-    return [{ label: String(label), value }]
-  })
-}
-
-export function chart(report: Report, rows: Row[]) {
-  const plots = element('div')
-  const header = element('header', element('h2', report.chart))
-  const selector = element('select')
-  selector.setAttribute('aria-label', 'Chart metric')
-  if (report.id !== 'activation' && report.id !== 'onboarding' && report.metrics.length > 1) {
-    for (const metric of report.metrics) selector.add(new Option(heading(metric), metric))
-    header.append(selector)
-  }
-  function draw() {
-    const metric = selector.value || report.metrics[0]
-    const bars = points(report, rows, metric)
-    const pct = metric.endsWith('_pct')
-    const maximum = pct ? 100 : Math.max(1, ...bars.map(point => point.value))
-    plots.replaceChildren()
-    if (!bars.length) plots.append(element('p', 'No measurements for this metric.'))
-    for (const { label, value } of bars.slice(0, 10)) {
-      const bar = element('div')
-      bar.style.width = 100 * value / maximum + '%'
-      const name = element('span', label)
-      name.title = label
-      const line = element('div', name, element('div', bar), element('b', format(value) + (pct ? '%' : '')))
-      line.className = 'line'
-      plots.append(line)
-    }
-    if (bars.length > 10) plots.append(element('small', `Showing 10 of ${number.format(bars.length)} groups`))
-  }
-  selector.onchange = draw
-  draw()
-  return element('section', header, plots)
-}
-
-export function table(rows: Row[]) {
-  const table = element('table')
-  const head = table.createTHead().insertRow()
-  const body = table.createTBody()
-  const keys = Object.keys(rows[0])
-  function show(ordered: Row[]) {
-    body.replaceChildren()
-    for (const row of ordered) {
-      const tr = body.insertRow()
-      for (const key of keys) {
-        const cell = tr.insertCell()
-        const value = row[key]
-        cell.textContent = format(value)
-        if (typeof value === 'number') cell.className = 'number'
-        if (/^(warning_|violation_)/.test(key) && value) cell.classList.add('issue')
-      }
-    }
-  }
-  for (const key of keys) {
-    const button = element('button', heading(key))
-    const th = element('th', button)
-    th.title = key
-    head.append(th)
-    button.onclick = () => {
-      const descending = th.ariaSort !== 'descending'
-      for (const column of head.cells) column.removeAttribute('aria-sort')
-      th.ariaSort = descending ? 'descending' : 'ascending'
-      const sign = descending ? -1 : 1
-      show([...rows].sort((a, b) => {
-        const left = a[key], right = b[key]
-        if (left === right) return 0
-        if (left === null) return 1
-        if (right === null) return -1
-        return sign * (left < right ? -1 : 1)
-      }))
-    }
-  }
-  show(rows)
-  const scroll = element('div', table)
-  scroll.className = 'scroll'
-  scroll.tabIndex = 0
-  scroll.setAttribute('role', 'region')
-  scroll.setAttribute('aria-label', 'Report details')
-  const count = element('small', `${number.format(rows.length)} ${rows.length === 1 ? 'row' : 'rows'} · — unavailable`)
-  return element('section', element('header', element('h2', 'Details'), count), scroll)
 }

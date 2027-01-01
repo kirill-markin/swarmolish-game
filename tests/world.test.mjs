@@ -2037,10 +2037,15 @@ test('mixed garrisons hold both gate flanks and patrol the same streets through 
     const walls = citySections(cityWall)
     const standing = guards.filter(g => g.reserveFor === undefined)
     const sentries = standing.filter(g => g.creature.id === unitCatalogs[race].opening.frontline && !g.patrol)
+    const battle = createHorde(level, 1)
+    let frame = battle.snapshot()
     for (const index of cityWall.gates.slice(0, 2)) {
       const gate = walls[index]
       const entry = level.terrain.streets.find(s => distance(s.b, gate) < .01)
-      const sides = sentries.filter(g => distance(gate, g) < 80).map(g =>
+      const pair = sentries.filter(g => distance(gate, g) < 80)
+      const outward = Math.atan2(gate.y - entry.a.y, gate.x - entry.a.x)
+      for (const home of pair) assert.ok(Math.cos(frame.guards[guards.indexOf(home)].facing - outward) > .98)
+      const sides = pair.map(g =>
         Math.sign((g.x - gate.x) * (entry.a.y - gate.y) - (g.y - gate.y) * (entry.a.x - gate.x)))
       assert.ok(sides.includes(-1) && sides.includes(1))
     }
@@ -2051,8 +2056,6 @@ test('mixed garrisons hold both gate flanks and patrol the same streets through 
       && towers.some((t, i) => level.reserveTicks[i] && distance(g, t) < g.creature.behavior.aggro)))
     const patrols = guards.flatMap((g, i) => g.patrol ? [i] : [])
     assert.ok(patrols.length)
-    const battle = createHorde(level, 1)
-    let frame = battle.snapshot()
     for (const alarm of [false, true]) {
       if (alarm) {
         const approach = level.terrain.trail.find(p => cityClearance(cityWall, p.x, p.y) < -25

@@ -18,7 +18,7 @@
 #training[aria-busy] > * { display: none; }
 #training[aria-busy]::before { content: attr(data-loading); padding-inline: var(--gutter); }
 #journal-body [hidden] { display: none; }
-#journal-body :focus-visible { outline: 2px solid #9af4ed; outline-offset: -3px; }
+#journal-body :focus-visible:not(button) { outline: 2px solid #9af4ed; outline-offset: -3px; }
 .journal-heading {
   display: grid;
   grid-template-columns: 1fr auto 1fr;

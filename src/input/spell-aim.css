@@ -31,7 +31,6 @@
 #spell-aim button[hidden] { display: none; }
 #spell-aim button:disabled { opacity: .46; cursor: default; }
 #spell-aim button:first-of-type:not(:disabled) { background: #972e29; border-color: #ffcd55; }
-#spell-aim button:focus-visible { outline: 2px solid #ffda75; }
 #map-spells {
   display: none;
   position: fixed;

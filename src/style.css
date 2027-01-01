@@ -393,7 +393,6 @@ body:has(#game:active) #cursor.tracking::before {
   line-height: 1;
 }
 #brush-info svg { flex: none; width: 16px; color: #ffda75; }
-#brush-info:focus-visible { border-color: #ffda75; }
 #brush-info:disabled {
   cursor: default;
   transform: none;

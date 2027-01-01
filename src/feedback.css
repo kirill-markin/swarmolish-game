@@ -47,6 +47,7 @@
   color: var(--ui-text);
   font: inherit;
   font-size: .9em;
+  font-size-adjust: from-font;
   line-height: 1.12;
   user-select: text;
 }

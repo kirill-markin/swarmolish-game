@@ -3,6 +3,7 @@ import {
   lakeImpact, surveyingLake, ringImpact, singleMode, volleyMode, volleyTarget,
 } from '../locale/en/skills.ts'
 import { isLegendary, spellStats } from '../content/spells.ts'
+import { prepareSpell } from '../rendering/spell-focus.ts'
 import { track } from '../analytics.ts'
 import { rank } from '../content/training.ts'
 import { troopImpact, type Scar } from '../generation/scars.ts'
@@ -247,6 +248,7 @@ export function aimSpell({ spell, army, view, wizard, presence, terrain, commit,
   })
   confirm.onclick = cast
   if (legendary) focus(range)
+  else prepareSpell(spell, signal)
   paint()
   return { close, paint, cancelPress, legendary, spell }
 }

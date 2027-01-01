@@ -46,7 +46,7 @@ export function overviewMagic(plane: HTMLElement, report: (error: Error) => void
     const cx = w / 2 - x, cy = h / 2 - y
     labels.length = 0
     if (fields?.length && sheet) {
-      drawMapMagic({ w, h, cx, cy }, fields, clock, reduced.matches, preferences.effects, labels, { x: w, y: 0 })
+      drawMapMagic({ w, h, cx, cy, zoom }, fields, clock, reduced.matches, preferences.effects, labels, { x: w, y: 0 })
     }
     for (let i = 0; i < labels.length; i += 8) {
       let sprite = sprites[i / 8]

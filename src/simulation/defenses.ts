@@ -1,4 +1,4 @@
-import { stepMs, stride } from '../world-core.ts'
+import { isVictory, stepMs, stride } from '../world-core.ts'
 import type { Point, Site } from '../world.ts'
 import type { BattleInput } from './battle-input.ts'
 import type { createGrid } from './grid.ts'
@@ -36,6 +36,7 @@ export function createAlarm(level: BattleInput, buildings: readonly Site[], hp: 
   let wartime = false
   let changedAt: number | undefined
   let lastHostility = -1
+  let onAttempt: ((outcome: 'started' | 'retreat') => void) | undefined
 
   function alert(tick: number) {
     lastHostility = tick
@@ -44,6 +45,7 @@ export function createAlarm(level: BattleInput, buildings: readonly Site[], hp: 
     changedAt = tick
     barriers.updateGates(true)
     state.mobilize(tick)
+    onAttempt?.('started')
   }
 
   function peace(tick: number) {
@@ -86,12 +88,15 @@ export function createAlarm(level: BattleInput, buildings: readonly Site[], hp: 
     return sections.some((wall, i) => wallHp[i] && grid.within(units, wall.x, wall.y, wallRanges[i]).length)
   }
 
-  function advance(tick: number, units: Float32Array, count: number): 'peace' | undefined {
+  function advance(tick: number, units: Float32Array, count: number): 'victory' | undefined {
     if (count && lastHostility !== tick && (threatened((p, range, edge) => grid.within(units, p.x, p.y, range, edge).length > 0)
       || nearWalls(units, count))) alert(tick)
     if (wartime && tick - lastHostility >= quietTicks) {
       peace(tick)
-      return 'peace'
+      // Dismissing the last recruits can itself win the settlement.
+      if (isVictory({ hp, guards: state.guards })) return 'victory'
+      onAttempt?.('retreat')
+      return
     }
     if (wartime) {
       barriers.updateGates(true)
@@ -109,7 +114,11 @@ export function createAlarm(level: BattleInput, buildings: readonly Site[], hp: 
     changedAt = saved.changedAt
     lastHostility = saved.lastHostility
   }
-  return { alert, arrive, advance, peace, save, restore, get wartime() { return wartime }, get changedAt() { return changedAt } }
+  function observeAttempts(observer: NonNullable<typeof onAttempt>) {
+    onAttempt = observer
+  }
+  return { alert, arrive, advance, peace, save, restore, observeAttempts,
+    get wartime() { return wartime }, get changedAt() { return changedAt } }
 }
 
 function recover(hp: number, maxHp: number) {

@@ -1,3 +1,4 @@
+import { track } from '../analytics.ts'
 import { workerJob } from '../locale/en/content.ts'
 import {
   armyTitle, atLimit, coolingDown, countdown, dropTool, emptySlot as emptySlotLabel, inspectLabel,
@@ -79,6 +80,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     // Only descendants of the modal can receive pointer input.
     picker.append(bar)
     picker.showModal()
+    track('menu_opened', { menu: 'army' })
     void showPicker()
   }
   picker.addEventListener('close', () => {

@@ -37,7 +37,8 @@ test('Moonfall resolves live, sleeping and open-country troops at world position
     saves.resume(id, battle)
     live.set(id, battle)
   }
-  const result = saves.catastrophe(impact, hit)
+  const result = saves.catastrophe(impact, [...hit, 4])
+  assert.deepEqual(saves.attempts, [{ site: 4, outcome: 'started' }])
   assert.equal(summons.wizardLife.hp, 7)
   assert.equal(summons.deployed[slot], 1)
   assert.equal(result.losses.get(slot), 5)

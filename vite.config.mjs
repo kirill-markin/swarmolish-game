@@ -85,6 +85,15 @@ export default defineConfig(({ command, mode }) => ({
   define: buildDefines(command, mode),
   plugins: [localeModules(), { name: 'localize-page', transformIndexHtml: { order: 'pre', handler: localizePage } }],
   build: {
+    modulePreload: {
+      polyfill: false,
+      resolveDependencies(url, deps, { hostType }) {
+        if (hostType === 'html') return deps
+        return /^assets\/(campaign|live-save|restore-battle-checkpoint|analytics-client)-/.test(url)
+          ? deps.filter(dep => dep !== url)
+          : []
+      },
+    },
     rolldownOptions: {
       output: {
         codeSplitting: {

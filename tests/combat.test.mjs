@@ -1117,6 +1117,8 @@ test('only local hostilities mobilize a settlement, and peace dismisses recruits
   const site = { id: 1, x: 0, y: 0 }
   const area = { sites: [site], add: [{ id: 1, level: input, captured: false }], sessionId: 1 }
   const battle = region.update(area)
+  const saves = defenses.battleSaves(defenses, encounters, summons)
+  saves.resume(site.id, battle)
   const advance = ticks => {
     for (let i = 0; i < ticks; i++) region.advance()
   }
@@ -1125,6 +1127,7 @@ test('only local hostilities mobilize a settlement, and peace dismisses recruits
   assert.equal(battle.spawn(site), undefined)
   assert.equal(battle.arrive(0, 0, { slot: unit.infantry, flying: false }), false)
   const quiet = battle.snapshot()
+  assert.deepEqual(saves.attempts, [])
   assert.equal(quiet.wartime, false)
   assert.equal(quiet.training[0], 0)
   assert.equal(quiet.guards[0].hp, 0)
@@ -1161,6 +1164,7 @@ test('only local hostilities mobilize a settlement, and peace dismisses recruits
   assert.deepEqual(peace.guards[0], quiet.guards[0])
   assert.equal(peace.guards[1].hp, quiet.guards[1].hp)
   assert.equal(peace.training[0], 0)
+  assert.deepEqual(saves.attempts.splice(0), [{ site: 1, outcome: 'started' }, { site: 1, outcome: 'retreat' }])
   assert.equal(peace.deaths.length, 0)
   assert.ok(![...summons.changes.keys()].some(key => key.startsWith('killed:')))
   assert.ok(hoverChanged(peace, deployed, { reserve: 0 }))
@@ -1174,6 +1178,7 @@ test('only local hostilities mobilize a settlement, and peace dismisses recruits
   advance(quietTicks)
   assert.equal(battle.wartime, false)
   assert.ok(isVictory(battle.snapshot()))
+  assert.deepEqual(saves.attempts, [{ site: 1, outcome: 'started' }])
 })
 
 test('a blocked producer waits for space while its neighbor trains successive waves', () => {
@@ -1352,6 +1357,8 @@ test('a distant approach triggers the alarm only on reaching the local defense r
 test('deployed waves prevent capture until peace after the producer falls', () => {
   const level = barracks()
   const battle = createHorde(level, 1)
+  const attempts = []
+  battle.observeAttempts(outcome => attempts.push(outcome))
   const point = { x: -36, y: 0 }
   assert.ok(battle.spawn(point))
   battle.erase(point)
@@ -1367,6 +1374,7 @@ test('deployed waves prevent capture until peace after the producer falls', () =
   assert.equal(battle.cleared, false)
   for (let i = training; i < quietTicks; i++) battle.advance()
   assert.equal(battle.cleared, true)
+  assert.deepEqual(attempts, ['started'])
   assert.ok(isVictory(battle.snapshot()))
 })
 
@@ -1684,7 +1692,9 @@ test('a fresh worker restores active and sleeping armies and exports only change
   first.recycle(await first.next())
   for (const id of [1, 2]) {
     first.attack(id)
-    first.recycle(await first.next())
+    const frame = await first.next()
+    assert.deepEqual(frame.attempts, [{ site: id, outcome: 'started' }])
+    first.recycle(frame)
   }
   first.visit([1])
   first.recycle(await first.next())
@@ -1709,6 +1719,7 @@ test('a fresh worker restores active and sleeping armies and exports only change
   second.send({ type: 'restore', state, captured: [] })
   second.send({ type: 'load', site: 1, sessionId: 7, level: second.level, paused: true })
   const restored = await second.next()
+  assert.equal(restored.attempts, undefined)
   assert.equal(restored.deployed[unit.worker], 2)
   assert.deepEqual(restored.changes, new Map([['army', 2]]))
   assert.equal(restored.summonTick, damaged.summonTick)
@@ -1734,6 +1745,7 @@ test('a fresh worker restores active and sleeping armies and exports only change
   second.recycle(dismissed)
   second.visit([1, 2])
   const region = await second.next()
+  assert.equal(region.attempts, undefined)
   assert.equal(region.count, 1)
   assert.equal(region.neighbors[0].frame.count, 0)
   second.recycle(region)
@@ -2719,8 +2731,10 @@ test('the clearing stays live through drawing and erasing, then the raid needs r
   send({ type: 'up', x: -30, y: -50 })
   const partial = await tick()
   assert.ok(partial.erasedByBrush > 0 && partial.erasedByBrush < eraseGoal)
+  assert.equal(partial.brushErasures, partial.erasedByBrush)
   send({ type: 'select', tool: roster[0] })
   const extra = await frame({ type: 'down', x: 140, y: -50 })
+  assert.equal(extra.brushErasures, undefined)
   assert.equal(extra.count, partial.count + 1)
   send({ type: 'stop' })
   send({ type: 'select', tool: 'eraser' })
@@ -2738,6 +2752,7 @@ test('the clearing stays live through drawing and erasing, then the raid needs r
   send({ type: 'expand', field: approachGround(materializeWorld(atlasPlan(plan)), plan.capital, arena) })
   send({ type: 'raid', view })
   const attack = await tick()
+  assert.deepEqual(attack.attempts, [{ site: 0, outcome: 'started' }])
   assert.equal(attack.guards.length, 50)
   assert.equal(attack.wartime, false)
   assert.ok(attack.guards.every(g => g.hp && g.x + view.cx < 0))

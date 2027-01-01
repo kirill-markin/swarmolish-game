@@ -306,6 +306,7 @@ export function showTree(
   }
   render()
   training.showModal()
+  track('menu_opened', { menu: 'upgrades' })
   arrangeCaptions(tree)
   camera.open()
 }

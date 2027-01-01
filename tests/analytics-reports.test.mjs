@@ -7,15 +7,16 @@ function analytics(t) {
   const db = database(t)
   const insert = db.prepare(`INSERT INTO events
     (event_id, occurred_at, received_at, schema_version, player_id, session_id, campaign_id,
-     platform, game_version, device, source, event_type, properties)
-    VALUES (?, ?, ?, 2, ?, ?, 'campaign', 'website', 'source', 'desktop', 'demo', ?, ?)`)
+     platform, game_version, device, source, event_type, properties, collection_mode, event_seq)
+    VALUES (?, ?, ?, 4, ?, ?, 'campaign', 'website', 'source', 'desktop', 'demo', ?, ?, 'automatic', ?)`)
   const day = 86400000
   const today = Math.floor(Date.now() / day) * day
   let id = 0
   function visit(player, daysAgo, opening) {
     const time = today - daysAgo * day
     const session = String(++id)
-    const event = (type, data) => insert.run(String(++id), time, time, player, session, type, JSON.stringify(data))
+    let seq = 0
+    const event = (type, data) => insert.run(String(++id), time, time, player, session, type, JSON.stringify(data), ++seq)
     if (opening) event('game_opened', opening)
     return event
   }
@@ -64,8 +65,12 @@ test('reports distinguish imports and first visits and sum incremental time, com
   const play = visit('a', 5, fresh)
   play('game_ready', { loadMs: 140 })
   play('army_drawn', {})
+  play('lesson_started', { lesson: 'draw' })
   play('lesson_completed', { lesson: 'draw' })
-  play('game_paused', {})
+  play('lesson_started', { lesson: 'erase' })
+  play('lesson_skipped', { lesson: 'erase' })
+  play('game_paused', { reason: 'menu' })
+  play('menu_opened', { menu: 'settings' })
   play('game_resumed', {})
   play('music_regenerated', {})
   play('audio_changed', { kind: 'effects', percent: 0 })
@@ -73,6 +78,8 @@ test('reports distinguish imports and first visits and sum incremental time, com
   play('upgrade_purchased', { reward: 'fireball', kind: 'spell', cost: 1 })
   for (let i = 0; i < 2; i++) {
     play('play_time', { activeMs: 30000 })
+    play('camera_activity', { pans: 3, zooms: 2, overviewEntries: 1 })
+    play('troops_erased', { count: 4 })
     play('combat_totals', { counts: { 'summoned:Imp': 6, 'fallen:Imp': 1 } })
   }
   play('performance_sample', { frames: 20, elapsedMs: 1000, fps: 20 })
@@ -89,9 +96,17 @@ test('reports distinguish imports and first visits and sum incremental time, com
   assert.deepEqual([start.active_players, start.pauses, start.resumes], [1, 1, 1])
   const [funnel] = report('onboarding')
   assert.deepEqual([funnel.opened, funnel.drew_army, funnel.captured_settlement, funnel.captured_two], [1, 1, 1, 0])
-  const [lesson] = report('lessons')
-  assert.deepEqual([lesson.lesson, lesson.reached, lesson.last_observed], ['draw', 1, 1])
+  const lessons = report('lessons')
+  const draw = lessons.find(r => r.lesson === 'draw')
+  const erase = lessons.find(r => r.lesson === 'erase')
+  assert.deepEqual([draw.started, draw.reached, draw.last_observed], [1, 1, 1])
+  assert.deepEqual([erase.started, erase.reached, erase.skipped, erase.last_observed], [1, 0, 1, 0])
   const gameplay = report('gameplay')
+  assert.equal(gameplay.find(r => r.event_type === 'game_paused').kind, 'menu')
+  assert.equal(gameplay.find(r => r.event_type === 'menu_opened').kind, 'settings')
+  const camera = gameplay.find(r => r.event_type === 'camera_activity')
+  assert.deepEqual([camera.pans, camera.zooms, camera.overview_entries], [6, 4, 2])
+  assert.equal(gameplay.find(r => r.event_type === 'troops_erased').troops_erased, 8)
   assert.equal(gameplay.find(r => r.event_type === 'music_regenerated').actions, 1)
   assert.equal(gameplay.find(r => r.kind === 'effects').avg_volume_after_change, 0)
   assert.equal(gameplay.find(r => r.kind === 'Village').points_earned, 2)
@@ -116,4 +131,56 @@ test('the SQL reader only executes a single subquery', t => {
   }
   assert.throws(() => reportQuery(['sessions', '90']))
   assert.equal(run('WITH x AS (SELECT * FROM analytics_control) SELECT enabled FROM x;').enabled, 1)
+})
+
+test('test traffic stays queryable but never creates a first visit, cohort or report row', t => {
+  const { db, visit, report } = analytics(t)
+  for (const days of [10, 9]) {
+    const play = visit('a', days, fresh)
+    play('play_time', { activeMs: 800 })
+    play('lesson_completed', { lesson: 'draw' })
+    play('game_error', { kind: 'load' })
+    play('combat_totals', { counts: { 'fallen:Imp': 1 } })
+    play('settlement_attempt_started', { site: 0, kind: 'Farmstead', difficulty: 1 })
+  }
+  db.exec(`UPDATE events SET is_test = 1 WHERE occurred_at = (SELECT MAX(occurred_at) FROM events);
+    UPDATE events SET schema_version = 2, event_seq = NULL, collection_mode = 'unknown', source = 'kirill_test' WHERE is_test = 0`)
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM events').get().n, 12)
+  for (const name of ['sessions', 'gameplay', 'combat', 'health', 'attempts', 'delivery', 'retention', 'lessons']) {
+    assert.deepEqual(report(name), [], name)
+  }
+  const play = visit('a', 2, fresh)
+  play('play_time', { activeMs: 100 })
+  play('lesson_completed', { lesson: 'erase' })
+  assert.equal(report('onboarding')[0].opened, 1)
+  assert.deepEqual(report('lessons').map(r => r.lesson), ['erase'])
+  assert.equal(report('retention').length, 1)
+})
+
+test('attempts pair across reloads, count retries and keep unfinished sites separate', t => {
+  const { visit, report } = analytics(t)
+  const start = visit('a', 4, fresh)
+  const target = { site: 3, kind: 'Village', difficulty: 2 }
+  start('settlement_attempt_started', target)
+  start('settlement_attempt_started', { ...target, site: 4 })
+  start('settlement_attempt_ended', { site: 3, outcome: 'retreat' })
+  start('settlement_attempt_started', target)
+  const resume = visit('a', 3, restored)
+  resume('settlement_attempt_ended', { site: 3, outcome: 'victory' })
+  const [village, unfinished] = report('attempts')
+  assert.deepEqual([village.site, village.attempts, village.retries, village.victories, village.retreats, village.unfinished],
+    [3, 2, 1, 1, 1, 0])
+  assert.deepEqual([unfinished.site, unfinished.unfinished], [4, 1])
+})
+
+test('delivery detects missing opening numbers and repeated numbers independently per session', t => {
+  const { db, visit, report } = analytics(t)
+  const play = visit('a', 1, null)
+  play('game_paused', { reason: 'manual' })
+  play('game_resumed', {})
+  db.exec('UPDATE events SET event_seq = 3')
+  visit('a', 0, restored)('session_backgrounded', {})
+  const [row] = report('delivery')
+  assert.deepEqual([row.sessions, row.received_events, row.sessions_with_gaps, row.missing_numbers, row.repeated_numbers],
+    [2, 4, 1, 2, 1])
 })

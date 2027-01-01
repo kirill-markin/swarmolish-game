@@ -321,6 +321,7 @@ const eraseProgress = campaignStore ? async () => {
   const seed = newSeed()
   await campaignStore.reset(seed === kingdom.seed ? (seed + 1) >>> 0 : seed)
   autosave?.stop()
+  track('campaign_reset', { reason: defeat.open ? 'defeat' : 'settings' })
   stats.reset()
   location.reload()
 } : undefined
@@ -692,6 +693,9 @@ function setOnboardings(next: Onboardings) {
   hint.classList.remove('exiting', 'checked')
   if (next.erase !== pending.erase) erasedTroops = 0
   if (next.draw !== pending.draw) lineDrawn = false
+  for (const lesson of lessons) {
+    if (pending[lesson] && !next[lesson]) track('lesson_skipped', { lesson })
+  }
   pending = next
   updateOnboarding()
   refreshDebug?.()
@@ -796,7 +800,9 @@ function togglePause() {
 function pauseBattle(request: number | undefined, troop?: number, district?: number) {
   if (!workerPaused) {
     workerPaused = true
-    if (current) metrics?.playing(false)
+    if (current) metrics?.playing(false, away() ? 'background' : !wizardHp ? 'defeat' : welcoming ? 'welcome'
+      : menu.open || training.open || picker.open || handbook.open || kingdomDialog.open || openingUpgrades ? 'menu'
+      : resumeRequired ? 'manual' : !playing ? 'overview' : changing ? 'transition' : 'other')
     field?.cancel()
     stop()
   }
@@ -828,6 +834,7 @@ function openHandbook(subject: HandbookSubject, district?: number) {
   handbookStatus.textContent = text.loadingEntry
   const answer = new Promise<GameSnapshot>(resolve => { answerHandbook = resolve })
   handbook.showModal()
+  track('menu_opened', { menu: 'handbook' })
   audio.player?.sync()
   map?.setPaused(true)
   pauseBattle(request, subject.kind === 'troop' ? subject.id : undefined, district)
@@ -908,7 +915,10 @@ function brushCommand(cmd: BrushCommand) {
   }
   if (!inside || selected === 'eraser') {
     const erased = map?.strays.sample({ type: point.type, ...world }, selected)
-    if (erased) countErased(erased)
+    if (erased) {
+      metrics?.erase(erased)
+      countErased(erased)
+    }
   }
 }
 
@@ -1078,6 +1088,7 @@ function showLesson() {
   const step = (transition ? lessonControls() : controls).step
   hint.hidden = !step
   if (!step) {
+    metrics?.showLesson(undefined)
     delete hint.dataset.demo
     clearLessonGuides()
     return
@@ -1096,6 +1107,7 @@ function showLesson() {
     hint.hidden = true
     return
   }
+  metrics?.showLesson(step)
   hotbar.guide(transition ? undefined : guideBack ? army.roster[0]
     : step === 'erase' && selected !== 'eraser' ? 'eraser' : tip.demo === 'selectFireball' ? 'fireball' : undefined)
   const needsUpgrade = step === 'upgrade'
@@ -1376,16 +1388,19 @@ function applyUpgrades(purchased: Rewards, balance: number, milestone: typeof op
   changeArmy(race)
 }
 
+let openingUpgrades = false
 async function train() {
   if (training.open || !level) return
   const faction = race
   const [{ showTree, portraits }, starter] = await Promise.all([upgradesScreen(), loadSheet(`${faction}-start`)])
   try {
+    openingUpgrades = true
     await pauseForArmy()
     if (!wizardHp || faction !== race || !controls.upgrade || kingdomDialog.open || menu.open || training.open || picker.open || handbook.open) return
     training.classList.toggle('teaching', pending.upgrade && upgradePoints > 0 && !army.spells.has('fireball'))
     showTree(race, rewards, upgradePoints, openingMilestone, portraits, starter, notices.add, applyUpgrades)
   } finally {
+    openingUpgrades = false
     finishArmyChange()
   }
 }
@@ -1398,6 +1413,7 @@ function claim(site: Location) {
   const recruit = siegeRecruit(plans[race].catalog, owned.size + 1, rewards)
   owned.set(site.id, site)
   upgradePoints += points
+  track('settlement_attempt_ended', { site: site.id, outcome: 'victory' })
   track('settlement_captured', { site: site.id, kind: site.kind, difficulty: site.difficulty, points, balance: upgradePoints })
   eraserReady = false
   finishStep('capture')
@@ -1473,7 +1489,10 @@ async function castLegendary(spell: import('./content/spells.ts').Spell, target:
 
 function openMenu() {
   menuStatus.textContent = gameMenu ? '' : text.loadingMenu
-  if (!menu.open) menu.showModal()
+  if (!menu.open) {
+    menu.showModal()
+    track('menu_opened', { menu: 'settings' })
+  }
   menuBody.scrollTop = 0
   syncBattlePause()
   void menuScreen().then(view => {
@@ -1486,7 +1505,10 @@ function openMenu() {
 }
 
 gear.onclick = openMenu
-if (menu.open) openMenu()
+if (menu.open) {
+  track('menu_opened', { menu: 'settings' })
+  openMenu()
+}
 handbook.querySelector<HTMLButtonElement>('#close-handbook')!.onclick = () => handbook.close()
 handbook.onclose = () => {
   if (!handbook.open) answerHandbook = undefined
@@ -1546,6 +1568,13 @@ window.addEventListener('focus', resumeView)
 
 function receive(data: SimulationFrame) {
   if (!wizardHp) return simulation.recycle(data)
+  if (data.brushErasures) metrics?.erase(data.brushErasures)
+  if (data.attempts) for (const attempt of data.attempts) {
+    if (owned.has(attempt.site)) continue
+    const location = attempt.site === site.id ? site : field?.byId.get(attempt.site)
+    if (attempt.outcome === 'retreat') track('settlement_attempt_ended', { site: attempt.site, outcome: 'retreat' })
+    else if (location) track('settlement_attempt_started', { site: location.id, kind: location.kind, difficulty: location.difficulty })
+  }
   if (data.casts) for (const spell of data.casts) track('spell_cast', { spell })
   if (data.joined) map!.strays.joined(data.joined)
   map?.strays.setMagic(data.worldMagic)
@@ -1561,7 +1590,7 @@ function receive(data: SimulationFrame) {
     autosave?.changed()
   }
   if (data.changes) stats.receive(data.changes)
-  if (data.changes || data.countryHits) {
+  if (data.changes || data.countryHits || data.brushErasures) {
     if (document.hidden || pageAway) stats.flush()
     if (workerPaused) metrics?.flush()
   }
@@ -1620,6 +1649,7 @@ function receive(data: SimulationFrame) {
     if (menu.open) openMenu()
     performance.mark('battle-playable')
     metrics?.ready(!!workerPaused)
+    if (controls.step === 'draw') metrics?.showLesson('draw')
   }
   hotbar.update(data)
   const enemiesChanged = !previous || data.guards.length !== previous.guards.length || data.hp.some((life, i) => !life && previous!.hp[i])

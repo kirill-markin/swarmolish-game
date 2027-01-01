@@ -1,9 +1,10 @@
 import { analyticsPlatform, type AnalyticsPlatform } from './platforms.ts'
 import { legacyTotals } from './stat-content.ts'
 import type { Fact, Sink } from './analytics.ts'
-import type { AnalyticsEvent, EventContext, TrackArgs } from './analytics-schema.ts'
-import { automaticKey, choiceKey, permission, playerKey, sharingChoice } from './analytics-consent.ts'
+import type { AnalyticsEvent, EventContext, PauseReason, TrackArgs } from './analytics-schema.ts'
+import { automaticKey, choiceKey, permission, playerKey, sharingChoice, testMode } from './analytics-consent.ts'
 import { delivery, endpoint, requestOptions } from './analytics-delivery.ts'
+import { startCameraMetrics, stopCameraMetrics, takeCameraMetrics } from './camera-metrics.ts'
 import * as privacy from './locale/en/privacy.ts'
 import { welcome } from './analytics-choice.ts'
 import './analytics.css'
@@ -26,7 +27,7 @@ function device() {
   return 'desktop'
 }
 
-function session(platform: AnalyticsPlatform, collection_mode: EventContext['collection_mode'],
+function session(platform: AnalyticsPlatform, collection_mode: EventContext['collection_mode'], is_test: boolean,
   run: string | undefined, returning: boolean, imported: boolean) {
   const stored = localStorage.getItem(playerKey)
   const player_id = stored && uuid.test(stored) ? stored : crypto.randomUUID()
@@ -37,25 +38,34 @@ function session(platform: AnalyticsPlatform, collection_mode: EventContext['col
     ? id : crypto.randomUUID()
   if (run && id !== campaign_id) localStorage.setItem(campaignKey, run + ':' + campaign_id)
   const context: EventContext = {
-    player_id, platform, campaign_id, session_id: crypto.randomUUID(), schema_version: 3, collection_mode,
+    player_id, platform, campaign_id, session_id: crypto.randomUUID(), schema_version: 4, collection_mode, is_test,
     game_version: import.meta.env.VITE_SWARM_VERSION, source: source(platform), device: device(),
   }
   const out = delivery()
+  let sequence = 0
   function accept(fact: Fact) {
+    const reloading = fact.event_type === 'save_imported' || fact.event_type === 'campaign_reset'
+    if (reloading) flushCamera()
     const properties = fact.event_type === 'combat_totals' && 'counts' in fact.properties
       ? { counts: Object.fromEntries(legacyTotals(Object.entries(fact.properties.counts))) }
       : fact.properties
-    out.add({ ...context, ...fact, properties, event_id: crypto.randomUUID() } as AnalyticsEvent)
-    if (fact.event_type === 'save_imported') out.drain()
+    out.add({ ...context, ...fact, properties, event_id: crypto.randomUUID(), event_seq: ++sequence } as AnalyticsEvent)
+    if (reloading) out.drain()
   }
   function record(...[event_type, properties]: TrackArgs) {
     accept({ event_type, properties, occurred_at: Date.now() })
+  }
+  function flushCamera() {
+    const activity = takeCameraMetrics()
+    if (activity) record('camera_activity', activity)
   }
 
   accept({ event_type: 'game_opened', properties: { returning, imported }, occurred_at: Math.round(performance.timeOrigin) })
   let since: number | undefined
   let playing: boolean | undefined
+  let backgrounded = false
   function heartbeat() {
+    flushCamera()
     if (since === undefined) return
     const now = performance.now()
     const activeMs = Math.round(now - since)
@@ -63,29 +73,41 @@ function session(platform: AnalyticsPlatform, collection_mode: EventContext['col
     since = now
   }
   function leave() {
-    heartbeat()
-    since = undefined
+    if (!backgrounded) {
+      backgrounded = true
+      heartbeat()
+      since = undefined
+      record('session_backgrounded', {})
+    }
     out.drain()
   }
   function visibility() {
     if (document.hidden) leave()
+    else backgrounded = false
   }
   const interval = setInterval(heartbeat, 30000)
+  startCameraMetrics()
   window.addEventListener('pagehide', leave)
+  window.addEventListener('pageshow', visibility)
   document.addEventListener('visibilitychange', visibility)
   return {
     accept,
-    playing(active: boolean) {
+    playing(active: boolean, reason?: PauseReason) {
       if (active === playing) return
       heartbeat()
-      if (playing !== undefined) record(active ? 'game_resumed' : 'game_paused', {})
+      if (playing !== undefined) {
+        if (active) record('game_resumed', {})
+        else record('game_paused', { reason: reason ?? 'other' })
+      }
       playing = active
       since = active ? performance.now() : undefined
     },
     stop() {
       out.stop()
+      stopCameraMetrics()
       clearInterval(interval)
       window.removeEventListener('pagehide', leave)
+      window.removeEventListener('pageshow', visibility)
       document.removeEventListener('visibilitychange', visibility)
     },
   }
@@ -98,11 +120,12 @@ export async function connect(run: string | undefined, returning: boolean, impor
     const dismiss = welcome(() => dismiss(), pause)
     return
   }
-  if (navigator.webdriver || params.get('analytics') === 'off') return
+  if (navigator.webdriver || params.getAll('analytics').includes('off')) return
   const detected = analyticsPlatform(location.origin)
   if (!detected || detected !== import.meta.env.VITE_SWARM_PLATFORM) return
   const platform = detected
   if ((navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl) return
+  const isTest = testMode(localStorage, params.get('analytics'))
   const config = await fetch(endpoint + 'config', { ...requestOptions, signal: AbortSignal.timeout(5000) })
   if (!config.ok) return
   const policy = await config.json()
@@ -146,10 +169,12 @@ export async function connect(run: string | undefined, returning: boolean, impor
     if (choice === 'off') return
     if (choice === 'explicit' || choice === 'automatic') {
       if (choice === 'automatic') localStorage.setItem(automaticKey, 'v2')
-      if (playing !== undefined) resetMetrics?.()
-      client = session(platform, choice, run, returning, imported)
+      client = session(platform, choice, isTest, run, returning, imported)
       if (ready) client.accept(ready)
-      if (playing !== undefined) client.playing(playing)
+      if (playing !== undefined) {
+        resetMetrics?.()
+        client.playing(playing)
+      }
       checkbox.checked = true
       return
     }
@@ -187,9 +212,9 @@ export async function connect(run: string | undefined, returning: boolean, impor
       if (fact.event_type === 'game_ready') ready = fact
       client?.accept(fact)
     },
-    playing(active) {
+    playing(active, reason) {
       playing = active
-      client?.playing(active)
+      client?.playing(active, reason)
     },
     stop() {
       stopSharing()

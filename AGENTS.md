@@ -30,9 +30,9 @@ When adding or changing a mechanic, decide what state must survive a reload, kee
 
 When adding or changing gameplay, onboarding, economy, loading or save behavior, review the [analytics guide](docs/analytics.md). Record new player actions and outcomes at their authoritative source. Keep the shared schema, reports and documentation including the event catalog current.
 
-Use the [read-only tools](docs/analytics-reports.md) to analyze player behavior in D1 and HTTP traffic in Cloudflare zone analytics. Never infer refusals from the difference.
+Use the [read-only tools](docs/analytics-reports.md) to analyze player behavior in D1 (`player_events`, `player_openings` exclude tests) and HTTP traffic in Cloudflare zone analytics. Never infer refusals from the difference.
 
-For all manual and automated tests on [production](https://swarmolish.com/?analytics=off), keep `analytics=off` in the URL from the first request through every navigation and reload. Omit it only when explicitly testing analytics collection.
+For all manual and automated tests on [production](https://swarmolish.com/?analytics=off), keep `analytics=off` in the URL from the first request through every navigation and reload. Only when explicitly testing collection, use [persistent test mode](docs/analytics.md#test-traffic).
 
 ## Subsystem guides
 

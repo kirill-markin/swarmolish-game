@@ -8,7 +8,7 @@ import type { GameCommand, WorkerReply } from './worker-protocol.ts'
 import { hitBy, type Scar } from '../generation/scars.ts'
 
 // Saves carry changed districts only. Restore receives the complete set from storage.
-export type SimulationSave = Omit<Summons, 'changes' | 'reserved' | 'deployed' | 'onFireball' | 'onHeal'> & {
+export type SimulationSave = Omit<Summons, 'changes' | 'brushErasures' | 'reserved' | 'deployed' | 'onFireball' | 'onHeal'> & {
   army: number
   sites: number[]
   encounters: Map<number, SavedHorde>
@@ -21,6 +21,7 @@ export type SimulationCommand = Exclude<GameCommand, Load> | (Load & { field?: B
   | { type: 'save' | 'invalidate-save' }
 
 export type SimulationReply = WorkerReply | { type: 'saved', state: SimulationSave }
+export type Attempt = { site: number, outcome: 'started' | 'retreat' }
 
 type Horde = ReturnType<typeof createBattleHorde>
 
@@ -30,6 +31,7 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
   const unchanged = new Set<number>()
   const settled = new Set<number>()
   let revisions = new WeakMap<Horde, string>()
+  const attempts: Attempt[] = []
 
   function countSleeping(state: SavedHorde, delta: number) {
     for (let k = 0; k < state.health.length; k++) {
@@ -83,6 +85,9 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
   }
 
   function resume(id: number, battle: Horde) {
+    battle.observeAttempts?.(outcome => {
+      if (!battle.cleared) attempts.push({ site: id, outcome })
+    })
     const state = dormant.get(id)
     if (!state) {
       if (settled.has(id)) battle.settle()
@@ -132,6 +137,13 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
 
   function catastrophe(impact: Scar, sites: number[]) {
     const razed = new Set(sites)
+    for (const id of razed) {
+      const current = live.get(id)
+      const saved = dormant.get(id)
+      if (!settled.has(id) && !current?.cleared && !current?.wartime && !saved?.cleared && !saved?.alarm?.wartime) {
+        attempts.push({ site: id, outcome: 'started' })
+      }
+    }
     const survivors: number[] = []
     const losses = new Map<UnitSlot, number>()
     let removed = 0
@@ -220,5 +232,5 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
     unchanged.clear()
   }
 
-  return { save, restore, invalidate, compact, resume, restart, settle, dismiss, catastrophe, has: (id: number) => dormant.has(id) }
+  return { save, restore, invalidate, compact, resume, restart, settle, dismiss, catastrophe, attempts, has: (id: number) => dormant.has(id) }
 }

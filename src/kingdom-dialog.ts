@@ -1,3 +1,4 @@
+import { track } from './analytics.ts'
 import { statContent } from './stat-content.ts'
 import { buildingName, unitName } from './locale/en/content.ts'
 import { formatNumber as format } from './locale/en/format.ts'
@@ -104,6 +105,7 @@ export function bindKingdomDialog(stats: KingdomStats, settlements: () => number
   }
   button.onclick = () => {
     dialog.showModal()
+    track('menu_opened', { menu: 'kingdom' })
     pause()
     update()
     dialog.scrollTop = 0

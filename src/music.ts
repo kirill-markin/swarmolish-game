@@ -81,7 +81,7 @@ export function createMusic(context: AudioContext, output: AudioNode) {
       scale = scene.inferno > .35 ? minor : scene.town > .35 ? major : dorian
       call = vary(calls, call)
       lead = fresh ? vary([lute, flute, bell], lead)
-        : scene.overview || scene.mountain + scene.water > .55 ? bell
+        : scene.overview || scene.mountain + scene.sea + scene.water > .55 ? bell
         : scene.forest > .35 ? flute : pick([lute, flute])
     }
     if (bar % 2 === 0) reply = vary(replies, reply)

@@ -3,6 +3,7 @@ import { formatDate, formatNumber } from './format.ts'
 
 export const sound = 'Sound'
 export const volume = 'Sound effects'
+export const ambience = 'Ambience'
 export const music = 'Music'
 export const regenerateMusic = 'Regenerate music'
 export const volumeLevel = (percent: number) => `${formatNumber(percent)}%`

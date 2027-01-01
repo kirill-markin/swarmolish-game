@@ -8,48 +8,78 @@ function pulse(gain: AudioParam, time: number, peak: number, rise: number, decay
   gain.exponentialRampToValueAtTime(.00001, time + rise + decay)
 }
 
-export function createAmbience(context: AudioContext, output: AudioNode) {
-  const noise = context.createBuffer(1, 60000, 16000)
+function noiseBuffer(context: AudioContext, length: number) {
+  const noise = context.createBuffer(1, length, 16000)
   const samples = noise.getChannelData(0)
   for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1
-  const wind = context.createBufferSource()
-  const air = context.createBiquadFilter()
-  const breeze = context.createGain()
+  return noise
+}
+
+function filtered(context: AudioContext, noise: AudioBuffer, output: AudioNode) {
+  const source = context.createBufferSource()
+  const filter = context.createBiquadFilter()
+  const envelope = context.createGain()
+  source.buffer = noise
+  source.connect(filter).connect(envelope).connect(output)
+  return { source, filter, gain: envelope.gain }
+}
+
+export function createAmbience(context: AudioContext, output: AudioNode) {
+  const noise = noiseBuffer(context, 60000)
+  const wind = filtered(context, noise, output)
+  wind.gain.value = 0
+  wind.source.loop = true
+  wind.source.start()
+  const wash = context.createGain()
+  wash.gain.value = 0
+  wash.connect(output)
   const local = context.createGain()
   local.connect(output)
-  breeze.gain.value = 0
-  wind.buffer = noise
-  wind.loop = true
-  wind.connect(air).connect(breeze).connect(output)
-  wind.start()
 
   let scene: SoundScene
   let gust = 1
   let weather: number | undefined
   let nextAccent = context.currentTime + between(1, 4)
-  let march: AudioBufferSourceNode | undefined
+  let wave: AudioBufferSourceNode | undefined
   const accents = new Set<AudioScheduledSourceNode>()
 
   function landscape() {
-    const { distance, mountain, water, forest, inferno, battle, overview } = scene
+    const { distance, mountain, water, sea, forest, inferno, town } = scene
     const now = context.currentTime
-    const hz = (290 + 260 * mountain + 450 * water + 950 * forest - 130 * inferno) * gust
-    const level = (.038 + .025 * distance + .035 * water + .045 * inferno) * (1 - .45 * battle)
-    air.frequency.setTargetAtTime(hz, now, .55)
-    air.Q.setTargetAtTime(10 * mountain, now, .55)
-    breeze.gain.setTargetAtTime(level * Math.sqrt(320 / hz) * gust, now, .55)
-    local.gain.setTargetAtTime(overview ? 0 : 1, now, .02)
+    const hz = (280 + 220 * mountain + 360 * water + 510 * forest + 120 * town - 150 * inferno) * gust
+    const level = .014 + .007 * mountain + .019 * sea + .036 * inferno
+    const depth = 1 - .6 * distance
+    wind.filter.frequency.setTargetAtTime(hz, now, .55)
+    wind.gain.setTargetAtTime(level * Math.sqrt(320 / hz) * gust * depth, now, .55)
+    wash.gain.setTargetAtTime((sea + .32 * water) * depth, now, .22)
+    local.gain.setTargetAtTime(1 - distance, now, .08)
   }
 
-  function filtered(hz: number, resonance: number, envelope: GainNode) {
-    const source = context.createBufferSource()
-    const filter = context.createBiquadFilter()
-    source.buffer = noise
-    filter.frequency.value = hz
-    filter.Q.value = resonance
-    source.connect(filter).connect(envelope).connect(local)
-    source.start(context.currentTime, between(0, 2))
-    return source
+  // The crest opens up into a thinner hiss as the water draws back.
+  function swell() {
+    const { sea, water } = scene
+    if (wave || !(sea || water)) return
+    const { source, filter, gain } = filtered(context, noise, wash)
+    const ocean = sea > water
+    const now = context.currentTime
+    const span = ocean ? between(3.2, 5.3) : between(.85, 1.8)
+    const crest = now + span * between(.25, .42)
+    const peak = between(.035, .055)
+    filter.frequency.setValueAtTime(ocean ? 200 : 550, now)
+    filter.frequency.exponentialRampToValueAtTime(ocean ? 1050 : 1600, crest)
+    filter.frequency.exponentialRampToValueAtTime(ocean ? 2600 : 1200, now + .68 * span)
+    gain.setValueAtTime(0, now)
+    gain.linearRampToValueAtTime(peak, crest)
+    gain.exponentialRampToValueAtTime(peak * .24, now + .68 * span)
+    gain.linearRampToValueAtTime(0, now + span)
+    source.loop = true
+    source.onended = () => {
+      wave = undefined
+      swell()
+    }
+    source.start(now, between(0, 2))
+    source.stop(now + span)
+    wave = source
   }
 
   function accent(source: AudioScheduledSourceNode, end: number) {
@@ -59,62 +89,79 @@ export function createAmbience(context: AudioContext, output: AudioNode) {
   }
 
   function surroundings() {
-    const { forest, town, water, mountain, inferno, distance, battle } = scene
-    const total = mountain + forest + town + water + inferno
-    const level = Math.min(1, total) * (1 - distance) * (1 - battle * .8)
+    const { forest, town, mountain, inferno } = scene
+    const total = mountain + forest + town + inferno
+    const level = Math.min(1, total)
     if (level < .08) return
     const pick = Math.random() * total - mountain
     const now = context.currentTime
-    if (pick < forest) {
+    if (pick < 0) {
+      const { source, filter, gain } = filtered(context, noise, local)
+      const hz = between(470, 850)
+      filter.type = 'bandpass'
+      filter.Q.value = 32
+      filter.frequency.setValueAtTime(hz, now)
+      filter.frequency.exponentialRampToValueAtTime(hz * between(.88, 1.14), now + 1.8)
+      pulse(gain, now, .095 * level, .85, 2)
+      source.start(now)
+      accent(source, now + 2.85)
+    } else if (pick < forest * .4) {
       const bird = context.createOscillator()
       const song = context.createGain()
       bird.connect(song).connect(local)
-      const echo = pick < 0
-      const note = echo ? between(630, 930) : between(1750, 3000)
-      const count = echo ? 2 : Math.floor(between(1, 4))
-      const length = echo ? .36 : .16
+      const note = between(1750, 3000)
+      const count = Math.floor(between(1, 4))
       for (let i = 0; i < count; i++) {
-        const time = now + length * i
-        bird.frequency.setValueAtTime(note * (echo ? 1 : between(.8, 1.15)), time)
-        bird.frequency.exponentialRampToValueAtTime(note * 1.25, time + length * .22)
-        bird.frequency.exponentialRampToValueAtTime(note * .72, time + length * .65)
-        pulse(song.gain, time, (echo && i ? .004 : .014) * level, length * .16, length * .76)
+        const time = now + .16 * i
+        bird.frequency.setValueAtTime(note * between(.8, 1.15), time)
+        bird.frequency.exponentialRampToValueAtTime(note * 1.25, time + .035)
+        bird.frequency.exponentialRampToValueAtTime(note * .72, time + .104)
+        pulse(song.gain, time, .009 * level, .026, .12)
       }
       bird.start(now)
-      accent(bird, now + count * length)
-    } else if (pick < forest + town) {
-      const strikes = Math.random() < .5 ? 1 : 3
-      const hz = strikes === 1 ? between(430, 680) : between(260, 360)
-      const decay = strikes === 1 ? 1.5 : .16
-      const spacing = between(.25, .38)
+      accent(bird, now + count * .16)
+    } else if (pick >= forest && pick < forest + town) {
+      if (Math.random() < .6) {
+        const { source, filter, gain } = filtered(context, noise, local)
+        filter.type = 'bandpass'
+        filter.Q.value = 4
+        for (let i = 0; i < 3; i++) {
+          const time = now + .56 * i
+          filter.frequency.setTargetAtTime(between(320, 680), time, .15)
+          pulse(gain, time, .038 * level, .24, .31)
+        }
+        source.start(now, between(0, 2))
+        accent(source, now + 1.7)
+        return
+      }
+      const hz = between(430, 680)
       for (const partial of [1, 2.71]) {
         const bell = context.createOscillator()
         const ring = context.createGain()
         bell.frequency.value = hz * partial
         bell.connect(ring).connect(local)
-        for (let i = 0; i < strikes; i++) {
-          pulse(ring.gain, now + i * spacing, .025 * level / partial, .003, decay / partial)
-        }
+        pulse(ring.gain, now, .018 * level / partial, .015, 1.5 / partial)
         bell.start(now)
-        accent(bell, now + (strikes - 1) * spacing + decay / partial + .01)
+        accent(bell, now + 1.5 / partial + .02)
       }
     } else {
-      const shape = context.createGain()
-      if (pick < forest + town + water) {
-        pulse(shape.gain, now, .09 * level, .34, 1.2)
-        accent(filtered(between(780, 1700), 2, shape), now + 1.55)
-      } else {
-        shape.gain.value = 0
-        for (let i = 0; i < 5; i++) {
-          pulse(shape.gain, now + i * .09 + between(0, .04), between(.04, .16) * level, .001, .045)
-        }
-        accent(filtered(between(1900, 4100), 3, shape), now + .5)
+      const { source, filter, gain } = filtered(context, noise, local)
+      const leaves = pick < forest
+      filter.type = leaves ? 'bandpass' : 'lowpass'
+      filter.frequency.value = between(1900, 4100)
+      gain.value = 0
+      for (let i = 0; i < 5; i++) {
+        const time = now + i * (leaves ? .19 : .09) + between(0, .04)
+        if (leaves) pulse(gain, time, between(.004, .011) * level, .045, .1)
+        else pulse(gain, time, between(.04, .16) * level, .001, .045)
       }
+      source.start(now, between(0, 2))
+      accent(source, now + (leaves ? 1 : .5))
     }
   }
 
   function changeWeather() {
-    gust = between(.68, 1.45)
+    gust = between(.85, 1.15)
     landscape()
     if (!scene.overview && context.currentTime >= nextAccent) {
       surroundings()
@@ -123,51 +170,73 @@ export function createAmbience(context: AudioContext, output: AudioNode) {
     weather = window.setTimeout(changeWeather, between(1400, 3200))
   }
 
-  // A single irregular train of footsteps gives way to slower booms at a distance.
-  function crowd() {
-    const { battle, distance, horde, overview } = scene
-    const steps = horde * (1 - distance)
-    const rumble = battle * distance
-    if (march || overview || steps + rumble < .04) return
-    const shape = context.createGain()
-    let time = context.currentTime
-    if (rumble > steps) {
-      pulse(shape.gain, time, .38 * rumble, .06, .65)
-      time += between(.75, 1.35)
-      march = filtered(between(95, 155), 7, shape)
-    } else {
-      for (let i = 0; i < 5; i++) {
-        pulse(shape.gain, time, between(.12, .3) * steps, .006, .09)
-        time += between(.1, .17)
-      }
-      march = filtered(between(165, 285), 4, shape)
-    }
-    march.onended = () => {
-      march = undefined
-      crowd()
-    }
-    march.stop(time)
-  }
-
   function update(next: SoundScene) {
     scene = next
     if (weather === undefined) changeWeather()
     else landscape()
-    crowd()
+    swell()
   }
 
   function stop() {
     clearTimeout(weather)
-    wind.stop()
-    wind.disconnect()
+    wind.source.stop()
+    wind.filter.disconnect()
+    wash.disconnect()
     local.disconnect()
-    if (march) {
-      march.onended = null
-      march.stop()
-      march.disconnect()
+    if (wave) {
+      wave.onended = null
+      wave.stop()
     }
     for (const source of accents) source.stop()
     accents.clear()
+  }
+
+  return { update, stop }
+}
+
+// One irregular train of footsteps gives way to slower booms at a distance.
+export function createCrowd(context: AudioContext, output: AudioNode) {
+  let noise: AudioBuffer | undefined
+  let march: AudioBufferSourceNode | undefined
+  let scene: SoundScene
+
+  function stop() {
+    if (!march) return
+    march.onended = null
+    march.stop()
+    march.disconnect()
+    march = undefined
+  }
+
+  function update(next: SoundScene) {
+    scene = next
+    if (scene.overview) return stop()
+    const steps = scene.horde * (1 - scene.distance)
+    const rumble = scene.battle * scene.distance
+    if (march || steps + rumble < .04) return
+    noise ??= noiseBuffer(context, 24000)
+    const { source, filter, gain } = filtered(context, noise, output)
+    let time = context.currentTime
+    if (rumble > steps) {
+      pulse(gain, time, .38 * rumble, .06, .65)
+      time += between(.75, 1.35)
+      filter.frequency.value = between(95, 155)
+      filter.Q.value = 7
+    } else {
+      for (let i = 0; i < 5; i++) {
+        pulse(gain, time, between(.12, .3) * steps, .006, .09)
+        time += between(.1, .17)
+      }
+      filter.frequency.value = between(165, 285)
+      filter.Q.value = 4
+    }
+    march = source
+    source.onended = () => {
+      march = undefined
+      update(scene)
+    }
+    source.start(context.currentTime, between(0, .14))
+    source.stop(time)
   }
 
   return { update, stop }

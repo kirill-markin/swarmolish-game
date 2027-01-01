@@ -34,7 +34,10 @@ export function worldCells(world: WorldSurface) {
         let j = Math.floor((y - row * worldStep) / tile) * side + Math.floor((x - col * worldStep) / tile)
         const end = Math.min((col + 1) * worldStep, left + width)
         for (; x < end; x += tile) {
-          const kind = page[j] ||= sample(x, y)
+          let kind = page[j] ||= sample(x, y)
+          if (kind === ground.mountain && world.rockAt !== world.originalRockAt && !world.rockAt(x, y, 0)) {
+            kind = page[j] = ground.grass
+          }
           cells.push(kind === ground.grass ? lowland : kind as Ground)
           j++
         }

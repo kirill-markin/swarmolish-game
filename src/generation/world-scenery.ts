@@ -2,11 +2,18 @@ import { random } from '../random.ts'
 import { biomeId, type Biome } from '../content/biomes.ts'
 import { projection, type Point } from '../world.ts'
 import { mix } from './campaign-base.ts'
+import { hitBy, intersectsPolygon, type Scar } from './scars.ts'
 import { segmentIndex } from './world-grid.ts'
 import { unitInterval, type waterways, type WorldRelief } from './world-relief.ts'
 
 export type Ridge = Point & {
   radius: number, depth: number, rise: number, lean: number, seed: number, biome: Biome
+}
+
+export const cliffSetback = 186
+
+export function cliffRidge(ridges: readonly Ridge[], site: Point) {
+  return ridges.find(ridge => ridge.x === site.x && ridge.y === site.y - cliffSetback)
 }
 
 // The vertical extent at each longitude is shared by the collision mask and painted foot.
@@ -18,10 +25,32 @@ export function footDepth(ridge: Ridge, u: number) {
 
 export function ridgeTerrain(ridges: readonly Ridge[]) {
   const near = segmentIndex(ridges.map(ridge => ({ a: ridge, b: ridge, radius: ridge.radius })), 45)
-  return (x: number, y: number, margin: number) => near(x, y).some(({ a }) => {
+  return (x: number, y: number, margin: number, removed?: ReadonlySet<Ridge>) => near(x, y).some(({ a }) => {
     const u = (x - a.x) / (a.radius + margin)
-    return Math.abs(u) < 1 && Math.abs(y - a.y - u * a.lean) <= footDepth(a, u) + margin
+    return Math.abs(u) < 1 && Math.abs(y - a.y - u * a.lean) <= footDepth(a, u) + margin && !removed?.has(a)
   })
+}
+
+export function ridgeHit(ridge: Ridge, impact: Scar) {
+  const { x, y, radius, depth, lean } = ridge
+  if (!impact.destroyed || Math.abs(impact.x - x) > impact.radius + radius
+    || Math.abs(impact.y - y) > impact.radius + Math.abs(lean) + 1.04 * depth) return false
+  if (hitBy(impact, x, y)) return true
+  // Sample the collision footprint more densely near the two steep tips.
+  const foot: Point[] = []
+  for (let i = 0; i < 128; i++) {
+    const u = Math.cos(i * Math.PI / 64)
+    foot.push({ x: x + radius * u, y: y + lean * u + (i < 64 ? 1 : -1) * footDepth(ridge, u) })
+  }
+  return intersectsPolygon(impact, foot)
+}
+
+export function affectedRidges(ridges: readonly Ridge[], impacts: readonly Scar[]) {
+  // Invalidate the peak, its shadow and the base even on tiles beyond the strike.
+  return ridges.filter(ridge => impacts.some(impact => ridgeHit(ridge, impact)))
+    .map(({ x, y, radius, depth, lean, rise }) => ({
+      x, y, radius: Math.hypot(radius + rise + depth, (1.25 * rise + depth) / projection + Math.abs(lean)),
+    }))
 }
 
 export function worldRidges(relief: WorldRelief, water: ReturnType<typeof waterways>, sites: readonly Point[]) {

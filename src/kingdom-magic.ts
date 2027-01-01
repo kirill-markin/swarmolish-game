@@ -8,7 +8,7 @@ import type { Army } from './input/hotbar-layout.ts'
 import type { KingdomControls } from './journal-controls.ts'
 import { conversionTicks, kingdomAction, type KingdomAction, type KingdomState, type Town } from './kingdom.ts'
 import { lazy } from './lazy.ts'
-import { kingdomTitle } from './locale/en/kingdom.ts'
+import { kingdomTitle, blockedConstruction } from './locale/en/kingdom.ts'
 import { inWizardRange, magicRange } from './wizard.ts'
 import type { Level } from './world.ts'
 
@@ -22,6 +22,7 @@ type Context = {
   resume: (cast: boolean) => void
   map: WorldMap
   owned: ReadonlyMap<number, Location>
+  notice: (message: string) => void
   world: () => Kingdom
   army: () => Army
   progress: () => Pick<KingdomState, 'towns' | 'points' | 'tick' | 'conversionReady'> & { conquestRace?: Race }
@@ -80,8 +81,12 @@ export function kingdomMagic(context: Context): KingdomControls {
       } else if (cast.kind === 'capital' || cast.kind === 'ally') {
         await context.govern(cast.town)
       } else {
-        fade = screen.settlementLight(site, cast.town.race)
         const level = await world.rebuild(cast.town)
+        if (!level) {
+          context.notice(blockedConstruction(site.name))
+          return false
+        }
+        fade = screen.settlementLight(site, cast.town.race)
         const ready = input.abilities.has('instantTransfiguration') ? 0
           : cast.kind === 'convert' ? input.tick + conversionTicks : input.conversionReady
         await context.rebuild(cast.town, level, cast.cost, ready)

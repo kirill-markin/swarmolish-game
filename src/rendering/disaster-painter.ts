@@ -1,4 +1,4 @@
-import type { Scar } from '../generation/scars.ts'
+import { hitBy, type Scar } from '../generation/scars.ts'
 import { mix } from '../random.ts'
 import type { DisasterWindow } from './disaster-window.ts'
 import { projection } from '../world-core.ts'
@@ -79,7 +79,7 @@ export function disasterPainter(context: CanvasRenderingContext2D, sheet: ImageB
         const px = (i + ((seed & 255) - 128) / 360) * spacing
         const py = (j + ((seed >>> 8 & 255) - 128) / 360) * spacing
         const d = Math.hypot(px, py) / 200
-        if (d >= 1) continue
+        if (d >= 1 || !hitBy(center, center.x + px * radius / 200, center.y + py * radius / 200)) continue
         // Front times invert Moonfall's cubic wave and Cataclysm's linear shock.
         const arrival = water ? (1 - Math.cbrt(1 - d)) / 1.5 : d / 2
         const age = t - arrival - .14 * (seed >>> 24) / 255

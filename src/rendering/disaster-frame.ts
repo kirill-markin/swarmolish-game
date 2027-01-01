@@ -14,13 +14,13 @@ export type DisasterFrame = GameSnapshot & {
   pulled?: ReadonlyMap<Shot, Point>
 }
 
-function waveFrame(impact: Scar, frame: GameSnapshot, site: Point, level: Level) {
-  const razed = hitBy(impact, site.x, site.y)
+function waveFrame(impact: Scar, frame: GameSnapshot, site: Location, level: Level) {
+  const razed = impact.destroyed?.includes(site.id) ?? hitBy(impact, site.x, site.y)
   const structures = [...level.buildings, ...level.towers]
   const city = razed && level.cityWall && citySections(level.cityWall)
   return (progress: number): DisasterFrame => {
-    const radius2 = (progress * impact.radius) ** 2
-    const wave = (x: number, y: number) => (site.x + x - impact.x) ** 2 + (site.y + y - impact.y) ** 2 <= radius2
+    const front = { ...impact, radius: progress * impact.radius }
+    const wave = (x: number, y: number) => hitBy(front, site.x + x, site.y + y)
     const reached = (p: Point) => wave(p.x, p.y) || razed && progress === 1
     const { fort } = level
     const { keepGate, cityWall } = frame
@@ -40,10 +40,11 @@ function waveFrame(impact: Scar, frame: GameSnapshot, site: Point, level: Level)
   }
 }
 
-function vortexFrame(impact: Scar, frame: GameSnapshot, site: Point, level: Level, trace: (x: number, y: number) => void) {
-  const center = { ...troopImpact(impact), x: impact.x - site.x, y: impact.y - site.y }
+function vortexFrame(impact: Scar, frame: GameSnapshot, site: Location, level: Level, trace: (x: number, y: number) => void) {
+  const area = troopImpact(impact)
+  const center = { ...area, x: impact.x - site.x, y: impact.y - site.y }
   const captured = (x: number, y: number) => {
-    if (!hitBy(center, x, y)) return false
+    if (!hitBy(area, x + site.x, y + site.y)) return false
     trace(x + site.x, y + site.y)
     return true
   }
@@ -56,7 +57,7 @@ function vortexFrame(impact: Scar, frame: GameSnapshot, site: Point, level: Leve
   for (const shot of frame.shells) {
     if (shot.impact > frame.tick) collect(shot, shellPosition(shot, frame.tick, level.towers[shot.tower]))
   }
-  const vulnerable = !level.town || hitBy(impact, site.x, site.y)
+  const vulnerable = !level.town || (impact.destroyed?.includes(site.id) ?? hitBy(impact, site.x, site.y))
   const guards = frame.guards.map(g => g.hp && vulnerable && captured(g.x, g.y))
   const offsets: number[] = []
   for (let i = 0; i < frame.count * stride; i += stride) {

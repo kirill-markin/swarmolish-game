@@ -77,7 +77,7 @@ export function recordBattleArena({ seed, layout, battle }: CheckpointCampaign, 
   const data: unknown[] = [
     level.seed, level.version, level.number, races[race].contentId, level.biome, level.width, level.height,
     sites.slice(0, buildings.length), sites.slice(buildings.length), fort ? writeFort(race, fort) : null,
-    guards.map(guard => writeGuard(level, guard)), writeTerrain(terrain),
+    guards.map(guard => writeGuard(level, guard)), writeTerrain(terrain.world?.checkpoint ?? terrain),
   ]
   const limits = compactArenaLimits
   const extended = cityWall !== undefined || terrain.streets !== undefined || (terrain.plots?.length ?? 0) > limits.plots

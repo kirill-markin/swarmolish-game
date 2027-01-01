@@ -21,6 +21,7 @@ export const sameFaction = 'This settlement already belongs to that faction.'
 export const unlockFaction = 'Unlock a troop from this faction first.'
 export const futureFaction = 'This faction is still in development.'
 export const needsTown = 'Found a settlement here first.'
+export const blockedConstruction = (name: string) => `The new layout for ${name} would extend into a crater or lake.`
 export const alreadyCapital = 'This is already your capital.'
 export const alreadyAllied = 'This settlement already supports both factions.'
 export const conquestPrompt = 'After each capture, found a free settlement of the chosen faction or leave the site in ruins.'

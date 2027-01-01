@@ -20,7 +20,7 @@ export function wallReach(size: number): number {
   return 24 + 2 * size
 }
 
-function keepGate(level: Level): Wall {
+export function keepGate(level: Level): Wall {
   const fort = level.fort!
   const center = level.buildings[fort.keep]
   const p = fortPoint(center, fort.gate.x, fort.gate.y, fortGeometry(fort))

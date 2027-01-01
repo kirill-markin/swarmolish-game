@@ -17,15 +17,10 @@ export function groveKey(tree: Tree, scale: number) {
 type Projection = { runs: number[], rim?: Float32Array }
 const projections = new WeakMap<ImageData, Map<number, Projection>>()
 
-export function paintInspection(canvas: OffscreenCanvas, detail: Inspection, left: number, top: number, scale: number) {
-  const { width, height } = canvas
-  const ctx = canvas.getContext('2d')!
+export function paintInspection(image: ImageData, detail: Inspection, left: number, top: number, scale: number) {
+  const { width, height } = image
   const { pages, ridges, trees } = detail
   if (!trees.length && !ridges.length) return
-  const image = ctx.getImageData(0, 0, width, height)
-  const offset = worldTileApron * (1 - 1 / scale)
-  left += offset
-  top += offset
   const shade = terrainShadows(image)
   const { depth } = shade
   if (ridges.length) rockFaces(image, shade, pages.get('ridges')!, ridges, left, top, scale)
@@ -70,7 +65,6 @@ export function paintInspection(canvas: OffscreenCanvas, detail: Inspection, lef
       }
     }
   }
-  ctx.putImageData(image, 0, 0)
   return depth
 }
 

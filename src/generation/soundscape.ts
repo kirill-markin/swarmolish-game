@@ -35,7 +35,7 @@ export function soundscape(world: GeneratedWorld, area: ListeningArea): Soundsca
       }
       let town = 0
       for (const { a } of world.towns(x, y)) {
-        if ((a.x === 0 && a.y === 0) || impacts.at(a.x, a.y, 0)) continue
+        if ((a.x === 0 && a.y === 0) || impacts.lost.has(a.id)) continue
         const edge = Math.hypot(a.x - x, a.y - y) - settlement(a.kind).footprint.radius
         town = Math.max(town, unitInterval(1 - edge / 240))
       }

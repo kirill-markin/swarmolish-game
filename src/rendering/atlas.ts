@@ -15,6 +15,7 @@ import type { View } from '../world.ts'
 import { approachDepth, terrainDepth } from './atlas-depth.ts'
 import type { Settlement } from './settlement-art.ts'
 import { loadSheet } from './sheets.ts'
+import { groveExtent } from './landscape-layout.ts'
 
 const cacheMargin = 48
 const districtTileSize = atlasTileSize * districtStep
@@ -542,7 +543,8 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     function affected({ size, left, top }: Tile) {
       const step = tileStep(size)
       if (step >= overviewStep) return false
-      const pad = worldTileApron * step
+      // The hit can remove a trunk in a neighboring tile whose crown shades this one.
+      const pad = worldTileApron * step + ('scars' in update && step <= 32 ? groveExtent(step) : 0)
       return areas.some(area => touches(area, left - pad, (top - pad) / projection, left + size + pad, (top + size + pad) / projection))
     }
     const first = workers.keys().next().value

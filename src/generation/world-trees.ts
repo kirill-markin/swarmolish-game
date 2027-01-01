@@ -77,6 +77,7 @@ export function worldTrees(world: WorldSurface, left: number, top: number, right
     for (const era of legacy ? [version, legacy.version] : [opening]) {
       for (const tree of farmTrees(world.seed, era)) {
         if (tree.x < left || tree.x >= right || tree.y < top || tree.y >= bottom) continue
+        if (world.impacts?.at(tree.x, tree.y, 0)) continue
         if (spacing > groveSpacing && (era < 18 || tree.variant < 28)) continue
         const saved = crop && recordedCell(crop, tree.x, tree.y)
         if (saved !== undefined && saved !== ground.tree) continue
@@ -106,7 +107,7 @@ export function worldTrees(world: WorldSurface, left: number, top: number, right
       if (saved === undefined && opening === 22 && diagonalRaidPath(x, y)) continue
       if (era >= 18 && (x / clearingGrove.width) ** 2 + (y / clearingGrove.height) ** 2 < 1) continue
       const z = world.relief.elevation(x, y)
-      if (saved === undefined && (z < 20 || world.rockAt(x, y, 16))) continue
+      if (saved === undefined && (z < 20 || world.originalRockAt(x, y, 16))) continue
       const rain = world.relief.moisture(x, y, z), warmth = world.relief.temperature(x, y, z)
       const heat = world.relief.inferno(x, y)
       const heatLimit = .27 + roll(62) / 100
@@ -137,7 +138,7 @@ export function worldTrees(world: WorldSurface, left: number, top: number, right
       const variant = roll(30)
       const vigor = (cover - .66) * 7.5 + (inferno ? .53 : 0) + roll(150) / 100 - .5
       const mature = roll(100) < 36 ? 3 : 4
-      const limit = world.rockAt(x, y, 44) ? 1 : mature
+      const limit = world.originalRockAt(x, y, 44) ? 1 : mature
       const canopy = maturity * limit + variation
       let growth = era === 16 ? 0 : Math.max(0, Math.floor(Math.min(canopy, vigor, (room - 30) / 14)))
       if (crop && saved !== undefined && era !== 16) growth = recordedGrowth(crop, saved, x, y, growth)
@@ -148,6 +149,7 @@ export function worldTrees(world: WorldSurface, left: number, top: number, right
       const rootX = core ? x + roll(9) - 4 : x
       const rootY = core ? y + roll(9) - 4 : y
       if (rootX < left || rootX >= right || rootY < top || rootY >= bottom) continue
+      if (world.impacts?.at(rootX, rootY, 0)) continue
       const base = core ? { x: west + tile / 2, y: north + tile / 2, size: groveSpacing }
         : { x, y, size: tile }
       result.push({ x: rootX, y: rootY, inferno, pine, variant, growth, base })

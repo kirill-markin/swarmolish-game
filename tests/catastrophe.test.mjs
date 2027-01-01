@@ -68,11 +68,11 @@ test('one Armageddon salvo resolves overlapping meteors once and evacuates troop
   const input = resolveBattleInput({ ...generateLevel(41, 1), terrain: undefined }, [unit.worker])
   const centers = [0, 200, 1500].map(x => ({ x, y: 0 }))
   const impacts = centers.flatMap(point => meteorShower(point, 270))
-  assert.equal(impacts.filter(s => hitBy(s, 115, 0)).length, 2)
+  assert.equal(impacts.filter(s => hitBy(s, 110, -45)).length, 2)
   for (const [id, point] of centers.entries()) {
     const battle = createBattleHorde(input, 1, defenses, summons, point)
     live.set(id, battle)
-    assert.ok(battle.spawn({ x: 115, y: 0 }))
+    assert.ok(battle.spawn({ x: 110, y: -45 }))
     if (id === 2) assert.ok(battle.spawn({ x: 162, y: 162 }))
   }
   const saves = defenses.battleSaves(defenses, live, summons)

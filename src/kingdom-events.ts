@@ -6,6 +6,7 @@ import { townCapacity } from './generation/town.ts'
 import type { Army } from './input/hotbar-layout.ts'
 import { foundingLevel, updateTown, type Town } from './kingdom.ts'
 import { autoFound, secondLife } from './locale/en/game.ts'
+import { blockedConstruction } from './locale/en/kingdom.ts'
 import { kingdomEffect } from './rendering/kingdom-effect.ts'
 import type { Level, Point } from './world.ts'
 
@@ -36,6 +37,7 @@ export async function resolveKingdomEvents(capital: Town | undefined, captures: 
     const site = world.byId(capital.id)!
     const ruins = { ...capital, level: 0 }
     const level = await world.rebuild(ruins)
+    if (!level) throw new RangeError('A capital sacrifice cannot be blocked by terrain.')
     const landing = await world.wizardLanding(site)
     map.strays.setWizard(landing)
     await rebuild(ruins, level, landing)
@@ -52,6 +54,10 @@ export async function resolveKingdomEvents(capital: Town | undefined, captures: 
     const level = foundingLevel(site.difficulty, townCapacity(target), army.abilities)
     const town = { id: site.id, race, level }
     const district = await world.rebuild(town)
+    if (!district) {
+      notice(blockedConstruction(site.name))
+      continue
+    }
     await rebuild(town, district)
     map.rebuild(town)
     kingdomEffect(map, site, 'autoFound', race)

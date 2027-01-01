@@ -6,6 +6,9 @@ export const forestFade = 110
 export const treeTile = { width: 40, top: 44, height: 46 }
 export const ridgeHeight = 192
 export const canopyTile = { width: 100, top: 116, height: 120 }
+export function groveExtent(step: number) {
+  return canopyTile.height * (step <= 8 ? 1 : 3.5)
+}
 export const landscapeHeight = ridgeHeight + canopyTile.height
 export const treeVariants = 3
 export const treeWidth = 10 * treeVariants * treeTile.width

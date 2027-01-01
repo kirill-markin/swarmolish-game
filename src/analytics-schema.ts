@@ -1,3 +1,5 @@
+import { journalTabs } from './journal-tabs.ts'
+
 type Check<T> = (value: unknown) => value is T
 type Fields = Record<string, Check<unknown>>
 type Values<T extends Fields> = { [K in keyof T]: T[K] extends Check<infer V> ? V : never }
@@ -121,6 +123,7 @@ const v5Events = {
 
 const events = {
   ...v5Events,
+  journal_tab_selected: { tab: oneOf(...journalTabs) },
   debug_opened: {},
   debug_closed: {},
   debug_collapsed: {},

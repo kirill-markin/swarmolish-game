@@ -1,17 +1,20 @@
 import { track } from './analytics.ts'
 import type { WorldMap } from './campaign.ts'
 import type { Army } from './input/hotbar-layout.ts'
+import { upgradeLabel } from './locale/en/game.ts'
 import { lazy } from './lazy.ts'
 import { focusTarget, untrackQuest } from './locale/en/journal.ts'
 import { journalResource, loadingJournal } from './locale/en/map-lessons.ts'
-import type { Lesson } from './onboarding.ts'
+import type { KingdomStats } from './kingdom-stats.ts'
+import type { Location } from './generation/campaign-base.ts'
+import { westernVillageId, type Lesson } from './onboarding.ts'
 import { campaignQuests, subtaskLabel, type TrackedQuest } from './quests.ts'
 
 const screen = lazy(journalResource, () => import('./journal.ts'))
 
-export function bindJournal(dialog: HTMLDialogElement, setTarget: WorldMap['setQuestTarget'],
-  worldMap: () => Promise<WorldMap>, available: boolean,
-  army: () => Army, completed: () => boolean, pause: () => Promise<void>, resume: () => void,
+export function bindJournal(dialog: HTMLDialogElement, map: WorldMap,
+  worldMap: () => Promise<WorldMap>, stats: KingdomStats, owned: ReadonlyMap<number, Location>, available: boolean,
+  army: () => Army, prepareTree: () => Promise<() => void>, pause: () => Promise<void>, resume: () => void,
   finish: (step: Lesson) => void, changeStar: (tracked: TrackedQuest) => void, report: (error: Error) => void) {
   document.querySelector('.game-actions')!.insertAdjacentHTML('beforebegin', `
     <div id="quest-tracker" hidden>
@@ -20,55 +23,72 @@ export function bindJournal(dialog: HTMLDialogElement, setTarget: WorldMap['setQ
         <svg viewBox="-2 -2 24 24" aria-hidden="true"><use href="#quest-star"/></svg>
       </button>
     </div>`)
-  document.querySelector('#upgrades')!.insertAdjacentHTML('beforebegin', `
+  const shortcut = document.querySelector<HTMLButtonElement>('#upgrades')!
+  shortcut.insertAdjacentHTML('afterend', `
     <button id="open-journal" class="panel" aria-label="${journalResource}" aria-haspopup="dialog"
-      aria-controls="journal" aria-keyshortcuts="J" data-tooltip="${journalResource}" disabled>
+      aria-controls="journal" aria-keyshortcuts="J" data-tooltip="${journalResource}">
       <span>${journalResource}</span>
     </button>`)
   const button = document.querySelector<HTMLButtonElement>('#open-journal')!
+  const balance = shortcut.querySelector('#points')!
+  const demo = document.querySelector<HTMLElement>('#button-demo')!
   const hud = document.querySelector<HTMLElement>('#quest-tracker')!
   const [target, star] = hud.querySelectorAll('button')
   const check = document.querySelector<SVGSVGElement>('#hint .objective-check')!
-  const body = dialog.querySelector<HTMLElement>('#journal-body')!
+  const loading = dialog.querySelector<HTMLElement>('#journal-loading')!
+  const completed = () => owned.has(westernVillageId)
   let lesson: Lesson | undefined
   let tracked: TrackedQuest
   let guide: ((step: Lesson | undefined) => void) | undefined
   let request = 0
 
-  async function open() {
+  function open(initial: 'quests' | 'upgrades') {
     const current = ++request
-    body.textContent = loadingJournal
+    loading.textContent = loadingJournal
     dialog.showModal()
-    const [{ renderJournal }] = await Promise.all([screen(), pause()])
-    if (!dialog.open || request !== current) return
-    track('menu_opened', { menu: 'journal' })
-    finish('openJournal')
-    guide = renderJournal(dialog, army(), { available, completed: completed(), tracked, lesson }, changeStar)
+    function fail(error: Error) {
+      if (current === request) dialog.close()
+      report(error)
+    }
+    void Promise.all([screen(), pause()]).then(([{ renderJournal }]) => {
+      if (!dialog.open || request !== current) return
+      loading.textContent = ''
+      track('menu_opened', { menu: 'journal' })
+      finish('openJournal')
+      const strays = () => map.strays.troops.reduce((n, troop) => n + Number(troop.erased === undefined), 0)
+      guide = renderJournal(dialog, initial, { available, completed: completed(), tracked },
+        { army, prepareTree, stats, settlements: owned.size, strays, changeStar, fail })
+      showStep(lesson)
+    }).catch(fail)
   }
 
-  button.onclick = () => void open().catch(error => {
-    dialog.close()
-    report(error)
-  })
+  button.onclick = () => open('quests')
+  shortcut.onclick = () => open('upgrades')
   dialog.onclose = () => {
     if (dialog.open) return
     guide = undefined
-    body.replaceChildren()
-    finish('closeJournal')
+    if (lesson === 'closeUpgrades' || lesson === 'closeJournal') finish(lesson)
     resume()
   }
 
-  function showStep(step: Lesson | undefined, locked: boolean) {
+  function showPoints(points: number) {
+    balance.textContent = demo.dataset.points = String(points)
+    shortcut.hidden = points === 0
+    shortcut.ariaLabel = shortcut.dataset.tooltip = upgradeLabel(points)
+    showStep(lesson)
+  }
+
+  function showStep(step: Lesson | undefined) {
     lesson = step
-    button.disabled = locked
+    shortcut.toggleAttribute('data-guide', step === 'upgrade' && !shortcut.hidden)
     button.toggleAttribute('data-guide', step === 'openJournal' || step === 'starQuest' || step === 'closeJournal')
-    guide?.(step)
+    guide?.(step === 'upgrade' && shortcut.hidden ? undefined : step)
   }
 
   target.onclick = () => {
     const quest = tracked
     if (!quest) return
-    void worldMap().then(map => {
+    void worldMap().then(() => {
       if (tracked === quest && map.focusQuestTarget()) track('quest_target_focused', { quest })
     }).catch(report)
   }
@@ -84,13 +104,13 @@ export function bindJournal(dialog: HTMLDialogElement, setTarget: WorldMap['setQ
   function showQuest(id: TrackedQuest) {
     tracked = id
     hud.hidden = !id
-    if (!id) return setTarget(undefined)
+    if (!id) return map.setQuestTarget(undefined)
     const quest = campaignQuests(completed()).find(quest => quest.id === id)!
     target.replaceChildren(objective(quest.title, false),
       ...quest.subtasks.map(task => objective(subtaskLabel(task), task.completed)))
     star.ariaLabel = star.dataset.tooltip = untrackQuest(quest.title)
-    setTarget(quest.target.id)
+    map.setQuestTarget(quest.target.id)
   }
 
-  return { showStep, showQuest, prepare: screen, open: () => button.click() }
+  return { showPoints, showStep, showQuest, prepare: screen, open: () => button.click() }
 }

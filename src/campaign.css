@@ -32,20 +32,20 @@ body:has(#campaign:not([hidden])) header {
   line-height: 1;
 }
 body:has(#campaign:not([hidden])) header > h1 { display: none; }
-body:has(#campaign:not([hidden])) header :is(.kingdom, #open-journal, #upgrades) { display: flex; }
+body:has(#campaign:not([hidden])) header :is(#open-journal, #upgrades:not([hidden])) { display: flex; }
 .game-actions { grid-column: 3; gap: 10px; white-space: nowrap; }
 #journal {
-  width: min(940px, 100vw - 24px);
-  height: min(620px, 100dvh - 24px);
+  width: min(1680px, 100vw - 32px);
+  height: calc(100dvh - 32px);
   max-height: none;
 }
 #quest-tracker:not([hidden]) {
   position: absolute;
-  top: calc(100% + 6px);
+  top: 0;
   left: 0;
   display: flex;
   align-items: flex-start;
-  max-width: min(18em, 100% - 88px);
+  max-width: min(18em, 50% - 100px);
   pointer-events: auto;
   color: #fff3ce;
   opacity: .88;
@@ -101,6 +101,7 @@ body { --map-button: 48px; }
 }
 #pause-game svg { width: 64%; filter: drop-shadow(0 2px #181925); }
 #pause-banner {
+  grid-column: 2;
   height: var(--gear-size);
   padding: 0 20px;
   color: #ffcd55;
@@ -120,14 +121,12 @@ body:has(#pause-banner:not([hidden])) > #notification { --notice-top: calc(var(-
   #open-journal span { display: none; }
 }
 @media (max-width: 420px) {
-  #pause-banner { position: absolute; right: 0; top: calc(100% + 12px); }
+  #pause-banner { grid-column: auto; position: absolute; right: 0; top: calc(100% + 12px); }
   .game-actions { grid-column: 2 / 4; }
 }
-.kingdom { gap: 12px; padding: 0 16px; margin-right: auto; }
-.kingdom svg { width: 1.4em; }
-#open-journal, #upgrades { padding: 0 14px; gap: 9px; }
+#open-journal { padding: 0 14px; gap: 9px; }
 .game-actions button:focus-visible { outline: 2px solid #ffda75; outline-offset: 3px; }
-#open-journal::before, #upgrades::before, #button-demo {
+#open-journal::before, [data-demo=openJournal] #button-demo, #upgrades::before, [data-demo=upgrade] #button-demo::before {
   content: '';
   width: 1em;
   height: 1em;
@@ -135,20 +134,33 @@ body:has(#pause-banner:not([hidden])) > #notification { --notice-top: calc(var(-
   background: center / contain no-repeat;
 }
 #open-journal::before, [data-demo=openJournal] #button-demo { background-image: url('./input/journal.svg'); }
-#upgrades::before, [data-demo=upgrade] #button-demo { background-image: url('./input/upgrades.svg'); }
-#points {
-  min-width: 1.1em;
-  border-radius: 3px;
-  background: #ffcd55;
-  text-shadow: none;
-  color: #322335;
+#upgrades, [data-demo=upgrade] #button-demo {
+  align-items: center;
+  gap: .12em;
+  color: #fff1a7;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 3px #391d27;
+  text-shadow: 0 2px #6d3027, 0 0 8px #ff9a19;
 }
+#upgrades {
+  min-width: 2.2em;
+  font-size: 1.2em;
+  background: transparent;
+  border: none;
+}
+#points { min-width: 1em; text-align: left; }
+#upgrades::before, [data-demo=upgrade] #button-demo::before {
+  background-image: url('./input/upgrades.svg');
+  filter: drop-shadow(0 0 4px #ff931a);
+}
+#upgrades:is(:hover, :focus-visible) { color: white; }
+#upgrades:is(:hover, :focus-visible)::before { filter: brightness(1.25) drop-shadow(0 0 6px #ffbf30); }
+@media (prefers-reduced-motion: no-preference) {
+  #upgrades:not(:hover, :focus-visible)::before { animation: point-glow 1s ease-in-out infinite alternate; }
+}
+@keyframes point-glow { to { translate: 0 -3px; filter: drop-shadow(0 0 8px #ffb526) brightness(1.2); } }
 @media (max-width: 850px) {
-  .kingdom { gap: 6px; padding: 0 9px; }
-  #open-journal, #upgrades { gap: 6px; padding: 0 8px; }
-}
-@media (max-width: 360px) {
-  #upgrades { padding-inline: 4px; }
+  #open-journal { gap: 6px; padding: 0 8px; }
 }
 
 @media (max-width: 1250px) {
@@ -160,13 +172,14 @@ body:has(#pause-banner:not([hidden])) > #notification { --notice-top: calc(var(-
   body > #notification { max-width: min(460px, 100vw - 1000px); }
 }
 @media (max-width: 950px) {
+  #quest-tracker:not([hidden]) { top: calc(100% + 6px); max-width: min(18em, 100% - 88px); }
   body:has(#quest-tracker:not([hidden])) > #notification { --notice-top: calc(var(--map-edge) + var(--gear-size) + 80px); }
 }
 body:has(#campaign:not([hidden], .drawing)) :is(#brushes, #game) { display: none; }
-body:has(:is(#journal, #training)[open]) #hint { visibility: hidden; }
+body:has(#journal[open]) #hint { visibility: hidden; }
 body:has(#campaign:not([hidden])) #hint { max-width: calc(100vw - 140px); }
 body:has(#campaign:not([hidden], .drawing)) #hint { bottom: 86px; }
-:is(#home, #closer, #farther, #open-journal, #upgrades):disabled {
+:is(#home, #closer, #farther):disabled {
   opacity: .48;
   cursor: default;
 }
@@ -186,11 +199,6 @@ body:has(#campaign:not([hidden], .drawing)) #hint { bottom: 86px; }
 }
 
 body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
-
-@media (max-width: 700px), (max-height: 480px) {
-  header .kingdom { width: var(--gear-size); flex: none; }
-  .kingdom span, #upgrades::before { display: none; }
-}
 
 @media (pointer: coarse) {
   #fingers::before, #fingers::after {
@@ -231,36 +239,6 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
 @keyframes press { 6%, 21% { translate: 0 2px; color: #211b2b; background: #ffcd55; } 26% { translate: none; } }
 @keyframes drag-map { 0%, 100% { opacity: 0; } 15% { translate: -.65em; opacity: 1; } 75% { translate: .65em; opacity: 1; } }
 @keyframes pinch { 0%, 100% { opacity: 0; } 15% { translate: var(--offset, -.95em); opacity: 1; } 75% { translate: 0; opacity: 1; } }
-
-#kingdom .menu-heading { align-items: center; }
-#kingdom-title { font-size: clamp(30px, 8vw, 46px); }
-.kingdom-now {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin: 18px 0 22px;
-  padding: 14px 0;
-  background: #241d2c;
-  box-shadow: inset 0 2px #191824;
-  border-radius: 4px;
-  text-align: center;
-}
-.kingdom-now div + div { border-left: 2px solid #584243; }
-.kingdom-now strong { display: block; margin-top: 4px; font-size: 1.45em; font-weight: normal; color: #79ffca; overflow-wrap: anywhere; }
-#kingdom section { margin-top: 8px; }
-#kingdom section > * { border-top: 2px solid #584243; }
-#kingdom section :is(summary, div) { display: flex; align-items: center; gap: 9px; }
-#kingdom section > div { display: block; }
-#kingdom section > div > div, #kingdom summary { min-height: 48px; }
-#kingdom section svg { flex: none; width: 1.1em; }
-#kingdom section :is(b, span) { margin-left: auto; overflow-wrap: anywhere; }
-#kingdom summary { cursor: pointer; }
-#kingdom summary::-webkit-details-marker { display: none; }
-#kingdom summary:hover { color: #ffda75; }
-#kingdom summary::after, #kingdom section > div > div::after { content: ''; width: 12px; flex: none; }
-#kingdom summary::after { height: 8px; background: #e7bd82; clip-path: polygon(0 0, 100% 0, 50% 100%); }
-#kingdom details[open] summary::after { transform: rotate(180deg); }
-#kingdom details div { padding: 4px 21px 6px 1.8em; color: #e7bd82; font-size: .9em; text-transform: capitalize; }
-#kingdom p { color: #ffb1a4; font-size: .85em; }
 
 #campaign button { pointer-events: inherit; }
 #scout[hidden], .map-tools[hidden] { display: none; }
@@ -792,7 +770,9 @@ body:has(:is(#wizard-fall, #defeat)[open]) :is(#wizard-range, #wizard-target) { 
 #wizard.guided svg { display: none; }
 
 :is([data-demo=upgrade], [data-demo=openJournal], [data-demo=selectFireball], [data-demo=castFireball]) #demo { width: 2em; }
-:is([data-demo=upgrade], [data-demo=openJournal]) #button-demo { display: block; width: 1.3em; height: 1.3em; }
+[data-demo=openJournal] #button-demo { display: block; width: 1.3em; height: 1.3em; }
+[data-demo=upgrade] #button-demo { display: flex; }
+[data-demo=upgrade] #button-demo::after { content: attr(data-points); }
 :is([data-demo=upgrade], [data-demo=openJournal], [data-demo=selectFireball], [data-demo=castFireball]) #demo img {
   display: block;
   position: absolute;

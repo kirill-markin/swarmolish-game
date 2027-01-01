@@ -244,7 +244,7 @@ let map: WorldMap | undefined
 let field: ReturnType<WorldMap['createBattlefield']> | undefined
 const mapScreen = lazy(text.mapResource, async () => {
   const { bindCampaign, battleAutosave, switchDebugFaction, bindJournal } = await import('./campaign.ts')
-  map = bindCampaign(kingdom.capital, layout, owned, progress.playerColor, () => level, moveCamera, () => stop(), report, completeLesson, send, stats, syncBattlePause, togglePause,
+  map = bindCampaign(kingdom.capital, layout, owned, progress.playerColor, () => level, moveCamera, () => stop(), report, completeLesson, send, stats, togglePause,
     { start, pose: wizardPose, order() {
       resumeForCommand()
       audio.player?.action('order')
@@ -271,13 +271,15 @@ const mapScreen = lazy(text.mapResource, async () => {
     })
     if (current) autosave.observe(current)
   }
-  journal = bindJournal(journalDialog, map.setQuestTarget, worldMap, gameModes[progress.mode].starterVillage,
-    () => army, () => owned.has(westernVillageId), () => {
+  journal = bindJournal(journalDialog, map, worldMap, stats, owned, gameModes[progress.mode].starterVillage,
+    () => armyFor(plans[race], rewards), prepareTree, () => {
       syncBattlePause()
+      field?.suspend()
       return simulation.drain()
     }, resumeView, completeLesson, changeStar, report)
+  journal.showPoints(upgradePoints)
   journal.showQuest(trackedQuest)
-  journal.showStep(controls.step, pending.wizard)
+  journal.showStep(controls.step)
   map.setControls(controls)
   guideHome()
   refreshDebug = setupDebug(map, switchDebugFaction)
@@ -321,7 +323,6 @@ const audio = startAudio({
 })
 const startGround = holdGround()
 let preloadAudio = true
-const kingdomDialog = document.querySelector<HTMLDialogElement>('#kingdom')!
 const phoneNotice = document.querySelector<HTMLDialogElement>('#phone-notice')!
 const fall = document.querySelector<HTMLDialogElement>('#wizard-fall')!
 const defeat = document.querySelector<HTMLDialogElement>('#defeat')!
@@ -407,7 +408,7 @@ const menuScreen = lazy(text.gameResource, async () => {
     })
 })
 const journalDialog = document.querySelector<HTMLDialogElement>('#journal')!
-const training = document.querySelector<HTMLDialogElement>('#training')!
+const training = document.querySelector<HTMLElement>('#training')!
 const picker = document.querySelector<HTMLDialogElement>('#army-picker')!
 const handbook = document.querySelector<HTMLDialogElement>('#handbook')!
 const handbookStatus = document.querySelector<HTMLElement>('#handbook-status')!
@@ -450,7 +451,6 @@ function lessonControls() {
 }
 
 let controls = lessonControls()
-const upgrades = document.querySelector<HTMLButtonElement>('#upgrades')!
 
 const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), tool => {
   aim?.close()
@@ -575,7 +575,7 @@ function finishStep(key: Lesson) {
   if (pending[key]) track('lesson_completed', { lesson: key })
   pending = { ...pending, [key]: false }
   refreshDebug?.()
-  if (controls.step !== key || transition || journalDialog.open || training.open) return updateOnboarding()
+  if (controls.step !== key || transition || journalDialog.open) return updateOnboarding()
   const { attack } = lessonControls()
   if (controls.attack !== attack) {
     stop()
@@ -588,8 +588,7 @@ function finishStep(key: Lesson) {
 
 function clearLessonGuides() {
   hotbar.guide(undefined)
-  upgrades.removeAttribute('data-guide')
-  journal?.showStep(undefined, controls.step === 'wizard' || pending.wizard)
+  journal?.showStep(undefined)
 }
 
 function advanceLesson(time: number) {
@@ -628,9 +627,7 @@ function updateOnboarding() {
   const next = lessonControls()
   if (controls.attack !== next.attack) stop()
   applyControls(next)
-  journal?.showStep(controls.step, pending.wizard)
-  upgrades.disabled = !controls.upgrade
-  if (upgrades.disabled && training.open) training.close()
+  journal?.showStep(controls.step)
   guideHome()
   hotbar.allowErase(!pending.erase || eraserReady)
   if (level) showLesson()
@@ -786,8 +783,8 @@ function away() {
 
 function gamePaused() {
   return !sessionId || wizardHp === 0 || away()
-    || welcoming || phoneNotice.open || kingdomDialog.open || menu.open || confirmation.open
-    || training.open || journalDialog.open || handbook.open
+    || welcoming || phoneNotice.open || menu.open || confirmation.open
+    || journalDialog.open || handbook.open
 }
 
 function worldPaused() {
@@ -821,7 +818,7 @@ function pauseBattle(request: number | undefined, troop?: number, district?: num
   if (!workerPaused) {
     workerPaused = true
     if (current) metrics?.playing(false, away() ? 'background' : !wizardHp ? 'defeat' : welcoming ? 'welcome'
-      : menu.open || training.open || journalDialog.open || picker.open || handbook.open || kingdomDialog.open || openingUpgrades ? 'menu'
+      : menu.open || journalDialog.open || picker.open || handbook.open ? 'menu'
       : resumeRequired ? 'manual' : !playing ? 'overview' : changing ? 'transition' : 'other')
     field?.cancel()
     stop()
@@ -1130,8 +1127,6 @@ function showLesson() {
   metrics?.showLesson(step)
   hotbar.guide(transition ? undefined : guideBack ? army.roster[0]
     : step === 'erase' && selected !== 'eraser' ? 'eraser' : tip.demo === 'selectFireball' ? 'fireball' : undefined)
-  const needsUpgrade = step === 'upgrade' && upgradePoints > 0 || step === 'closeUpgrades'
-  upgrades.toggleAttribute('data-guide', !transition && needsUpgrade)
   hint.dataset.demo = tip.demo ?? step
   if (step === 'zoom') map?.showZoomProgress()
   action.textContent = tip.action
@@ -1272,8 +1267,7 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
 }
 
 function showPoints() {
-  document.querySelector('#points')!.textContent = String(upgradePoints)
-  upgrades.ariaLabel = text.upgradeLabel(upgradePoints)
+  journal?.showPoints(upgradePoints)
   refreshDebug?.()
 }
 
@@ -1403,25 +1397,19 @@ function applyUpgrades(purchased: Rewards, balance: number, milestone: typeof op
   openingMilestone = owned.size >= siegeUnlockCaptures ? openingMilestones.expeditionAvailable : milestone
   upgradePoints = balance
   training.classList.remove('teaching')
-  if (pending.upgrade && purchased.some(r => r.kind === 'spell' && r.id === 'fireball')) finishStep('upgrade')
+  if (pending.upgrade && purchased.some(r => r.kind === 'spell' && r.id === 'fireball')) {
+    finishStep('upgrade')
+    if (controls.step !== 'closeUpgrades' && pending.closeUpgrades) finishStep('closeUpgrades')
+  }
   showPoints()
   changeArmy(race)
 }
 
-let openingUpgrades = false
-async function train() {
-  if (training.open || !level) return
-  const faction = race
-  const [{ showTree, portraits }, starter] = await Promise.all([upgradesScreen(), loadSheet(`${faction}-start`)])
-  try {
-    openingUpgrades = true
-    await pauseForArmy()
-    if (!wizardHp || faction !== race || !controls.upgrade || kingdomDialog.open || menu.open || training.open || journalDialog.open || picker.open || handbook.open) return
-    training.classList.toggle('teaching', pending.upgrade && upgradePoints > 0 && !army.spells.has('fireball'))
+async function prepareTree() {
+  const [{ showTree, portraits }, starter] = await Promise.all([upgradesScreen(), loadSheet(`${race}-start`)])
+  return () => {
+    training.classList.toggle('teaching', pending.upgrade && upgradePoints > 0)
     showTree(race, rewards, upgradePoints, openingMilestone, portraits, starter, notices.add, applyUpgrades, () => controls.step === 'closeUpgrades')
-  } finally {
-    openingUpgrades = false
-    finishArmyChange()
   }
 }
 
@@ -1555,11 +1543,7 @@ function resumeView() {
   syncBattlePause()
   if (!worldPaused() && !picker.open) map?.refresh()
 }
-kingdomDialog.onclose = menu.onclose = confirmation.onclose = picker.onclose = resumeView
-training.onclose = () => {
-  if (!training.open) completeLesson('closeUpgrades')
-  resumeView()
-}
+menu.onclose = confirmation.onclose = picker.onclose = resumeView
 
 function isPhone(userAgent: string): boolean {
   return !/iPad|Tablet/i.test(userAgent) && /iPhone|iPod|Android.*\bMobile\b/i.test(userAgent)
@@ -1572,11 +1556,11 @@ if (storage?.firstVisit && isPhone(navigator.userAgent)) {
 const actions = gear.parentElement!
 const advanced = document.querySelector<HTMLDialogElement>('#advanced')!
 function placeOverlays() {
-  const panel = [handbook, picker, training, journalDialog].find(dialog => dialog.open)
+  const panel = [handbook, picker, journalDialog].find(dialog => dialog.open)
   const host = panel ?? actions
-  if (panel === training || panel === journalDialog) gear.remove()
+  if (panel === journalDialog) gear.remove()
   else if (gear.parentElement !== host) host.append(gear)
-  const top = [confirmation, advanced, menu, kingdomDialog].find(dialog => dialog.open) ?? panel ?? document.body
+  const top = [confirmation, advanced, menu].find(dialog => dialog.open) ?? panel ?? document.body
   if (notification.parentElement !== top) top.append(notification)
   if (quill.parentElement !== top) top.append(quill)
 }
@@ -1588,7 +1572,6 @@ bindBackdropDismiss(handbook)
 if (!('closedBy' in HTMLDialogElement.prototype)) {
   for (const dialog of document.querySelectorAll<HTMLDialogElement>('dialog[closedby="any"]')) bindBackdropDismiss(dialog)
 }
-upgrades.addEventListener('click', () => void train().catch(report))
 
 function control(command: ControlCommand) {
   if (command === 'pause') return togglePause()
@@ -1710,7 +1693,6 @@ function receive(data: SimulationFrame) {
     field!.record(data, checkpointSite?.id)
     field!.present(data)
   } else if (!data.catastrophe && isVictory(data)) capture(site)
-  if (data.changes || data.captures) map?.updateKingdom()
 }
 
 function frameAlpha(time: number): number {

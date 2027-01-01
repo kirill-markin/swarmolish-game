@@ -6,8 +6,7 @@
 }
 #tree-scroll {
   position: relative;
-  height: var(--tree-height);
-  min-height: calc(3 * var(--tool-size) + 2 * var(--tool-gap) + 2 * var(--map-edge));
+  height: 100%;
   padding-inline: var(--tool-inset);
   box-sizing: border-box;
   touch-action: none;
@@ -34,6 +33,7 @@
 }
 @media (max-height: 480px) {
   .tree-view { --tool-size: 34px; --tool-gap: 4px; }
+  .tree-camera { bottom: 8px; }
 }
 @media (max-width: 680px) {
   #tree-scroll { padding-inline: 5px; }

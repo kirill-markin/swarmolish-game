@@ -39,12 +39,12 @@ See the [shared schema](../src/analytics-schema.ts) for allowed properties and v
 | --- | --- |
 | `game_opened` | Session start stamped with page load time. `returning` means a stored campaign was loaded, even just after a reset. `imported` identifies imported campaigns. |
 | `campaign_reset` | A successful reset from Settings or defeat, recorded under the old campaign before reload. The next campaign gets a new ID. |
-| `session_snapshot` | Last observed screen, lesson, settlements owned, upgrade points and whether a quest is tracked. |
+| `session_snapshot` | Last observed screen, lesson, settlements owned, upgrade points and whether a quest is tracked. Quests uses `journal`. Other Journal tabs use their own keys. |
 | `game_ready` | Milliseconds from page load until the battle first accepts input. |
 | `army_drawn` | First observed summon in the session. |
 | `building_destroyed` | First observed building destruction in the session. |
 | `lesson_started` | A tutorial step is shown or already active when sharing begins. Repainting the same hint does not count. |
-| `lesson_timing` | On completion or skip of an observed step, report focused, unrelated menu and idle milliseconds. Upgrade and quest steps allow their own panels. The Bestiary counts as time away from a quest step. |
+| `lesson_timing` | On completion or skip of an observed step, report focused, unrelated menu and idle milliseconds. Upgrade and quest steps each allow their own Journal tab. Other tabs count as time away. |
 | `lesson_skipped` | A pending step is disabled. Skip all counts each pending step, including unseen ones. |
 | `lesson_completed` | A pending tutorial step completes. |
 | `settlement_attempt_started` | A settlement raises the alarm, the opening raid begins or a catastrophe strikes a peaceful site. Resuming an active battle after a pause, camera move or reload keeps the same attempt. |
@@ -58,17 +58,17 @@ See the [shared schema](../src/analytics-schema.ts) for allowed properties and v
 | `troops_erased` | Number of troops removed by the eraser since the last flush, including troops outside settlements. |
 | `camera_activity` | Counts of manual pan and zoom gestures and crossings into overview since the last flush. Excludes automatic flights and coordinates. |
 | `performance_sample` | Frames, elapsed milliseconds and FPS per 30 seconds of play or on pause. V5 includes short intervals, counts gaps strictly over 50 ms and records the longest in rounded milliseconds. |
-| `session_activity` | Additional focused, interface and idle milliseconds. Interface time covers the six tracked menus, including both Journal tabs. |
+| `session_activity` | Additional focused, interface and idle milliseconds. Interface time covers all tracked menus, including every Journal tab. |
 | `play_time` | Additional active milliseconds. Excludes pauses, background time and the paused overview. |
 | `audio_changed` | Committed effects, ambience or music slider change in Settings, including zero percent. Excludes defaults and restored values. |
 | `music_regenerated` | Each accepted Regenerate music action. The event excludes the music and its seed. |
-| `menu_opened` | Settings, kingdom, upgrades, Journal, handbook or army picker opens. |
+| `menu_opened` | Settings, Journal, handbook or army picker opens. The points shortcut opens Journal. The [onboarding report](../reports/onboarding.sql) counts both standalone and tab visits to Upgrades. |
 | `debug_opened` | The shortcut opens the Debug panel. |
 | `debug_closed` | The shortcut or close button hides the panel. |
 | `debug_collapsed` | The user collapses the controls. Initial layout is ignored. |
 | `debug_expanded` | The user expands the controls. Automatic expansion on open is ignored. |
 | `menu_closed` | A tracked dialog closes. Focused milliseconds count the topmost tracked menu only. Sharing enabled mid-menu measures only the remaining time. |
-| `journal_tab_selected` | The player switches between Quests and Bestiary. Excludes the default tab on open. |
+| `journal_tab_selected` | The player switches to Quests, Upgrades, My Kingdom or Bestiary, or enters Upgrades through the points shortcut. Excludes the default Quests tab on open. |
 | `bestiary_category_selected` | The player switches Bestiary categories. Excludes the initial category. |
 | `quest_tracking_changed` | The player stars or unstars a quest. Automatic removal on completion and restoring a save do not count. |
 | `quest_target_focused` | The camera accepts a request from the tracked quest title to focus on its target. The flight can be interrupted. |

@@ -26,6 +26,27 @@ test('focused time excludes background and idle can overlap an open menu across 
   ])
 })
 
+test('the points shortcut opens one Journal and only time in Upgrades counts toward its lesson', () => {
+  const events = []
+  const timer = createActivity(0, true, (...args) => events.push(args))
+  const observe = (now, event_type, properties) => timer.observe(now, { event_type, properties })
+  observe(0, 'lesson_started', { lesson: 'upgrade' })
+  observe(0, 'menu_opened', { menu: 'journal' })
+  observe(0, 'journal_tab_selected', { tab: 'upgrades' })
+  assert.equal(timer.screen(), 'upgrades')
+  observe(1000, 'journal_tab_selected', { tab: 'kingdom' })
+  assert.equal(timer.screen(), 'kingdom')
+  observe(3000, 'journal_tab_selected', { tab: 'upgrades' })
+  observe(4000, 'lesson_completed', { lesson: 'upgrade' })
+  timer.close(5000, 'journal')
+  observe(6000, 'menu_opened', { menu: 'journal' })
+  assert.equal(timer.screen(), 'journal')
+  assert.deepEqual(events, [
+    ['lesson_timing', { lesson: 'upgrade', focusedMs: 4000, otherScreenMs: 2000, idleMs: 0 }],
+    ['menu_closed', { menu: 'journal', focusedMs: 5000 }],
+  ])
+})
+
 test('quest timing separates a Bestiary detour and attributes nested menus only once', () => {
   const events = []
   const timer = createActivity(0, true, (...args) => events.push(args))

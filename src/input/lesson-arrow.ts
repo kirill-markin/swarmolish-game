@@ -56,9 +56,9 @@ export function bindLessonArrow() {
   const resize = new ResizeObserver(position)
   function refresh() {
     resize.disconnect()
-    panel = document.querySelector('dialog[open]:not(#training, #army-picker)') ?? document.querySelector('dialog[open]')
+    panel = document.querySelector('dialog[open]:not(#journal, #army-picker)') ?? document.querySelector('dialog[open]')
     targets = [...document.querySelectorAll<HTMLButtonElement>('button[data-guide]')]
-      .filter(button => button.closest('dialog') === panel)
+      .filter(button => button.closest('dialog') === panel && !button.closest('[role=tabpanel][hidden]'))
     if (!targets.length) {
       arrow.remove()
       return
@@ -70,7 +70,7 @@ export function bindLessonArrow() {
     position()
   }
 
-  new MutationObserver(refresh).observe(document.body, { subtree: true, attributeFilter: ['data-guide', 'open'] })
+  new MutationObserver(refresh).observe(document.body, { subtree: true, attributeFilter: ['data-guide', 'open', 'aria-selected'] })
   window.addEventListener('resize', position)
   document.addEventListener('scroll', position, true)
   document.addEventListener('upgrade-view', position)

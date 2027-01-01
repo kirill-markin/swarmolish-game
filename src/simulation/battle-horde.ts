@@ -865,7 +865,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   }
 
   // Local target handles belong to the old grid. Carry the soldier, then acquire a new target.
-  function arrive(x: number, y: number, soldier: Traveller | { slot: UnitSlot, flying: false, damage?: number }) {
+  function arrive(x: number, y: number, soldier: Traveller | { slot: UnitSlot, flying: false, damage?: number, hurtTicks?: number }) {
     const spec = level.unitSpecs.player[soldier.slot]
     if (!spec || !inRange(x, y)) return false
     const size = spec.body.radius
@@ -877,12 +877,12 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       if (grid.blocker(units, x, y, -1, size, soldier.flying ? 'air' : undefined) >= 0) return false
     }
     const i = enlist(soldier.slot, x, y)
+    if (soldier.hurtTicks && soldier.hurtTicks > 0) hurtUntil.set(i, tick + soldier.hurtTicks)
     if (!('hp' in soldier)) {
       health[i / stride] -= soldier.damage ?? 0
       return true
     }
     health[i / stride] = soldier.hp
-    if (soldier.hurtTicks > 0) hurtUntil.set(i, tick + soldier.hurtTicks)
     shields[i / stride] = soldier.shield
     units[i + 2] = soldier.facing
     if (soldier.flying) airborne.add(i)
@@ -1480,6 +1480,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       const slot = i / stride
       amount = Math.min(amount, specAt(i).body.maxHp - health[slot])
       health[slot] += amount
+      if (amount > 0) hurtUntil.set(i, tick + healthBarTicks)
     } else {
       amount = restoreDefender(target - buildings.length, amount)
     }
@@ -1490,6 +1491,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     const guard = guards[index]
     const restored = Math.min(amount, settlementSpecs[index].body.maxHp - guard.hp, healingBudget[index])
     guard.hp += restored
+    if (restored > 0) guard.hurtUntil = tick + healthBarTicks
     healingBudget[index] -= restored
     return restored
   }
@@ -2412,9 +2414,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     identities.set(troopIds)
     const wounded = []
     for (const [offset, until] of hurtUntil) {
-      const fraction = health[offset / stride] / specAt(offset).body.maxHp
-      if (tick >= until || fraction >= 1) hurtUntil.delete(offset)
-      else wounded.push({ offset, fraction })
+      if (tick >= until) hurtUntil.delete(offset)
+      else wounded.push({ offset, fraction: health[offset / stride] / specAt(offset).body.maxHp })
     }
     let playerPowerIndices: Partial<Record<number, number>> | undefined
     for (const [i, cycle] of mixedPowers) {

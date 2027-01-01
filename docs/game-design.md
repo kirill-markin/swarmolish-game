@@ -358,7 +358,7 @@ Show all [faction icons](../src/faction-icons.ts) when choosing a faction, inclu
 
 ## Wizard and defeat
 
-- Once [wizard movement](brush.md#wizard) unlocks, enemy defenders target the wizard like a light ground unit. Keep his HP bar visible at drawing scale. He slowly regains health outside combat.
+- Once [wizard movement](brush.md#wizard) unlocks, enemy defenders target the wizard like a light ground unit. He slowly regains health outside combat. Hide his [HP bar](rendering.md) at full health.
 - On a lethal hit, use [Phoenix](#wizard-passives) first if available. Otherwise **Second Life** revives the wizard at the chosen capital and reduces it to owned ruins. This sacrifice earns no capture reward and never triggers Divine Conquest. Naming a capital again enables another rescue, with no campaign limit.
 - If neither rescue applies, freeze the battle and save defeat immediately. [Focus on the falling wizard](../src/rendering/defeat.ts) as the world fades to black, then show **You lost** after two seconds. Reloads go straight to the message until **Start over** resets progress and begins the tutorial on a new map.
 

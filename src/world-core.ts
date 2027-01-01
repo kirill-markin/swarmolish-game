@@ -60,7 +60,7 @@ export const vanishTicks = 18
 export const summonTicks = 9
 export const effectTicks = 12
 export const damageTicks = 20
-export const healthBarTicks = Math.round(2500 / stepMs)
+export const healthBarTicks = Math.round(6000 / stepMs)
 export const deflectionTicks = 12
 export const powerImpactTicks = { single: 5, forwardCircle: 6 } as const
 

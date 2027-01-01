@@ -2744,6 +2744,49 @@ test('damage clears adjacent bars and the training meter stays above building HP
   assert.ok(helmet[1] + helmet[5] < top)
 })
 
+test('a damaged building keeps its bar after a fully healed defender loses theirs', () => {
+  const buildings = [-100, 0, 100].map(x => ({ x, y: 0, kind: 'hut', maxHp: 100 }))
+  const guards = [unit.infantry, unit.medic].map((id, i) => ({ x: i * 26, y: 50, creature: settlementUnit('humans', id) }))
+  const level = { ...hutBattle(), buildings, guards, terrain: undefined }
+  const sites = projectSites(level, { cx: 200, cy: 100 })
+  const battle = createHorde(level, 1, unitCatalogs.humans)
+  const saved = battle.save()
+  saved.guards.slots[0].hp--
+  saved.hp[1] = 50
+  saved.hp[2] = 0
+  battle.restore(saved)
+  function visible() {
+    const bars = []
+    drawHealth(battle.snapshot(), sites, guards, bars, undefined, 1)
+    return bars.map(({ kind, fraction }) => [kind, fraction])
+  }
+  assert.deepEqual(visible(), [['building', .5]])
+  for (let i = 0; i < healthBarTicks && !battle.snapshot().unitHeals.length; i++) battle.advance()
+  assert.deepEqual(visible(), [['building', .5], ['unit', 1]])
+  for (let i = 0; i < healthBarTicks; i++) battle.advance()
+  assert.deepEqual(visible(), [['building', .5]])
+})
+
+test('each medic heal keeps the troop HP bar visible for six seconds, even at full health', () => {
+  const level = { ...hutBattle(), terrain: undefined, buildings: [{ x: 0, y: 0, kind: 'hut', maxHp: 1000 }] }
+  const battle = createHorde(level, 1, unitCatalogs.humans)
+  const damage = unitCatalogs.humans.bySlot.get(unit.medic).powers[0].amount + 1
+  assert.ok(battle.arrive(50, 0, { slot: unit.infantry, damage, flying: false }))
+  assert.ok(battle.arrive(68, 0, { slot: unit.medic, flying: false }))
+  const maxHp = battle.snapshot().unitSpecs.player[unit.infantry].body.maxHp
+  const fractions = []
+  for (let i = 0; i < 120 && fractions.length < 2; i++) {
+    battle.advance()
+    const frame = battle.snapshot()
+    if (frame.unitHeals.some(heal => heal.tick === frame.tick)) fractions.push(frame.wounded?.[0].fraction)
+  }
+  assert.deepEqual(fractions, [(maxHp - 1) / maxHp, 1])
+  for (let i = 1; i < Math.round(6000 / stepMs); i++) battle.advance()
+  assert.deepEqual(battle.snapshot().wounded, [{ offset: 0, fraction: 1 }])
+  battle.advance()
+  assert.equal(battle.snapshot().wounded, undefined)
+})
+
 test('the opening raid tracks recent HP loss through troop removals and lets wounded survivors hide their bars', () => {
   const { battle } = openingRaid()
   const initial = battle.snapshot()

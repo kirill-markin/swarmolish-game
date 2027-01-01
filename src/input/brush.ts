@@ -3,8 +3,7 @@ import { recall } from '../locale/en/tools.ts'
 import { eraserRadius, projection, type Brush, type Point, type Tool, type View } from '../world.ts'
 
 export type BrushCommand = Brush | { type: 'select', tool: Tool } | { type: 'stop' } | { type: 'end' }
-export type SiteInspection = { district?: number, site?: number }
-export type DefensePreview = SiteInspection & { action: string, reserve?: number }
+export type DefensePreview = { district?: number, action: string, reserve?: number }
 export type BrushPreview = string | DefensePreview
 
 export function brushAction(hint: BrushPreview) {

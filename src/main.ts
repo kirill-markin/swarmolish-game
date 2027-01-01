@@ -36,7 +36,7 @@ import { ground } from './content/ground.ts'
 import { firstBattle, openingSize, worldVersion } from './generation/opening-level.ts'
 import { obstruction } from './terrain.ts'
 import { measureBrush } from './brush-metrics.ts'
-import { bindBrush, brushAction, type BrushCommand, type BrushPreview, type SiteInspection } from './input/brush.ts'
+import { bindBrush, brushAction, type BrushCommand, type BrushPreview } from './input/brush.ts'
 import { startAudio } from './audio-start.ts'
 import { groundCenter, obstacleRow } from './rendering/landscape-layout.ts'
 import { holdGround } from './rendering/grounds.ts'
@@ -703,7 +703,6 @@ let battleUi: Awaited<ReturnType<typeof laterBattleUi>> | undefined
 let received = 0
 let drawn = false
 let handbookRequest = 0
-let handbookSite: SiteInspection | undefined
 let answerHandbook: ((snapshot: GameSnapshot) => void) | undefined
 // A restored checkpoint may be off screen or paused at settlement-icon scale.
 let drawingScale = storage?.firstVisit ?? true
@@ -996,7 +995,6 @@ function openHandbook(subject: HandbookSubject, district?: number) {
   if (!current || worldPaused()) return
   const battle = sessionId
   const request = ++handbookRequest
-  handbookSite = subject.kind === 'site' ? { district, site: subject.index } : undefined
   handbookEntry.replaceChildren()
   handbookStatus.textContent = text.loadingEntry
   const answer = new Promise<GameSnapshot>(resolve => { answerHandbook = resolve })
@@ -2044,12 +2042,10 @@ function drawBattle(time: number, pose?: WizardPose) {
     if (snapshot.neighbors) map!.showBattles(site.id, snapshot.neighbors)
     const alpha = disasterView ? 0 : wizardHp ? frameAlpha(time) : 1
     const country = countryVisible || wizardVisible ? { origin: site, troops: troops ?? [], wizard: wizardVisible ? pose : undefined } : undefined
-    const inspection = !wizardHp || snapshot.background ? undefined : handbook.open ? handbookSite : hoveredDefense()
     scene.draw(view, prior ?? snapshot, snapshot, alpha, time, {
       district: site.id, idleSince, outer: map?.approachColumns, density: map?.density, atlasTerrain: map?.atlasTerrain,
-      hoveredSite: inspection?.district === undefined || inspection.district === site.id ? inspection?.site : undefined,
       screen: campaign.hidden ? undefined : screenView, country,
-      neighbors: () => field?.draw(site, view, prior, snapshot, alpha, time, idleSince, inspection),
+      neighbors: () => field?.draw(site, view, prior, snapshot, alpha, time, idleSince),
     })
     if (!snapshot.background) map?.ranges?.draw(site, level, snapshot, field?.districts)
     if (!drawn) {

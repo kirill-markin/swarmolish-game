@@ -15,7 +15,7 @@ export type Region = {
   add: { id: number, level: BattleInput, field?: BattleGround, captured: boolean }[]
 }
 
-export type IdleTroop = Point & { id: number, damage?: number, slot: Exclude<Tool, 'eraser'> }
+export type IdleTroop = Point & { id: number, damage?: number, hurtUntil?: number, slot: Exclude<Tool, 'eraser'> }
 
 export type GameCommand = Region | StrokeSample | { type: 'cast', spell: Spell, target: Point, end?: Point } | { type: 'select', tool: Tool }
   | { type: 'presence', field?: import('../town-presence.ts').PresenceField }

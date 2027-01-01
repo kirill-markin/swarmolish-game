@@ -210,7 +210,7 @@ export type GameSnapshot = Snapshot & {
   magic?: readonly MagicEffect[]
   // Absolute coordinates, timed against summonTick even with no visible settlement.
   worldMagic?: readonly MagicEffect[]
-  countryHits?: (Point & { radius: number } & (
+  countryHits?: (Point & { radius: number, tick: number } & (
     | { kind: 'healing', amount: number }
     | { kind: 'fireball', damage: number, knockback: number }
   ))[]

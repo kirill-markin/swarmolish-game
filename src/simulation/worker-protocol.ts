@@ -8,6 +8,8 @@ export type Region = {
   type: 'region'
   revision: number
   sessionId: number
+  // The leading sites need render snapshots. Remaining sites only simulate.
+  visible?: number
   sites: (Point & { id: number })[]
   add: { id: number, level: BattleInput, field?: BattleGround, captured: boolean }[]
 }

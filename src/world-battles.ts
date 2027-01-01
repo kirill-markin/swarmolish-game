@@ -1,3 +1,4 @@
+import { engagementRadius } from './simulation/engagement.ts'
 import type { Kingdom, Location } from './generation/campaign.ts'
 import type { SiteInspection } from './input/brush.ts'
 import type { createStrays } from './rendering/strays.ts'
@@ -6,11 +7,14 @@ import { loadSheet, loadUnits, type UnitSheet } from './rendering/sheets.ts'
 import { resolveBattleInput } from './simulation/battle-input.ts'
 import type { GameCommand } from './simulation/worker-save.ts'
 import type { Region } from './simulation/worker-protocol.ts'
+import { districtActivity } from './district-activity.ts'
+import { spellStats, type Spell } from './content/spells.ts'
 import type { armyFor } from './progression.ts'
 import { isVictory, projection, pursuitRadius, type Brush, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
 
 type Scene = ReturnType<typeof createScene>
-type District = { site: Location, level: Level, ground: Level, scenery: ImageBitmap }
+type Battle = { site: Location, level: Level, ground: Level }
+type District = Battle & { scenery: ImageBitmap }
 type Sample = { point: Brush, tool: Tool, id: number | undefined, results?: MessagePort[] }
 type Options = {
   world: Kingdom
@@ -18,6 +22,7 @@ type Options = {
   strays: ReturnType<typeof createStrays>
   owned: ReadonlyMap<number, Location>
   restoredLayouts: ReadonlyMap<number, Level>
+  restoredMagic?: GameSnapshot['worldMagic']
   source: (site: Location) => Promise<Level>
   prepare: () => Promise<void>
   send: (cmd: GameCommand) => void
@@ -32,23 +37,42 @@ export function districtFrame(snapshot: GameSnapshot | undefined, id: number) {
   return snapshot?.district === id ? snapshot : snapshot?.neighbors?.find(d => d.id === id)?.frame
 }
 
-export function createBattlefield({ world, scene, strays, owned, restoredLayouts, source, prepare, send, tool, report, changed, capture, checkpoint }: Options) {
+export function createBattlefield({ world, scene, strays, owned, restoredLayouts, restoredMagic, source, prepare, send, tool, report, changed, capture, checkpoint }: Options) {
   const districts = new Map<number, District>()
   const pending = new Set<number>()
   const staged = new Map<number, Level>()
   const sheets = new Map<Level['race'], { scenery: ImageBitmap, units: UnitSheet } | undefined>()
-  const inFlight = new Map<number, District[]>()
+  const inFlight = new Map<number, Battle[]>()
   let deferred = false
   const failed = new Set<number>()
   const failedSheets = new Set<Level['race']>()
   const layers = new Map<number, ReturnType<Scene['district']>>()
   let wanted: Location[] = []
-  let active: District[] = []
+  let active: Battle[] = []
+  let visible = 0
+  let watching = false
+  let activity: ReturnType<typeof districtActivity> | undefined
+  let center: Point | undefined
+  let captureCount = -1
+  let strayVersion = -1
+  let fighting: number[] = []
+  let reserves: number[] = []
+  let aroundFights = new Set<Location>()
+  let patrols = new Set<Location>()
+  const aroundWizard = new Set<Location>()
+  const aroundTroops = new Set<Location>()
+  const recent = new Map<Location, number>()
+  let tick = 0
+  let checkTroopsAt = 0
+  let background = new Set<Location>()
+  const hidden = new Map<number, Battle>()
+  const preparing = new Map<number, Promise<Battle>>()
   let session = 0
   let revision = 0
   let generation = 0
   let equipped: ReturnType<typeof armyFor>
   let connected = false
+  let starting = false
   let checkIdleAt = 0
   let queue: Sample[] = []
   let held: Sample | undefined
@@ -197,20 +221,29 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
       field: ground !== level ? { width, height, terrain: movement } : undefined }
   }
 
-  function sync() {
-    const ready = wanted.flatMap(site => districts.get(site.id) ?? [])
+  function sync(immediate = false) {
+    const ready: Battle[] = wanted.flatMap(site => districts.get(site.id) ?? [])
     // Camera priority can change every frame. Only the focus changes simulation order.
     const focus = ready[0]
-    ready.sort((a, b) => Number(b === focus) - Number(a === focus) || order.get(a.site.id)! - order.get(b.site.id)!)
+    const showing = ready.length
+    const visibleSites = new Set(ready.map(d => d.site.id))
+    for (const site of background) {
+      const battle = districts.get(site.id) ?? hidden.get(site.id)
+      if (battle && !visibleSites.has(site.id)) ready.push(battle)
+    }
+    ready.sort((a, b) => Number(b === focus) - Number(a === focus)
+      || Number(visibleSites.has(b.site.id)) - Number(visibleSites.has(a.site.id))
+      || order.get(a.site.id)! - order.get(b.site.id)!)
     deferred = false
     // Spells need the world clock even in open country or while the first sheets load.
-    const startInCountry = !connected && equipped?.spells.size
-    if (!startInCountry && ready.length === active.length && ready.every((d, i) => d === active[i])) {
+    const startInCountry = !connected && (immediate || equipped?.spells.size)
+    if (!startInCountry && showing === visible && ready.length === active.length && ready.every((d, i) => d === active[i])) {
       if (queue.length) flush()
       return
     }
     // The worker can have three snapshots outstanding. Coalesce newer views until one returns.
-    if (inFlight.size >= 3) {
+    // A cast must follow its region update in the worker queue.
+    if (!immediate && inFlight.size >= 3) {
       deferred = true
       trim()
       return
@@ -222,9 +255,10 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
     }
     inFlight.set(++revision, active)
     active = ready
+    visible = showing
     const sites = ready.map(({ site: { id, x, y } }) => ({ id, x, y }))
     if (add.length) checkIdleAt = 0
-    send({ type: 'region', sites, add, sessionId: session, revision })
+    send({ type: 'region', sites, add, sessionId: session, revision, visible })
     connected = true
     changed()
     flush()
@@ -262,7 +296,8 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
     const started = generation
     pending.add(id)
     try {
-      const level = staged.get(id) ?? (await Promise.all([source(site), prepare()]))[0]
+      const ready = hidden.get(id)
+      const level = ready?.level ?? staged.get(id) ?? (await Promise.all([source(site), prepare()]))[0]
       if (generation !== started || !wanted.includes(site)) return
       if (failedSheets.has(level.race)) {
         failed.add(id)
@@ -275,13 +310,14 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
         return
       }
       staged.delete(id)
-      const field = owned.has(id) && !level.town ? undefined : await world.approach(site, level)
+      const field = ready?.ground ?? (owned.has(id) && !level.town ? undefined : await world.approach(site, level))
       const { scenery, units } = art
       while (wanted.includes(site)) {
         await new Promise(requestAnimationFrame)
         if (generation !== started || !wanted.includes(site)) return
         if (!scene.prepareSheet(scenery) || !scene.prepareUnits(units)) continue
         scene.setUnits(units)
+        hidden.delete(id)
         districts.set(id, { site, level, ground: field ? { ...level, ...field } : level, scenery })
         sync()
         break
@@ -294,6 +330,31 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
       pending.delete(id)
       schedule()
     }
+  }
+
+  // A spell or a marching wizard can reach a district before its artwork is needed.
+  async function prepareHidden(site: Location) {
+    const { id } = site
+    const ready = districts.get(id) ?? hidden.get(id)
+    if (ready) return ready
+    const started = generation
+    const [level] = await Promise.all([source(site), prepare()])
+    if (started !== generation) return { site, level, ground: level }
+    const field = owned.has(id) && !level.town ? undefined : await world.approach(site, level)
+    const battle = { site, level, ground: field ? { ...level, ...field } : level }
+    if (started === generation && background.has(site) && !districts.has(id)) hidden.set(id, battle)
+    return battle
+  }
+
+  function requestBattle(site: Location) {
+    const { id } = site
+    const pending = preparing.get(id)
+    if (pending) return pending
+    const request = prepareHidden(site).finally(() => {
+      if (preparing.get(id) === request) preparing.delete(id)
+    })
+    preparing.set(id, request)
+    return request
   }
 
   function schedule() {
@@ -311,10 +372,26 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
       if (pending.size >= 2) break
       loadNext(site)
     }
+    for (const site of background) {
+      if (pending.size + preparing.size >= 2) break
+      const { id } = site
+      if (districts.has(id) || hidden.has(id) || pending.has(id) || preparing.has(id) || failed.has(id)) continue
+      void requestBattle(site).then(() => {
+        if (watching && background.has(site)) sync()
+      }, error => {
+        failed.add(id)
+        report(error)
+      }).finally(schedule)
+    }
   }
 
   function suspend() {
     cancel()
+    watching = false
+    background.clear()
+    center = undefined
+    captureCount = strayVersion = -1
+    checkTroopsAt = 0
     wanted = []
     staged.clear()
     deferred = false
@@ -323,6 +400,7 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
   function disconnect() {
     suspend()
     active = []
+    visible = 0
     inFlight.clear()
     connected = false
     workerTool = undefined
@@ -331,6 +409,9 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
 
   function detachRegion() {
     generation++
+    preparing.clear()
+    hidden.clear()
+    recent.clear()
     suspend()
     sync()
     layers.clear()
@@ -345,7 +426,82 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
     send({ type: 'rebuild', entry, origin: { x: site.x, y: site.y }, sessionId: session, landing, troops: strays.nearTown(site, level) })
   }
 
-  function move(sites: Location[], sessionId: number, army: ReturnType<typeof armyFor>) {
+  function updateActivity() {
+    if (captureCount !== owned.size) {
+      patrols = activity!.garrisons()
+      captureCount = owned.size
+      aroundFights = activity!.combat(fighting, reserves)
+      strayVersion = -1
+    }
+    if (strayVersion !== strays.areaRevision && tick >= checkTroopsAt) {
+      checkTroopsAt = tick + 15
+      strayVersion = strays.areaRevision
+      aroundTroops.clear()
+      for (const { point, margin } of strays.areas()) activity!.around(point, margin + engagementRadius, aroundTroops, true)
+    }
+    const next = new Set([...aroundWizard, ...aroundFights, ...aroundTroops, ...patrols, ...recent.keys()])
+    for (const [id, battle] of hidden) if (!next.has(battle.site)) hidden.delete(id)
+    background = next
+  }
+
+  function trackWizard(point: Point) {
+    if (center && Math.abs(center.x - point.x) < 64 && Math.abs(center.y - point.y) < 64) return false
+    center = { ...point }
+    aroundWizard.clear()
+    activity!.around(point, 512, aroundWizard)
+    return true
+  }
+
+  function follow(point: Point) {
+    if (!watching || !trackWizard(point)) return
+    updateActivity()
+    sync()
+    schedule()
+  }
+
+  function observe(data: GameSnapshot) {
+    if (data.summonTick !== undefined) tick = data.summonTick
+    if (data.fighting) fighting = data.fighting
+    if (data.reserves) reserves = data.reserves
+    if (!watching) return
+    if (data.fighting || data.reserves) aroundFights = activity!.combat(fighting, reserves)
+    let expired = false
+    for (const [site, until] of recent) {
+      if (tick < until) continue
+      recent.delete(site)
+      expired = true
+    }
+    if (!expired && !data.fighting && !data.reserves && owned.size === captureCount && (strayVersion === strays.areaRevision || tick < checkTroopsAt)) return
+    updateActivity()
+    sync()
+    schedule()
+  }
+
+  function spellSites(target: Point, end: Point | undefined, radius: number) {
+    const affected = new Set<Location>()
+    const point = end ? { x: (target.x + end.x) / 2, y: (target.y + end.y) / 2 } : target
+    const reach = end ? Math.max(Math.abs(end.x - target.x), Math.abs(end.y - target.y)) / 2 : 0
+    activity!.around(point, reach + radius + pursuitRadius, affected)
+    return affected
+  }
+
+  async function prepareCast(target: Point, end: Point | undefined, spell: Spell) {
+    if (!watching) return true
+    const current = session, started = generation
+    const { radius, split } = spellStats(spell, equipped.upgrades)
+    const affected = spellSites(target, end, Math.max(96, split ? radius * 2 : radius))
+    const prepared = await Promise.all([...affected].map(requestBattle))
+    if (!watching || current !== session || started !== generation) return false
+    for (const battle of prepared) {
+      recent.set(battle.site, tick + 60)
+      if (!districts.has(battle.site.id)) hidden.set(battle.site.id, battle)
+    }
+    updateActivity()
+    sync(true)
+    return true
+  }
+
+  function move(sites: Location[], sessionId: number, army: ReturnType<typeof armyFor>, wizard?: Point) {
     if (session !== sessionId) {
       disconnect()
       session = sessionId
@@ -356,6 +512,21 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
       failed.clear()
       failedSheets.clear()
     }
+    if (wizard) {
+      activity ??= districtActivity(world, owned)
+      watching = true
+      // Local spell projections are derived, never saved inside individual districts.
+      for (const effect of restoredMagic ?? []) {
+        if (effect.until <= tick) continue
+        for (const site of spellSites(effect, effect.end, effect.radius)) {
+          recent.set(site, Math.max(recent.get(site) ?? 0, effect.until))
+        }
+      }
+      restoredMagic = undefined
+      for (const site of wanted) if (!sites.includes(site) && districts.has(site.id)) recent.set(site, tick + 60)
+      trackWizard(wizard)
+      updateActivity()
+    }
     wanted = sites
     if (staged.size || queue.length || held) {
       const ids = new Set(sites.map(site => site.id))
@@ -364,6 +535,13 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
     }
     sync()
     schedule()
+    // Outside every district the wizard still needs the worker clock, even without spells.
+    if (watching && !connected && !starting && !wanted.length && !background.size) {
+      starting = true
+      void prepare().then(() => {
+        if (watching && !connected) sync(true)
+      }).catch(report).finally(() => { starting = false })
+    }
   }
 
   function record(data: GameSnapshot, saved: number | undefined) {
@@ -372,7 +550,7 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
       id = active.find(({ site }) => !owned.has(site.id) && !data.captures!.includes(site.id)
         && districtFrame(data, site.id)?.count)?.site.id
     }
-    const target = id === undefined ? undefined : districts.get(id)
+    const target = id === undefined ? undefined : districts.get(id) ?? hidden.get(id)
     if (target && saved !== id && !owned.has(target.site.id) && !data.captures?.includes(target.site.id)) {
       checkpoint(target.site, target.level)
     }
@@ -381,7 +559,7 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
   }
 
   function present(data: GameSnapshot) {
-    if (data.district !== undefined && data.summonTick !== undefined && data.summonTick >= checkIdleAt) {
+    if (active.length && data.summonTick !== undefined && data.summonTick >= checkIdleAt) {
       checkIdleAt = data.summonTick + 15
       const enemies = active.filter(d => !owned.has(d.site.id))
       if (enemies.length) strays.regroup(({ x, y }, margin) => enemies.some(({ site, ground }) =>
@@ -412,6 +590,6 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
     }
   }
 
-  return { move, suspend, disconnect, detachRegion, rebuild, draw, nearest, sample, select, afterBrush, endStroke, cancelStroke, cancel, record, present, districts, byId, frame: districtFrame,
+  return { move, follow, observe, prepareCast, suspend, disconnect, detachRegion, rebuild, draw, nearest, sample, select, afterBrush, endStroke, cancelStroke, cancel, record, present, districts, byId, frame: districtFrame,
     get connected() { return connected || wanted.length > 0 } }
 }

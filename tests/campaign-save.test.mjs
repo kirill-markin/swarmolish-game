@@ -330,6 +330,25 @@ test('hotbar keeps swaps and cleared slots across reload, including both recall 
   assert.equal(assign(replaced, 'eraser', e)[q], undefined)
 })
 
+test('Kingdom casts fill spare shortcuts and preserve existing assignments and explicit removals', () => {
+  const { campaign } = campaignCodec.decode(midgame)
+  const before = armyFor(campaign.rewards)
+  const original = restoreSlots(before)
+  const bindings = saveBindings(before, original)
+  const casts = ['raiseSettlement', 'transfiguration', 'teleport', 'capital', 'alliance', 'divineConquest']
+  const rewards = [...campaign.rewards, ...casts.map(learn), learn('returnHome'), learn('secondLife')]
+  const army = armyFor(rewards)
+  const slots = restoreSlots(army, bindings)
+  assert.ok(casts.every(id => slots.includes(id)))
+  assert.ok(original.every((id, i) => id === undefined || slots[i] === id))
+  assert.ok(!slots.includes('returnHome') && !slots.includes('secondLife'))
+  const moved = assign(assign(slots, 'teleport', 0), 'capital', undefined)
+  const { campaign: loaded } = reopen(campaignCodec.encode({ ...campaign, rewards, hotbar: saveBindings(army, moved) }), campaignCodec)
+  assert.equal(loaded.hotbar[abilityIds.teleport], 0)
+  assert.equal(loaded.hotbar[abilityIds.capital], -1)
+  assert.deepEqual(restoreSlots(armyFor(loaded.rewards), loaded.hotbar), moved)
+})
+
 test('new spells prefer free letter keys, honor earlier assignments and never overwrite a full bar', () => {
   const initial = armyFor([impReward])
   const q = shortcuts.indexOf('Q')

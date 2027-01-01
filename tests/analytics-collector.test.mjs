@@ -220,7 +220,7 @@ test('Debug signals and later gameplay persist independently of test mode alongs
   }))
   for (const invalid of [
     { ...legacy, event_type: 'debug_opened' }, { ...legacy, is_debug: false },
-    { ...legacy, schema_version: 6 }, { ...batch[0], schema_version: 12 },
+    { ...legacy, schema_version: 6 }, { ...batch[0], schema_version: 9999 },
     { ...batch[1], is_debug: 1 }, { ...batch[1], properties: { key: 'D' } },
   ]) assert.equal((await post([legacy, invalid])).status, 400)
   assert.equal(db.prepare('SELECT count(*) AS n FROM events').get().n, 0)
@@ -450,4 +450,31 @@ test('v11 groups diagnostics and stores only validated script positions from the
   assert.equal((await post({ ...base, schema_version: 10, properties })).status, 400)
   assert.equal((await post({ ...base, properties })).status, 204)
   assert.deepEqual(JSON.parse(db.prepare('SELECT properties FROM player_events').get().properties), properties)
+})
+
+test('v12 distinguishes Kingdom targeting and dialogs from casts and keeps overview pauses historical', async t => {
+  const { db, env } = collector(t, 7)
+  const headers = { origin: website, 'CF-Connecting-IP': '192.0.2.1' }
+  const post = events => archive.fetch(new Request(endpoint, { method: 'POST', headers, body: JSON.stringify(events) }), env)
+  const base = {
+    schema_version: 12, collection_mode: 'explicit', occurred_at: Date.now(), is_test: false, is_debug: false,
+    player_id: crypto.randomUUID(), session_id: crypto.randomUUID(), campaign_id: crypto.randomUUID(),
+    platform: 'website', game_version: 'abc123456789', device: 'desktop', source: 'direct',
+  }
+  const batch = [
+    ['game_opened', { returning: true, imported: false, campaign: '', medium: '', content: '' }],
+    ['tool_selected', { tool: 'raiseSettlement', via: 'journal' }],
+    ['game_paused', { reason: 'menu' }],
+    ['menu_opened', { menu: 'kingdomCast' }],
+    ['session_snapshot', { screen: 'kingdomCast', lesson: 'none', owned: 1, points: 2, questTracked: false, lastAction: 'menu_opened' }],
+    ['menu_closed', { menu: 'kingdomCast', focusedMs: 1250 }],
+  ].map(([event_type, properties], i) => ({ ...base, event_type, properties, event_seq: i + 1, event_id: crypto.randomUUID() }))
+  const paused = { ...batch[2], event_id: crypto.randomUUID(), event_seq: 7, properties: { reason: 'overview' } }
+  assert.equal((await post([paused])).status, 400)
+  for (const event of [batch[1], ...batch.slice(3)]) assert.equal((await post([{ ...event, schema_version: 11 }])).status, 400)
+  assert.equal((await post([...batch, { ...paused, schema_version: 11 }])).status, 204)
+  const rows = db.prepare(reportQuery(['gameplay']).sql).all()
+  assert.equal(rows.find(r => r.kind === 'raiseSettlement').via, 'journal')
+  assert.equal(rows.find(r => r.kind === 'kingdomCast' && r.event_type === 'menu_closed').avg_menu_focused_seconds, 1.3)
+  assert.equal(rows.some(r => r.event_type === 'kingdom_action'), false)
 })

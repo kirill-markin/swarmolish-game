@@ -70,7 +70,7 @@ export function indexPresence(field: PresenceField) {
 
 // The planner supplies the exact dashed map perimeter. Test only edges in the
 // current horizontal strip and reuse the answer for cells clear of a boundary.
-function indexLand(edges: Int32Array) {
+export function indexLand(edges: Int32Array) {
   const step = worldStep / 2
   const rows = new Map<number, number[]>()
   for (let i = 0; i < edges.length; i += 4) {

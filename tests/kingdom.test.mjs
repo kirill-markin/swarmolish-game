@@ -5,6 +5,7 @@ import { armySlot, unit } from '../src/content/units.ts'
 import { townCapacity } from '../src/generation/town.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { armyFor, impReward } from '../src/progression.ts'
+import { townOffer, townPreview } from '../src/town-offer.ts'
 import { createArmyHorde } from '../src/simulation/horde.ts'
 import {
   conquestPoints, conversionTicks, kingdomAction, kingdomBlock, kingdomBonuses, kingdomHealth, kingdomLimit, updateTown,
@@ -96,9 +97,14 @@ test('the wizard can rebuild, ally, convert and relocate a capital from afar whi
     races: ['humans', 'demons'], nearby: new Set(), capacity: 16, originalLevel: 11,
   }
   const raise = { kind: 'raise', id: 2, race: 'humans' }
+  assert.deepEqual(townOffer('raiseSettlement', state, 2).actions, [raise, { ...raise, race: 'demons' }])
+  assert.equal(townPreview('teleport', state, 2).valid, false)
   const village = kingdomAction(raise, state).town
   assert.equal(village.level, 5)
   state.towns = [village]
+  assert.deepEqual(townOffer('raiseSettlement', state, 2).actions, [raise])
+  assert.deepEqual(townOffer('alliance', state, 2).actions, [{ kind: 'ally', id: 2, race: 'demons' }])
+  assert.equal(townPreview('raiseSettlement', { ...state, points: 1 }, 2).valid, false)
   const city = kingdomAction(raise, state)
   assert.equal(city.town.level, 16)
   assert.equal(city.cost, 2)

@@ -12,7 +12,8 @@ import { deployed } from './battle-counts.ts'
 import { siteFootprint, siteSpec, stepMs, type GameSnapshot, type Level, type Point } from './world.ts'
 
 export { settlementMoat }
-export { spellDetails, spellStatus, isLegendary } from './input/spells.ts'
+export { spellDetails, spellStatus, kingdomStatus, isLegendary } from './input/spells.ts'
+export { aimKingdom } from './input/kingdom-aim.ts'
 export { aimSpell } from './input/spell-aim.ts'
 export { uploadFoundations, propProfile, basaltProfile, sailProfile } from './rendering/foundations.ts'
 export { createDefenses } from './rendering/defenses.ts'

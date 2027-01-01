@@ -9,6 +9,8 @@ export const homeLabel = 'Return home'
 export const zoomOutLabel = 'Zoom out'
 export const zoomInLabel = 'Zoom in'
 export const showWizard = 'Center on your wizard'
+export const battleInProgress = 'Battle in progress'
+export const wizardUnderAttack = 'Your wizard is under attack!'
 
 export function mapLevel(level: number, capacity?: number) {
   return capacity === undefined ? formatNumber(level) : formatNumber(level) + '/' + formatNumber(capacity)
@@ -20,7 +22,7 @@ export function settlementLabel(site: Location, kind: Location['kind'] | 'Cleari
   const rating = level === undefined ? '' : ' · Level ' + formatNumber(level)
   const potential = capacity === undefined ? '' : ' · Build up to level ' + formatNumber(capacity)
   const race = ruins ? '' : ' · ' + raceName(site.town?.race ?? site.race)
-  const state = taken ? 'Manage in My Kingdom' : 'Zoom in to draw troops'
+  const state = taken ? 'View in My Kingdom' : 'Zoom in to draw troops'
   return title + rating + potential + race + ' · ' + biomeFor(site.biome).name + ' · ' + state
 }
 

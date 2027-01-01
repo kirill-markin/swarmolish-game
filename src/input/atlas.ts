@@ -140,11 +140,6 @@ function projectedBounds(site: Point, level: Pick<Level, 'width' | 'height'>): A
 }
 
 const closestIconZoom = .223
-const widestBattleZoom = .224
-
-export function battleResumeView(view: AtlasView): AtlasView {
-  return atDrawingScale(view.zoom) ? view : { ...view, zoom: widestBattleZoom }
-}
 
 export function homeView(wizard: Point): AtlasView {
   return { x: wizard.x, y: wizard.y * projection, zoom: closestIconZoom }

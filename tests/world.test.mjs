@@ -49,7 +49,7 @@ import { generateLevel } from '../src/generation/level.ts'
 import { applyTown, approachGround, atlasDistricts, atlasNetworks, cacheDistricts, districtDifficulty, openCountryGround, worldDistrict } from '../src/generation/world-settlements.ts'
 import { townCapacity } from '../src/generation/town.ts'
 import { savedCamera } from '../src/input/camera-save.ts'
-import { atDrawingScale, atlasWindow, battleResumeView, battleView, battleWindow, constrainView, defeatView, districtView, homeView, inBattleReach, openingLimits, fitAtlas, touchGesture, wizardLessonView, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
+import { atDrawingScale, atlasWindow, battleView, battleWindow, constrainView, defeatView, districtView, homeView, inBattleReach, openingLimits, fitAtlas, touchGesture, wizardLessonView, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
 import { createWizardJourney } from '../src/input/wizard-journey.ts'
 import { bindWheelGesture } from '../src/input/wheel.ts'
 import { createHorde } from '../src/simulation/horde.ts'
@@ -145,16 +145,6 @@ test('atlas strips retain half-pixel roots and the sloped basalt rim', t => {
   assert.ok(bases(192)[0] > bases(162)[0] + 4)
 })
 
-test('resuming from the overview keeps the center and stops at the widest battle scale', () => {
-  const center = { x: 127, y: -51 }
-  const resumed = battleResumeView({ ...center, zoom: .01 })
-  assert.deepEqual(resumed, { ...center, zoom: .224 })
-  assert.ok(atDrawingScale(resumed.zoom))
-  assert.ok(!atDrawingScale(resumed.zoom - .001))
-  const close = { ...center, zoom: 2 }
-  assert.deepEqual(battleResumeView(close), close)
-})
-
 test('drawing scale fits neighboring towns and keeps battles active just beyond the viewport', () => {
   const zoom = .224
   assert.ok(atDrawingScale(zoom))
@@ -221,7 +211,9 @@ test('panning past stalled sheets keeps later strokes and sends one expanded gri
   const { stroke, erase } = record(actions, () => workerTool)
   const control = record(expected, () => selected)
   const field = createBattlefield({
-    world: { plan, bounds: districtBounds, approach: async (s, level) => approachGround(world, s, level) },
+    world: { plan, bounds: districtBounds, approach: async (s, level) => approachGround(world, s, level),
+      scarred: () => false, byId: id => plan.sites.find(s => s.id === id) },
+    strays: createStrays(assert.fail, () => false, assert.fail, () => {}, world.relief.grid),
     restoredLayouts,
     source: async s => {
       if (s === neighbor) {
@@ -476,6 +468,30 @@ test('panning past stalled sheets keeps later strokes and sends one expanded gri
   assert.equal(regions().length, count + 1)
   assert.deepEqual(regions().at(-1).sites, [])
   assert.deepEqual(regions().at(-1).add, [])
+
+  // Target a distant district at icon scale. It must simulate without an art upload.
+  const ocean = { x: worldWidth, y: worldHeight }
+  field.move([], 2, caster, ocean)
+  assert.ok(await field.prepareCast(city, undefined, 'arrowStorm'))
+  const last = () => regions().at(-1)
+  assert.equal(last().visible, 0)
+  assert.ok(last().add.some(entry => entry.id === city.id))
+  assert.ok(!field.districts.has(city.id))
+  field.present({ regionRevision: last().revision })
+  field.observe({ summonTick: 90, fighting: [city.id] })
+  assert.ok(last().sites.some(site => site.id === city.id))
+  field.present({ regionRevision: last().revision })
+  field.observe({ summonTick: 91, fighting: [] })
+  assert.deepEqual(last().sites, [])
+  field.follow(east)
+  await setImmediate()
+  assert.ok(last().sites.some(site => site.id === east.id))
+  assert.equal(last().visible, 0)
+  field.present({ regionRevision: last().revision })
+  field.move([east], 2, caster, east)
+  assert.equal(last().visible, 1)
+  assert.equal(last().sites[0].id, east.id)
+  assert.ok(!last().add.some(entry => entry.id === east.id))
 })
 
 test('open-country troops survive zoom while pending summons, recalls and battle transfers stay distinct', async () => {
@@ -497,8 +513,8 @@ test('open-country troops survive zoom while pending summons, recalls and battle
   }
   const army = () => strays.troops.map(t => [t.x, t.slot])
   tap(-100, unit.worker)
-  strays.move(false)
-  strays.move(true)
+  strays.setDetailed(false)
+  strays.setDetailed(true)
   tap(0, unit.worker)
   tap(100, unit.worker)
   tap(5, 'eraser')
@@ -531,10 +547,15 @@ test('open-country troops survive zoom while pending summons, recalls and battle
   assert.deepEqual(army(), [[0, unit.infantry], [300, peasant]])
   strays.move(true)
   assert.deepEqual(army(), [[0, unit.infantry], [300, peasant]])
-  strays.move(false)
+  strays.setDetailed(false)
+  const revision = strays.areaRevision
   strays.setWizard({ x: wizardRadius + 1, y: 0 })
-  strays.move(true)
+  strays.advance(performance.now() + 2000, false)
   assert.equal(released, reserved)
+  assert.ok(strays.areaRevision > revision)
+  const areas = [...strays.areas()]
+  assert.equal(areas.length, 1)
+  assert.ok(Math.abs(areas[0].point.x - 300) <= areas[0].margin)
   assert.deepEqual(army(), [[300, peasant]])
 })
 

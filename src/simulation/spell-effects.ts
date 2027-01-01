@@ -342,6 +342,7 @@ export function createMagic(battle: SpellBattle) {
     forget: (id: number) => revived.delete(id),
     get revision() { return revision },
     get active() { return fields.length > 0 },
+    get hasRevived() { return revived.size > 0 },
     frozen: (p: Point) => !!stopped && inside(stopped, p, stopped.radius),
   }
 }

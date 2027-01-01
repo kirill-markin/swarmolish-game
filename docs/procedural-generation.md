@@ -14,7 +14,7 @@ The [opening clearing](../src/generation/opening-level.ts) can start before the 
 
 Keep both wizard starts in one glade behind the treeline, with space to walk out. Blend the small trees into the surrounding forest along an uneven, seeded edge. Preserve the grove recorded in older checkpoints. The [world planner](../src/generation/wizard-route.ts) routes the wizard through the same terrain in small batches, including at overview zoom. Prefer bridges but allow magical water crossings so islands remain reachable. End on open land outside buildings and fortifications.
 
-Zoom and pan continuously across [detail levels](rendering.md#zoom-and-detail-levels). The first [tile level with individual buildings](../src/rendering/atlas-tiles.ts) enables the brush bar, animated troops and live battles together. Once [zoom unlocks](game-design.md#battle-guidance), Home centers the wizard at the closest settlement-icon zoom. Zooming in slightly reveals troops.
+Zoom and pan continuously across [detail levels](rendering.md#zoom-and-detail-levels). The first [tile level with individual buildings](../src/rendering/atlas-tiles.ts) shows animated troops and enables troop brushes. [Combat](simulation.md#simulation) continues across this threshold. Once [zoom unlocks](game-design.md#battle-guidance), Home centers the wizard at the closest settlement-icon zoom. Zooming in slightly reveals troops.
 
 On reload, restore the tab’s [camera position and zoom](../src/input/camera-save.ts) within current tutorial and screen limits. If the view is missing, invalid or from another campaign, use the Home destination without completing the Home lesson. The battle checkpoint is independent of the camera.
 

@@ -69,9 +69,9 @@ let draining = false
 let saving = false
 
 function setSounds(enabled: boolean) {
-  if (sounds !== enabled) for (const battle of encounters.values()) battle.setSounds(enabled)
   sounds = enabled
-  horde?.setSounds(enabled)
+  if (region) region.setSounds(enabled)
+  else horde?.setSounds(enabled)
 }
 
 function framePending(): boolean {
@@ -107,7 +107,7 @@ function flush(): void {
   // During a rebuild the old frame still anchors the camera. Keep the replacement's
   // expanded terrain until the next load switches the camera to the new town.
   if (region) saves?.compact(site === undefined ? horde : encounters.get(site) ?? horde, region.active)
-  const snapshot: SimulationFrame = initial ?? horde.snapshot(buffers.pop())
+  const snapshot: SimulationFrame = initial ?? region?.background() ?? horde.snapshot(buffers.pop())
   if (initial) initial = undefined
   else {
     dirty = false
@@ -122,6 +122,7 @@ function flush(): void {
   if (snapshot.deathPoses?.length) transfer.push(snapshot.deathPoses.buffer)
   if (region || site !== undefined) snapshot.summonTick = summons.tick
   region?.frame(snapshot, buffers, transfer)
+  saves?.activity(snapshot)
   const harvest = summons.wizardLife?.harvest
   if (harvest && summons.tick < Math.max(harvest.soulReadyAt, harvest.bloodReadyAt)) snapshot.harvestCooling = true
   if (summons.wizardLife?.vulnerable) {
@@ -197,7 +198,7 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
     case 'recycle':
       pending--
       // Pop the primary buffer first, then each neighbor in snapshot order.
-      if (!initial) buffers.push(...data.others?.reverse() ?? [], data.buffer)
+      if (!initial && data.buffer.byteLength) buffers.push(...data.others?.reverse() ?? [], data.buffer)
       flush()
       break
     case 'prepare-defenses':
@@ -212,12 +213,12 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
       const { sessionId } = data
       region ??= defenses.battleRegion(encounters, ({ id, level, field, captured }, origin) => {
         const battle = createBattleHorde(field ? extendField(level, field) : level, sessionId, defenses, summons, origin)
-        battle.setSounds(sounds)
         saves!.resume(id, battle, captured)
         return battle
       }, summons, horde?.cleared ? site : undefined, horde?.loadout)
       const standalone = standaloneSession === sessionId && site !== undefined && horde ? { id: site, battle: horde } : undefined
       region.update(data, standalone)
+      region.setSounds(sounds)
       standaloneSession = undefined
       // A replacement may itself be evicted before the next buffer returns.
       if (site !== undefined) horde = encounters.get(site) ?? horde

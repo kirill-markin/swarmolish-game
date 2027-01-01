@@ -24,7 +24,7 @@ export function sampleState(read: ReadState, menu: ScreenName | undefined, playi
   const screen = state.victory ? 'victory' : menu ?? (state.defeated ? 'defeat' : !frame ? 'loading'
     : state.overview ? 'overview' : playing ? 'battle' : 'paused')
   emit('session_snapshot', { screen, lesson: lesson ?? 'none', owned: owned.size, points, questTracked, lastAction })
-  if (!frame) return
+  if (!frame || frame.background || (frame.neighbors && frame.district === undefined)) return
 
   function progress(site: number, battle: GameSnapshot) {
     if (owned.has(site) || battle.awaitingRaid) return

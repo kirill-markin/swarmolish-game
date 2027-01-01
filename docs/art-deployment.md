@@ -39,7 +39,7 @@ Open the printed URL in a fresh browser tab at **1920 × 1080 CSS pixels**, 100%
    - Start a four-second tab recording and immediately call `readme.draw()`. The Lord attacks the right flank first. Three separate Hellhound summons keep the gate visible. The final stroke draws Imps and places the [wand cursor](../src/input/wand.svg) at its tip at 2× size because tab captures omit the system cursor.
    - Extract with `ffmpeg -ss 2.84 -i draw.mp4 -frames:v 1 brush.png`. Inspect adjacent frames because worker and recording start times vary. Look for fire on the houses, three distinct Hellhounds, the wizard pointing and a glowing curve of Imps ending at the wand. Reload and repeat from `readme.prepareAttack()` for another take.
 2. **Show the metropolis.** Reload to clear the attack and its hotbar. Run `readme.prepare()`. Wait for Hellhound in slot 4 and the capture notice to disappear, then run `readme.city()`. Wait for Greenhold’s snowy terrain, tree-lined streets, outer walls, turquoise moat and winged guardian to resolve. Check that the hotbar clears the city and the wand is gone.
-3. **Show the whole world.** Run `readme.world()`. This uses the game’s fit-to-world camera on the same campaign. Wait for the coastlines and settlement icons to sharpen. Keep the normal Paused banner.
+3. **Show the whole world.** Run `readme.world()`. This uses the game’s fit-to-world camera on the same campaign. Wait for the coastlines and settlement icons to sharpen. Press `Space` to include the Paused banner.
 
 Save full-viewport PNGs outside Git. For the two settled views use the first frame (`-ss 0`). Check each image at full size and README width. Close the tab and stop the server.
 

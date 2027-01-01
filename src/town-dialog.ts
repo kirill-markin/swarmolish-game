@@ -2,34 +2,16 @@ import { races, type Race } from './content/races.ts'
 import type { Location } from './generation/campaign-base.ts'
 import { townKind } from './generation/town.ts'
 import type { KingdomControls } from './journal-controls.ts'
-import { conquestBonus, conversionTicks, kingdomBlock, kingdomBonuses, kingdomHealth, kingdomLimit, kingdomSpells, townGrowth,
-  type KingdomAction, type KingdomState, type Town } from './kingdom.ts'
+import type { KingdomCast } from './input/hotbar-layout.ts'
+import { conquestBonus, kingdomBonuses, kingdomHealth, kingdomLimit, type KingdomState } from './kingdom.ts'
+import { townPreview } from './town-offer.ts'
 import { raceName } from './locale/en/content.ts'
 import { loadingSettlements } from './locale/en/journal.ts'
 import * as text from './locale/en/kingdom.ts'
 import { abilityLabels } from './locale/en/upgrades.ts'
 import { marker, settlementSheet } from './rendering/atlas-settlements.ts'
-import { stepMs } from './world-core.ts'
 
 const factions = Object.keys(races) as Race[]
-
-function reason(action: KingdomAction, state: KingdomState) {
-  const block = kingdomBlock(action, state)
-  switch (block) {
-    case undefined: return
-    case 'spell': return text.learn(abilityLabels[kingdomSpells[action.kind]].name)
-    case 'cooldown': return text.cooldown(Math.ceil((state.conversionReady - state.tick) * stepMs / 1000))
-    case 'faction': return text.unlock
-    default: return text.blocked[block]
-  }
-}
-
-function growthBenefit(town: Town | undefined, next: Town, state: KingdomState) {
-  const before = kingdomBonuses(town ? [town] : [], state.abilities)[next.race]
-  const after = kingdomBonuses([next], state.abilities)[next.race]
-  return text.growthBonus(kingdomLimit(100, after.limit - before.limit) - 100,
-    kingdomHealth(100, after.health - before.health) - 100)
-}
 
 function showBonuses(panel: HTMLElement, { towns, abilities }: KingdomState) {
   const strength = kingdomBonuses(towns, abilities)
@@ -54,17 +36,15 @@ function showBonuses(panel: HTMLElement, { towns, abilities }: KingdomState) {
   panel.append(summary)
 }
 
-type Controls = Omit<KingdomControls, 'cast'> & {
+type Controls = Omit<KingdomControls, 'confirm'> & {
   fail: (error: Error) => void
   select: (id: number) => void
-  cast: (action: KingdomAction) => void
 }
 
 export function renderTowns(panel: HTMLElement, owned: ReadonlyMap<number, Location>, initial: number | undefined, controls: Controls) {
   const sites = [...owned.values()]
   const menu = controls.state(sites[0].id)
   const { towns, nearby, points } = menu
-  const capital = towns.find(town => town.capital)
   const byId = new Map(towns.map(town => [town.id, town]))
   sites.sort((a, b) => Number(nearby.has(b.id)) - Number(nearby.has(a.id)) || a.name.localeCompare(b.name) || a.id - b.id)
   panel.style.setProperty('--settlement-sheet', settlementSheet)
@@ -113,57 +93,39 @@ export function renderTowns(panel: HTMLElement, owned: ReadonlyMap<number, Locat
       return
     }
 
-    function offer(action: KingdomAction, label: string, benefit: string) {
+    function shortcut(spell: KingdomCast) {
+      if (!state.abilities.has(spell)) return
+      const { hint, valid } = townPreview(spell, state, id)
       const button = document.createElement('button')
       button.className = 'panel'
-      button.dataset.action = action.kind
-      if ('race' in action) button.dataset.race = action.race
-      button.textContent = label
-      const unavailable = reason(action, state)
-      const hint = document.createElement('span')
-      hint.textContent = unavailable ?? benefit
-      button.append(hint)
-      button.disabled = !!unavailable
-      button.onclick = () => controls.cast(action)
+      button.dataset.action = spell
+      button.textContent = text.aim(abilityLabels[spell].name)
+      const description = document.createElement('span')
+      description.textContent = hint
+      button.append(description)
+      button.disabled = !valid
+      button.onclick = () => controls.aim(spell, id)
       details.append(button)
     }
 
-    const growth = townGrowth(level, state)
+    if (!state.abilities.has('raiseSettlement')) details.append(text.learn(abilityLabels.raiseSettlement.name))
+    else shortcut('raiseSettlement')
     if (town) {
-      if (growth) offer({ kind: 'raise', id, race: town.race }, text.raise(growth.level, growth.cost),
-        growthBenefit(town, { ...town, level: growth.level }, state))
-      else details.append(text.blocked.cap)
-      offer({ kind: 'teleport', id }, abilityLabels.teleport.name, text.teleport)
-      if (town.capital) {
-        if (state.abilities.has('secondLife')) details.append(text.sacrifice)
-      } else if (state.abilities.has('capital')) {
-        offer({ kind: 'capital', id }, text.moveCapital,
-          capital ? text.replaceCapital(owned.get(capital.id)!.name) : text.capitalBenefit)
-      }
-      for (const race of factions) {
-        if (race === town.race) continue
-        if (state.abilities.has('alliance') && race !== town.ally) {
-          offer({ kind: 'ally', id, race }, text.ally(raceName(race)), text.allyBenefit)
-        }
-        offer({ kind: 'convert', id, race }, text.convert(raceName(race)),
-          state.abilities.has('instantTransfiguration') ? text.instant : text.keepLevel(Math.round(conversionTicks * stepMs / 1000)))
-      }
-    } else if (growth) {
-      for (const race of factions) offer({ kind: 'raise', id, race }, text.found(raceName(race), growth.level, growth.cost),
-        growthBenefit(undefined, { id, race, level: growth.level }, state))
+      shortcut('teleport')
+      if (!town.capital) shortcut('capital')
+      else if (state.abilities.has('secondLife')) details.append(text.sacrifice)
+      shortcut('alliance')
+      shortcut('transfiguration')
     }
   }
 
   picker.onchange = () => show(Number(picker.value))
   show(Number(picker.value))
   if (menu.abilities.has('divineConquest')) {
-    panel.insertAdjacentHTML('beforeend', `
-      <label for="conquest-picker"><small>${text.conquest}</small></label>
-      <select id="conquest-picker" class="panel"></select>`)
-    const choice = panel.querySelector<HTMLSelectElement>('#conquest-picker')!
-    choice.replaceChildren(new Option(text.conquestOff, ''), ...menu.races.map(race =>
-      new Option(text.conquestAs(raceName(race)), race, false, race === menu.conquestRace)))
-    choice.onchange = () => controls.setConquestRace(menu.races.find(race => race === choice.value))
+    const mode = document.createElement('p')
+    mode.className = 'conquest-mode'
+    mode.textContent = text.conquestMode(menu.conquestRace ? text.conquestAs(raceName(menu.conquestRace)) : text.conquestOff)
+    panel.append(mode)
   }
   if (towns.length) showBonuses(panel, menu)
 }

@@ -78,9 +78,14 @@ const v10Envelope = {
   schema_version: (v: unknown): v is 10 => v === 10,
 }
 
-const envelope = {
+const v11Envelope = {
   ...v10Envelope,
   schema_version: (v: unknown): v is 11 => v === 11,
+}
+
+const envelope = {
+  ...v11Envelope,
+  schema_version: (v: unknown): v is 12 => v === 12,
 }
 
 const legacyLessons = ['draw', 'erase', 'capture', 'upgrade', 'selectFireball', 'castFireball',
@@ -90,7 +95,8 @@ const lesson = oneOf(...lessons)
 const menus = ['settings', 'kingdom', 'upgrades', 'handbook', 'army', 'journal'] as const
 const menu = oneOf(...menus)
 const screens = [...menus, 'bestiary', 'battle', 'overview', 'paused', 'defeat', 'loading'] as const
-const pauses = ['manual', 'background', 'menu', 'overview', 'transition', 'defeat', 'welcome', 'other'] as const
+const pauses = ['manual', 'background', 'menu', 'transition', 'defeat', 'welcome', 'other'] as const
+const selectors = ['hotbar', 'keyboard', 'picker', 'map'] as const
 const quest = oneOf('village')
 const settlement = {
   site: integer, kind: matches(/^(Farmstead|Village|Town|City|Castle|Stronghold|Fortress|Citadel|Metropolis|Outpost)$/),
@@ -122,7 +128,7 @@ const legacyEvents = {
 
 const v4Events = {
   ...legacyEvents,
-  game_paused: { reason: oneOf(...pauses) },
+  game_paused: { reason: oneOf(...pauses, 'overview') },
   campaign_reset: { reason: oneOf('settings', 'defeat') },
   lesson_started: { lesson },
   lesson_skipped: { lesson },
@@ -184,7 +190,7 @@ const v7Events = {
   action_totals: { counts: counters(action) },
   brush_totals: { attempts: positive, durationMs: integer, summoned: integer, empty: integer,
     range: integer, cap: integer, cooldown: integer },
-  tool_selected: { tool: matches(/^(?:unit:[0-9]{1,8}|[a-z][A-Za-z0-9]{0,31})$/), via: oneOf('hotbar', 'keyboard', 'picker', 'map') },
+  tool_selected: { tool: matches(/^(?:unit:[0-9]{1,8}|[a-z][A-Za-z0-9]{0,31})$/), via: oneOf(...selectors) },
   wizard_order: { outcome: oneOf('accepted', 'added', 'replaced', 'reached', 'cancelled') },
   control_used: { method: oneOf('keyboard', 'mouse', 'pen', 'touch') },
 }
@@ -210,7 +216,7 @@ const v9Events = {
   campaign_completed: { settlements: positive },
   campaign_continued: {},
   campaign_reset: { reason: oneOf('settings', 'defeat', 'victory') },
-  game_paused: { reason: oneOf(...pauses, 'victory') },
+  game_paused: { reason: oneOf(...pauses, 'overview', 'victory') },
   session_snapshot: { ...v8Events.session_snapshot, screen: oneOf(...screens, 'victory'), lastAction: isLastAction },
 }
 
@@ -231,7 +237,7 @@ export function isFrame(value: unknown): value is Frame {
     && /^[a-zA-Z0-9][\w.-]{0,62}-[\w-]{8}\.js$/.test(value.file)
     && positive(value.line) && positive(value.column)
 }
-const events = {
+const v11Events = {
   ...v10Events,
   game_error: {
     ...legacyEvents.game_error,
@@ -244,6 +250,15 @@ const events = {
   },
 }
 export type Diagnostic = Values<typeof events.game_error>
+const activeMenu = oneOf(...menus, 'kingdomCast')
+const events = {
+  ...v11Events,
+  tool_selected: { ...v11Events.tool_selected, via: oneOf(...selectors, 'journal') },
+  menu_opened: { menu: activeMenu },
+  menu_closed: { menu: activeMenu, focusedMs: integer },
+  session_snapshot: { ...v11Events.session_snapshot, screen: oneOf(...screens, 'victory', 'kingdomCast') },
+  game_paused: { reason: oneOf(...pauses, 'victory') },
+}
 
 type Properties<T extends Fields> = keyof T extends never ? Record<string, never> : Values<T>
 type Payload<T extends Record<string, Fields>> = {
@@ -257,6 +272,7 @@ export type TrackArgs = { [K in EventName]: [K, Properties<typeof events[K]>] }[
 export type EventContext = Omit<Values<typeof envelope>, 'event_id' | 'occurred_at' | 'event_seq'>
 export type AnalyticsEvent =
   | (Values<typeof envelope> & Payload<typeof events>)
+  | (Values<typeof v11Envelope> & Payload<typeof v11Events>)
   | (Values<typeof v10Envelope> & Payload<typeof v10Events>)
   | (Values<typeof v9Envelope> & Payload<typeof v9Events>)
   | (Values<typeof v8Envelope> & Payload<typeof v8Events>)
@@ -277,7 +293,8 @@ const schemas: Record<number, { fields: Fields, catalog: Record<string, Fields> 
   8: { fields: v8Envelope, catalog: v8Events },
   9: { fields: v9Envelope, catalog: v9Events },
   10: { fields: v10Envelope, catalog: v10Events },
-  11: { fields: envelope, catalog: events },
+  11: { fields: v11Envelope, catalog: v11Events },
+  12: { fields: envelope, catalog: events },
 }
 
 function validFields(value: Record<string, unknown>, fields: Fields, extra: number) {

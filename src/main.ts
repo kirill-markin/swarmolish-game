@@ -23,7 +23,7 @@ import { bindNotifications, bindSaveIndicator } from './notifications.ts'
 import { openingHint, type Hint } from './battle-objectives.ts'
 import { bindBackdropDismiss } from './dialog-dismiss.ts'
 import type { HandbookSubject } from './handbook.ts'
-import { isSpell } from './input/hotbar-layout.ts'
+import { isKingdomCast, isSpell, type KingdomCast } from './input/hotbar-layout.ts'
 import { bindGameKeys, type ControlCommand } from './input/commands.ts'
 import { lessonPhase, lessons, onboardingControls, restoreOnboardings, saveOnboardings, skippedOnboardings, westernVillageId, type Lesson, type Onboardings } from './onboarding.ts'
 import { demoTroops, drawGoal, eraseGoal } from './lesson.ts'
@@ -82,7 +82,9 @@ window.addEventListener('unhandledrejection', ({ reason }) => showFailure(reason
 let pageAway = false
 let resumeRequired = false
 let workerPaused: boolean | undefined
-let aim: ReturnType<typeof import('./input/spell-aim.ts').aimSpell> | undefined
+let aim: ReturnType<typeof import('./input/spell-aim.ts').aimSpell | typeof import('./input/kingdom-aim.ts').aimKingdom> | undefined
+let townPrompt = false
+let kingdomControls: import('./journal-controls.ts').KingdomControls
 function pauseGame() {
   resumeRequired = true
   if (workerPaused !== undefined && holding()) stop()
@@ -136,7 +138,7 @@ startAnalytics(storage?.runId, !!storage && !storage.firstVisit, storage?.import
   syncBattlePause()
 }, metrics?.reset, () => workerPaused === undefined ? undefined : {
   frame: current, site: site.id, owned, points: upgradePoints, questTracked: !!trackedQuest,
-  lesson: controls.step, overview: !playing, defeated: !wizardHp, victory,
+  lesson: controls.step, overview: !drawingScale, defeated: !wizardHp, victory,
 })
 let autosave: ReturnType<typeof battleAutosave> | undefined
 const live = storage?.live
@@ -210,6 +212,8 @@ function walkWizard(point: Point, arrived: boolean) {
   wizardDirty = true
   syncWizard()
   map!.strays.setWizard(point)
+  if (!changing) field?.follow(point)
+  aim?.paint()
   refresh()
   if (!arrived) return
   autosave?.changed()
@@ -309,60 +313,75 @@ const mapScreen = lazy(text.mapResource, async () => {
     })
     if (current) autosave.observe(current)
   }
+  kingdomControls = kingdomMagic({
+    map, owned, world: () => plannedWorld!, army: () => army,
+    progress: () => ({ towns, points: upgradePoints, conversionReady, conquestRace, tick: current?.summonTick ?? 0 }),
+    setConquestRace(race) {
+      if (conquestRace === race) return
+      conquestRace = race
+      if (current) hotbar.update(current)
+      track('conquest_faction_changed', { faction: race ?? 'off' })
+      saveProgress(checkpointSite)
+    },
+    async govern(town) {
+      const { governedTowns } = await kingdomEvents()
+      needsSnapshot = !!storage
+      updateTowns(governedTowns(plannedWorld!, towns, town))
+      map!.refreshMarkers()
+      await reloadTownBattle()
+    },
+    async begin(action) {
+      if (changing || !wizardHp || !current) {
+        notices.add(text.waitUpgrade)
+        return false
+      }
+      try {
+        await pauseForArmy()
+        await autosave?.hold()
+        if (action.kind === 'raise' || action.kind === 'convert') {
+          await Promise.all([simulation.prepareDefenses(), laterBattleUi(), loadSheet(action.race)])
+        }
+        return true
+      } catch (error) {
+        autosave?.release()
+        finishArmyChange()
+        throw error
+      }
+    },
+    end() {
+      autosave?.release()
+      finishArmyChange()
+    },
+    async rebuild(town, next, cost, ready) {
+      await rebuildTown(town, next)
+      conversionReady = ready
+      upgradePoints -= cost
+      showPoints()
+      await reloadTownBattle()
+    },
+    async save() {
+      if (storage) await saveLiveProgress()
+    },
+    aim(spell, id) {
+      if (selectKingdom(spell, id)) track('tool_selected', { tool: spell, via: 'journal' })
+    },
+    pause() {
+      townPrompt = true
+      syncBattlePause()
+      return simulation.drain()
+    },
+    resume(cast) {
+      townPrompt = false
+      if (cast) resumeForCommand()
+      resumeView()
+    },
+  })
   journal = bindJournal(journalDialog, map, worldMap, stats, owned, !!questLog,
     () => questLog?.list() ?? [], notices.add, () => armyFor(rewards, towns), prepareTree, () => {
       syncBattlePause()
       field?.suspend()
       return simulation.drain()
-    }, resumeView, completeLesson, changeStar, report, kingdomMagic({
-      map, owned, world: () => plannedWorld!, army: () => armyFor(rewards, towns),
-      progress: () => ({ towns, points: upgradePoints, conversionReady, conquestRace, tick: current?.summonTick ?? 0 }),
-      setConquestRace(race) {
-        if (conquestRace === race) return
-        conquestRace = race
-        track('conquest_faction_changed', { faction: race ?? 'off' })
-        saveProgress(checkpointSite)
-      },
-      async govern(town) {
-        const { governedTowns } = await kingdomEvents()
-        needsSnapshot = !!storage
-        updateTowns(governedTowns(plannedWorld!, towns, town))
-        map!.refreshMarkers()
-        await reloadTownBattle()
-      },
-      async begin(action) {
-        if (changing || !wizardHp || !current) {
-          notices.add(text.waitUpgrade)
-          return false
-        }
-        try {
-          await pauseForArmy()
-          await autosave?.hold()
-          if (action.kind === 'raise' || action.kind === 'convert') {
-            await Promise.all([simulation.prepareDefenses(), laterBattleUi(), loadSheet(action.race)])
-          }
-          return true
-        } catch (error) {
-          autosave?.release()
-          finishArmyChange()
-          throw error
-        }
-      },
-      end() {
-        autosave?.release()
-        finishArmyChange()
-      },
-      async rebuild(town, next, cost, ready) {
-        await rebuildTown(town, next)
-        conversionReady = ready
-        upgradePoints -= cost
-        showPoints()
-        await reloadTownBattle()
-      },
-      async save() {
-        if (storage) await saveLiveProgress()
-      },
-    }))
+    }, resumeView, completeLesson, changeStar, report, kingdomControls)
   journal.showPoints(upgradePoints)
   journal.showQuest(trackedQuest)
   journal.showStep(controls.step)
@@ -378,9 +397,10 @@ const worldMap = lazy(text.worldResource, async () => {
     const [ui] = await Promise.all([laterBattleUi(), simulation.prepareDefenses()])
     battleUi = ui
   }
-  field = atlas.createBattlefield({ world, scene, strays: atlas.strays, owned, restoredLayouts, send, source: battleAt, prepare,
+  field = atlas.createBattlefield({ world, scene, strays: atlas.strays, owned, restoredLayouts, restoredMagic: live?.simulation.worldMagic, send, source: battleAt, prepare,
     tool: () => selected, report, changed: syncBattlePause, checkpoint, capture })
   plannedWorld = world
+  if (current) field.observe(current)
   atlas.connect(world)
   if (level && !owned.has(site.id)) void world.approach(site, level).catch(warnInAdvance)
   return atlas
@@ -401,12 +421,12 @@ if (metrics) actors.addEventListener('webglcontextlost', () => trackFailure('ren
 const groundCanvas = document.querySelector<HTMLCanvasElement>('#ground')!
 let scene: ReturnType<typeof createScene>
 const audio = startAudio({
-  camera: () => ({ site, view: screenView, width: innerWidth, overview: !playing, frame: current }),
+  camera: () => ({ site, view: screenView, width: innerWidth, overview: !drawingScale, frame: current }),
   district: id => field!.districts.get(id)!.site, world: loadKingdom,
   collect: enabled => simulation?.send({ type: 'sounds', enabled }),
   away: () => workerPaused === undefined || away(),
   // Legendary spells keep animating on the map while the worker reloads affected districts.
-  paused: () => resumeRequired || picker.open || gamePaused() || playing && (!drawn || !!changing),
+  paused: () => resumeRequired || picker.open || gamePaused() || drawingScale && (!drawn || !!changing),
 })
 const startGround = holdGround()
 let preloadAudio = true
@@ -540,18 +560,41 @@ function lessonControls() {
 
 let controls = lessonControls()
 
+function selectKingdom(spell: KingdomCast, initial?: number) {
+  if (!plannedWorld || !battleUi || !map || !current || !army.abilities.has(spell)) {
+    notices.add(text.waitMap)
+    return false
+  }
+  aim?.close()
+  stop()
+  const commit = (id?: number) => void kingdomControls.confirm(spell, id).catch(report)
+  if (spell === 'divineConquest') commit()
+  else {
+    aim = battleUi.aimKingdom({
+      spell, initial, owned, world: plannedWorld, map, controls: kingdomControls, commit, report,
+      dismiss() {
+        aim = undefined
+        hotbar.aim(undefined)
+      },
+    })
+    hotbar.aim(spell)
+  }
+  return true
+}
+
 const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), tool => {
   aim?.close()
   selected = tool
   setTool(tool)
   showLesson()
   refresh()
-}, () => stop(), tool => openHandbook(isSpell(tool) ? { kind: 'spell', spell: tool } : { kind: 'tool', tool }), spell => {
+}, () => stop(), tool => openHandbook(isKingdomCast(tool) ? { kind: 'kingdom', ability: tool }
+  : isSpell(tool) ? { kind: 'spell', spell: tool } : { kind: 'tool', tool }), spell => {
   aim?.close()
   syncBattlePause()
   if (worldPaused() || picker.open || pendingCatastrophe) return false
+  if (isKingdomCast(spell)) return selectKingdom(spell)
   if (spell === 'recallAll') {
-    if (!playing) return false
     resumeForCommand()
     wand.cast(wizard, performance.now())
     field?.cancel()
@@ -594,20 +637,18 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
         countAction('spell:cooldown', 1)
         return false
       }
-      if (legendary === playing) {
-        countAction('spell:zoom', 1)
-        if (legendary) notices.add(text.zoomToCast)
-        return false
-      }
-      if (legendary) {
-        resumeForCommand()
-        void castLegendary(impacts).catch(report)
-      } else {
-        resumeForCommand()
-        if (workerPaused) return false
-        wand.cast(target, performance.now())
-        send({ type: 'cast', spell, target, end })
-        autosave?.changed()
+      resumeForCommand()
+      if (legendary) void castLegendary(impacts).catch(report)
+      else {
+        const session = sessionId
+        const apply = (ready: boolean) => {
+          if (!ready || workerPaused || session !== sessionId || worldPaused()) return
+          wand.cast(target, performance.now())
+          send({ type: 'cast', spell, target, end })
+          autosave?.changed()
+        }
+        if (field) void field.prepareCast(target, end, spell).then(apply).catch(report)
+        else apply(true)
       }
       return true
     },
@@ -618,7 +659,7 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
     if (controls.step === 'castFireball') showLesson()
   }
   return true
-}, command => control(command, 'hotbar'))
+}, command => control(command, 'hotbar'), () => ({ conversionReady, conquestRace }))
 
 // A quick selection or cast can arrive while the previous checkmark is still animating.
 function spellLesson(key: 'selectFireball' | 'castFireball') {
@@ -650,8 +691,8 @@ let handbookRequest = 0
 let handbookSite: SiteInspection | undefined
 let answerHandbook: ((snapshot: GameSnapshot) => void) | undefined
 // A restored checkpoint may be off screen or paused at settlement-icon scale.
-let playing = storage?.firstVisit ?? true
-if (!playing) actors.style.visibility = groundCanvas.style.visibility = 'hidden'
+let drawingScale = storage?.firstVisit ?? true
+if (!drawingScale) actors.style.visibility = groundCanvas.style.visibility = 'hidden'
 let nearby: Location | undefined = site
 let changing = 0
 let idleSince: number | undefined
@@ -768,7 +809,7 @@ function countErased(count: number) {
 }
 
 function checkLessons(frame: GameSnapshot) {
-  if (transition || queuedStroke || battleBlocked() || nearby?.id !== site.id) return
+  if (!drawingScale || transition || queuedStroke || simulationPaused() || nearby?.id !== site.id) return
   const strays = map?.strays.troops ?? []
   const count = frame.count + strays.reduce((n, troop) => n + Number(troop.erased === undefined), 0)
   if (pending.draw) {
@@ -880,19 +921,19 @@ function away() {
 function gamePaused() {
   return !sessionId || wizardHp === 0 || away()
     || feedbackOpen || welcoming || victory || phoneNotice.open || menu.open || confirmation.open
-    || journalDialog.open || handbook.open
+    || journalDialog.open || handbook.open || townPrompt
 }
 
 function worldPaused() {
   return !!changing || gamePaused()
 }
 
-function battleUnavailable() {
-  return !playing || worldPaused()
+function brushUnavailable() {
+  return !drawingScale || worldPaused()
 }
 
-function battleBlocked() {
-  return resumeRequired || battleUnavailable() || picker.open
+function simulationPaused() {
+  return resumeRequired || worldPaused() || picker.open
 }
 
 function resumeForCommand() {
@@ -902,11 +943,10 @@ function resumeForCommand() {
 }
 
 function togglePause() {
-  if (worldPaused() || picker.open || (!playing && campaign.hidden)) return
-  if (playing && !resumeRequired) return pauseGame()
+  if (worldPaused() || picker.open) return
+  if (!resumeRequired) return pauseGame()
   resumeRequired = false
   aim?.cancelPress()
-  if (!playing && !aim?.legendary) map!.zoomToBattle()
   syncBattlePause()
 }
 
@@ -914,8 +954,8 @@ function pauseBattle(request: number | undefined, troop?: number, district?: num
   if (!workerPaused) {
     workerPaused = true
     if (current) metrics?.playing(false, away() ? 'background' : !wizardHp ? 'defeat' : victory ? 'victory' : welcoming ? 'welcome'
-      : feedbackOpen || menu.open || journalDialog.open || picker.open || handbook.open ? 'menu'
-      : resumeRequired ? 'manual' : !playing ? 'overview' : changing ? 'transition' : 'other')
+      : feedbackOpen || menu.open || journalDialog.open || picker.open || handbook.open || townPrompt ? 'menu'
+      : resumeRequired ? 'manual' : changing ? 'transition' : 'other')
     field?.cancel()
     stop()
   }
@@ -925,9 +965,8 @@ function pauseBattle(request: number | undefined, troop?: number, district?: num
 function syncBattlePause() {
   if (workerPaused === undefined) return
   audio.player?.sync()
-  const blocked = battleBlocked()
-  map?.setPaused(blocked)
-  const paused = blocked || (!field?.connected && nearby?.id !== site.id)
+  const paused = simulationPaused()
+  map?.setPaused(paused)
   if (paused === workerPaused) return
   if (paused) pauseBattle(undefined)
   else {
@@ -939,7 +978,7 @@ function syncBattlePause() {
 }
 
 function openHandbook(subject: HandbookSubject, district?: number) {
-  if (!current || battleUnavailable()) return
+  if (!current || worldPaused()) return
   const battle = sessionId
   const request = ++handbookRequest
   handbookSite = subject.kind === 'site' ? { district, site: subject.index } : undefined
@@ -973,7 +1012,7 @@ function openHandbook(subject: HandbookSubject, district?: number) {
 }
 
 canvas.oncontextmenu = async event => {
-  if (!current || !drawn || battleBlocked() || (event instanceof PointerEvent && event.pointerType === 'touch')) return
+  if (!drawingScale || !current || current.background || !drawn || simulationPaused() || (event instanceof PointerEvent && event.pointerType === 'touch')) return
   const { left, top, width, height } = actors.getBoundingClientRect()
   const x = (event.clientX - left) * view.w / width, y = (event.clientY - top) * view.h / height
   const hit = (await mapScreen()).inspectLayers(x, y, scene)
@@ -1049,7 +1088,7 @@ function routeBrush(cmd: BrushCommand) {
 }
 
 const { stop, restartHeldStroke, setTool, refresh, moved, holding, hoveredDefense } = bindBrush(canvas,
-  () => battleUnavailable() || picker.open || !current,
+  () => brushUnavailable() || picker.open || !current,
   () => screenView, preview, footprint, brushCommand, () => { lineDrawn = true })
 canvas.addEventListener('wheel', event => {
   if (!campaign.hidden) return
@@ -1200,7 +1239,7 @@ let showingCountry = false
 let sized: Level | undefined
 function sizeField() {
   const { cx, cy } = groundCenter(level)
-  const frame = playing && map && !campaign.hidden && (field?.connected || approaches.has(site.id) || showingCountry) ? map.battleWindow(site) : { cx, cy, w: 2 * cx, h: 2 * cy }
+  const frame = drawingScale && map && !campaign.hidden && (field?.connected || approaches.has(site.id) || showingCountry) ? map.battleWindow(site) : { cx, cy, w: 2 * cx, h: 2 * cy }
   if (drawn && level === sized && frame.cx === view.cx && frame.cy === view.cy && frame.w === view.w && frame.h === view.h && !campaign.hidden) return
   sized = level
   view = frame
@@ -1219,14 +1258,14 @@ function showLesson() {
     return
   }
   const drawing = step === 'draw' && typeof selected === 'number'
-  const raid = step === 'capture' && isClearing(level) && !owned.has(site.id) && !pending.draw && !pending.erase && playing
+  const raid = step === 'capture' && isClearing(level) && !owned.has(site.id) && !pending.draw && !pending.erase && drawingScale
   const guideBack = raid && typeof selected !== 'number'
   const tip: Hint | undefined = raid ? { action: text.defeatPeasants,
     detail: guideBack ? text.chooseReinforcements : text.drawReinforcements }
     : step === 'capture' && pending.erase && !owned.size ? { demo: 'draw', action: text.drawForRecall, detail: text.dragAcrossGround }
     : step === 'draw' || step === 'erase' || step === 'capture'
-      ? openingHint(step, playing, drawing, selected === 'eraser', drawnTroops, erasedTroops)
-      : map?.mapHint(step, playing, upgradePoints, aim?.spell === 'fireball')
+      ? openingHint(step, drawingScale, drawing, selected === 'eraser', drawnTroops, erasedTroops)
+      : map?.mapHint(step, upgradePoints, aim?.spell === 'fireball')
   if (!tip) {
     // A resumed map lesson becomes available with the map controls.
     hint.hidden = true
@@ -1363,7 +1402,7 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
     updateOnboarding()
   }
   sessionId++
-  workerPaused = battleBlocked() || nearby?.id !== site.id
+  workerPaused = simulationPaused()
   if (sessionId === 1 && presence?.active) send({ type: 'presence', field: presence.field })
   syncWizard(sessionId === 1 ? wizardHp : undefined, army.abilities)
   const approach = sessionId === 1 ? approaches.get(site.id) : undefined
@@ -1443,24 +1482,21 @@ function moveCamera(near: Location | undefined, active: boolean, sites: Location
   refreshDebug?.()
   screenView = map!.relative(site)
   if (!wizardHp) {
-    playing = true
+    drawingScale = true
     resizePending = true
     return
   }
   if (controls.step === 'zoom' && !transition) map!.showZoomProgress()
-  if (field && active && !changing && !queuedStroke && (field.connected || !controls.confined && controls.attack)) {
-    field.move(controls.attack ? sites : [], sessionId, army)
+  if (field && !changing && !queuedStroke && (field.connected || !controls.confined && controls.attack)) {
+    field.move(active && controls.attack ? sites : [], sessionId, army, wizard)
     if (!battleUi) void laterBattleUi().then(ui => { battleUi = ui }, warnInAdvance)
   }
   if (showingCountry || (field?.connected || approaches.has(site.id)) && map!.visible) resizePending = true
-  const scaleChanged = playing !== active
-  const leaving = playing && !active
-  playing = active
+  const scaleChanged = drawingScale !== active
+  const leaving = drawingScale && !active
+  drawingScale = active
   audio.player?.move()
-  if (aim) {
-    if (!active && !aim.legendary) aim.close()
-    else aim.paint()
-  }
+  aim?.paint()
   nearby = near
   if (scaleChanged && controls.step) showLesson()
   if (active && (field?.connected || near?.id === site.id)) idleSince = undefined
@@ -1468,7 +1504,6 @@ function moveCamera(near: Location | undefined, active: boolean, sites: Location
   if (leaving) {
     idleSince = performance.now()
     stop()
-    field?.suspend()
     for (const id of approaches.keys()) if (owned.has(id)) approaches.delete(id)
     if (owned.has(site.id)) resizePending = true
   }
@@ -1741,6 +1776,7 @@ function showVictory() {
 }
 
 function openMenu() {
+  if (townPrompt) return
   menuStatus.textContent = gameMenu ? '' : text.loadingMenu
   if (!menu.open) {
     menu.showModal()
@@ -1802,6 +1838,7 @@ if (!('closedBy' in HTMLDialogElement.prototype)) {
 }
 
 function control(command: ControlCommand, via: 'hotbar' | 'keyboard') {
+  if (townPrompt) return
   if (command === 'pause') return togglePause()
   if (command === 'menu') return openMenu()
   if (confirmation.open || handbook.open || menu.open) return
@@ -1811,12 +1848,11 @@ function control(command: ControlCommand, via: 'hotbar' | 'keyboard') {
   if (command === 'journal') {
     if (!picker.open) journal?.open()
   } else if (command === 'army') {
-    if (!playing) return
     hotbar.openPicker()
     syncBattlePause()
   } else if (command === 'brushWidth') {
-    if (playing) hotbar.cycleWidth()
-  } else if (playing) hotbar.activateSlot(command.slot, via)
+    if (drawingScale) hotbar.cycleWidth()
+  } else if (drawingScale) hotbar.activateSlot(command.slot, via)
   else hotbar.activateMap(command.slot, via)
 }
 
@@ -1855,6 +1891,7 @@ function receive(data: SimulationFrame) {
     if (document.hidden || pageAway) stats.flush()
     if (workerPaused) metrics?.flush()
   }
+  map?.activity(data, wizardHp)
   const revived = data.phoenixUsed && !phoenixUsed
   if (data.wizardHp === 0 && !sacrifice && army.abilities.has('secondLife')) {
     sacrifice = towns.find(town => town.capital)
@@ -1878,6 +1915,7 @@ function receive(data: SimulationFrame) {
     if (revived || damaged || wizardHp === wizardHealth(army.abilities)) saveWizard()
   }
   if (data.sessionId !== sessionId) return simulation.recycle(data)
+  field?.observe(data)
   if (previous) simulation.recycle(previous)
   previous = current
   current = data
@@ -1896,7 +1934,7 @@ function receive(data: SimulationFrame) {
   }
   autosave?.observe(data, previous, conversionReady)
   map?.rememberBuildings(site.id, data)
-  if (!battleBlocked()) audio.player?.damage(data, site, previous, reducedMotion.matches)
+  if (drawingScale && !simulationPaused()) audio.player?.damage(data, site, previous, reducedMotion.matches)
   if (previous && previous.district !== data.district) {
     simulation.recycle(previous)
     previous = undefined
@@ -1921,7 +1959,7 @@ function receive(data: SimulationFrame) {
     return g.hp && (g.x !== before?.x || g.y !== before?.y || !!g.airborne !== !!before?.airborne)
   })
   if (!previous && controls.step === 'capture') showLesson()
-  const hint = hoveredDefense()
+  const hint = data.background ? undefined : hoveredDefense()
   if (enemiesChanged || guardsMoved || data.worldMagic?.length !== previous?.worldMagic?.length
     || (hint && battleUi?.hoverChanged(data, previous, hint))) refresh()
   received = performance.now()
@@ -1952,11 +1990,12 @@ function render(time: number) {
   }
   advanceLesson(time)
   if (current && (pending.draw || pending.erase)) checkLessons(current)
-  const paused = battleBlocked()
+  const paused = simulationPaused()
   map?.wizard.tick(time, paused)
   const pose = wand.pose(wizardPose, time, strokeArea !== undefined, reducedMotion.matches)
   map?.strays.advance(time, paused)
-  drawBattle(time, pose)
+  if (drawingScale || campaign.hidden) drawBattle(time, pose)
+  else if (current) drawn = true
   metrics?.frame(time)
   // A battle that is still opening comes first.
   warmUp?.frame(time, !requested && (drawn || !campaign.hidden) && focused)
@@ -1964,11 +2003,11 @@ function render(time: number) {
 }
 
 function drawBattle(time: number, pose?: WizardPose) {
-  const troops = playing ? disasterView?.troops ?? map?.strays.troops : undefined
-  const wizardVisible = !!current && playing && wizard.x - site.x + screenView.cx >= -80
+  const troops = drawingScale ? disasterView?.troops ?? map?.strays.troops : undefined
+  const wizardVisible = !!current && drawingScale && wizard.x - site.x + screenView.cx >= -80
     && wizard.x - site.x + screenView.cx < screenView.w + 80 && (wizard.y - site.y) * projection + screenView.cy >= -24
     && (wizard.y - site.y) * projection + screenView.cy < screenView.h + 100
-  const countryVisible = !!troops?.length || (wizardVisible && !campaign.hidden) || playing && !!current?.worldMagic?.length
+  const countryVisible = !!troops?.length || (wizardVisible && !campaign.hidden) || drawingScale && !!current?.worldMagic?.length
   const countryChanged = showingCountry !== countryVisible
   if (countryChanged) {
     showingCountry = countryVisible
@@ -1986,14 +2025,14 @@ function drawBattle(time: number, pose?: WizardPose) {
     if (snapshot.neighbors) map!.showBattles(site.id, snapshot.neighbors)
     const alpha = disasterView ? 0 : wizardHp ? frameAlpha(time) : 1
     const country = countryVisible || wizardVisible ? { origin: site, troops: troops ?? [], wizard: wizardVisible ? pose : undefined } : undefined
-    const inspection = !wizardHp ? undefined : handbook.open ? handbookSite : hoveredDefense()
+    const inspection = !wizardHp || snapshot.background ? undefined : handbook.open ? handbookSite : hoveredDefense()
     scene.draw(view, prior ?? snapshot, snapshot, alpha, time, {
       district: site.id, idleSince, outer: map?.approachColumns, density: map?.density, atlasTerrain: map?.atlasTerrain,
       hoveredSite: inspection?.district === undefined || inspection.district === site.id ? inspection?.site : undefined,
       screen: campaign.hidden ? undefined : screenView, country,
       neighbors: () => field?.draw(site, view, prior, snapshot, alpha, time, idleSince, inspection),
     })
-    map?.ranges?.draw(site, level, snapshot, field?.districts)
+    if (!snapshot.background) map?.ranges?.draw(site, level, snapshot, field?.districts)
     if (!drawn) {
       drawn = true
       performance.mark('battle-drawn')

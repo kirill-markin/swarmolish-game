@@ -1,6 +1,5 @@
 export const armyTitle = 'Army & Skills'
 export const loadingArmy = 'Loading Army & Skills…'
-export const legendarySpells = 'Legendary spells'
 export const recall = 'Recall'
 export const recallEffect = 'Drag over your troops to recall them.'
 export const recallAll = 'Recall All'

@@ -195,10 +195,36 @@ body:has(:is(#wizard-fall, #defeat)[open]) #pause-banner { visibility: hidden; }
   body:has(#quest-tracker:not([hidden])) > #notification { --notice-top: calc(var(--map-edge) + var(--hud-size) + var(--pause-gap)); }
 }
 body:has(#pause-banner:not([hidden])) > #notification { --notice-top: calc(var(--hud-bottom) + 26px); }
-body:has(#campaign:not([hidden], .drawing)) :is(#brushes, #game) { display: none; }
+:is(#brush-slots, #army-list) button.kingdom::before {
+  content: '';
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  width: 12px;
+  height: 9px;
+  background: var(--ui-action);
+  clip-path: polygon(0 10%, 30% 45%, 50% 0, 70% 45%, 100% 10%, 88% 100%, 12% 100%);
+}
+#army-list button.kingdom { position: relative; }
+body:has(#campaign:not([hidden], .drawing)) #game { display: none; }
+body:has(#campaign:not([hidden], .drawing)) > #brushes {
+  z-index: 3;
+  left: max(var(--map-edge), env(safe-area-inset-left));
+  transform: none;
+  max-width: calc(100vw - 2 * var(--map-edge));
+  width: max-content;
+}
+body:has(#campaign:not([hidden], .drawing)) > #brushes #brush-controls { contain: none; width: fit-content; }
+body:has(#campaign:not([hidden], .drawing)) > #brushes #brush-slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px var(--slot-gap);
+}
+body:has(#campaign:not([hidden], .drawing)) > #brushes #brush-slots > div { display: contents; }
+body:has(#campaign:not([hidden], .drawing)) > #brushes :is(#brush-info, [data-pan], #brush-slots button:not(.spell)) { display: none; }
 body:has(#journal[open]) #hint { visibility: hidden; }
 body:has(#campaign:not([hidden])) #hint { max-width: calc(100vw - 140px); }
-body:has(#campaign:not([hidden], .drawing)) #hint { bottom: 86px; }
+body:has(#campaign:not([hidden], .drawing)) :is(#scout, #hint) { bottom: calc(var(--bar-bottom) + var(--rows) + 52px); }
 :is(#home, #closer, #farther):disabled {
   opacity: .48;
   cursor: default;

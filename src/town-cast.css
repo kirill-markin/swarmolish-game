@@ -1,0 +1,47 @@
+#kingdom-cast { text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
+#kingdom-cast h2 { font-size: clamp(26px, 6vw, 40px); }
+#kingdom-cast-info { margin: 16px 0; line-height: 1.15; }
+#kingdom-cast-info strong { display: block; font-weight: normal; margin: 10px 0; color: var(--ui-action); }
+#kingdom-cast-info div { font-size: .85em; }
+#kingdom-cast-info div small { margin-top: 10px; }
+#kingdom-cast form {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  align-items: center;
+}
+#kingdom-cast :is(button, select) { min-height: 48px; height: auto; font: inherit; padding: 8px; cursor: pointer; }
+#kingdom-cast :is(button[data-race], label, select) { grid-column: 1 / -1; }
+#kingdom-cast select { width: 100%; }
+#kingdom-cast button:is([aria-pressed=true], #cast-town) {
+  color: var(--ui-action);
+  border-color: var(--ui-action);
+  background: var(--ui-selected);
+}
+.settlement-light {
+  position: fixed;
+  pointer-events: none;
+  z-index: 2;
+  translate: -50% -50%;
+  aspect-ratio: 2;
+  background: radial-gradient(ellipse, #fff 5%, #fff8ccf5 20%, #ffcf52aa 44%, transparent 70%);
+  animation: town-light .24s ease-out;
+}
+.settlement-light::before {
+  content: '';
+  position: absolute;
+  inset: -85% 12% 41%;
+  background: linear-gradient(transparent, #fffbc9c9);
+  clip-path: polygon(20% 100%, 0 0, 27% 76%, 29% 24%, 43% 68%, 50% 0, 57% 68%, 71% 21%, 73% 76%, 100% 0, 80% 100%);
+}
+.settlement-light[data-race=demons] {
+  background: radial-gradient(ellipse, #fff19c 5%, #ff8a2af5 20%, #ff2b0ccc 44%, transparent 70%);
+}
+.settlement-light[data-race=demons]::before {
+  background: linear-gradient(#e51600, #ff6722, #fff3a7);
+  clip-path: polygon(10% 100%, 0 48%, 20% 80%, 19% 23%, 40% 73%, 55% 0, 64% 67%, 88% 30%, 80% 83%, 100% 54%, 92% 100%);
+}
+@keyframes town-light {
+  from { scale: .3; opacity: .25; }
+  to { scale: 1; opacity: 1; }
+}

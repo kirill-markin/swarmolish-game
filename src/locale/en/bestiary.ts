@@ -15,10 +15,10 @@ export const topics = [
   ['Army & Skills', 'Mix factions freely. Drag a troop or spell onto the bar to give it a shortcut.'],
   ['World limits', 'The starter swarm is unlimited. Other troops have a limit across the map. Recall them to free space.'],
   ['Capture', 'Destroy every building and defeat every guard. Stronger targets and a larger kingdom earn you more points. Spend them on upgrades or settlements.'],
-  ['Kingdom', 'Learn Raise Settlement in Upgrades. Move the wizard near captured ruins and open My Kingdom. Choose a faction with an unlocked troop. Raise the settlement again to grow it.'],
+  ['Kingdom', 'Learn Raise Settlement in Upgrades. Move the wizard near captured ruins. Aim Raise Settlement at the region, choose an unlocked faction and confirm the cost. Cast again to grow the settlement.'],
   ['Garrisons', 'An alarm calls the whole garrison to defend the settlement. Military buildings keep sending reinforcements. Your guards use your troop upgrades and take no places in your army.'],
   ['Walls', 'Break a gate or wall to draw inside. Each inner wall needs its own breach.'],
-  ['World map', 'Zoom out to scout. Battles pause while settlements appear as icons. Zoom in to fight.'],
+  ['World map', 'Battles continue while you scout. Cast spells at any zoom. Zoom in to draw your army.'],
 ]
 
 export const settlements = {

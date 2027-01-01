@@ -3,6 +3,7 @@ import { rank } from '../content/training.ts'
 import type { Scar } from '../generation/scars.ts'
 import { fireballScatter } from '../fireball.ts'
 import type { Spell } from '../progression.ts'
+import { engagementRadius } from './engagement.ts'
 import { marchAngle } from './march.ts'
 import { inWizardRange, magicRange, wizardMaxHp } from '../wizard.ts'
 import type { WizardLife } from './wizard-passives.ts'
@@ -33,7 +34,7 @@ import { allyNotice, combatRole, createConditions, front, quickWindup, role, scr
 
 export type { SavedHorde }
 
-export const engagementRadius = 600
+export { engagementRadius }
 export const recoveryDelay = Math.round(5000 / stepMs)
 type TargetSpec = Pick<BattleUnit, 'body' | 'movement' | 'combatRole'>
 const wizardTarget: TargetSpec = { body: { radius, speed: 0, maxHp: wizardMaxHp }, movement: { kind: 'ground' } }

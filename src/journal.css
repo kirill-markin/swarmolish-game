@@ -102,7 +102,7 @@
   cursor: pointer;
   text-overflow: ellipsis;
 }
-#towns label[for=conquest-picker] { display: block; margin-top: 20px; }
+#towns .conquest-mode { color: var(--ui-text); margin: 20px 0 0; }
 #town-actions { display: grid; gap: 12px; text-align: center; }
 .town-summary { justify-content: center; }
 .town-summary h3 { margin: 0 0 8px; color: #ffda75; font-size: 1.3em; font-weight: normal; }

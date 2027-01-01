@@ -1,8 +1,29 @@
 # Reading game analytics
 
-Run the [reader](../scripts/analytics-query.ts) in a trusted checkout. Give the analyst or agent only a dedicated [Cloudflare token with D1 Read](https://developers.cloudflare.com/api/d1/methods/query/) for the target account. Inject it as `SWARMOLISH_D1_READ_TOKEN` alongside `CLOUDFLARE_ACCOUNT_ID` in the process environment. Never pass a deployment token, put secrets in a prompt, or expose them to the client. The database defaults to the `ANALYTICS` binding in [wrangler.jsonc](../wrangler.jsonc). Set `SWARMOLISH_D1_DATABASE_ID` to target a different database.
+Use the [event catalog and source rules](analytics.md) before comparing reports. Run both readers only in a trusted checkout. Keep dedicated read tokens in the environment or the primary checkout's ignored `.env.analytics`. Never use deployment credentials, copy secrets to linked worktrees or expose them to the client. The npm examples assume exported variables.
 
-From a linked worktree, use the primary checkout's ignored `.env.analytics` file without copying it. The npm examples assume the same variables are already in the shell environment.
+## Cloudflare HTTP traffic
+
+Give the [traffic reader](../scripts/analytics-traffic.ts) `SWARMOLISH_ZONE_ID` and `SWARMOLISH_ZONE_READ_TOKEN` with [Zone → Analytics → Read](https://developers.cloudflare.com/analytics/graphql-api/getting-started/authentication/api-token-auth/) limited to `swarmolish.com`. It reads existing HTTP aggregates without adding any requests to the game.
+
+```sh
+node --env-file="$(git rev-parse --path-format=absolute --git-common-dir)/../.env.analytics" scripts/analytics-traffic.ts
+npm run --silent analytics:traffic
+npm run --silent analytics:traffic -- "$(date -u +%F)"
+```
+
+The default window is the last 24 hours. Supply a UTC date (`YYYY-MM-DD`) for one calendar day, cut off at the current time. The JSON range includes `start` and excludes `end`. Cloudflare limits available history and can [sample requests](https://developers.cloudflare.com/analytics/graphql-api/sampling/). Recent totals may change.
+
+- `website` covers incoming requests to the apex domain. `requests` counts requests, `responseBytes` measures transfer and `byStatus` counts responses by HTTP code. Check 4xx and 5xx separately.
+- Three subsets of `website` narrow the question. `rootHtml` counts GET / returning HTML with status 200. `config` counts GET /analytics/config, including calls before a choice. `assets` counts GET requests under /assets/. Do not add these to the website total.
+- `cdn` covers GET requests to assets.swarmolish.com separately. Builds and automated checks also fetch resources. Portal-hosted pages and locally cached files may never reach Cloudflare.
+- `origin` covers website requests with a positive origin response duration. The average is `null` when none are measured. It cannot establish browser load time or FPS.
+
+## D1 gameplay
+
+Give the [SQL reader](../scripts/analytics-query.ts) a dedicated [Cloudflare token with D1 Read](https://developers.cloudflare.com/api/d1/methods/query/) for the target account. Inject it as `SWARMOLISH_D1_READ_TOKEN` alongside `CLOUDFLARE_ACCOUNT_ID` in the process environment. The database defaults to the `ANALYTICS` binding in [wrangler.jsonc](../wrangler.jsonc). Set `SWARMOLISH_D1_DATABASE_ID` to target a different database.
+
+Standard reports include every collection mode. To split observed active play by mode, group events as below. Use `AND collection_mode = 'explicit'` for explicit opt-ins only. A player can appear in more than one group.
 
 ```sh
 node --env-file="$(git rev-parse --path-format=absolute --git-common-dir)/../.env.analytics" scripts/analytics-query.ts sessions
@@ -11,11 +32,11 @@ npm run --silent analytics:query -- sessions
 npm run --silent analytics:query -- retention 365
 npm run --silent analytics:query -- retention 365 2
 npm run --silent analytics:query <<'SQL'
-SELECT platform, COUNT(DISTINCT player_id) AS active_players
+SELECT platform, collection_mode, COUNT(DISTINCT player_id) AS active_players
 FROM events
 WHERE event_type = 'play_time' AND properties ->> '$.activeMs' > 0
   AND occurred_at >= 1000 * unixepoch('now', '-7 days')
-GROUP BY platform
+GROUP BY platform, collection_mode
 SQL
 ```
 
@@ -29,7 +50,7 @@ For custom questions, pipe one `SELECT` or `WITH` query without internal semicol
 | [retention](../reports/retention.sql) | Each player joins a platform cohort on their first observed day of active play. A return requires active play on the exact UTC day. Excludes imported sessions and return days still in progress. Deleting earlier activity can move players to a later cohort. |
 | [onboarding](../reports/onboarding.sql) | Independent milestones in the first observed session when that session started a fresh campaign. Times measure wall time from opening among those reaching each milestone. |
 | [lessons](../reports/lessons.sql) | First completions, wall time between them and last observed lesson per new session. A last lesson can reflect finishing, skipping, an open tab or lost data. |
-| [gameplay](../reports/gameplay.sql) | Lesson completions, captures by difficulty, points earned and spent, balances, upgrades, spells, deaths and save transfers. |
+| [gameplay](../reports/gameplay.sql) | Lesson completions, captures by difficulty, points earned and spent, balances, upgrades, spells, deaths, save transfers and average volume after slider changes by channel. |
 | [combat](../reports/combat.sql) | Sums incremental counters by action and unit or building. |
 | [health](../reports/health.sql) | Errors and time-weighted FPS across all play, including errors without an opening event. |
 

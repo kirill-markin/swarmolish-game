@@ -1,21 +1,11 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import archive from '../worker/archive.ts'
 import { deleteExpired, insertEvents } from '../worker/analytics.ts'
+import { database } from './analytics-database.mjs'
 
 const website = 'https://swarmolish.com'
 const endpoint = website + '/analytics/events'
-
-function database(t) {
-  const db = new DatabaseSync(':memory:')
-  t.after(() => db.close())
-  for (const migration of ['0001_analytics', '0002_analytics_history']) {
-    db.exec(readFileSync(new URL('../migrations/' + migration + '.sql', import.meta.url), 'utf8'))
-  }
-  return db
-}
 
 test('only approved hosts can send batches to production and missing bindings disable collection', async () => {
   for (const origin of ['https://html-classic.itch.zone', 'https://html.itch.zone', website]) {
@@ -74,7 +64,7 @@ test('config chooses the analytics default from edge location without exposing i
 })
 
 test('production requests validate the full batch before writing and respect privacy signals', async t => {
-  const { db, env } = collector(t, 6)
+  const { db, env } = collector(t, 9)
   const headers = { origin: website, 'CF-Connecting-IP': '192.0.2.1' }
   const gpc = { ...headers, 'Sec-GPC': '1' }
   const config = async request => (await archive.fetch(request, env)).json()
@@ -90,24 +80,30 @@ test('production requests validate the full batch before writing and respect pri
     device: 'desktop', source: 'direct', event_type: 'game_opened', properties: { returning: false, imported: false },
   }
   const draw = { ...event, schema_version: 2, event_id: crypto.randomUUID(), event_type: 'army_drawn', properties: {} }
-  const sound = { ...draw, event_id: crypto.randomUUID(), event_type: 'audio_changed', properties: { kind: 'music', percent: 0 } }
+  const sound = { ...draw, schema_version: 3, collection_mode: 'explicit', event_id: crypto.randomUUID(),
+    event_type: 'audio_changed', properties: { kind: 'music', percent: 0 } }
+  const auto = { ...sound, collection_mode: 'automatic', event_id: crypto.randomUUID() }
   const post = async (headers, batch) => {
     const request = new Request(endpoint, { method: 'POST', headers, body: JSON.stringify(batch) })
     return (await archive.fetch(request, env)).status
   }
   assert.equal(await post(gpc, [event]), 403)
+  assert.equal(await post(headers, [{ ...draw, schema_version: 3 }]), 400)
+  assert.equal(await post(headers, [{ ...sound, collection_mode: 'unknown' }]), 400)
+  assert.equal(await post(headers, [{ ...sound, schema_version: 2 }]), 400)
   assert.equal(await post(headers, [{ ...sound, properties: { kind: 'effects', percent: 101 } }]), 400)
   assert.equal(await post(headers, [event, { ...draw, properties: { note: 'unexpected' } }]), 400)
   assert.equal(await post({ ...headers, origin: 'https://html.itch.zone' }, [event]), 403)
   assert.equal(db.prepare('SELECT count(*) AS n FROM events').get().n, 0)
-  assert.equal(await post(headers, [event, draw, sound]), 204)
+  assert.equal(await post(headers, [event, draw, sound, auto]), 204)
   assert.equal(db.prepare("SELECT properties FROM events WHERE event_type = 'audio_changed'").get().properties,
     JSON.stringify(sound.properties))
-  assert.equal(db.prepare('SELECT count(*) AS n FROM events').get().n, 3)
+  const modes = db.prepare('SELECT collection_mode FROM events ORDER BY schema_version, collection_mode').all()
+  assert.deepEqual(modes.map(row => row.collection_mode), ['unknown', 'unknown', 'automatic', 'explicit'])
   assert.equal(await post(headers, [event]), 429)
 })
 
-test('only legacy events expire while deduplication and daily quotas apply to both versions', t => {
+test('only legacy events expire while deduplication and daily quotas apply to all versions', t => {
   const db = database(t)
   db.exec('UPDATE analytics_control SET daily_limit = 2')
   const insert = db.prepare(insertEvents)
@@ -115,6 +111,7 @@ test('only legacy events expire while deduplication and daily quotas apply to bo
     const time = day * 86_400_000
     insert.run(time, JSON.stringify(ids.map(event_id => ({
       schema_version: version, event_id, occurred_at: time - 10, player_id: 'p', session_id: 's',
+      collection_mode: version === 3 ? 'automatic' : undefined,
       campaign_id: 'c', platform: 'website', game_version: 'abc123456789', device: 'desktop',
       source: 'direct', event_type: 'game_opened', properties: { returning: false, imported: true },
     }))))
@@ -128,7 +125,7 @@ test('only legacy events expire while deduplication and daily quotas apply to bo
   assert.deepEqual({ ...counters.get() }, { today: 1, retained: 1, stored: 1 })
   write(1, 2, 'b')
   write(2, 1, 'c')
-  write(2, 2, 'd')
+  write(2, 3, 'd')
   assert.deepEqual({ ...counters.get() }, { today: 2, retained: 4, stored: 4 })
   db.prepare(deleteExpired).run(2 * 86_400_000)
   assert.deepEqual(db.prepare('SELECT event_id FROM events ORDER BY event_id').all().map(row => row.event_id), ['b', 'c', 'd'])

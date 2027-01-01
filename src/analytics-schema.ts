@@ -16,7 +16,7 @@ const counts = (v: unknown): v is Record<string, number> => {
     /^(summoned|fallen|hits|killed|destroyed):[A-Za-z0-9 ’'-]{1,48}$/.test(key) && integer(n) && n > 0)
 }
 
-const envelope = {
+const legacyEnvelope = {
   schema_version: (v: unknown): v is 1 | 2 => v === 1 || v === 2,
   event_id: uuid, player_id: uuid, session_id: uuid,
   campaign_id: uuid,
@@ -25,6 +25,12 @@ const envelope = {
   game_version: matches(/^(?:[0-9a-f]{7,40}|source)$/),
   device: oneOf('mobile', 'tablet', 'desktop'),
   source: matches(/^[a-z0-9_-]{1,40}$/),
+}
+
+const envelope = {
+  ...legacyEnvelope,
+  schema_version: (v: unknown): v is 3 => v === 3,
+  collection_mode: oneOf('explicit', 'automatic'),
 }
 
 // The same definitions type game calls and validate untrusted JSON in the Worker.
@@ -56,7 +62,8 @@ type Payloads = {
   [K in EventName]: keyof typeof events[K] extends never ? Record<string, never> : Values<typeof events[K]>
 }
 export type TrackArgs = { [K in EventName]: [K, Payloads[K]] }[EventName]
-export type AnalyticsEvent = Values<typeof envelope> & {
+export type EventContext = Omit<Values<typeof envelope>, 'event_id' | 'occurred_at'>
+export type AnalyticsEvent = (Values<typeof envelope> | Values<typeof legacyEnvelope>) & {
   [K in EventName]: { event_type: K, properties: Payloads[K] }
 }[EventName]
 
@@ -69,7 +76,7 @@ export function parseBatch(value: unknown): AnalyticsEvent[] {
   const now = Date.now()
   if (!Array.isArray(value) || !value.length || value.length > 20) throw new Error('Invalid batch size')
   for (const item of value) {
-    if (!object(item) || !validFields(item, envelope, 2)
+    if (!object(item) || !validFields(item, item.schema_version === 3 ? envelope : legacyEnvelope, 2)
       || typeof item.occurred_at !== 'number' || item.occurred_at < now - 86_400_000 || item.occurred_at > now + 60_000
       || typeof item.event_type !== 'string' || !Object.hasOwn(events, item.event_type)
       || !object(item.properties) || !validFields(item.properties, events[item.event_type as EventName], 0)) {

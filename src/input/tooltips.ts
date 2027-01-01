@@ -1,4 +1,5 @@
 import './tooltips.css'
+import { formatShortcut } from '../locale/en/format.ts'
 
 type Trigger = HTMLElement | SVGElement
 
@@ -59,7 +60,7 @@ export function bindTooltips() {
     const label = active.dataset.tooltip
     if (!label || active.matches('.inspecting')) return hide()
     title.textContent = label
-    key.textContent = active.matches('.node') ? null : active.ariaKeyShortcuts
+    key.textContent = active.matches('.node') ? null : formatShortcut(active.ariaKeyShortcuts)
     const description = active.ariaDescription
     const [effect, note] = description && description !== label ? description.split('\n') : []
     details.textContent = effect ?? ''

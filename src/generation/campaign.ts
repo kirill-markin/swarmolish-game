@@ -1,4 +1,4 @@
-import { hitBy, hitByAny, touches, type Scar } from './scars.ts'
+import { hitBy, impactFringe, touches, type Scar, type SurveyedScar } from './scars.ts'
 import { pursuitRadius } from '../world-core.ts'
 import type { CampaignProgress } from '../campaign-codec.ts'
 import type { Ability } from '../progression.ts'
@@ -18,6 +18,7 @@ export type GuardianParcel = { radius: number, edges: Int32Array, contains: Retu
 type Plan = Pick<WorldPlan, 'sites' | 'capital' | 'crossings'> & { roads: Pick<WorldRoad, 'a' | 'b'>[] }
 type Progress = Pick<CampaignProgress, 'mode' | 'layout' | 'battle' | 'scars' | 'towns' | 'owned' | 'rewards'>
 export type Area = Point & { radius: number }
+type Survey = { impacts: readonly SurveyedScar[], ridges: Area[] }
 type Size = Pick<Level, 'width' | 'height'>
 
 // A change can affect road aprons and tree cover beyond both the old and new corners.
@@ -77,12 +78,13 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
   const cache = new Map<number, Level>()
   const ratings = new Map<number, ReturnType<typeof deferred<number>>>()
   const ready = deferred<Plan & { lost: Set<number> }>()
+  const surveys = new Map<number, ReturnType<typeof deferred<Survey>>>()
   const probes = new Map<number, ReturnType<typeof deferred<boolean>>>()
   const listeners = new Map<number, ReturnType<typeof deferred<Soundscape>>>()
   const walks = new Map<number, ReturnType<typeof deferred<Point[]>>>()
   const approaches = new Map<number, ReturnType<typeof deferred<BattleGround>>>()
   const borders = new Map<number, ReturnType<typeof deferred<Territory>>>()
-  let rebuilding: ReturnType<typeof deferred<Level>> | undefined
+  let rebuilding: ReturnType<typeof deferred<Level | undefined>> | undefined
   let revision = 0
   let sequence = 0
   let failure: LoadError | undefined
@@ -98,6 +100,8 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     ratings.clear()
     for (const probe of probes.values()) probe.reject(failure)
     probes.clear()
+    for (const request of surveys.values()) request.reject(failure)
+    surveys.clear()
     for (const request of listeners.values()) request.reject(failure)
     listeners.clear()
     for (const request of walks.values()) request.reject(failure)
@@ -129,14 +133,15 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     }
   }
   worker.onmessage = ({ data }: MessageEvent<{ id: number, level: Level, revision: number, difficulty: number } | { probe: number, open: boolean }
-    | { town: Town, level: Level, difficulty: number } | { town: Town, error: string }
-    | { listen: number, scene: Soundscape }
+    | { town: Town, level: Level, difficulty: number } | { town: Town, error: string } | { town: Town, blocked: true }
+    | { listen: number, scene: Soundscape } | (Survey & { survey: number })
     | { id: number, difficulty: number } | { walk: number, path: Point[] }
     | { approach: number, ground: BattleGround } | { border: number, territory: Territory }>) => {
     if ('town' in data) {
       const request = rebuilding!
       rebuilding = undefined
       if ('error' in data) return request.reject(new RangeError(data.error))
+      if ('blocked' in data) return request.resolve(undefined)
       const { town, level } = data
       const site = campaign.byId(town.id)!
       const prior = sizes.get(site.id)!
@@ -147,6 +152,11 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
       change = { id: site.id, area, affected: invalidate([area]) }
       remember(site.id, level)
       request.resolve(level)
+      return
+    }
+    if ('survey' in data) {
+      surveys.get(data.survey)!.resolve(data)
+      surveys.delete(data.survey)
       return
     }
     if ('listen' in data) {
@@ -321,19 +331,27 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     if (failure) throw failure
     if (rebuilding) throw new Error('Already rebuilding a settlement.')
     if (!campaign.byId(town.id) || lost.has(town.id)) throw new RangeError('Settlement outside playable land.')
-    rebuilding = deferred<Level>()
+    rebuilding = deferred<Level | undefined>()
     revision++
     worker.postMessage({ town })
     return rebuilding.promise
   }
-  function scar(impacts: readonly Scar[]) {
+  function survey(impacts: readonly Scar[]) {
+    if (failure) return Promise.reject<Survey>(failure)
+    const survey = ++sequence
+    const response = deferred<Survey>()
+    surveys.set(survey, response)
+    worker.postMessage({ survey, impacts })
+    return response.promise
+  }
+  function scar({ impacts, ridges }: Survey) {
     scars.push(...impacts)
     revision++
-    const areas: Area[] = [...impacts]
-    for (const site of plan.sites) {
-      if (!hitByAny(impacts, site.x, site.y)) continue
-      lost.add(site.id)
-      if (!site.town) continue
+    const areas: Area[] = impacts.map(({ x, y, radius }) => ({ x, y, radius: radius + impactFringe }))
+    areas.push(...ridges)
+    for (const impact of impacts) for (const id of impact.destroyed) {
+      const site = campaign.byId(id)!
+      lost.add(id)
       delete site.town
       const prior = sizes.get(site.id)!
       const next = districtBounds(site)
@@ -350,7 +368,7 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
   }
   const scarred = (site: Pick<Location, 'id'>) => lost.has(site.id)
   const bounds = (site: Location) => sizes.get(site.id)!
-  return { seed, plan, bounds, scars, scar, scarred, wizardRefuge, wizardLanding, capital: plan.capital, rate, district, approach, openGround, soundscape, wizardRoute, wizardTarget, border, connectPainter,
+  return { seed, plan, bounds, scars, scar, scarred, survey, get revision() { return revision }, wizardRefuge, wizardLanding, capital: plan.capital, rate, district, approach, openGround, soundscape, wizardRoute, wizardTarget, border, connectPainter,
     rebuild, affectedByTown: (id: number) => townChange(id).affected, townArea: (id: number) => townChange(id).area, ...campaign }
 }
 

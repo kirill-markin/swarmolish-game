@@ -5,7 +5,7 @@ import { spellStats } from './content/spells.ts'
 import { armyUnitFor } from './content/units.ts'
 import { meteorShower } from './meteor-shower.ts'
 import { createDisasterFrame, type DisasterView } from './rendering/disaster-frame.ts'
-import { hitBy, hitByAny, troopImpact, type Scar } from './generation/scars.ts'
+import { troopImpact, type Scar } from './generation/scars.ts'
 import type { Kingdom, Location } from './generation/campaign.ts'
 import type { WorldMap } from './campaign.ts'
 import type { Army } from './input/hotbar-layout.ts'
@@ -40,13 +40,13 @@ export async function resolveCatastrophe(targets: readonly Scar[], campaign: Cam
 }
 
 async function cast(targets: readonly Scar[], campaign: Campaign) {
-  const impact = targets[0]
-  const { spell, radius } = impact
+  const { spell, radius } = targets[0]
   const { world, atlas, field, simulation, army, stats, disasters, frame } = campaign
   const showers = targets.map(target => spell === 'armageddon' ? meteorShower(target, target.radius) : [])
-  const impacts = spell === 'armageddon' ? showers.flat()
-    : spell === 'moonfall' ? targets : [{ ...impact, front: true } as const]
-  const sites: Location[] = world.plan.sites.filter(site => hitByAny(impacts, site.x, site.y))
+  const survey = await world.survey(spell === 'armageddon' ? showers.flat() : [{ ...targets[0], front: true }])
+  const { impacts } = survey
+  const impact = spell === 'armageddon' ? targets[0] : impacts[0]
+  const sites: Location[] = impacts.flatMap(s => s.destroyed.map(id => world.byId(id)!))
   const [refuge] = await Promise.all([world.wizardRefuge(impact, atlas.wizard.point),
     ...sites.filter(site => !site.town).map(site => world.rate(site))])
   const timing = spellStats(spell, army.upgrades)
@@ -58,14 +58,15 @@ async function cast(targets: readonly Scar[], campaign: Campaign) {
   })
   // The battle clock is frozen. Resolve every footprint together after the last visible hit.
   await Promise.all(targets.map((target, i) => {
-    const shower = showers[i]
+    const count = showers[i].length
+    const shower = impacts.slice(i * count, (i + 1) * count)
     const strikes = sites.map(site => {
       if (shower.length) {
-        const index = shower.findIndex(disk => hitBy(disk, site.x, site.y))
+        const index = shower.findIndex(disk => disk.destroyed.includes(site.id))
         return { site, at: index < 0 ? Infinity : (index + 1) / shower.length }
       }
       const distance = Math.hypot(site.x - target.x, site.y - target.y)
-      return { site, at: spell === 'cataclysm' ? distance / radius : 1 }
+      return { site, at: spell === 'cataclysm' ? Math.min(1, distance / radius) : 1 }
     }).sort((a, b) => a.at - b.at)
     let next = 0
     return playDisaster(target, shower, project?.traces ?? [], timing.duration, disasters, campaign.disasterDetail, () => atlas.spellView, progress => {
@@ -86,9 +87,8 @@ async function cast(targets: readonly Scar[], campaign: Campaign) {
   stats.receive(new Map([...losses].map(([slot, count]) => ['fallen:' + armyUnitFor(slot).contentId, count])))
   for (const id of result.conquered) sites.push(field.byId.get(id)!)
   await Promise.all(sites.filter(site => !site.difficulty).map(site => world.rate(site)))
-  const scars = impacts.map(target => ({ ...target, reserveGrowth: 2 } as const))
-  const { affected, areas } = world.scar(scars)
-  atlas.scars(scars, areas)
+  const { affected, areas } = world.scar(survey)
+  atlas.scars(impacts, areas)
   for (const id of affected) field.districts.delete(id)
   if (spell === 'moonfall') atlas.wizard.relocate(refuge, impact)
   return { sites, affected }

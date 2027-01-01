@@ -22,7 +22,7 @@ Aim [local spells](game-design.md#active-spells) within the wizard’s own circl
 
 If an older checkpoint has no wizard position and movement is still locked, place the wizard on reachable ground near an out-of-range battle.
 
-- Armageddon strikes only the small marked circles. With Meteor Salvo, toggle **3×** before choosing the three Armageddon targets. A single confirmation spends one cast and each settlement pays once. Event Horizon shows the Black Hole’s outer troop boundary separately from the permanent crater. Placing Moonfall previews the lake around protected land and counts the settlements it will cover.
+- Armageddon strikes only the marked meteor footprints. With Meteor Salvo, toggle **3×** before choosing the three Armageddon targets. A single confirmation spends one cast and each settlement pays once. Event Horizon shows the Black Hole’s outer troop boundary separately from the permanent crater. Show the actual impact contours at every zoom. Before confirming Moonfall, count every settlement whose structures the water will touch.
 
 ## Controls
 

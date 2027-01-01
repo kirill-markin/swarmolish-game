@@ -1,15 +1,25 @@
 import { ground, type Ground } from '../content/ground.ts'
-import { tile } from '../terrain.ts'
+import { distanceToSegmentSquared, tile } from '../terrain.ts'
 import type { Point } from '../world.ts'
 import { districtReserve, protectedRadius } from './settlement-size.ts'
 import { segmentIndex } from './world-grid.ts'
 import type { WorldSite } from './world-network.ts'
-import { hitBy, touches, type Scar } from './scars.ts'
+import { hitBy, innerFraction, intersectsDisk, scarOutline, touches, type Scar } from './scars.ts'
 
 type Reserve = Point & { radius: number }
 export type Footprint = Scar & { islands: readonly Reserve[] }
 
 export function affectedLand(area: Footprint, x: number, y: number, margin: number) {
+  if (area.destroyed) {
+    if (!margin) return hitBy(area, x, y)
+    if (margin > 0) return intersectsDisk(area, x, y, margin)
+    const interior = area.radius * innerFraction + margin
+    if (interior > 0 && (area.x - x) ** 2 + (area.y - y) ** 2 <= interior ** 2) return true
+    if (!hitBy(area, x, y)) return false
+    const p = { x, y }
+    return scarOutline(area).every((a, i, points) =>
+      distanceToSegmentSquared(p, a, points[(i + 1) % points.length]) >= margin * margin)
+  }
   if ((area.x - x) ** 2 + (area.y - y) ** 2 > (area.radius + margin) ** 2) return false
   for (const island of area.islands) {
     if ((island.x - x) ** 2 + (island.y - y) ** 2 < (island.radius - margin) ** 2) return false
@@ -24,7 +34,6 @@ export function impactAt(areas: readonly Footprint[], x: number, y: number, marg
 }
 
 // Each worker derives the same sparse mask from the original seed and the ordered casts.
-// A surviving district keeps a dry approach even if the crater grazes its outer streets.
 export function impactTerrain(sites: readonly WorldSite[], initial: readonly Scar[]) {
   const areas: Footprint[] = []
   const lost = new Set<number>()
@@ -35,7 +44,7 @@ export function impactTerrain(sites: readonly WorldSite[], initial: readonly Sca
     return { lots, near: segmentIndex(lots, size, size) }
   }
   let districts: ReturnType<typeof reserves> | undefined
-  function add(scar: Scar) {
+  function legacyIslands(scar: Scar) {
     districts ??= reserves()
     const islands: Reserve[] = []
     const candidates = scar.radius <= size ? districts.near(scar.x, scar.y) : districts.lots
@@ -55,6 +64,11 @@ export function impactTerrain(sites: readonly WorldSite[], initial: readonly Sca
       const radius = protectedRadius(site, reserve, scar)
       if (distance2 < (radius + scar.radius) ** 2) islands.push({ x: site.x, y: site.y, radius })
     }
+    return islands
+  }
+  function add(scar: Scar) {
+    const islands = scar.destroyed ? [] : legacyIslands(scar)
+    for (const id of scar.destroyed ?? []) lost.add(id)
     const area = { ...scar, islands, a: scar, b: scar }
     areas.push(area)
     byPoint.add(area)
@@ -85,5 +99,5 @@ export function impactTerrain(sites: readonly WorldSite[], initial: readonly Sca
     }
     return local
   }
-  return { add, lost, crop, apply, at: (x: number, y: number, margin: number) => impactAt(byPoint(x, y), x, y, margin) }
+  return { add, lost, crop, apply, get revision() { return areas.length }, at: (x: number, y: number, margin: number) => impactAt(byPoint(x, y), x, y, margin) }
 }

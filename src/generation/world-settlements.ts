@@ -27,11 +27,13 @@ import type { Ridge } from './world-scenery.ts'
 import { townReach, type GeneratedWorld, type WorldSite, type WorldSurface } from './world-network.ts'
 
 export type WorldBattle = {
+  // Guard posts, patrols and recruit exits are validated against the original district.
+  checkpoint?: Terrain
   seed: number
   rating?: number
   water: ReturnType<typeof districtWater>
   origin: Point
-  towns: readonly Pick<WorldSite, 'x' | 'y' | 'kind' | 'town' | 'giant' | 'landmark' | 'wards'>[]
+  towns: readonly Pick<WorldSite, 'id' | 'x' | 'y' | 'kind' | 'town' | 'giant' | 'landmark' | 'wards'>[]
   environment: string
   // Trees and shorelines use the original road clearances, just as in districtCells.
   regional?: ReturnType<WorldSurface['nearbyRoads']>
@@ -278,6 +280,7 @@ function districtCache(world: GeneratedWorld, recorded: RecordedDistrict | undef
     const candidates = halfWidth <= worldStep && halfHeight <= worldStep ? byPoint(x, y) : crops
     for (const crop of candidates) {
       const { site, width, height } = crop
+      if (world.impacts.lost.has(site.id)) continue
       if (Math.abs(site.x - x) > halfWidth + width / 2 + 256 ||
         Math.abs(site.y - y) > halfHeight + height / 2 + 256) continue
       const district = layout(site)
@@ -309,6 +312,10 @@ function districtsFor(world: GeneratedWorld, recorded: RecordedDistrict | undefi
   return next
 }
 
+export function settlementLayout(world: GeneratedWorld, site: WorldSite, recorded: RecordedDistrict | undefined) {
+  return districtsFor(world, recorded).layout(site).level
+}
+
 // A tile may need an outlying grove clearance without needing the settlement's movement grid.
 export function atlasDistricts(world: GeneratedWorld, x: number, y: number, halfWidth: number, halfHeight: number) {
   return districtsFor(world, world.recorded).nearby(x, y, halfWidth, halfHeight)
@@ -319,6 +326,7 @@ export function wizardGround(world: GeneratedWorld, recorded: RecordedDistrict |
   const side = 2 * groveSpacing
   const bounds = { width: side, height: side }
   const pages = new Map<number, Ground[]>()
+  let revision = world.impacts.revision
   const walls = new WeakMap<Level, ReturnType<typeof citySections>>()
   function page(x: number, y: number) {
     const districts = nearby(x, y, side / 2, side / 2)
@@ -326,8 +334,7 @@ export function wizardGround(world: GeneratedWorld, recorded: RecordedDistrict |
     const cells = districtCells(world, { x, y, biome: world.sites[0].biome }, bounds, lots, paths, sample, movementGrove(districts))
     for (const { site, level, moat, lots } of districts) {
       const dx = site.x - x, dy = site.y - y
-      if (world.impacts.lost.has(site.id)) continue
-      if (site.id === recorded?.id) overlayCells(bounds, cells, recorded, recorded.terrain, dx, dy)
+      if (site.id === recorded?.id) overlayCells(world, { x, y }, bounds, cells, recorded, recorded.terrain, dx, dy)
       if (Math.abs(dx) > level.width / 2 + side || Math.abs(dy) > level.height / 2 + side) continue
       const structures = lots.slice(0, level.buildings.length + level.towers.length)
       let sections = walls.get(level)
@@ -350,6 +357,10 @@ export function wizardGround(world: GeneratedWorld, recorded: RecordedDistrict |
   }
   return (x: number, y: number) => {
     if (world.indexAt(x, y) < 0) return terrainId.cliff
+    if (revision !== world.impacts.revision) {
+      pages.clear()
+      revision = world.impacts.revision
+    }
     const col = Math.floor(x / side), row = Math.floor(y / side)
     const key = row * 65536 + col
     const cx = (col + .5) * side, cy = (row + .5) * side
@@ -372,23 +383,27 @@ export function openCountryGround(world: GeneratedWorld, recorded: RecordedDistr
     const districts = nearby(x, y, radius, radius)
     let boundary: WorldSite | undefined
     for (const { site, moat } of districts) {
-      if (world.impacts.lost.has(site.id)) continue
       if (moat && overlapsWater(moat, x - site.x, y - site.y, radius)) return false
       if (recorded?.id === site.id) {
         const dx = Math.abs(x - site.x) - recorded.width / 2, dy = Math.abs(y - site.y) - recorded.height / 2
-        if (dx <= -radius && dy <= -radius) return obstruction(recorded, x - site.x, y - site.y, radius) === undefined
+        if (dx <= -radius && dy <= -radius && !impact) {
+          const obstacle = obstruction(recorded, x - site.x, y - site.y, radius)
+          if (!world.impacts.revision || obstacle !== terrainId.mountain && obstacle !== terrainId.tree
+            && obstacle !== terrainId.needle) return obstacle === undefined
+        }
         if (dx < radius && dy < radius) boundary = site
       }
     }
     const { lots, paths } = groundFeatures(districts)
     const grove = movementGrove(districts)
     if (boundary && recorded) {
-      // A footprint straddling the old edge must check cells from both grids.
       const cx = Math.round(x / tile) * tile, cy = Math.round(y / tile) * tile
       const side = 2 * tile * Math.ceil(radius / tile + .5)
       const bounds = { width: side, height: side }
       const cells = districtCells(world, { ...boundary, x: cx, y: cy }, bounds, lots, paths, sample, grove)
-      overlayCells(bounds, cells, recorded, recorded.terrain, boundary.x - cx, boundary.y - cy)
+      const origin = { x: cx, y: cy }
+      overlayCells(world, origin, bounds, cells, recorded, recorded.terrain, boundary.x - cx, boundary.y - cy)
+      world.impacts.apply(origin, bounds, cells)
       const probe = { ...recorded, ...bounds, terrain: { cells, trail: [] } }
       return obstruction(probe, x - cx, y - cy, radius) === undefined
     }
@@ -404,14 +419,24 @@ export function openCountryGround(world: GeneratedWorld, recorded: RecordedDistr
   }
 }
 
-function overlayCells(bounds: Bounds, cells: Ground[], arena: Bounds, original: Terrain, dx: number, dy: number) {
+function overlayCells(world: GeneratedWorld, origin: Point, bounds: Bounds, cells: Ground[], arena: Bounds, original: Terrain,
+  dx: number, dy: number) {
   const left = Math.max(-bounds.width / 2, dx - arena.width / 2)
   const right = Math.min(bounds.width / 2, dx + arena.width / 2)
   const top = Math.max(-bounds.height / 2, dy - arena.height / 2)
   const bottom = Math.min(bounds.height / 2, dy + arena.height / 2)
   for (let y = top + tile / 2; y < bottom; y += tile) {
     for (let x = left + tile / 2; x < right; x += tile) {
-      cells[cellAt(bounds, x, y)] = original.cells[cellAt(arena, x - dx, y - dy)]
+      const cell = original.cells[cellAt(arena, x - dx, y - dy)]
+      const index = cellAt(bounds, x, y)
+      if (world.impacts.revision && cell !== cells[index]) {
+        // A strike can remove a whole ridge or grove from beyond the recorded grid.
+        if (cell === terrainId.mountain && world.rockAt !== world.originalRockAt
+          && !world.rockAt(origin.x + x, origin.y + y, 0)) continue
+        if ((cell === terrainId.tree || cell === terrainId.needle)
+          && world.impacts.at(origin.x + x, origin.y + y, groveSpacing * Math.SQRT2)) continue
+      }
+      cells[index] = cell
     }
   }
 }
@@ -432,7 +457,7 @@ function districtGeometry(world: GeneratedWorld, site: WorldSite, bounds: Bounds
     if (district.streets) roads = clipSettlementRoads(other, settlementEdge(level), roads).roads
     if (other.id === site.id) continue
     if (other.id === recorded?.id) saved = { site: other, level: recorded }
-    if (!moat || world.impacts.lost.has(other.id)) continue
+    if (!moat) continue
     const { center, geometry } = moat
     const reach = moat.belt?.reach ?? 2 * geometry.outerBank
     if (Math.abs(x + center.x) < width / 2 + reach && Math.abs(y + center.y) < height / 2 + reach) {
@@ -456,7 +481,7 @@ function movementTerrain(world: GeneratedWorld, site: WorldSite, bounds: Bounds,
   // Road aprons can reach another settlement. Only the interior belongs to the source arena.
   function overlay(source: BattleGround, dx: number, dy: number) {
     if (!source.terrain) return
-    overlayCells(bounds, cells, source, source.terrain, dx, dy)
+    overlayCells(world, site, bounds, cells, source, source.terrain, dx, dy)
     function samples(network: Point[], original: readonly Point[]) {
       const result = network.filter(p => Math.abs(p.x - dx) > source.width / 2 || Math.abs(p.y - dy) > source.height / 2)
       for (const p of original) {
@@ -471,20 +496,24 @@ function movementTerrain(world: GeneratedWorld, site: WorldSite, bounds: Bounds,
   }
   if (arena) overlay(arena, 0, 0)
   if (saved) overlay(saved.level, saved.site.x - site.x, saved.site.y - site.y)
-  const scars = world.impacts.apply(site, bounds, cells)
-  if (scars.length) {
-    const intact = (p: Point) => !impactAt(scars, site.x + p.x, site.y + p.y, 0)
-    trail = trail.filter(intact)
-    local = local.filter(intact)
-  }
   return { cells, trail, paths: local, moats }
+}
+
+function impactedTerrain(world: GeneratedWorld, site: WorldSite, bounds: Bounds, terrain: Terrain): Terrain {
+  if (!world.impacts.revision) return terrain
+  const dx = bounds.width / 2, dy = bounds.height / 2
+  if (!world.impacts.crop(site.x - dx, site.y - dy, site.x + dx, site.y + dy).length) return terrain
+  const cells = terrain.cells.slice()
+  const scars = world.impacts.apply(site, bounds, cells)
+  const intact = (p: Point) => !impactAt(scars, site.x + p.x, site.y + p.y, 0)
+  return { ...terrain, cells, trail: terrain.trail.filter(intact), paths: terrain.paths?.filter(intact) }
 }
 
 // Extend only the live movement grid. Keep the recorded district intact, including older layouts.
 export function approachGround(world: GeneratedWorld, site: WorldSite, arena: BattleGround, recorded?: RecordedDistrict): BattleGround {
   const bounds = { width: arena.width + 2 * pursuitRadius, height: arena.height + 2 * pursuitRadius }
   const geometry = districtGeometry(world, site, bounds, recorded)
-  return { ...bounds, terrain: movementTerrain(world, site, bounds, geometry, arena) }
+  return { ...bounds, terrain: impactedTerrain(world, site, bounds, movementTerrain(world, site, bounds, geometry, arena)) }
 }
 
 export function worldDistrict(world: GeneratedWorld, site: WorldSite, patrols = true, recorded?: RecordedDistrict): Level {
@@ -510,7 +539,17 @@ export function worldDistrict(world: GeneratedWorld, site: WorldSite, patrols = 
   const guards = !level.terrain && patrols ? assignPatrols(settled) : level.guards
   const plots = level.terrain ? level.terrain.plots : productionPlots(world.relief.layout >= 9 ? { ...settled, guards } : settled)
   const details = streets && neighborhood({ ...settled, guards }, streets, plots ?? [])
-  return { ...level, guards, terrain: { ...terrain, plots, world: { ...shared, ...details } } }
+  const original = { ...terrain, plots }
+  const current = impactedTerrain(world, site, level, original)
+  if (current !== original) {
+    shared.checkpoint = original
+    if (details) {
+      const intact = (p: Point) => !world.impacts.at(site.x + p.x, site.y + p.y, 0)
+      details.props = details.props.map(block => ({ ...block, props: block.props.filter(intact) }))
+      details.ornaments = details.ornaments.filter(intact)
+    }
+  }
+  return { ...level, guards, terrain: { ...current, world: { ...shared, ...details } } }
 }
 
 export function cacheDistricts(world: GeneratedWorld) {

@@ -1,6 +1,5 @@
-import { hitBy, type Scar } from '../generation/scars.ts'
-import type { Kingdom } from '../generation/campaign.ts'
-import { districtReserve, protectedRadius } from '../generation/settlement-size.ts'
+import { scarOutline, type Scar } from '../generation/scars.ts'
+import { meteorShower } from '../meteor-shower.ts'
 import { projection } from '../world-core.ts'
 import type { Point } from '../world.ts'
 import type { AtlasView } from './atlas.ts'
@@ -25,19 +24,8 @@ export function spellInReach(wizard: Point, range: number, start: Point, end?: P
   return within(start) && (!end || within(end))
 }
 
-// Use the same dry approaches as the terrain worker at the edge of a new lake.
-export function lakeShore(world: Kingdom, impact: Scar) {
-  let count = 0
-  const islands: (Point & { radius: number })[] = []
-  for (const site of world.plan.sites) {
-    if (world.scarred(site)) continue
-    if (hitBy(impact, site.x, site.y)) {
-      count++
-      continue
-    }
-    const radius = protectedRadius(site, districtReserve(site), impact)
-    const x = site.x - impact.x, y = site.y - impact.y
-    if (x * x + y * y < (radius + impact.radius) ** 2) islands.push({ x, y, radius })
-  }
-  return { count, islands }
+export function impactPath(area: Scar): string {
+  const impacts = area.spell === 'armageddon' ? meteorShower(area, area.radius) : [area]
+  const relative = ({ x, y }: Point) => `${(x - area.x).toFixed(2)} ${(y - area.y).toFixed(2)}`
+  return impacts.map(hit => `M${scarOutline(hit).map(relative).join(' ')}Z`).join('')
 }

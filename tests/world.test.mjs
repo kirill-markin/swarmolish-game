@@ -23,6 +23,8 @@ import { actorDensity, atlasStep, atlasTileLevel, atlasTileSize, battleDensity, 
 import { fadeDetails } from '../src/rendering/detail-fade.ts'
 import { canopyTile, groundCenter, ridgeHeight, treeWidth, treeTile } from '../src/rendering/landscape-layout.ts'
 import { atlasPlan, materializeWorld, planWorld, worldSurface } from '../src/generation/world-network.ts'
+import { surveyImpacts } from '../src/generation/impact-sites.ts'
+import { cliffRidge } from '../src/generation/world-scenery.ts'
 import { defenseTier, districtBounds } from '../src/generation/settlement-size.ts'
 import { settlementMoat } from '../src/city-moat.ts'
 import { squareKind } from '../src/generation/settlement-squares.ts'
@@ -46,7 +48,7 @@ import { farmTrees, firstBattle, worldVersion } from '../src/generation/opening-
 import { wizardLanding, wizardLessonRoute, wizardRoute } from '../src/generation/wizard-route.ts'
 import { compactWizardStart, wizardStart, openingWizard, wizardRadius, wizardTargetRadius, inWizardRange } from '../src/wizard.ts'
 import { generateLevel } from '../src/generation/level.ts'
-import { applyTown, approachGround, atlasDistricts, atlasNetworks, cacheDistricts, districtDifficulty, openCountryGround, worldDistrict } from '../src/generation/world-settlements.ts'
+import { applyTown, approachGround, atlasDistricts, atlasNetworks, cacheDistricts, districtDifficulty, openCountryGround, wizardGround, worldDistrict } from '../src/generation/world-settlements.ts'
 import { townCapacity } from '../src/generation/town.ts'
 import { savedCamera } from '../src/input/camera-save.ts'
 import { atDrawingScale, atlasWindow, battleView, battleWindow, constrainView, defeatView, districtView, homeView, inBattleReach, openingLimits, fitAtlas, touchGesture, wizardLessonView, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
@@ -1076,6 +1078,30 @@ test('bridge towns connect occupied banks and cliff walls end in solid rock afte
       const broken = { ...saved, terrain: { ...saved.terrain, cells } }
       assert.throws(() => restoreBattleArena(recordBattleArena(campaign, broken)), /unprotected cliff/)
     }
+  }
+})
+
+test('grazing a cliff wall removes the entire ridge from warm and restored terrain', () => {
+  const live = materializeWorld(plan)
+  const castle = live.sites.find(s => s.id === 127536)
+  const ridge = cliffRidge(live.ridges, castle)
+  const edge = { spell: 'armageddon', front: true, x: ridge.x + ridge.radius + 22, y: ridge.y, radius: 55 }
+  const behind = { ...edge, x: ridge.x, y: ridge.y - ridge.rise / projection }
+  const [miss, scar] = surveyImpacts(live, undefined, [behind, edge])
+  live.impacts.add(miss)
+  assert.equal(cliffRidge(live.ridges, castle), ridge)
+  assert.deepEqual(scar.destroyed, [castle.id])
+  const walk = wizardGround(live)
+  const x = ridge.x + 180, y = ridge.y
+  assert.equal(walk(x, y), ground.mountain)
+  live.impacts.add(scar)
+  assert.equal(walk(x, y), ground.grass)
+  const restored = materializeWorld({ ...plan, scars: JSON.parse(JSON.stringify([miss, scar])) })
+  for (const terrain of [live, restored]) {
+    assert.equal(cliffRidge(terrain.ridges, castle), undefined)
+    assert.ok(terrain.impacts.lost.has(castle.id))
+    assert.ok(!terrain.rockAt(x, y, 0))
+    assert.ok(openCountryGround(terrain)(x, y, 4))
   }
 })
 

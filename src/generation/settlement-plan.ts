@@ -82,14 +82,14 @@ function survey(world: WorldSurface, site: WorldSite, { edge, catalog }: ReturnT
   const height = (p: Point) => world.relief.elevation(site.x + p.x, site.y + p.y)
   const base = height(center)
   const grade = (p: Point) => Math.abs(height(p) - base)
-  const sample = site.outworkReserve || site.landmark ? worldCells(world) : undefined
+  const sample = site.outworkReserve || site.landmark ? worldCells({ ...world, rockAt: world.originalRockAt }) : undefined
   function dry(p: Point, margin: number) {
     const x = site.x + p.x, y = site.y + p.y
     if (site.channel && world.bridgeAt(x, y) >= margin) return true
     if (site.valley && Math.abs(p.y) + margin > 175) return false
     const wet = world.water.wetness(x, y, height(p))
     if (wet >= (site.bank ? -margin - 14 : -20) || world.fire(x, y, world.relief.inferno(x, y), wet) >= -16
-      || world.rockAt(x, y, margin + (site.cliff ? 14 : 0))) return false
+      || world.originalRockAt(x, y, margin + (site.cliff ? 14 : 0))) return false
     // Expanded suburbs can reach beyond the raised clearing. Check every
     // movement cell touched by the footprint, including its shore-facing corners.
     if (!sample || Math.hypot(p.x, p.y) + margin < dryReserve) return true

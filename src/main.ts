@@ -319,7 +319,7 @@ const mapScreen = lazy(text.mapResource, async () => {
     if (current) autosave.observe(current)
   }
   kingdomControls = kingdomMagic({
-    map, owned, world: () => plannedWorld!, army: () => army,
+    map, owned, notice: notices.add, world: () => plannedWorld!, army: () => army,
     progress: () => ({ towns, points: upgradePoints, conversionReady, conquestRace, tick: current?.summonTick ?? 0 }),
     setConquestRace(race) {
       if (conquestRace === race) return
@@ -641,7 +641,7 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
   }
   stop()
   aim = ui.aimSpell({
-    spell, army, wizard: () => wizard, presence: () => presence, view: () => atlas.spellView, focus: atlas.focusSpell, terrain: atlas.impactTerrain,
+    spell, army, report, wizard: () => wizard, presence: () => presence, view: () => atlas.spellView, focus: atlas.focusSpell, terrain: atlas.impactTerrain,
     dismiss(cast) {
       clearAim()
       if (!cast && controls.step === 'castFireball') showLesson()
@@ -1353,7 +1353,8 @@ async function restoreBattle(destination: Location, arena: Level | undefined) {
       if (arena.version >= 16 && arena.version <= worldVersion && arena.terrain && !arena.terrain.world) {
         const planned = await source(signal)
         signal.throwIfAborted()
-        const restored = { ...arena, terrain: { ...arena.terrain, world: planned.terrain!.world } }
+        const terrain = planned.terrain!
+        const restored = { ...arena, terrain: terrain.world?.checkpoint ? terrain : { ...arena.terrain, world: terrain.world } }
         if (activeBattle?.arena === arena) activeBattle = { ...activeBattle, arena: restored, recorded: arena }
         arena = restored
       }
@@ -1743,8 +1744,8 @@ async function castLegendary(impacts: readonly import('./generation/scars.ts').S
     for (const id of affected) {
       battles.delete(id)
       approaches.delete(id)
+      restoredLayouts.delete(id)
     }
-    for (const site of sites) restoredLayouts.delete(site.id)
     const captured = sites.filter(site => !owned.has(site.id))
     const points = claimAll(captured)
     const remaining = towns.filter(town => !world.scarred(town))

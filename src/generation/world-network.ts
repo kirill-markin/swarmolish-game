@@ -17,7 +17,7 @@ import { groveClearance } from './world-trees.ts'
 import { minQueue, segmentDepth, segmentIndex, worldCols, worldStep, type Segment } from './world-grid.ts'
 import { campaignSurface, campaignTerrain, westernVillage, type OpeningSites } from './campaign-start.ts'
 import { type drainage, unitInterval, waterways, type WaterGrid, type WorldRelief } from './world-relief.ts'
-import { lavaDepth, ridgeTerrain, worldRidges, type Ridge } from './world-scenery.ts'
+import { lavaDepth, ridgeHit, ridgeTerrain, worldRidges, type Ridge } from './world-scenery.ts'
 import type { Point } from '../world.ts'
 import type { RecordedDistrict } from './world-settlements.ts'
 
@@ -487,7 +487,7 @@ export function townReach(layout: WorldLayout) {
   return (layout >= 10 ? giantReserve : metropolisSize(layout).reserve) + shoreReach + townBlend
 }
 
-export function worldSurface(seed: number, pieces: readonly RoadPiece[], ridges: readonly Ridge[], grid: WaterGrid, sites: readonly Pick<WorldSite, 'x' | 'y' | 'kind' | 'town' | 'giant' | 'landmark' | 'wards'>[]) {
+export function worldSurface(seed: number, pieces: readonly RoadPiece[], ridges: readonly Ridge[], grid: WaterGrid, sites: readonly Pick<WorldSite, 'id' | 'x' | 'y' | 'kind' | 'town' | 'giant' | 'landmark' | 'wards'>[]) {
   const relief = campaignSurface(seed, grid)
   // Keep lakes and the coast outside the clearing. River channels can enter it.
   const { reserve } = metropolisSize(grid.layout)
@@ -578,10 +578,10 @@ export function worldSurface(seed: number, pieces: readonly RoadPiece[], ridges:
   const bridgeAt = (x: number, y: number) => segmentDepth(x, y, findBridge(x, y))
   const rockAt = ridgeTerrain(ridges)
   const clearing = sites.find(site => !site.x && !site.y)
-  return { seed, relief, water, fire, towns, clearing, nearbyRoads, findRoad, roadAt, bridgeAt, ridges, rockAt, indexAt: relief.grid.gridIndex }
+  return { seed, relief, water, fire, towns, clearing, nearbyRoads, findRoad, roadAt, bridgeAt, ridges, rockAt, originalRockAt: rockAt, indexAt: relief.grid.gridIndex }
 }
 
-export type WorldSurface = ReturnType<typeof worldSurface>
+export type WorldSurface = ReturnType<typeof worldSurface> & { impacts?: ReturnType<typeof impactTerrain> }
 
 // Send the path vertices to tile workers only once. Dense collision samples
 // can be reconstructed there instead of cloning tens of thousands of objects.
@@ -607,7 +607,28 @@ export function materializeWorld(plan: AtlasPlan & { tributaries?: Segment[] }) 
     if (site.bank?.crossing) pieces.push(townBridge(site, site.bank))
     if (site.channel) pieces.push(...cityBridges(site))
   }
-  return { ...worldSurface(plan.seed, pieces, plan.ridges, drainage, plan.sites), ...plan, drainage, roads, impacts: impactTerrain(plan.sites, plan.scars ?? []) }
+  const surface = worldSurface(plan.seed, pieces, plan.ridges, drainage, plan.sites)
+  const impacts = impactTerrain(plan.sites, plan.scars ?? [])
+  const removed = new Set<Ridge>()
+  const world = { ...surface, ...plan, drainage, roads, impacts }
+  // Preserve the original survey for settlement generation and tree placement.
+  function removeRidges(hit: (ridge: Ridge) => boolean) {
+    const before = removed.size
+    for (const ridge of world.ridges) if (hit(ridge)) removed.add(ridge)
+    if (removed.size === before) return
+    world.ridges = world.ridges.filter(ridge => !removed.has(ridge))
+    world.rockAt = (x, y, margin) => surface.rockAt(x, y, margin, removed)
+  }
+  const add = impacts.add
+  impacts.add = (scar: Scar) => {
+    add(scar)
+    if (scar.destroyed) removeRidges(ridge => ridgeHit(ridge, scar))
+  }
+  if (plan.scars?.some(s => s.destroyed)) removeRidges(ridge => {
+    const { x, y, radius } = ridge
+    return impacts.crop(x - radius, y - radius, x + radius, y + radius).some(s => ridgeHit(ridge, s))
+  })
+  return world
 }
 
 export type GeneratedWorld = ReturnType<typeof materializeWorld>

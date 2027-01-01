@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Canvas } from '@napi-rs/canvas'
-import { lakeShore } from '../src/input/spell-geometry.ts'
 import { ground } from '../src/content/ground.ts'
 import { soundscape } from '../src/generation/soundscape.ts'
 import { hitBy, hitByAny, validScars } from '../src/generation/scars.ts'
@@ -73,10 +72,9 @@ test('Moonfall cuts roads, submerges three sites and persists at every zoom with
   const { left, top } = world.relief.grid
   assert.equal(soundscape(world, { ...listeningArea, x: left, y: top }).sea, 1)
   assert.ok(soundscape(world, listeningArea).forest > .5)
-  const preview = lakeShore({ plan, scarred: site => world.impacts.lost.has(site.id) }, cast)
   world.impacts.add(cast)
-  assert.equal(preview.count, world.impacts.lost.size)
-  assert.deepEqual(preview.islands, world.impacts.crop(-1825, -1825, 1825, 1825)[0].islands)
+  const islands = world.impacts.crop(-1825, -1825, 1825, 1825)[0].islands
+  assert.equal(islands.length, 2)
   assert.equal(soundscape(world, listeningArea).water, 1)
   assert.equal(world.impacts.lost.size, 3)
   assert.ok(!world.impacts.lost.has(neighbor.id))
@@ -93,6 +91,7 @@ test('Moonfall cuts roads, submerges three sites and persists at every zoom with
   const restored = materializeWorld({ ...plan, scars })
   assert.equal(wizardGround(restored, undefined)(-1100, 720), ground.water)
   assert.deepEqual(restored.impacts.lost, world.impacts.lost)
+  assert.deepEqual(restored.impacts.crop(-1825, -1825, 1825, 1825)[0].islands, islands)
   const groves = pixels(canopyWidth, landscapeHeight)
   paintLandmarks(groves, 0)
   const image = groves.ctx.getImageData(0, 0, canopyWidth, landscapeHeight)
@@ -116,4 +115,31 @@ test('Moonfall cuts roads, submerges three sites and persists at every zoom with
   assert.equal(blue(atlas.tile(0, 0, 256, 1).canvas, worldTileApron, worldTileApron), false)
   assert.ok(openCountryGround(restored, undefined)(0, 0, 5))
   assert.equal(wizardGround(restored, undefined)(0, 0), ground.ash)
+})
+
+test('a shoreline preserves the crown and depth of a dry pine until a second strike reaches its root', t => {
+  const previous = globalThis.OffscreenCanvas
+  globalThis.OffscreenCanvas = Canvas
+  t.after(() => { globalThis.OffscreenCanvas = previous })
+  const plan = atlasPlan(planWorld(417, 5))
+  const groves = pixels(canopyWidth, landscapeHeight)
+  paintLandmarks(groves, 0)
+  const sheet = groves.ctx.getImageData(0, 0, canopyWidth, landscapeHeight)
+  const atlas = paintWorldAtlas(plan, sheet)
+  const lake = { spell: 'moonfall', x: 2106, y: -7714, radius: 525, destroyed: [] }
+  // The pine stands at (2106, -7194). Its crown projects over water 98 ground units farther north.
+  assert.ok(!hitBy(lake, 2106, -7194) && hitBy(lake, 2100, -7292))
+  function crown(map) {
+    const { canvas, depth } = map.tile(2068, -3678, 64, 1)
+    const p = worldTileApron + 32
+    return { color: canvas.getContext('2d').getImageData(p, p, 1, 1).data, depth: depth?.[32 * 64 + 32] }
+  }
+  const pine = crown(atlas)
+  assert.ok(pine.depth > 0)
+  atlas.scars([lake])
+  assert.deepEqual(crown(atlas), pine)
+  assert.deepEqual(crown(paintWorldAtlas({ ...plan, scars: [lake] }, sheet)), pine)
+  atlas.scars([{ ...lake, y: -7594 }])
+  const water = crown(atlas)
+  assert.ok(!(water.depth > 0) && water.color[2] > water.color[1])
 })

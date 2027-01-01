@@ -12,7 +12,7 @@ import type { GuardHome, GuardSnapshot, Point, View } from '../world.ts'
 import type { BattleInput } from './battle-input.ts'
 import type { District } from './civilians.ts'
 import { createGrid } from './grid.ts'
-import { jamTicks, squeeze } from './congestion.ts'
+import { clearCrossing, headOn, jamTicks, squeeze } from './congestion.ts'
 import { raidEntrance } from './raid.ts'
 import { isClearing } from './worker-protocol.ts'
 import { actionFrame, boundFlightBowStep, choosePower, noTarget, powerCycle, pursuitRange, reachesAir, recordRelease, retreating, saveCycles, searchPowers, strikesInFlight, windingUp, type PowerCycle } from './powers.ts'
@@ -208,14 +208,14 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     return candidates
   }
 
-  function guardBlocker(x: number, y: number, size: number, self: GuardSnapshot | null, layer: 'air' | undefined): number {
+  function guardBlocker(x: number, y: number, size: number, self: GuardSnapshot | null, layer: 'air' | undefined, leaving?: GuardSnapshot): number {
     // The grid rounds to Float32. Use the original positions for exact contact.
     const nearby = active.length >= 32 ? occupancy ??= indexGuards() : undefined
     const candidates = nearby ? nearby.grid.within(nearby.units, x, y, size + 1, 'body') : active
     for (const offset of candidates) {
       const i = nearby ? offset / 2 : offset
       const guard = guards[i]
-      if (guard === self || !guard.hp || !!guard.airborne !== (layer === 'air') || settlement[i].art === 'legendary') continue
+      if (guard === self || guard === leaving || !guard.hp || !!guard.airborne !== (layer === 'air') || settlement[i].art === 'legendary') continue
       const contact = size + settlement[i].body.radius
       if ((guard.x - x) ** 2 + (guard.y - y) ** 2 < contact * contact) return i
     }
@@ -660,6 +660,40 @@ export function advanceGuards(
     state.moveGuard(k, x, y)
   }
 
+  function bounds(k: number) {
+    const { body, appearance, behavior } = specs[k]
+    const edge = body.radius + 2 * radius
+    const right = level.width / 2 - edge
+    const top = Math.max(edge, (appearance.height + 16 - keepOverhang) / projection) - level.height / 2
+    const bottom = level.height / 2 - edge
+    return { home: level.guards[k], leash: wartime ? Infinity : behavior.leash, right, top, bottom, key: postKey, contains, allows }
+  }
+
+  function exchange(k: number, j: number, post: PostBounds, destination: Point): boolean {
+    const g = guards[k], ally = guards[j]
+    if (ally.attackTick !== -1 || ally.idleTicks < jamTicks || backing[j] || !paceFor(j)
+      || specs[j].movement.kind === 'flight' || !withinPost(post, g, ally.x, ally.y)) return false
+    const home = level.guards[j]
+    const other = locked[j] !== noTarget ? point(locked[j]) : home.reserveFor !== undefined
+      ? state.recruitPosts[j] : home.patrol?.[patrolEnds[j]] ?? home
+    if (!other || !headOn(g, destination, ally, other)) return false
+    const limit = bounds(j)
+    if (locked[j] === noTarget && home.patrol && home.patrol.length > 2) limit.leash = Infinity
+    if (!withinPost(limit, ally, g.x, g.y)) return false
+    const size = specs[k].body.radius, otherSize = specs[j].body.radius
+    const larger = Math.max(size, otherSize)
+    const start = size > otherSize ? g : ally
+    const end = size > otherSize ? ally : g
+    if (size !== otherSize && state.guardBlocker(end.x, end.y, larger, g, undefined, ally) >= 0) return false
+    const { x, y } = g
+    if (!clearCrossing(start.x, start.y, end.x, end.y, (nx, ny) => actions.clearPassage(start, nx, ny, larger)
+      && grid.blocker(units, nx, ny, -1, larger) < 0 && !state.occupiedByNeighbor(rivals, { x: nx, y: ny }, larger))) return false
+    const length = Math.hypot(ally.x - x, ally.y - y)
+    cross(k, ally.x, ally.y, -length)
+    cross(j, x, y, -length)
+    return true
+  }
+
   function passArcher(k: number, j: number, dx: number, dy: number, speed: number): boolean {
     const g = guards[k], ally = guards[j], size = specs[k].body.radius
     const shot = specs[j].powers[0]
@@ -984,19 +1018,15 @@ export function advanceGuards(
     state.turnTicks[k] = 0
     if (g.attackTick >= 0) state.marchFacing[k] = NaN
     const home = level.guards[k]
-    const { body, behavior, appearance, movement, powers } = specs[k]
+    const { body, movement, powers } = specs[k]
     const flying = movement.kind === 'flight'
     const colossal = specs[k].art === 'legendary'
     let speedFactor = paceFor(k)
     const kind = combatRole(specs[k])
     const mixed = powers.length > 1 ? mixedPowers.get(k)! : undefined
-    const edge = body.radius + 2 * radius
-    const right = level.width / 2 - edge
-    const top = Math.max(edge, (appearance.height + 16 - keepOverhang) / projection) - level.height / 2
-    const bottom = level.height / 2 - edge
+    const post = bounds(k)
+    const { top, bottom, right } = post
     const { patrol } = home
-    const circuit = patrol && patrol.length > 2
-    const post = { home, leash: wartime ? Infinity : behavior.leash, right, top, bottom, key: postKey, contains, allows }
     const recruit = home.reserveFor !== undefined
     const previousTarget = locked[k]
     // Reserve a return destination before combat can draw a new recruit away from its door.
@@ -1072,7 +1102,7 @@ export function advanceGuards(
         }
       }
       destination = patrol[patrolEnds[k]]
-      if (circuit) post.leash = Infinity
+      if (patrol.length > 2) post.leash = Infinity
     }
     const canLand = (x: number, y: number) => withinPost(post, g, x, y)
       && freeGround(x, y)
@@ -1140,7 +1170,8 @@ export function advanceGuards(
     }
     if (walk && ground(walk.x, walk.y, body.radius)) destination = walk
     let tx = destination.x - g.x, ty = destination.y - g.y
-    let distance = Math.hypot(tx, ty)
+    const goalDistance = Math.hypot(tx, ty)
+    let distance = goalDistance
     if (attacksInAir && goal && !g.airborne && clear(g.x, g.y, body.radius, g, 'air')
       && grid.blocker(units, g.x, g.y, -1, body.radius, 'air') < 0) g.airborne = true
     if (mixed && !goal) {
@@ -1325,10 +1356,10 @@ export function advanceGuards(
     if (ahead >= 0 && !retreat && g.idleTicks > 8 && wartime && goal && power.shape === 'single'
       && passArcher(k, ahead, dx, dy, step)) continue
     if (ahead >= 0 && !retreat && g.idleTicks >= jamTicks && retry % 12 === 0) {
-      const end = squeeze(g.x, g.y, dx, dy, body.radius, distance, g.idleTicks,
+      const end = squeeze(g.x, g.y, dx, dy, body.radius, goalDistance, g.idleTicks,
         (x, y) => withinPost(post, g, x, y) && grid.blocker(units, x, y, -1, body.radius) < 0
           && actions.clearPassage(g, x, y, body.radius) && !state.occupiedByNeighbor(rivals, { x, y }, body.radius),
-        (x, y) => state.clearGuards(x, y, body.radius, g, undefined))
+        (x, y) => state.guardBlocker(x, y, body.radius, g, undefined), j => exchange(k, j, post, destination))
       if (end) cross(k, end.x, end.y, -Math.hypot(end.x - g.x, end.y - g.y))
     }
     if (mixed && landing && g.airborne && blockedLanding(mixed.landingSearch, previous?.choice.point, landing,

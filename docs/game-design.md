@@ -177,7 +177,7 @@ See the [spell catalog](../src/content/spells.ts) for targeting, cooldowns and u
 
 ### Lasting consequences
 
-- Armageddon leaves gaps between individual meteor strikes. Use the same footprints for aiming, land damage and casualties. A settlement falls if a strike covers its center. Count overlapping hits once per soldier and settlement, including a three-target salvo.
+- Armageddon leaves gaps between individual meteor strikes. Use the same footprints for aiming, land damage and casualties. An enemy or friendly settlement falls when a strike touches a building foundation, tower or defensive wall, including a cliff that closes the perimeter. The empty opening clearing uses its center. Count overlapping hits once per soldier and settlement, including a three-target salvo.
 - Black Hole pulls in troops and projectiles. Its outer ring spares buildings. Cataclysm sweeps outward from the center. Apply each cast once to sleeping and unvisited districts. Preview the Moonfall shoreline and affected settlement count before confirmation.
 
 - Show the footprint of legendary spells within [casting range](brush.md#wizard) and require confirmation. Friendly troops can die. The wizard survives his own magic. Award full capture points once for every enemy settlement destroyed, even when one impact takes several cities.

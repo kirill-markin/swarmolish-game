@@ -6,7 +6,7 @@ import type { Point } from '../world.ts'
 import { segmentIndex, type Segment } from './world-grid.ts'
 import type { WorldRoad, WorldSite } from './world-network.ts'
 import type { WorldRelief } from './world-relief.ts'
-import { ridgeTerrain, type Ridge } from './world-scenery.ts'
+import { cliffSetback, ridgeTerrain, type Ridge } from './world-scenery.ts'
 
 export type Riverfront = { normal: Point, offset: number, crossing: boolean }
 
@@ -51,7 +51,7 @@ export function settlementLand(sites: WorldSite[], roads: Omit<WorldRoad, 'piece
       distanceToSegmentSquared({ x, y: y - 245 }, a, b) > 226 ** 2)) {
       if (site.id === preserved) continue
       site.cliff = true
-      ridges.push({ x, y: y - 186, radius: 224, depth: 94, rise: 165 + roll(96), lean: 0, seed, biome })
+      ridges.push({ x, y: y - cliffSetback, radius: 224, depth: 94, rise: 165 + roll(96), lean: 0, seed, biome })
       continue
     }
     // A broad pass can support a ribbon settlement when both hills leave the trade route clear.

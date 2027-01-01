@@ -4,19 +4,27 @@ import { overlapsWater, protectedGround } from '../fort.ts'
 import { distanceToSegmentSquared, obstruction, pathWidth, type Plot, type Street, type Terrain } from '../terrain.ts'
 import { projection, producerDoor, siteFootprint, siteSpec, type Level, type Point } from '../world.ts'
 import { mix } from './campaign-base.ts'
+import { courtyards } from './courts.ts'
 import { postRadius } from './recruits.ts'
 import { squareKind, squarePoint, squareStalls } from './settlement-squares.ts'
-import { segmentDepth, segmentIndex } from './world-grid.ts'
+import { segmentIndex, type Segment } from './world-grid.ts'
 import type { WorldBattle } from './world-settlements.ts'
 
-export const propRadius = { lamp: 5, sign: 8, well: 10, stall: 14, fence: 12, cart: 13, yard: 8 }
-export type Prop = Point & { kind: keyof typeof propRadius }
+export const propRadius = { lamp: 5, sign: 8, well: 10, stall: 14, fence: 12, cart: 13, yard: 8, crate: 9, bench: 11, planter: 10 }
+export type Prop = Point & { kind: keyof typeof propRadius, variant?: number }
 export type PropBlock = { left: number, top: number, right: number, bottom: number, props: Prop[] }
 export type StreetTree = Point & { pine: boolean, variant: number }
 
 const directions = Array.from({ length: 64 }, (_, i) => ({
   x: Math.cos(i * Math.PI / 32), y: Math.sin(i * Math.PI / 32),
 }))
+
+function tooClose(p: Point, segments: readonly Segment[], gap: number) {
+  for (const { a, b, radius } of segments) {
+    if (distanceToSegmentSquared(p, a, b) < (radius + gap) ** 2) return true
+  }
+  return false
+}
 
 function junctions(streets: readonly Street[]) {
   const ends = new Map<string, { point: Point, count: number }>()
@@ -66,10 +74,11 @@ export function neighborhood(level: District, streets: readonly Street[], plots:
   function fits(p: Point, kind: Prop['kind'] | 'tree') {
     const size = kind === 'tree' ? 10 : propRadius[kind]
     const { x, y } = p
+    if (tooClose(p, paths(x, y), size + 5.25)) return false
+    const px = x + world.origin.x, py = y + world.origin.y
+    if (tooClose({ x: px, y: py }, roads(px, py), size + 5)) return false
     if (obstruction(level, x, y, size + 2) || protectedGround(level, x, y, size + 8)
       || (moat && overlapsWater(moat, x, y, size + 6))) return false
-    const px = x + world.origin.x, py = y + world.origin.y
-    if (segmentDepth(px, py, roads(px, py)) > -size - 5 || segmentDepth(x, y, paths(x, y)) > -size - 5.25) return false
     if (cityWall) {
       const gap = cityClearance(cityWall, x, y)
       if (wardClearance(cityWall, x, y) < size + 8) return false
@@ -101,13 +110,18 @@ export function neighborhood(level: District, streets: readonly Street[], plots:
     return false
   }
 
-  if (cityWall) for (const gate of citySections(cityWall)) if (gate.gate) place('lamp', gate, 28, 64)
+  const walls = cityWall ? citySections(cityWall) : []
+  for (const gate of walls) if (gate.gate) place('lamp', gate, 28, 64)
   if (fort) place('lamp', fort.gate, 28, 64)
   for (const s of streets) {
     const square = squareKind(s)
     if (square === 'market') {
       for (const p of squareStalls(s)) {
-        if (fits(p, 'stall')) props.push({ ...p, kind: 'stall' })
+        // The reserved frontages stay fixed. Move individual counters within them.
+        const n = mix(seed ^ Math.imul(p.x, 61) ^ Math.imul(p.y, 37))
+        const counter = { x: Math.round(p.x) + n % 11 - 5, y: Math.round(p.y) + (n >>> 8) % 11 - 5 }
+        if (fits(counter, 'stall')) props.push({ ...counter, kind: 'stall' })
+        else if (fits(p, 'stall')) props.push({ ...p, kind: 'stall' })
         else place('stall', p, 8, 40)
       }
     } else if (square === 'civic') place('well', squarePoint(s, .5, s.radius + 20), 0, 40)
@@ -158,10 +172,16 @@ export function neighborhood(level: District, streets: readonly Street[], plots:
     }
     return false
   }
+  if (cityWall) {
+    for (const { x, y, kind } of courtyards(seed, cityWall, walls, streets, sites, fits)) {
+      if (kind === 'tree') streetTrees.push({ x, y, pine: false, variant: 14 + mix(seed ^ x ^ y) % 8 })
+      else props.push({ x, y, kind })
+    }
+  }
   // Plant complete diamonds in open yards, aligned with the two axes of the walls.
-  const gardens = Math.ceil(sites.length / 6)
+  const gardens = streetTrees.length + Math.ceil(sites.length / 6) * 4
   for (const site of sites) {
-    if (streetTrees.length >= gardens * 4) break
+    if (streetTrees.length >= gardens) break
     for (let i = 0; i < directions.length; i += 4) {
       const { x: dx, y: dy } = directions[i]
       const x = Math.round(site.x + dx * (site.radius + 88))
@@ -196,8 +216,24 @@ export function neighborhood(level: District, streets: readonly Street[], plots:
   }
   const blocks = new Map<string, PropBlock>()
   for (const prop of props) {
+    const swatch = mix(seed ^ Math.imul(prop.x, 763) ^ Math.imul(prop.y, 997))
+    let used = 0
     const left = Math.floor(prop.x / 128) * 128
     const top = Math.floor(prop.y * projection / 128) * 128
+    for (let x = left - 128; x <= left + 128; x += 128) {
+      for (let y = top - 128; y <= top + 128; y += 128) {
+        const block = blocks.get(x + ',' + y)
+        if (!block) continue
+        for (const other of block.props) {
+          if (other.kind === prop.kind && (other.x - prop.x) ** 2 + (other.y - prop.y) ** 2 < 108 ** 2) {
+            used |= 1 << other.variant!
+          }
+        }
+      }
+    }
+    let variant = (swatch + 2) % 4
+    while (used !== 15 && (used & (1 << variant))) variant = (variant + 1) % 4
+    prop.variant = variant
     const key = left + ',' + top
     if (!blocks.has(key)) blocks.set(key, { left, top, right: left + 128, bottom: top + 128, props: [] })
     blocks.get(key)!.props.push(prop)

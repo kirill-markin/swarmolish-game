@@ -160,7 +160,7 @@ function defendGates(lots: SettlementLot[], gates: readonly Point[], towers: Tow
 }
 
 export function populateLots(level: Level, lots: readonly SettlementLot[], choices: readonly OutpostSpec[], tier: number,
-  site: WorldSite, { plaza, streets }: ReturnType<typeof settlementPlan>) {
+  site: WorldSite, { plaza, streets, bends }: ReturnType<typeof settlementPlan>) {
   const { race, number, cityWall } = level
   const { strongholds, outposts } = buildingCatalogs[race]
   const walls = cityWall ? citySections(cityWall) : []
@@ -193,6 +193,16 @@ export function populateLots(level: Level, lots: readonly SettlementLot[], choic
     } else if (spec.countsAs === 'watchtower' && (growth(site) === 'outlying' || bank?.crossing)) {
       const vantage = (p: Point) => bank ? p.x * bank.normal.x + p.y * bank.normal.y : p.x ** 2 + p.y ** 2
       candidates.sort((a, b) => vantage(b) - vantage(a))
+    } else if (bends.length && spec.art === 'watchtower' && spec.garrison) {
+      const { range } = spec.garrison
+      const priorities = new Map(candidates.map(lot => {
+        const d = (p: Point) => Math.hypot(p.x - lot.x, p.y - lot.y)
+        const corner = bends.reduce((gap, p) => Math.min(gap, d(p)), 180)
+        const separation = towers.reduce((gap, t) => t.buildingId === spec.contentId ? Math.min(gap, d(t)) : gap, 180)
+        const approach = gates.some(g => d(g) <= range)
+        return [lot, (lot.suburb ? 200 : 0) + corner - separation * .4 - (approach ? 36 : 0)]
+      }))
+      candidates.sort((a, b) => priorities.get(a)! - priorities.get(b)!)
     } else if (spec.plot) candidates.sort((a, b) => Number(!!b.farmLane) - Number(!!a.farmLane)
       || Math.hypot(b.x, b.y) - Math.hypot(a.x, a.y))
     else candidates.sort((a, b) => Number(a.suburb) - Number(b.suburb) || a.radius - b.radius)

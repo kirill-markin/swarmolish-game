@@ -169,7 +169,7 @@ export function settlementSprites(level: Settlement, state: Preview) {
   for (const block of level.props ?? []) {
     for (const prop of block.props) {
       const { x, y, u, v, feet } = propFrame(prop)
-      add(u, v, propWidth, propHeight, x, y, feet, foundation(propProfile(level.race, prop.kind)))
+      add(u, v, propWidth, propHeight, x, y, feet, foundation(propProfile(level.race, prop)))
     }
   }
   const { buildings, towers } = level

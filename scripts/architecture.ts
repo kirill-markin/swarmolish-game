@@ -17,6 +17,7 @@ import { buildingShadow } from './structure-shadows.ts'
 import { collapseKeep, collapseSite } from './ruins.ts'
 import { damageEffects } from './damage-effects.ts'
 import { defenseArt } from './defense-art.ts'
+import { dressProp, gardenArt } from './court-art.ts'
 import { projectProp } from './prop-projection.ts'
 import type { artwork } from './art.ts'
 
@@ -97,9 +98,13 @@ export function* architecture(race: Race, art: Originals) {
     yield { name: kind, frames }
   }
   for (const [i, kind] of propKinds.entries()) {
-    const { u, v } = propFrame({ x: 0, y: 0, kind })
-    const canvas = projectProp(crop(props, i * propWidth, 0, propWidth, propHeight), race, kind)
-    yield { name: kind, frames: [{ u, v, canvas }] }
+    const source = kind === 'crate' || kind === 'bench' || kind === 'planter' ? gardenArt(kind, race)
+      : projectProp(crop(props, i * propWidth, 0, propWidth, propHeight), race, kind)
+    const frames = Array.from({ length: 4 }, (_, variant) => {
+      const { u, v } = propFrame({ x: 0, y: 0, kind, variant })
+      return { u, v, canvas: dressProp(source, kind, variant) }
+    })
+    yield { name: kind, frames }
   }
   if (race === 'humans') {
     const { size, u, v } = sailTiles

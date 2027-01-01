@@ -14,8 +14,9 @@ const stamps = new Map<string, OffscreenCanvas>()
 
 // In ground axes the sun casts toward +v. Keep the gaps between elevated
 // rails, beams and wheels, and darken only the faces that touch the ground.
-function stamp(kind: Prop['kind'], race: Level['race'], step: number) {
-  const key = race + kind + step
+function stamp({ kind, variant }: Prop, race: Level['race'], step: number) {
+  const flip = (variant ?? 0) % 2
+  const key = race + kind + ':' + flip + ':' + step
   const cached = stamps.get(key)
   if (cached) return cached
   const { canvas, ctx, box } = pixels(48 / step, 32 / step)
@@ -24,6 +25,8 @@ function stamp(kind: Prop['kind'], race: Level['race'], step: number) {
   const scale = step < 1 ? closeScale : 1
   const source = contacts[race][step < 1 ? kind + closeScale : kind]
   function beam(u: number, v: number, across: number, along: number, bottom: number, top: number) {
+    // Reflect the footprint before projecting, so the sun stays on the left.
+    if (flip) [u, v, across, along] = [-v, -u, along, across]
     const near = v - along / 2 + bottom * .4, far = v + along / 2 + top * .4
     for (let y = 0; y < canvas.height; y++) {
       const dy = (y + .5) * step - 16
@@ -34,6 +37,16 @@ function stamp(kind: Prop['kind'], race: Level['race'], step: number) {
     }
   }
   switch (kind) {
+    case 'bench':
+      for (const u of [-7, 7]) beam(u, 0, 2, 4, 0, 5)
+      beam(0, 0, 20, 6, 5, 7)
+      break
+    case 'crate':
+      beam(0, 0, 10, 10, 0, 10)
+      break
+    case 'planter':
+      beam(0, 0, 16, 8, 0, 7)
+      break
     case 'fence':
       for (const u of ash ? [-8, 6] : [-8, -1, 6]) beam(u, 1, 2.4, 2.4, 0, 10)
       for (const h of [2, 7]) beam(-1, 1, 14, .7, h, h + 1.8)
@@ -88,7 +101,7 @@ function stamp(kind: Prop['kind'], race: Level['race'], step: number) {
   const rows = new Int32Array(propWidth / step)
   const left = (24 - propWidth / 2) / step
   for (let x = 0; x < rows.length; x++) {
-    const column = (x + .5) * step
+    const column = (flip ? rows.length - 1 - x + .5 : x + .5) * step
     const foot = source[Math.floor(column * scale)] / scale - propTop
     if (!propSupport(kind, race, column - propWidth / 2, foot)) continue
     const row = Math.floor((16 + foot) / step)
@@ -99,7 +112,7 @@ function stamp(kind: Prop['kind'], race: Level['race'], step: number) {
   if (step <= 2) {
     const radius = propRadius[kind]
     for (const i of [-1, 0, 1]) {
-      const y = kind === 'fence' ? -i * radius / 2 + 2 : radius * (i === 0 ? .5 : .25)
+      const y = kind === 'fence' ? (flip ? i : -i) * radius / 2 + 2 : radius * (i === 0 ? .5 : .25)
       const col = Math.round((24 + i * radius) / step), row = Math.round((16 + y) / step)
       const w = Math.ceil(2 / step), h = Math.ceil(1 / step)
       for (let j = row; j < row + h; j++) for (let x = col; x < col + w; x++) {
@@ -129,7 +142,7 @@ export function paintPropGround(layer: () => OffscreenCanvasRenderingContext2D, 
       cy + block.top > height * step + 16 || cy + block.bottom < -16) continue
     for (const prop of block.props) {
       const x = Math.round((cx + prop.x) / step), y = Math.round((cy + Math.round(prop.y * projection)) / step)
-      const shade = stamp(prop.kind, level.race, step)
+      const shade = stamp(prop, level.race, step)
       ctx.drawImage(shade, x - shade.width / 2, y - shade.height / 2)
     }
   }

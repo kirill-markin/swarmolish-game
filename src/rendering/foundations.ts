@@ -37,8 +37,8 @@ export function buildingProfile(race: Race, kind: SiteRecipe | 'keep', art: Mate
   return table.get(kind) ?? table.get(kind + '-' + art)!
 }
 
-export function propProfile(race: Race, kind: Prop['kind']) {
-  return buildings[race].get(kind)!
+export function propProfile(race: Race, { kind, variant }: Prop) {
+  return buildings[race].get((variant ?? 0) % 2 ? kind + '-reverse' : kind)!
 }
 
 export function basaltProfile(u: number, v: number) {

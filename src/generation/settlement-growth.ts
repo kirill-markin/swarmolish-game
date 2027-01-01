@@ -97,7 +97,7 @@ export function openStreets(site: WorldSite, edge: number, roads: Approach[]) {
 }
 
 // Rank once at generation. Preserve producer-sized parcels and leave real gaps between clusters.
-export function growLots(site: WorldSite, lots: SettlementLot[], streets: Street[], edge: number) {
+export function growLots(site: WorldSite, lots: SettlementLot[], streets: Street[], edge: number, interiorBias: number) {
   const style = growth(site)
   if (style === 'compact') return lots
   const bank = site.bank
@@ -117,7 +117,7 @@ export function growLots(site: WorldSite, lots: SettlementLot[], streets: Street
     if (style === 'pass') return Math.abs(p.y - 36)
     return Math.hypot(p.x, p.y)
   }
-  const ordered = lots.map(lot => ({ lot, score: score(lot) }))
+  const ordered = lots.map(lot => ({ lot, score: score(lot) + (lot.suburb ? interiorBias * .3 : lot.bend ? -interiorBias * .4 : 0) }))
     .sort((a, b) => (style === 'twin' ? Number(a.lot.suburb) - Number(b.lot.suburb) : 0)
       || b.lot.radius - a.lot.radius || a.score - b.score).map(p => p.lot)
   const remote = bank?.crossing ? ordered.filter(p => p.x * bank.normal.x + p.y * bank.normal.y > bank.offset)

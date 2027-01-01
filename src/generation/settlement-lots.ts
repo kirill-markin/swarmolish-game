@@ -1,10 +1,11 @@
 import { settlementMoat } from '../city-moat.ts'
-import { insideCity, isGrandMetropolis, wardClearance, cityClearance, cityGeometry, citySections, crossesCityWall } from '../city-wall.ts'
+import { sideStart, insideCity, isGrandMetropolis, wardClearance, cityClearance, cityGeometry, citySections, crossesCityWall } from '../city-wall.ts'
 import { crossesWater, overlapsWater, fortPoint, fortRadius, type CityWall, type Fort } from '../fort.ts'
 import type { random } from '../random.ts'
 import { distanceToSegmentSquared, type Street } from '../terrain.ts'
 import type { Point } from '../world.ts'
 import { metropolisCapacity } from './settlement-size.ts'
+import type { WorldLayout } from './campaign-base.ts'
 import type { WorldSite } from './world-network.ts'
 import { outworkLots } from './outwork.ts'
 import { squareKind, squarePoint, squareStalls } from './settlement-squares.ts'
@@ -21,6 +22,7 @@ export type SettlementLot = Point & {
   street: number
   frontage: Point
   suburb: boolean
+  bend?: true
   farmLane?: boolean
   trade?: (typeof squareTrades)[keyof typeof squareTrades][number]
   battery?: 'watchtower' | 'bombard' | 'barracks'
@@ -28,7 +30,7 @@ export type SettlementLot = Point & {
 
 export function settlementLots(site: WorldSite, streets: Street[], edge: number, plaza: Point,
   city: CityWall | undefined, fort: Fort | undefined, roll: ReturnType<typeof random>, dry: (p: Point, margin: number) => boolean,
-  keep: Point) {
+  keep: Point, layout: WorldLayout) {
   const scale = site.footprint.scale
   const rows = !!city && scale !== 'village'
   const lots: SettlementLot[] = city?.outwork ? outworkLots(city.outwork, streets.length - 1) : []
@@ -57,7 +59,7 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
   const sides = streets.flatMap((s, street) => [-1, 1].map(sign => ({ s, street, sign, order: roll(65536) })))
     .sort((a, b) => (rows && Number(b.s.kind === 'lane') - Number(a.s.kind === 'lane')) || a.order - b.order)
 
-  function available(p: Point, size: number, front: Point) {
+  function available(p: Point, size: number, front: Point, moving?: SettlementLot) {
     if (city?.outwork && cityClearance(city.outwork, p.x, p.y) > -size - 24) return false
     if (avenues.some(s => distanceToSegmentSquared(p, s.a, s.b) < (size + s.radius + 40) ** 2)) return false
     if (furniture.some(q => distanceToSegmentSquared(q, p, front) < (size + 26) ** 2)) return false
@@ -86,6 +88,7 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
       if (inside && gates?.some(gate => (gate.x - p.x) ** 2 + (gate.y - p.y) ** 2 < (size + 40) ** 2)) return false
     }
     for (const other of lots) {
+      if (other === moving) continue
       const d = (other.x - p.x) ** 2 + (other.y - p.y) ** 2
       // Even at maximum setback a frontage extends at most 81 past
       // its lot radius. Skip both segment tests beyond that plus the aisle.
@@ -217,6 +220,51 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
       }
     }
   }
+  const ring = city && sections && layout >= 8 ? sections.slice(0, sideStart(city, 4)) : []
+  const bends = ring.filter((p, i) => {
+    const previous = ring.at(i - 1)!
+    return p.side !== previous.side || p.straight !== previous.straight
+  })
+  // Look back from wall turns to the nearest street and shift a nearby parcel only when its new frontage is clear.
+  if (city && !city.bastion && !city.outwork && scale !== 'village') {
+    for (const turn of bends) {
+      let best = 220 ** 2, street = -1
+      for (const [i, s] of streets.entries()) {
+        if (squareKind(s)) continue
+        const d = distanceToSegmentSquared(turn, s.a, s.b)
+        if (d >= best || !insideCity(city, s.a.x, s.a.y, 8) || !insideCity(city, s.b.x, s.b.y, 8)) continue
+        street = i
+        best = d
+      }
+      if (street < 0 || best < 92 ** 2) continue
+      const { a, b } = streets[street]
+      const dx = b.x - a.x, dy = b.y - a.y
+      const t = Math.max(0, Math.min(1, ((turn.x - a.x) * dx + (turn.y - a.y) * dy) / (dx * dx + dy * dy)))
+      const frontage = { x: a.x + dx * t, y: a.y + dy * t }
+      let parcel: SettlementLot | undefined
+      let nearest = 165 ** 2
+      for (const lot of lots) {
+        if (lot.suburb || lot.farmLane || lot.bend || lot.trade || lot.battery || lot.radius !== 25) continue
+        const d = (turn.x - lot.x) ** 2 + (turn.y - lot.y) ** 2
+        if (d < nearest) {
+          nearest = d
+          parcel = lot
+        }
+      }
+      if (!parcel) continue
+      const distance = Math.sqrt(best)
+      for (const depth of [105, 85, 65, 45]) {
+        if (depth >= distance) continue
+        const fraction = depth / distance
+        const p = { x: frontage.x + (turn.x - frontage.x) * fraction, y: frontage.y + (turn.y - frontage.y) * fraction }
+        if (distance - depth > Math.sqrt(nearest) - 12) break
+        if (!available(p, 25, frontage, parcel)) continue
+        Object.assign(parcel, p, { street, frontage, bend: true })
+        break
+      }
+    }
+  }
+
   const farm = lots.filter(p => p.farmLane && p.radius === 25)
     .sort((a, b) => Math.hypot(b.x, b.y) - Math.hypot(a.x, a.y))[0]
   if (farm) {
@@ -224,13 +272,14 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
     lots.splice(index, 1)
     lots.unshift(farm)
   }
-  if (!city) return lots
+  if (!city) return { lots, bends }
   // Keep the first roadside hamlet together even on smaller building budgets.
   const bend = suburbs && suburbs[0]?.b
   const roadside = (p: SettlementLot) => !!bend && p.suburb && (p.x - bend.x) ** 2 + (p.y - bend.y) ** 2 < 156 ** 2
-  return lots.sort((a, b) => Number(b === farm) - Number(a === farm) || Number(!!b.battery) - Number(!!a.battery)
+  lots.sort((a, b) => Number(b === farm) - Number(a === farm) || Number(!!b.battery) - Number(!!a.battery)
     || Number(!!b.trade) - Number(!!a.trade)
     || Math.max(25, b.radius) - Math.max(25, a.radius) || Number(roadside(b)) - Number(roadside(a))
     || Number(a.suburb) - Number(b.suburb)
     || (a.suburb && a.radius === 25 ? a.street - b.street : 0))
+  return { lots, bends }
 }

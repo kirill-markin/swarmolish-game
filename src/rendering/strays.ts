@@ -6,7 +6,7 @@ import { addCount, type Counts } from '../battle-counts.ts'
 import { trainUnit } from '../progression.ts'
 import type { GameCommand } from '../simulation/worker-save.ts'
 import type { IdleTroop } from '../simulation/worker-protocol.ts'
-import type { Kingdom } from '../generation/campaign.ts'
+import type { GuardianParcel, Kingdom } from '../generation/campaign.ts'
 import { hitByAny, type Scar } from '../generation/scars.ts'
 import { worldStep, type WorldGrid } from '../generation/world-grid.ts'
 import { crowdGap, firstIdleTick, idleRadius, idleStep, nextActivity, restPose, type Activity } from '../simulation/idle.ts'
@@ -14,7 +14,6 @@ import { brushSpread, createStroke } from '../simulation/stroke.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
 import { deathTicks, eraserRadius, stepMs, summonTicks, vanishTicks, type Brush, type Level, type MagicEffect, type Point, type Tool } from '../world.ts'
 import { direction } from './troop.ts'
-import { parcelRadius } from './territory.ts'
 
 export type OpenCountry = {
   wizard?: import('../input/wand.ts').WizardPose
@@ -446,11 +445,11 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
   return {
     resettle, fireball, heal, setMagic, blockedByIce,
     areas,
-    occupies(site: Point, contains: (x: number, y: number) => boolean) {
-      const reach = parcelRadius + idleRadius
+    occupies(site: Point, { radius, contains }: GuardianParcel) {
+      const reach = radius + idleRadius
       const candidates = troops.length > (2 * reach / side + 2) ** 2 ? nearbyHomes(site, reach) : troops
       for (const { x, y, erased } of candidates) {
-        if (erased === undefined && Math.abs(x - site.x) <= parcelRadius && Math.abs(y - site.y) <= parcelRadius && contains(x, y)) return true
+        if (erased === undefined && Math.abs(x - site.x) <= radius && Math.abs(y - site.y) <= radius && contains(x, y)) return true
       }
       return false
     },

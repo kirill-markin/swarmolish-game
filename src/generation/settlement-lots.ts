@@ -1,3 +1,4 @@
+import { cityChannelClear } from './city-river.ts'
 import { settlementMoat } from '../city-moat.ts'
 import { sideStart, insideCity, isGrandMetropolis, wardClearance, cityClearance, cityGeometry, citySections, crossesCityWall } from '../city-wall.ts'
 import { crossesWater, overlapsWater, fortPoint, fortRadius, type CityWall, type Fort } from '../fort.ts'
@@ -6,7 +7,7 @@ import type { random } from '../random.ts'
 import { distanceToSegmentSquared, type Street } from '../terrain.ts'
 import type { Point } from '../world.ts'
 import { segmentIndex } from './world-grid.ts'
-import { metropolisCapacity } from './settlement-size.ts'
+import { cityCapacity, inDistrict } from './settlement-size.ts'
 import type { WorldLayout } from './campaign-base.ts'
 import type { WorldSite } from './world-network.ts'
 import { outworkLots } from './outwork.ts'
@@ -49,6 +50,7 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
   const sections = city && citySections(city)
   const gates = sections?.filter(section => section.gate)
   const suburbs = city?.bastion && streets.filter(s => s.kind === 'lane' && cityClearance(city, s.b.x, s.b.y) < 0)
+  const lanesAt = suburbs && site.wards ? segmentIndex(suburbs, 150, 150) : undefined
   const furniture = streets.flatMap(s => squareKind(s) === 'market' ? squareStalls(s)
     : squareKind(s) === 'civic' ? [squarePoint(s, .5, s.radius + 20)] : [])
   const moat = fort && settlementMoat(fort, keep, city)
@@ -62,13 +64,50 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
   const sides = streets.flatMap((s, street) => [-1, 1].map(sign => ({ s, street, sign, order: roll(65536) })))
     .sort((a, b) => (rows && Number(b.s.kind === 'lane') - Number(a.s.kind === 'lane')) || a.order - b.order)
 
+  const maxRadius = 43, bucket = 104, frontageReach = 128
+  const indexedDistrict = scale === 'metropolis' || scale === 'citadel' || !!site.wards
+  const streetIndex = indexedDistrict ? segmentIndex(streets, maxRadius + 3, bucket) : undefined
+  // Pad each frontage by the projected half-wall (24) and swept aisle (2 × 8).
+  const wallIndex = indexedDistrict && sections
+    ? segmentIndex(sections.map(a => ({ a, b: a, radius: 24 })), frontageReach + 16, bucket) : undefined
+  // Placement only appends. Once lots can move at bends, check the finished list directly.
+  type Parcel = { a: SettlementLot, b: Point, radius: number }
+  const lotIndex = indexedDistrict ? segmentIndex<Parcel>([], maxRadius + 90, bucket) : undefined
+  let indexed = 0
+  function clearFrontage(p: Point, size: number, front: Point, moving?: SettlementLot) {
+    if (lotIndex) {
+      while (indexed < lots.length) {
+        const a = lots[indexed++]
+        lotIndex.add({ a, b: a, radius: a.radius })
+      }
+    }
+    const nearby = moving ? undefined : lotIndex?.(p.x, p.y)
+    const count = nearby ? nearby.length : lots.length
+    for (let i = 0; i < count; i++) {
+      const other = nearby ? nearby[i].a : lots[i]
+      if (other === moving) continue
+      const d = (other.x - p.x) ** 2 + (other.y - p.y) ** 2
+      // Even at maximum setback a frontage extends at most 81 past
+      // its lot radius. Skip both segment tests beyond that plus the aisle.
+      if (d > (size + other.radius + 90) ** 2) continue
+      if (d < (size + other.radius + 14) ** 2
+        || distanceToSegmentSquared(other, p, front) < (other.radius + 8) ** 2
+        || distanceToSegmentSquared(p, other, other.frontage) < (size + 8) ** 2) return false
+    }
+    const roads = streetIndex ? streetIndex(p.x, p.y) : streets
+    return roads.every(({ a, b, radius }) => distanceToSegmentSquared(p, a, b) >= (size + radius + 3) ** 2)
+  }
+
   function available(p: Point, size: number, front: Point, moving?: SettlementLot) {
+    if (lotIndex && !clearFrontage(p, size, front, moving)) return false
     if (city?.outwork && cityClearance(city.outwork, p.x, p.y) > -size - 24) return false
     if (avenues.some(s => distanceToSegmentSquared(p, s.a, s.b) < (size + s.radius + 40) ** 2)) return false
     if (furniture.some(q => distanceToSegmentSquared(q, p, front) < (size + 26) ** 2)) return false
     if (p.x ** 2 + p.y ** 2 > (edge - size - 20) ** 2
       || (p.x - keep.x) ** 2 + (p.y - keep.y) ** 2 < (43 + size + 22) ** 2
       || (p.x - plaza.x) ** 2 + (p.y - plaza.y) ** 2 < (size + 32) ** 2) return false
+    if (!inDistrict(site, p, size)) return false
+    if (site.channel && !cityChannelClear(site, p, front, size + 8)) return false
     if (site.bank) {
       // Front doors must open onto their own bank, never midway along the bridge.
       const { normal, offset } = site.bank
@@ -90,18 +129,10 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
       if (inside ? distance < size + 16 : distance > -size - 24) return false
       if (inside && gates?.some(gate => (gate.x - p.x) ** 2 + (gate.y - p.y) ** 2 < (size + 40) ** 2)) return false
     }
-    for (const other of lots) {
-      if (other === moving) continue
-      const d = (other.x - p.x) ** 2 + (other.y - p.y) ** 2
-      // Even at maximum setback a frontage extends at most 81 past
-      // its lot radius. Skip both segment tests beyond that plus the aisle.
-      if (d > (size + other.radius + 90) ** 2) continue
-      if (d < (size + other.radius + 14) ** 2
-        || distanceToSegmentSquared(other, p, front) < (other.radius + 8) ** 2
-        || distanceToSegmentSquared(p, other, other.frontage) < (size + 8) ** 2) return false
-    }
-    if (!streets.every(({ a, b, radius }) => distanceToSegmentSquared(p, a, b) >= (size + radius + 3) ** 2)) return false
-    if (sections && (crossesCityWall(sections, p, front, 8) || (city?.bastion && crossesCityWall(sections, p, p, size + 2)))) return false
+    if (!lotIndex && !clearFrontage(p, size, front, moving)) return false
+    const walls = wallIndex && Math.abs(p.x - front.x) <= frontageReach && Math.abs(p.y - front.y) <= frontageReach
+      ? wallIndex(p.x, p.y).map(segment => segment.a) : sections
+    if (walls && (crossesCityWall(walls, p, front, 8) || (city?.bastion && crossesCityWall(walls, p, p, size + 2)))) return false
     if (distanceToSegmentSquared(keep, p, front) < (43 + 8) ** 2
       || (fort && crossesCityWall(fort.walls, p, front, 8))
       || (moat && crossesWater(moat, p.x, p.y, front.x, front.y, 8))) return false
@@ -134,8 +165,9 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
     }
   }
   function place(p: Point, radius: number, street: number, frontage: Point) {
-    if (city && suburbs && cityClearance(city, frontage.x, frontage.y) < 0
-      && !suburbs.some(({ a, b }) => distanceToSegmentSquared(frontage, a, b) < 150 ** 2)) return
+    if (city && suburbs && !(site.landmark && Math.hypot(site.x + frontage.x - site.landmark.x, site.y + frontage.y - site.landmark.y) < site.landmark.radius + 130)
+      && cityClearance(city, frontage.x, frontage.y) < 0
+      && !(lanesAt ? lanesAt(frontage.x, frontage.y) : suburbs).some(({ a, b }) => distanceToSegmentSquared(frontage, a, b) < 150 ** 2)) return
     if (checkpoints.some(q => (q.x - p.x) ** 2 + (q.y - p.y) ** 2 < 156 ** 2)) return
     if (available(p, radius, frontage)) {
       lots.push({ ...p, radius, street, frontage, ...(farmLanes.has(street) && { farmLane: true }), suburb: !!city && cityClearance(city, p.x, p.y) < 0 })
@@ -163,7 +195,7 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
       for (const sign of [-1, 1]) place(squarePoint(s, .5, sign * 44), 30, street, frontage)
     }
   }
-  const capacity = city && isGrandMetropolis(city) ? metropolisCapacity - 1 : 255
+  const capacity = city && isGrandMetropolis(city) ? cityCapacity(site) - 1 : 255
   const compact = city && scale === 'citadel' && Math.min(city.columns, city.rows) < 21
   for (const [radius, limit] of [[43, lots.length + large], [30, shops + large + medium], [compact ? 22 : 25, capacity]]) {
     for (const extra of city?.ward ? [0, 9, 20, 42, 60] : [0, 20, 42, 60]) {

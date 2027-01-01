@@ -123,11 +123,13 @@ Use one poison timer per target and a prepared flight animation with a simple dr
 
 ## Colossi
 
-Allow the wizard [one of each kind worldwide](brush.md#summon-limits), including both in a mixed army. Each Metropolis has one defending colossus of its own faction. Producers cannot replace it. Aim for a colossus that can level a small village alone yet fall to well-placed basic troops. Its strongest attack should reveal its weakness. Keep [that moment legible](rendering.md#large-units-and-effects) at both detail levels under the [crowd stress test](performance.md#crowd-stress-test).
+Allow the wizard [one of each kind worldwide](brush.md#summon-limits), including both in a mixed army. Each Metropolis has one defending colossus of its own faction, or two in a giant city. Producers cannot replace them. Aim for a colossus that can level a small village alone yet fall to well-placed basic troops. Its strongest attack should reveal its weakness. Keep [that moment legible](rendering.md#large-units-and-effects) at both detail levels under the [crowd stress test](performance.md#crowd-stress-test).
 
-Both colossi tower over rooftops and move straight across buildings, walls, water, rough ground and crowds. Keep the usual summon restrictions. Give each new Metropolis a ceremonial square where its guardian patrols between raids. An enemy guardian hunts the wizard whenever he or any summoned troop is inside its city's [map territory](../src/rendering/territory.ts). It can follow him beyond the border while a single summon remains inside. When both the wizard and all summons leave, it returns home. Re-entry starts a fresh hunt.
+Both colossi tower over rooftops and move straight across buildings, walls, water, rough ground and crowds. Keep the usual summon restrictions. Give each new Metropolis a ceremonial square where its guardians patrol between raids. The first enemy guardian hunts the wizard whenever he or any summoned troop is inside its city's [map territory](../src/rendering/territory.ts). It can follow him beyond the border while a single summon remains inside. When both the wizard and all summons leave, it returns home. Re-entry starts a fresh hunt.
 
 A soldier who wounds the guardian draws it into fighting nearby troops for up to 20 seconds. More hits never extend this time. When the time runs out or no eligible troops remain nearby, the guardian pursues the wizard for at least 20 seconds. Only a fresh wound from a soldier after that can distract it again.
+
+During an alarm the second guardian fights the largest concentration of attacking troops in the city. It returns to patrol when the attackers are gone. Surviving guardians keep their roles.
 
 ### Humans — Celestial Judge
 

@@ -1,10 +1,14 @@
 import { impactTerrain } from './impact-terrain.ts'
 import type { Scar } from './scars.ts'
 import { settlementLand, townBridge, type Riverfront } from './settlement-land.ts'
-import { biomeFor, biomeId, climateBands } from '../content/biomes.ts'
+import { biomeFor, biomeId } from '../content/biomes.ts'
 import { defaultMode, gameModes, type GameMode } from '../game-mode.ts'
-import { approachMargin, districtBounds, metropolisSize, wantsOutwork } from './settlement-size.ts'
+import { approachMargin, districtBounds, giantRadius, giantReserve, metropolisSize, wantsOutwork } from './settlement-size.ts'
 import { blocksMetropolis, rankSettlements, settlement, type SettlementFootprint } from './settlement-rank.ts'
+import { cityBridges } from './city-river.ts'
+import { settlementRoutes } from './settlement-plan.ts'
+import { planWards, reserveWards, wardReserve } from './city-wards.ts'
+import { capitalSpacing, settlementBiome } from './capitals.ts'
 import { westernTrail } from './western-trail.ts'
 import { capitalSite, identity, mix, namingRoll, siteName, type Location, type WorldLayout } from './campaign-base.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
@@ -19,6 +23,10 @@ import type { RecordedDistrict } from './world-settlements.ts'
 
 type Waters = ReturnType<typeof waterways>
 export type WorldSite = Location & {
+  giant?: true
+  wards?: readonly (Point & { radius: number })[]
+  landmark?: Point & { radius: number, kind: 'lake' | 'lava' | 'peak' | 'river' }
+  channel?: readonly Segment[]
   potential?: number
   capitalPotential?: number
   floodedEdge?: true
@@ -43,12 +51,12 @@ function environment(relief: WorldRelief, river: number, x: number, y: number, z
   return rain > .61 ? 'Woodlands' : 'Grasslands'
 }
 
-function settlements(relief: WorldRelief, water: Waters, heightsAt: Float32Array, opening: OpeningSites | undefined) {
+function settlements(relief: WorldRelief, water: Waters, heightsAt: Float32Array, opening: OpeningSites | undefined, capitals: readonly number[]) {
   const { gridPoint, worldRows } = relief.grid
   const sites: WorldSite[] = []
   const occupied = new Uint8Array(heightsAt.length)
   const usedNames = new Set([capitalSite(relief.seed).name])
-  const bands = [...climateBands()].reverse()
+  const biomeAt = settlementBiome(relief)
   // Stamp valley distances onto planning cells once, without a second
   // spatial index containing every river reach in each neighboring bucket.
   const streams = new Float32Array(heightsAt.length).fill(-1100)
@@ -65,11 +73,11 @@ function settlements(relief: WorldRelief, water: Waters, heightsAt: Float32Array
       }
     }
   }
-  function place(cell: number, col: number, row: number, kind: WorldSite['kind'], roadRadius: WorldSite['roadRadius']) {
+  function place(cell: number, col: number, row: number, kind: 'Farmstead' | 'Metropolis' | 'Capital', roadRadius: WorldSite['roadRadius']) {
     const id = identity(col, row), seed = mix(relief.seed ^ id)
     const { x, y } = gridPoint(cell), z = heightsAt[cell]
     // Mark the exclusion disc once instead of searching all earlier sites per probe.
-    const spacing = kind === 'Metropolis' ? metropolisSize(relief.layout).spacing : 1000
+    const spacing = kind === 'Capital' ? capitalSpacing : kind === 'Metropolis' ? metropolisSize(relief.layout).spacing : 1000
     const reach = Math.floor(spacing / worldStep)
     for (let j = -reach; j <= reach; j++) {
       for (let i = -reach; i <= reach; i++) {
@@ -78,9 +86,8 @@ function settlements(relief: WorldRelief, water: Waters, heightsAt: Float32Array
       }
     }
     const land = environment(relief, streams[cell], x, y, z)
-    const heat = relief.inferno(x, y) - .57
     const { id: biome, occupant: race, placeNames } = kind === 'Metropolis'
-      ? biomeFor(biomeId.grassland) : bands.find(b => heat >= b.heatAbove)!
+      ? biomeFor(biomeId.grassland) : biomeAt(x, y)
     const nameRoll = namingRoll(seed)
     let name = siteName(placeNames, nameRoll)
     if (usedNames.has(name)) {
@@ -89,13 +96,17 @@ function settlements(relief: WorldRelief, water: Waters, heightsAt: Float32Array
       if (usedNames.has(name)) name += ` ${id}`
     }
     usedNames.add(name)
+    const size = kind === 'Capital'
+      ? { giant: true, kind: 'Metropolis', footprint: { scale: 'metropolis', radius: giantRadius } } as const
+      : settlement(kind)
     sites.push({ id, cell, col, row, x, y, seed, environment: land, name,
-      race, biome, roadRadius, difficulty: 0, ...settlement(kind) })
+      race, biome, roadRadius, difficulty: 0, ...size })
   }
   if (opening) {
     place(opening.city, -2, 0, 'Metropolis', 15)
     place(opening.farm, -3, 0, 'Farmstead', 11)
   }
+  capitals.forEach((cell, index) => place(cell, -4 - index, 0, 'Capital', 15))
   const stride = 4
   const regionSize = 6500 + mix(relief.seed ^ 0xc9519) % 9500
   for (let row = 2; row < worldRows - stride; row += stride) {
@@ -363,10 +374,10 @@ export type WorldPlan = { seed: number, mode: GameMode, tributaries: Segment[], 
 
 export function planWorld(seed: number, layout: WorldLayout, options?: { mode: GameMode, preserved?: number }): WorldPlan {
   const mode = options?.mode ?? defaultMode
-  const { relief, grid, opening } = campaignTerrain(seed, layout)
+  const { relief, grid, opening, capitals } = campaignTerrain(seed, layout)
   const { gridIndex } = relief.grid
   const water = waterways(relief, grid, 0)
-  const sites = settlements(relief, water, grid.heights, mode === 'campaign' ? opening : undefined)
+  const sites = settlements(relief, water, grid.heights, mode === 'campaign' ? opening : undefined, capitals ?? [])
   const capital: WorldSite = { ...capitalSite(seed), ...settlement('Farmstead'), potential: 64, cell: gridIndex(0, 0), roadRadius: 11, environment: 'Grasslands' }
   const exit: WorldSite = { ...capital, potential: 32, id: identity(-1, 0), col: -1, seed: mix(seed ^ 1),
     ...(gameModes[mode].starterVillage && { starterVillage: true }),
@@ -402,10 +413,17 @@ export function planWorld(seed: number, layout: WorldLayout, options?: { mode: G
   }
   const cities = sites.filter(s => s.kind === 'Metropolis')
   const { reserve } = metropolisSize(layout)
-  const terrain = ridges.filter(r => !cities.some(site => blocksMetropolis(r, site, reserve)))
+  const terrain = ridges.filter(r => !cities.some(site => blocksMetropolis(r, site, site.giant ? giantReserve : reserve)))
   const tributaries = settlementLand(sites, routes, grid.rivers, terrain, relief, options?.preserved)
   const channels = waterways(relief, { ...grid, rivers: grid.rivers.concat(tributaries) }, 0)
   const roads = routes.map(({ a, b, points }) => ({ a, b, points, pieces: roadPieces(points, channels, a, b) }))
+  if (layout >= 10) {
+    const streams = grid.rivers.concat(tributaries)
+    reserveWards(sites, spacing, streams, terrain)
+    const pieces = roads.flatMap(r => r.pieces)
+    const survey = worldSurface(seed, pieces, terrain, { ...grid, rivers: streams }, sites)
+    planWards(survey, sites, grid.rivers, pieces, terrain, tributaries, settlementRoutes)
+  }
   return { seed, mode, tributaries, drainage: grid, sites: [...reached], roads, ridges: terrain, capital, crossings }
 }
 
@@ -466,14 +484,28 @@ const bankWidth = 80
 const shallows = 128
 const shoreReach = 4 * bankWidth + shallows
 export function townReach(layout: WorldLayout) {
-  return metropolisSize(layout).reserve + shoreReach + townBlend
+  return (layout >= 10 ? giantReserve : metropolisSize(layout).reserve) + shoreReach + townBlend
 }
 
-export function worldSurface(seed: number, pieces: readonly RoadPiece[], ridges: readonly Ridge[], grid: WaterGrid, sites: readonly Pick<WorldSite, 'id' | 'x' | 'y' | 'kind' | 'town'>[]) {
+export function worldSurface(seed: number, pieces: readonly RoadPiece[], ridges: readonly Ridge[], grid: WaterGrid, sites: readonly Pick<WorldSite, 'id' | 'x' | 'y' | 'kind' | 'town' | 'giant' | 'landmark' | 'wards'>[]) {
   const relief = campaignSurface(seed, grid)
   // Keep lakes and the coast outside the clearing. River channels can enter it.
   const { reserve } = metropolisSize(grid.layout)
-  const towns = segmentIndex(sites.map(a => ({ a, b: a, radius: a.kind === 'Metropolis' ? reserve : townRadius })), shoreReach + townBlend)
+  const towns = segmentIndex(sites.map(a => ({ a, b: a, radius: a.giant ? giantReserve : a.kind === 'Metropolis' ? reserve : a.wards ? wardReserve : townRadius })), shoreReach + townBlend)
+  const pools = sites.flatMap(({ landmark: p }) => p && p.kind !== 'peak' ? [{ a: p, b: p, radius: p.radius }] : [])
+  const nearPool = pools.length ? segmentIndex(pools, 100) : undefined
+  function basin(x: number, y: number, kind: 'water' | 'lava') {
+    let depth = -Infinity
+    if (!nearPool) return depth
+    for (const { a: p } of nearPool(x, y)) {
+      if ((p.kind === 'lava') !== (kind === 'lava')) continue
+      const d = Math.hypot(x - p.x, y - p.y)
+      if (d > p.radius + 100) continue
+      const shore = .84 + .1 * relief.smooth(x / 120, y / 135) + .05 * relief.smooth(y / 56, x / 43)
+      depth = Math.max(depth, p.radius * shore - d)
+    }
+    return depth
+  }
   function clearance(x: number, y: number) {
     let land = -Infinity
     for (const { a, radius } of towns(x, y)) {
@@ -486,7 +518,7 @@ export function worldSurface(seed: number, pieces: readonly RoadPiece[], ridges:
   }
   const natural = waterways(relief, grid, riverBlend)
   function shore(x: number, y: number, z: number, bank: number) {
-    if (bank < -30) return bank
+    if (bank < -30) return nearPool ? Math.max(bank, basin(x, y, 'water')) : bank
     const depth = natural.stillWater(x, y, z)
     if (bank >= shallows) return depth
     // Fade back to the seabed before the edge of the local town index.
@@ -510,7 +542,8 @@ export function worldSurface(seed: number, pieces: readonly RoadPiece[], ridges:
   const water = { ...natural, stillWater, wetness }
   function fire(x: number, y: number, heat: number, wet: number) {
     const depth = lavaDepth(relief, x, y, heat, wet)
-    return depth <= -30 ? depth : Math.min(clearance(x, y), depth)
+    const natural = depth <= -30 ? depth : Math.min(clearance(x, y), depth)
+    return nearPool ? Math.max(natural, basin(x, y, 'lava')) : natural
   }
   const findRoad = segmentIndex(pieces, groveClearance)
   // A bucket may meet a bridge halfway along a westbound or northbound span.
@@ -570,7 +603,10 @@ export function materializeWorld(plan: AtlasPlan & { tributaries?: Segment[] }) 
     return { a, b, points, pieces: roadPieces(points, water, a, b) }
   })
   const pieces = roads.flatMap(road => road.pieces)
-  for (const site of plan.sites) if (site.bank?.crossing) pieces.push(townBridge(site, site.bank))
+  for (const site of plan.sites) {
+    if (site.bank?.crossing) pieces.push(townBridge(site, site.bank))
+    if (site.channel) pieces.push(...cityBridges(site))
+  }
   const surface = worldSurface(plan.seed, pieces, plan.ridges, drainage, plan.sites)
   const impacts = impactTerrain(plan.sites, plan.scars ?? [])
   const removed = new Set<Ridge>()

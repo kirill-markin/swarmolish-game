@@ -1427,7 +1427,7 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
   send({ type, sessionId, sounds: audio.enabled, origin: { x: site.x, y: site.y }, level: { ...input, guardianTerritory: parcel?.edges, roaming: true }, paused: workerPaused,
     field: approach && { width: approach.width, height: approach.height, terrain: approach.terrain },
     site: site.id, captured: owned.has(site.id) && !input.town })
-  if (parcel && map?.strays.occupies(site, parcel.contains)) send({ type: 'guardian-occupancy', sites: [site.id] })
+  if (parcel && map?.strays.occupies(site, parcel)) send({ type: 'guardian-occupancy', sites: [site.id] })
   if (previous) simulation.recycle(previous)
   if (current) simulation.recycle(current)
   previous = current = undefined

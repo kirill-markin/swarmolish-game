@@ -1,5 +1,7 @@
 import { mix } from '../generation/campaign-base.ts'
 import { segmentIndex, worldStep } from '../generation/world-grid.ts'
+import { outskirts, radii } from '../generation/settlement-size.ts'
+import type { WorldSite } from '../generation/world-network.ts'
 import { projection } from '../world-core.ts'
 import { indexLand, type Holdings } from '../town-presence.ts'
 import type { Point } from '../world.ts'
@@ -11,21 +13,39 @@ const step = worldStep / 2
 const rowHeight = step * Math.sqrt(3) / 2
 // Limit nearest-site ownership to one settlement spacing in open country.
 const reach = 4 * worldStep
-export const parcelRadius = reach + step
 const stride = 8192
 const neighbors = [2, stride + 1, stride - 1, -2, -stride - 1, -stride + 1]
 
+type Site = Pick<WorldSite, 'id' | 'x' | 'y' | 'footprint' | 'wards' | 'giant'>
+
+// Layouts before wards keep their center-only parcels. Each extension claims
+// its own ground, leaving the space between arms available to other settlements.
+function coreRadius({ wards, giant, footprint }: Site) {
+  if ((!wards && !giant) || footprint.scale !== 'metropolis') return 0
+  return (wards?.length ? radii.metropolis : footprint.radius) + outskirts.metropolis
+}
+
+export function parcelRadius(site: Site) {
+  if (!site.wards && !site.giant) return reach + step
+  let radius = Math.max(reach, coreRadius(site) + step)
+  for (const ward of site.wards ?? []) {
+    radius = Math.max(radius, Math.hypot(ward.x - site.x, ward.y - site.y) + ward.radius + step)
+  }
+  return radius + step
+}
+
 // Each spell targets one parcel, including its shared borders with other owned sites.
-// Only sites within two reaches can compete for the same point on the grid.
-export function territoryPicker<T extends Point & { id: number }>(sites: readonly T[]) {
-  const nearby = segmentIndex(sites.map(a => ({ a, b: a, radius: 2 * reach })), 0, 2 * reach)
+export function territoryPicker<T extends Site>(sites: readonly T[]) {
+  const regions = sites.map(a => ({ a, b: a, radius: parcelRadius(a) }))
+  const largest = regions.reduce((r, region) => Math.max(r, region.radius), 0)
+  const nearby = segmentIndex(regions, largest, 2 * reach)
   const parcels = new Map<number, { site: T, path: string, contains: ReturnType<typeof indexLand> }>()
   return ({ x, y }: Point) => {
     let selected: ReturnType<typeof parcels.get>
-    let distance = parcelRadius ** 2
-    for (const { a: site } of nearby(x, y)) {
+    let distance = Infinity
+    for (const { a: site, radius } of nearby(x, y)) {
       const d = (site.x - x) ** 2 + (site.y - y) ** 2
-      if (d > distance) continue
+      if (d > radius ** 2 || d > distance) continue
       let parcel = parcels.get(site.id)
       if (!parcel) {
         const local = nearby(site.x, site.y).map(({ a }) => a)
@@ -58,21 +78,36 @@ function projectedVertex(points: Point[], i: number) {
   return { x: Math.round(x), y: Math.round(y * projection) }
 }
 
-export function territoryPath(sites: readonly (Point & { id: number })[], owned: ReadonlySet<number>): Territory {
+type Claim = { a: Point, b: Point, radius: number, weight: number }
+
+// Use power distance to favor a district inside its footprint. Keep a margin
+// for the staggered grid and the smoothing of the projected border.
+export function territoryPath(sites: readonly Site[], owned: ReadonlySet<number>): Territory {
   if (!owned.size) return { path: '' }
-  const enemies = segmentIndex(sites.filter(site => !owned.has(site.id))
-    .map(a => ({ a, b: a, radius: reach })), 0, reach)
-  const land = new Set<number>()
+  const allied: Claim[] = [], rivals: Claim[] = []
   for (const site of sites) {
-    if (!owned.has(site.id)) continue
-    for (let j = Math.ceil((site.y - reach) / rowHeight); j * rowHeight <= site.y + reach; j++) {
+    const claims = owned.has(site.id) ? allied : rivals
+    const core = coreRadius(site)
+    claims.push({ a: site, b: site, radius: Math.max(reach, core + step), weight: core ** 2 })
+    if (!site.wards) continue
+    for (const ward of site.wards) {
+      claims.push({ a: ward, b: ward, radius: ward.radius + step, weight: ward.radius ** 2 })
+    }
+  }
+  const enemies = segmentIndex(rivals, 0, reach)
+  const land = new Set<number>()
+  for (const { a: site, radius, weight } of allied) {
+    for (let j = Math.ceil((site.y - radius) / rowHeight); j * rowHeight <= site.y + radius; j++) {
       const y = j * rowHeight
-      const start = 2 * Math.floor((site.x - reach) / step) + (j & 1)
-      for (let i = start; i * step / 2 <= site.x + reach; i += 2) {
+      const start = 2 * Math.floor((site.x - radius) / step) + (j & 1)
+      for (let i = start; i * step / 2 <= site.x + radius; i += 2) {
         const x = i * step / 2, key = j * stride + i
         const d = (x - site.x) ** 2 + (y - site.y) ** 2
-        if (d > reach ** 2 || land.has(key)) continue
-        if (!enemies(x, y).some(({ a }) => (x - a.x) ** 2 + (y - a.y) ** 2 < d)) land.add(key)
+        if (d > radius ** 2 || land.has(key)) continue
+        if (!enemies(x, y).some(enemy => {
+          const other = (x - enemy.a.x) ** 2 + (y - enemy.a.y) ** 2
+          return other <= enemy.radius ** 2 && other - enemy.weight < d - weight
+        })) land.add(key)
       }
     }
   }

@@ -126,6 +126,7 @@ test('Journal milestones count fresh visits once and distinguish tracking from c
   play('journal_tab_selected', { tab: 'bestiary' })
   play('bestiary_category_selected', { category: 'materials' })
   for (const starred of [true, false, true]) play('quest_tracking_changed', { quest: 'village', starred })
+  play('quest_target_focused', { quest: 'village' })
   visit('b', 1, fresh)('quest_completed', { quest: 'village' })
   visit('a', 0, restored)('quest_completed', { quest: 'village' })
   const [first] = report('onboarding')
@@ -134,6 +135,7 @@ test('Journal milestones count fresh visits once and distinguish tracking from c
   assert.deepEqual(rows.filter(r => r.event_type === 'quest_tracking_changed').map(r => [r.starred, r.actions]),
     [[1, 2], [0, 1]])
   assert.equal(rows.find(r => r.event_type === 'quest_completed').actions, 2)
+  assert.equal(rows.find(r => r.event_type === 'quest_target_focused').kind, 'village')
   assert.equal(rows.find(r => r.event_type === 'journal_tab_selected').kind, 'bestiary')
   assert.equal(rows.find(r => r.event_type === 'bestiary_category_selected').kind, 'materials')
 })

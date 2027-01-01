@@ -271,7 +271,7 @@ const mapScreen = lazy(text.mapResource, async () => {
     })
     if (current) autosave.observe(current)
   }
-  journal = bindJournal(journalDialog, map, gameModes[progress.mode].starterVillage,
+  journal = bindJournal(journalDialog, map.setQuestTarget, worldMap, gameModes[progress.mode].starterVillage,
     () => army, () => owned.has(westernVillageId), () => {
       syncBattlePause()
       return simulation.drain()

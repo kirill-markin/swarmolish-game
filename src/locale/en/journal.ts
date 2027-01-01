@@ -4,6 +4,7 @@ export const open = 'Open'
 export const completed = 'Completed'
 export const noQuests = 'Free Play has no quests.'
 export const viewQuests = 'Return to Quests to star your quest'
+export const focusTarget = 'Center on quest target'
 export const trackQuest = (name: string) => `Track ${name}`
 export const untrackQuest = (name: string) => `Stop tracking ${name}`
 export const optional = (task: string) => `${task} (optional)`

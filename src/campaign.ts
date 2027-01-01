@@ -145,6 +145,10 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   const demo = document.querySelector('#demo')!
   demo.append(home.querySelector('svg')!.cloneNode(true))
   demo.insertAdjacentHTML('beforeend', `
+    <svg id="flag" aria-hidden="true" viewBox="0 0 16 20">
+      <path fill="#d99c57" d="M2 1h2v16h3v2H0v-2h2z"/>
+      <path fill="currentColor" d="M4 2h10v2h-2v2h-2v2h2v2h2v1H4z"/>
+    </svg>
     <div id="zoom-controls" aria-hidden="true">
       <span id="zoom-key"></span>
       <svg viewBox="0 0 24 16" fill="#ffcd55">
@@ -504,6 +508,13 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
 
   return {
     jump: (site: Location) => camera.jump(focus(site)),
+    focusQuestTarget() {
+      if (!world || questTarget === undefined || settlements.inert || defeat) return false
+      const site = world.plan.sites.find(site => site.id === questTarget)
+      if (!site || world.scarred(site)) return false
+      camera.fly(focus(site))
+      return true
+    },
     setQuestTarget(siteId: number | undefined) {
       if (siteId === questTarget) return
       if (questTarget !== undefined) buttons.get(questTarget)?.button.removeAttribute('aria-describedby')

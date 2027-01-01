@@ -17,7 +17,8 @@ FROM player_events JOIN player_openings USING (platform, player_id, session_id)
 WHERE event_type IN ('settlement_captured', 'upgrade_purchased', 'spell_cast', 'wizard_died',
                      'lesson_started', 'lesson_completed', 'lesson_skipped', 'game_paused', 'session_backgrounded',
                      'menu_opened', 'menu_closed', 'session_foregrounded', 'campaign_reset', 'troops_erased', 'camera_activity',
-                     'journal_tab_selected', 'bestiary_category_selected', 'quest_tracking_changed', 'quest_completed',
+                     'journal_tab_selected', 'bestiary_category_selected',
+                     'quest_tracking_changed', 'quest_target_focused', 'quest_completed',
                      'audio_changed', 'music_regenerated', 'save_imported', 'save_exported')
 GROUP BY platform, imported, game_version, event_type, kind, starred, difficulty, reward
 ORDER BY actions DESC;

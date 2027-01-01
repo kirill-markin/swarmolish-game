@@ -4,6 +4,11 @@ import { settlementUnit } from '../src/content/creatures.ts'
 import { isLegendary, spellIds, spellStatus } from '../src/content/spells.ts'
 import { unit, unitCatalogs } from '../src/content/units.ts'
 import { fireballBurnTicks, fireballFlightTicks, fireballKnockback, fireballScatter, fireballSplitTicks } from '../src/fireball.ts'
+import { drawMagic } from '../src/rendering/magic.ts'
+import { sigilSize, sigilX } from '../src/rendering/magic-tiles.ts'
+import { spellPages } from '../src/rendering/spell-pages.ts'
+import { closeScale } from '../src/rendering/unit-sheet.ts'
+import { schedule, visibleFields } from '../src/simulation/world-magic.ts'
 import { spellCues } from '../src/spell-cues.ts'
 import { deathPoseStride, deathStride } from '../src/world-core.ts'
 import { enclose } from '../src/fort.ts'
@@ -25,6 +30,30 @@ function advance(horde, count) {
   for (let i = 0; i < count; i++) horde.advance()
   return horde.snapshot()
 }
+
+test('trained spell artwork covers its largest inspection pose with and without motion', () => {
+  const view = { cx: 500, cy: 400, w: 1000, h: 800 }
+  for (const kind of Object.keys(spellIds)) {
+    if (isLegendary(kind)) continue
+    const upgrades = { [kind + '.radius']: 1 }
+    const fields = schedule({ spells: new Set([kind]), upgrades }, {}, 0, kind, center, post)
+    const end = Math.max(...fields.map(f => f.until))
+    const page = Object.values(spellPages).find(p => p.cells.includes(kind))
+    const available = sigilSize * (page?.scale ?? closeScale)
+    for (const reduced of [true, false]) {
+      let largest = 0
+      for (let tick = 0; tick < end; tick++) {
+        const labels = []
+        const now = { tick, magic: visibleFields(fields, tick), effects: [] }
+        drawMagic(view, now, [], 0, 0, reduced, true, labels, { x: view.w, y: 0 }, undefined, closeScale)
+        for (let i = 0; i < labels.length; i += 8) {
+          if (labels[i + 2] === sigilX[kind]) largest = Math.max(largest, Math.abs(labels[i + 4]), Math.abs(labels[i + 5]))
+        }
+      }
+      assert.ok(largest > 0 && largest * closeScale <= available, kind + ' needs ' + Math.ceil(largest * closeScale) + ' pixels')
+    }
+  }
+})
 
 test('every tactical spell accepts empty ground and spends one charge without creating a district', () => {
   const summons = { tick: 40, castAt: {} }

@@ -6,6 +6,7 @@ import { unit as slot, unitFor, type UnitCatalog, type UnitArt } from '../src/co
 import { bottomRows, contactInk, contactStrip } from '../src/rendering/contact.ts'
 import { sentryTransform, unitTransforms } from '../src/rendering/unit-effects.ts'
 import { paintUnitShadows } from './unit-shadows.ts'
+import { parkedEngine } from './siege-idle.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 import { figureColumn } from '../src/rendering/portrait-size.ts'
 import { closeScale, poseHeight, sentryShot, sheetHeight, siegeMachine, unitFrame, unitPageWidth, unitPageHeight, unitViews, unitFrames, unitBands, type UnitBand, type FieldArt } from '../src/rendering/unit-sheet.ts'
@@ -197,7 +198,9 @@ function paint(ctx: OffscreenCanvasRenderingContext2D, race: UnitCatalog['race']
       ctx.save()
       ctx.translate(x + shift, y - lift)
       ctx.scale(flip ? -1 : 1, 1)
-      if (downstroke && view === 2) {
+      if (machine && (frame === 9 || frame === 10)) {
+        parkedEngine(ctx, image, column, base, index, art, frame === 9 ? scale : -scale)
+      } else if (downstroke && view === 2) {
         harpyDownstroke(ctx, image, base)
       } else if (wall) {
         if (frame === sentryShot + 1) ctx.scale(1, 1 - step / base)

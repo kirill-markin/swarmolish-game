@@ -20,6 +20,7 @@ type LiveBattle = {
   targets: Int32Array, movement: Int8Array, marchFacing: Float32Array, turnTicks: Int8Array
   airborne: Set<number>, landings: Map<number, Landing>, mixedPowers: Map<number, PowerCycle>
   idlePosts: Map<number, Point & { first: number, activity?: Activity }>, hurtUntil: Map<number, number>
+  summonedAt: Map<number, number>
   hp: number[], repairBudget: number[], healingBudget: number[]
   timers: ReturnType<typeof createConditions>['timers']
   flights: Map<number, Shot[]>, local?: Pick<Summons, 'castAt' | 'ready'>
@@ -84,6 +85,7 @@ export function saveBattle(state: LiveBattle, counters: Counters) {
     movement: state.movement.slice(0, count), marchFacing: state.marchFacing.slice(0, count), turnTicks: state.turnTicks.slice(0, count),
     airborne: [...state.airborne], landings: new Map(state.landings), mixedPowers: saveCycles(state.mixedPowers),
     idlePosts: savePosts(state.idlePosts), hurtUntil: new Map(state.hurtUntil),
+    ...(state.summonedAt.size && { summonedAt: new Map(state.summonedAt) }),
     hp: state.hp.slice(), repairBudget: state.repairBudget.slice(), healingBudget: state.healingBudget.slice(),
     timers: structuredClone(timers), flights: structuredClone(state.flights), local: local && structuredClone(local),
     magic: state.magic?.save(),
@@ -92,7 +94,7 @@ export function saveBattle(state: LiveBattle, counters: Counters) {
   }
 }
 
-export type SavedHorde = ReturnType<typeof saveBattle>
+export type SavedHorde = ReturnType<typeof saveBattle> & { ringsApplied?: number }
 
 export function savedCount(saved: SavedHorde): number {
   return saved.health.length - saved.dismissed
@@ -178,9 +180,11 @@ export function resumeBattle(state: LiveBattle, saved: SavedHorde) {
   copyMap(state.mixedPowers, saved.mixedPowers)
   restorePosts(state.idlePosts, saved.idlePosts)
   copyMap(state.hurtUntil, saved.hurtUntil)
+  if (saved.summonedAt) copyMap(state.summonedAt, saved.summonedAt)
   copyMap(state.flights, saved.flights)
   for (const key of ['stopped', 'marked', 'poisoned', 'lifted', 'dives'] as const) copyMap(state.timers[key], saved.timers[key])
   copyMap(state.timers.meals, saved.timers.meals)
+  if (saved.timers.soaring) copyMap(state.timers.soaring, saved.timers.soaring)
   copyMap(state.timers.runs, saved.timers.runs)
   if (state.local && saved.local) {
     Object.assign(state.local.castAt, saved.local.castAt)

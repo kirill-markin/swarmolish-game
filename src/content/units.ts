@@ -56,6 +56,7 @@ export type UnitEntry = Readonly<{
   requires: number | null
   summonLimits?: readonly [number, ...number[]]
   spawnCooldownTicks: number
+  trained?: Readonly<{ health?: number, damage?: number, range?: number, healing?: number, fragments?: number }>
   name: string
   appearance: UnitAppearance
   combatRole?: CombatRole
@@ -172,52 +173,57 @@ const humans = {
     {
       slot: unit.worker, contentId: 44593, art: 'worker', post: 'worker',
       line: 'worker', unlockRank: 1, requires: null, spawnCooldownTicks: 0,
-      name: 'Peasant', appearance: { kind: 'worker', height: 17 }, combatRole: role.peasant,
+      trained: { health: 32 },
+    name: 'Peasant', appearance: { kind: 'worker', height: 17 }, combatRole: role.peasant,
       body: { radius: 3.5, speed: 1.8, maxHp: 14 }, runFps: 8.5, movement: ground,
       powers: [{ shape: 'single', profile: 'blade', trigger: 3, damage: 2, wallDamage: 1, ticks: 32, impactTick: 10 }],
     },
     {
       slot: unit.infantry, contentId: 10863, art: 'infantry', post: 'infantry',
-      line: 'infantry', unlockRank: 2, requires: unit.worker, summonLimits: [50, 75, 110, 150, 200], spawnCooldownTicks: 0,
+      line: 'infantry', unlockRank: 2, requires: unit.worker, summonLimits: [50, 125, 300, 700, 1500], spawnCooldownTicks: 0,
       name: 'Shieldbearer', appearance: { kind: 'infantry', height: 30 }, combatRole: role.shieldbearer,
       body: { radius: soldierRadius, speed: 1.45, armor: 'armored', maxHp: 98 }, runFps: 6.6, movement: ground,
       powers: [{ shape: 'single', profile: 'blade', trigger: 4, damage: baseDamage, wallDamage: 1, ticks: 29, impactTick: 9 }],
     },
     {
       slot: unit.archer, contentId: 15602, art: 'archer', post: 'archer',
-      line: 'ranged', unlockRank: 3, requires: unit.worker, summonLimits: [20, 30, 45, 65, 90], spawnCooldownTicks: 0,
-      name: 'Archer', appearance: { kind: 'archer', height: 21 }, combatRole: role.archer,
+      line: 'ranged', unlockRank: 3, requires: unit.worker, summonLimits: [32, 100, 250, 600, 1200], spawnCooldownTicks: 0,
+      trained: { range: 150 },
+    name: 'Archer', appearance: { kind: 'archer', height: 21 }, combatRole: role.archer,
       body: { radius: soldierRadius, speed: 1.88, maxHp: 24 }, runFps: 8, movement: ground,
       powers: [{
-        shape: 'arrow', profile: 'bow', minRange: 25, resumeRange: 40, trigger: 96, retreatSpeed: 0.6,
+        shape: 'arrow', profile: 'bow', minRange: 25, resumeRange: 40, trigger: 85, retreatSpeed: 0.6,
         damage: 9, ticks: 38, impactTick: 21, flightTicks: 9,
       }],
     },
     {
       slot: unit.medic, contentId: 61883, art: 'medic', post: 'medic',
-      line: 'medic', unlockRank: 4, requires: unit.archer, summonLimits: [5, 8, 12, 16, 20], spawnCooldownTicks: 0,
-      name: 'Lantern Medic', appearance: { kind: 'medic', height: 28 }, combatRole: role.medic,
+      line: 'medic', unlockRank: 4, requires: unit.archer, summonLimits: [6, 18, 48, 120], spawnCooldownTicks: 0,
+      trained: { range: 95, healing: 60 },
+    name: 'Lantern Medic', appearance: { kind: 'medic', height: 28 }, combatRole: role.medic,
       body: { radius: 5, speed: 1.92, maxHp: 52 }, runFps: 7.8, movement: ground,
-      powers: [{ shape: 'heal', trigger: 45, amount: 24, ticks: 44, impactTick: 16 }],
+      powers: [{ shape: 'heal', trigger: 45, amount: 20, ticks: 44, impactTick: 16 }],
     },
     {
       slot: unit.fast, contentId: 10685, art: 'fast', post: 'fast',
-      line: 'fast', unlockRank: 5, requires: unit.infantry, summonLimits: [3, 5, 8, 12, 16], spawnCooldownTicks: 0,
-      name: 'Knight', appearance: { kind: 'fast', height: 43 }, combatRole: role.knight,
+      line: 'fast', unlockRank: 5, requires: unit.infantry, summonLimits: [4, 12, 32, 80], spawnCooldownTicks: 0,
+      trained: { health: 480 },
+    name: 'Knight', appearance: { kind: 'fast', height: 43 }, combatRole: role.knight,
       body: { radius: 9, speed: 3.05, armor: 'armored', maxHp: 235 }, runFps: 8.5, movement: { kind: 'mounted' },
       powers: [{ shape: 'single', profile: 'breaker', trigger: 12, damage: 24, wallDamage: 3, ticks: 34, impactTick: 10 }],
     },
     {
       slot: unit.engineer, contentId: 12834, art: 'engineer', post: 'engineer',
-      line: 'engineer', unlockRank: 6, requires: unit.infantry, summonLimits: [2, 3, 4, 6, 8], spawnCooldownTicks: 0,
+      line: 'engineer', unlockRank: 6, requires: unit.infantry, summonLimits: [2, 5, 12], spawnCooldownTicks: 0,
       name: 'Battering Ram', appearance: { kind: 'engineer', height: 44 }, combatRole: role.ram,
       body: { radius: 12, speed: 1.12, maxHp: 510 }, runFps: 5.5, movement: ground,
       powers: [{ shape: 'single', profile: 'siege', trigger: 10, damage: 72, wallDamage: 100, ticks: 52, impactTick: 23 }],
     },
     {
       slot: unit.flier, contentId: 70341, art: 'flier', post: 'flier',
-      line: 'engineer', unlockRank: 7, requires: unit.engineer, summonLimits: [1, 2, 3, 4, 5], spawnCooldownTicks: 0,
-      name: 'Catapult', appearance: { kind: 'flier', height: 50 }, combatRole: role.catapult,
+      line: 'engineer', unlockRank: 7, requires: unit.engineer, summonLimits: [1, 3, 6], spawnCooldownTicks: 0,
+      trained: { damage: 300, fragments: 320 },
+    name: 'Catapult', appearance: { kind: 'flier', height: 50 }, combatRole: role.catapult,
       body: { radius: 13, speed: 1.04, maxHp: 220 }, runFps: 5.5, movement: ground,
       powers: [{
         shape: 'arrow', profile: 'siege', minRange: 72, resumeRange: 90, trigger: 245, retreatSpeed: 0.35,
@@ -242,14 +248,16 @@ const demons = {
     {
       slot: unit.worker, contentId: 18792, art: 'worker', post: 'worker',
       line: 'worker', unlockRank: 1, requires: null, spawnCooldownTicks: 0,
-      name: 'Imp', appearance: { kind: 'worker', height: 10 }, combatRole: role.imp,
+      trained: { damage: 2 },
+    name: 'Imp', appearance: { kind: 'worker', height: 10 }, combatRole: role.imp,
       body: { radius: 2.5, speed: 2.14, maxHp: 10 }, runFps: 9.5, movement: ground,
       powers: [{ shape: 'single', profile: 'blade', trigger: 2, damage: 1, wallDamage: 1, ticks: 27, impactTick: 8 }],
     },
     {
       slot: unit.archer, contentId: 48734, art: 'archer', post: 'archer',
-      line: 'ranged', unlockRank: 2, requires: unit.worker, summonLimits: [30, 45, 70, 100, 150], spawnCooldownTicks: 0,
-      name: 'Spinecaster', appearance: { kind: 'archer', height: 27 }, combatRole: role.spinecaster,
+      line: 'ranged', unlockRank: 2, requires: unit.worker, summonLimits: [40, 100, 250, 600, 1200], spawnCooldownTicks: 0,
+      trained: { damage: 14 },
+    name: 'Spinecaster', appearance: { kind: 'archer', height: 27 }, combatRole: role.spinecaster,
       body: { radius: 5, speed: 2.04, maxHp: 34 }, runFps: 8.2, movement: ground,
       powers: [{
         shape: 'arrow', profile: 'bow', trigger: 68, damage: 6, ticks: 32, impactTick: 14,
@@ -258,35 +266,37 @@ const demons = {
     },
     {
       slot: unit.fast, contentId: 40609, art: 'fast', post: 'fast',
-      line: 'fast', unlockRank: 3, requires: unit.worker, summonLimits: [15, 25, 40, 60, 90], spawnCooldownTicks: 0,
+      line: 'fast', unlockRank: 3, requires: unit.worker, summonLimits: [24, 60, 150, 350, 800], spawnCooldownTicks: 0,
       name: 'Hellhound', appearance: { kind: 'fast', height: 24 }, combatRole: role.hellhound,
       body: { radius: 6.5, speed: 3.28, maxHp: 76 }, runFps: 9.6, movement: ground,
       powers: [{ shape: 'single', profile: 'blade', trigger: 4, damage: 13, wallDamage: 2, ticks: 21, impactTick: 6 }],
     },
     {
       slot: unit.infantry, contentId: 6804, art: 'infantry', post: 'infantry',
-      line: 'infantry', unlockRank: 4, requires: unit.fast, summonLimits: [8, 12, 18, 25, 35], spawnCooldownTicks: 0,
-      name: 'Crusher', appearance: { kind: 'infantry', height: 34 }, combatRole: role.crusher,
+      line: 'infantry', unlockRank: 4, requires: unit.fast, summonLimits: [10, 30, 75, 180], spawnCooldownTicks: 0,
+      trained: { health: 380 },
+    name: 'Crusher', appearance: { kind: 'infantry', height: 34 }, combatRole: role.crusher,
       body: { radius: 7.5, speed: 1.38, armor: 'armored', maxHp: 175 }, runFps: 6.9, movement: ground,
       powers: [{ shape: 'single', profile: 'breaker', trigger: 7, damage: 24, wallDamage: 5, ticks: 34, impactTick: 12 }],
     },
     {
       slot: unit.flier, contentId: 40796, art: 'flier', post: 'flier',
-      line: 'flier', unlockRank: 5, requires: unit.archer, summonLimits: [5, 8, 12, 18, 25], spawnCooldownTicks: 0,
+      line: 'flier', unlockRank: 5, requires: unit.archer, summonLimits: [6, 18, 45, 100], spawnCooldownTicks: 0,
       name: 'Harpy', appearance: { kind: 'flier', height: 25 }, combatRole: role.harpy,
       body: { radius: 7, speed: 2.84, maxHp: 88 }, runFps: 7.5, movement: { kind: 'flight', altitude: 38 },
       powers: [{ shape: 'single', profile: 'blade', trigger: 7, damage: 23, wallDamage: 0, ticks: 27, impactTick: 9 }],
     },
     {
       slot: unit.engineer, contentId: 32273, art: 'engineer', post: 'engineer',
-      line: 'engineer', unlockRank: 6, requires: unit.fast, summonLimits: [5, 8, 12, 16, 20], spawnCooldownTicks: 0,
-      name: 'Demolition Demon', appearance: { kind: 'engineer', height: 29 }, combatRole: role.demolition,
+      line: 'engineer', unlockRank: 6, requires: unit.fast, summonLimits: [5, 15, 40], spawnCooldownTicks: 0,
+      trained: { health: 145 },
+    name: 'Demolition Demon', appearance: { kind: 'engineer', height: 29 }, combatRole: role.demolition,
       body: { radius: 6.5, speed: 2.15, maxHp: 65 }, runFps: 7.6, movement: ground,
       powers: [{ shape: 'single', trigger: 5, damage: 90, wallDamage: 90, ticks: 30, impactTick: 6 }],
     },
     {
       slot: unit.medic, contentId: 10687, art: 'medic', post: 'medic',
-      line: 'infantry', unlockRank: 7, requires: unit.infantry, summonLimits: [2, 3, 4, 5, 7], spawnCooldownTicks: 0,
+      line: 'infantry', unlockRank: 7, requires: unit.infantry, summonLimits: [2, 4, 8], spawnCooldownTicks: 0,
       name: 'Gorge Maw', appearance: { kind: 'medic', height: 57 }, combatRole: role.maw,
       body: { radius: 15, speed: 1.32, maxHp: 690 }, runFps: 5.8, movement: ground,
       powers: [{ shape: 'forwardCircle', profile: 'cleave', trigger: 12, areaRadius: 26, damage: 25, wallDamage: 0, ticks: 49, impactTick: 19 }],

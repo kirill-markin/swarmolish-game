@@ -1,11 +1,13 @@
+import { arenaVersion, assertCompatible, campaignVersion, catalogVersion, encodeRecord, invalidSave, object, whole, type EncodedCampaign } from './campaign-format.ts'
 import { recallAllId, shortcuts, type Bindings } from './input/hotbar-layout.ts'
 import { lessons, type Lesson } from './onboarding.ts'
 import { wizardHealthLimit } from './wizard.ts'
 import { validScars, type Scar } from './generation/scars.ts'
 import { isTrainingId } from './content/training-ids.ts'
+import { migrateTraining } from './legacy-training.ts'
 import type { PlayerColor } from './content/player-color.ts'
 import { races, type Race } from './content/races.ts'
-import { armySlot, armyUnit, unitCatalogs, type UnitCatalog } from './content/units.ts'
+import { armySlot, unitCatalogs, type UnitCatalog } from './content/units.ts'
 import { gameModes, isGameMode, type GameMode } from './game-mode.ts'
 import { identity, isCampaignLayout, type WorldLayout, type Location } from './generation/campaign-base.ts'
 import { maxTownLevel } from './generation/town.ts'
@@ -14,9 +16,8 @@ import {
   abilityIds, openingMilestones, spellIds,
   type Ability, type OpeningMilestone, type Reward, type Rewards, type Spell,
 } from './progression.ts'
-import { arenaVersion, campaignVersion, catalogVersion, assertCompatible, encodeHeader, invalidSave, object, whole } from './campaign-format.ts'
 
-export { arenaVersion, campaignVersion, catalogVersion, InvalidCampaignSave, UnsupportedCampaignSave, invalidSave, object, whole } from './campaign-format.ts'
+export { arenaVersion, campaignVersion, catalogVersion, invalidSave, InvalidCampaignSave, object, UnsupportedCampaignSave, whole } from './campaign-format.ts'
 
 type SavedOnboardings = Partial<Record<Exclude<Lesson, 'draw'>, boolean>>
 type Settlement = Pick<Location, 'col' | 'row'>
@@ -52,15 +53,7 @@ export type CampaignProgress = Readonly<{
 }>
 
 export type CampaignRecord = CampaignProgress & Readonly<{ runId: string, revision: number }>
-export type DecodedCampaign = Readonly<{ campaign: CampaignRecord, rewrite: boolean }>
-type EncodedCampaign = Omit<CampaignRecord, 'mode' | 'rewards' | 'towns'> & {
-  mode?: GameMode
-  version: typeof campaignVersion
-  catalogVersion: number
-  towns?: readonly [id: number, race: number, level: number][]
-  rewards: readonly (number | string)[]
-}
-
+export type DecodedCampaign = Readonly<{ campaign: CampaignRecord, rewrite: boolean, oldFireballRank?: number }>
 function isArenaVersion(value: unknown): value is BattleArena['version'] {
   return whole(value, 1, arenaVersion)
 }
@@ -215,10 +208,10 @@ function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
       battleArena = { ...battle, version: arena.version, campaignSeed: seed, layout, level: arena.level }
     }
 
-    const legacy = value.version === 5
+    const legacyTraining = value.version < 7
     let ids = value.rewards
     let milestone = openingMilestone as OpeningMilestone
-    if (legacy) {
+    if (value.version === 5) {
       // V5 omitted the free troop and keyed its shortcut by -1, even when removed.
       const race = value.race === null ? 'demons' : typeof value.race === 'number' && raceById.get(value.race)
       if (!race || (value.race === null && (owned.length || points || openingMilestone !== openingMilestones.unspent
@@ -237,26 +230,32 @@ function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
       }
     }
     const rewards: Reward[] = []
-    const purchases = new Set<number | string>()
+    let refund = 0
+    const purchases = new Set<number | string>(ids)
+    if (purchases.size !== ids.length) invalidSave('The saved campaign contains a duplicate purchase.')
     for (const id of ids) {
       if (typeof id !== 'string' && !whole(id, 1, Number.MAX_SAFE_INTEGER)) {
         invalidSave('The saved campaign has an invalid purchase ID.')
       }
-      if (purchases.has(id)) invalidSave('The saved campaign contains a duplicate purchase.')
-      purchases.add(id)
-      rewards.push(purchase(id))
+      if (legacyTraining && typeof id === 'string') {
+        const training = migrateTraining(id, purchases)
+        if (training === undefined) invalidSave('The saved campaign has an invalid legacy training node.')
+        if (typeof training === 'number') refund += training
+        else rewards.push({ kind: 'training', id: training })
+      } else rewards.push(purchase(id))
     }
+    if (!Number.isSafeInteger(points + refund)) invalidSave('The saved campaign exceeds the point limit.')
     const starter = owners.get(ids[0])
     if (!starter || starter.bySlot.get(starter.opening.starter)!.contentId !== ids[0]) {
       invalidSave('The saved army needs a free starting troop.')
     }
-    if (milestone === openingMilestones.unspent && rewards.length > 1
-      && (owned.length < 5 || rewards.length !== 2 || ids[1] !== starter.posts.engineer?.contentId)) {
+    if (milestone === openingMilestones.unspent && ids.length > 1
+      && (owned.length < 5 || ids.length !== 2 || ids[1] !== starter.posts.engineer?.contentId)) {
       invalidSave('The saved purchases are missing their opening milestone.')
     }
     return {
       campaign: {
-        runId, revision, mode, seed, layout, points, playerColor: playerColor as PlayerColor,
+        runId, revision, mode, seed, layout, points: points + refund, playerColor: playerColor as PlayerColor,
         openingMilestone: milestone, owned, lastVictory, battle, lineDrawn, rewards,
         ...(towns && { towns }),
         ...(conversionReady !== undefined && { conversionReady }),
@@ -269,36 +268,13 @@ function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
         ...(hotbar && { hotbar }),
         ...(battleArena && { battleArena }),
       },
-      rewrite: legacy,
+      rewrite: value.version < campaignVersion,
+      ...(legacyTraining && { oldFireballRank: [3, 2, 1].find(n => purchases.has('fireball.cooldown.' + n)) }),
     }
   }
 
   function encode(campaign: CampaignRecord): EncodedCampaign {
-    const { rewards, battleArena } = campaign
-    function recruitId(reward: Extract<Reward, { kind: 'unit' }>) {
-      const owner = armyUnit(reward.troop)
-      return catalogs[owner.race].bySlot.get(owner.slot)?.contentId
-    }
-    const encoded: EncodedCampaign = {
-      ...encodeHeader(campaign),
-      ...(campaign.towns && { towns: campaign.towns.map(({ id, race: faction, level }): [number, number, number] => [id, races[faction].contentId, level]) }),
-      ...(campaign.conversionReady !== undefined && { conversionReady: campaign.conversionReady }),
-      ...(campaign.wizard && { wizard: campaign.wizard }),
-      ...(campaign.phoenixUsed !== undefined && { phoenixUsed: campaign.phoenixUsed }),
-      ...(campaign.scars && { scars: campaign.scars }),
-      ...(campaign.wizardHp !== undefined && { wizardHp: campaign.wizardHp }),
-      ...(campaign.hotbar && { hotbar: campaign.hotbar }),
-      ...(campaign.trackedQuest && { trackedQuest: campaign.trackedQuest }),
-      ...(campaign.onboardings && { onboardings: campaign.onboardings }),
-      ...(battleArena !== undefined && { battleArena }),
-      rewards: rewards.map(reward => {
-        const id = reward.kind === 'unit' ? recruitId(reward)
-          : reward.kind === 'ability' ? abilityIds[reward.id]
-          : reward.kind === 'spell' ? spellIds[reward.id] : reward.id
-        if (!id) invalidSave('Cannot save a purchase without a content ID.')
-        return id
-      }),
-    }
+    const encoded = encodeRecord(campaign, catalogs)
     decode(encoded)
     return encoded
   }

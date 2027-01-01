@@ -16,6 +16,8 @@ export const wizardMaxHp = 16
 export const wizardHealthLimit = wizardMaxHp * 2
 export const wizardRadius = 768
 export const wizardTargetRadius = 72
+export const soulHarvestKills = 20
+export const bloodSacrificeLosses = 30
 
 export function wizardHealth(abilities: ReadonlySet<Ability> | undefined): number {
   return abilities?.has('vitality') ? wizardHealthLimit : wizardMaxHp

@@ -146,10 +146,11 @@ const v6Events = {
 const actions = ['wizard:requested', 'wizard:unreachable', 'wizard:limit', 'spell:range',
   'spell:cooldown', 'spell:zoom', 'spell:locked', 'spell:loading', 'upgrade:funds'] as const
 const action = oneOf(...actions)
-const v7Actions = [...actions, 'none', 'draw', 'camera', 'erase', 'menu_opened', 'tool_selected',
+const v7LastActions = [...actions, 'none', 'draw', 'camera', 'erase', 'menu_opened', 'tool_selected',
   'spell_cast', 'upgrade_purchased', 'wizard_order', 'quest_tracking_changed', 'quest_target_focused',
   'journal_tab_selected', 'bestiary_category_selected', 'save_imported', 'save_exported', 'campaign_reset'] as const
-export const isLastAction = oneOf(...v7Actions, 'kingdom_action', 'settlement_focused')
+export const isLastAction = oneOf(...v7LastActions, 'brush_width_changed', 'armageddon_mode_changed',
+  'kingdom_action', 'settlement_focused')
 export type Action = typeof actions[number]
 export type LastAction = typeof isLastAction extends Check<infer V> ? V : never
 const tag = matches(/^[a-z0-9_-]{0,40}$/)
@@ -158,7 +159,7 @@ const opening = { ...legacyEvents.game_opened, medium: tag, campaign: tag, conte
 const v7Events = {
   ...v6Events,
   game_opened: { ...opening, faction },
-  session_snapshot: { ...v5Events.session_snapshot, lastAction: oneOf(...v7Actions) },
+  session_snapshot: { ...v5Events.session_snapshot, lastAction: oneOf(...v7LastActions) },
   upgrade_purchased: { ...legacyEvents.upgrade_purchased, balance: integer },
   combat_totals: { counts: counters(key => combatKey(key) || /^(damage|kills):[A-Za-z0-9 ’'-]{1,48}$/.test(key)) },
   action_totals: { counts: counters(action) },
@@ -169,6 +170,7 @@ const v7Events = {
   control_used: { method: oneOf('keyboard', 'mouse', 'pen', 'touch') },
 }
 
+const impacts = (v: unknown): v is 1 | 3 => v === 1 || v === 3
 const events = {
   ...v7Events,
   game_opened: opening,
@@ -176,6 +178,9 @@ const events = {
   kingdom_action: { kind: oneOf('found', 'raise', 'convert', 'teleport'), site: integer, faction,
     level: positive, cost: integer, balance: integer },
   settlement_focused: { site: integer },
+  brush_width_changed: { rows: (v: unknown): v is 1 | 3 | 7 | 15 => v === 1 || v === 3 || v === 7 || v === 15 },
+  armageddon_mode_changed: { impacts },
+  armageddon_cast: { impacts },
 }
 
 type Properties<T extends Fields> = keyof T extends never ? Record<string, never> : Values<T>

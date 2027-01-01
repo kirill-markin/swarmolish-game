@@ -205,7 +205,7 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
         if (!destination) return
         const { battle, id } = destination
         if (battle.spawn({ ...point, x: x - destination.x, y: y - destination.y })) checkpoint = id
-      }, () => active[0]?.battle.brushWidth() ?? 0)
+      }, () => active[0]?.battle.brushWidth())
     }
     if (add.length) expanded = true
     active = sites.map(site => ({ ...site, battle: encounters.get(site.id)! }))

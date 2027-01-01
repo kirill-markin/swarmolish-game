@@ -76,7 +76,7 @@ export function createColossi(battle: Battle) {
   const facing = (source: number) => source >= 0 ? battle.guards[source - buildings].facing
     : battle.units[battle.tracked.get(source)! + 2]
   const cover = (source: number) => enhanced(source, 'humans.legendary.wings') ? 130 : 84
-  const cleave = (source: number) => enhanced(source, 'humans.legendary.cleave') ? 218 : 166
+  const cleave = (source: number) => enhanced(source, 'humans.legendary.cleave') ? 250 : 166
 
   function join(target: number) {
     actors.set(target, { healAt: 0, gateAt: 0, firstKill: 0, kills: 0 })
@@ -115,7 +115,7 @@ export function createColossi(battle: Battle) {
       }
       if ((source < 0) === (target < 0) || spec(source).race !== 'demons') continue
       const lord = battle.point(source)
-      const reach = enhanced(source, 'demons.legendary.bloodHarvest') ? 165 : 100
+      const reach = enhanced(source, 'demons.legendary.gates') ? 165 : 100
       if (!lord || (x - lord.x) ** 2 + (y - lord.y) ** 2 > reach ** 2) continue
       if (tick >= harvest.healAt) {
         harvest.healAt = tick + 10
@@ -201,7 +201,7 @@ export function createColossi(battle: Battle) {
     battle.slam(origin.x, origin.y)
     if (unit.race === 'humans') {
       const area = field(source, 'sacredGround', origin, cleave(source), 20, direction,
-        enhanced(source, 'humans.legendary.sacredGround') ? 120 : 70, 0)
+        enhanced(source, 'humans.legendary.cleave') ? 120 : 70, 0)
       pulse({ ...area, kind: 'judgment', damage: power.damage, wallDamage: power.wallDamage })
       if (enhanced(source, 'humans.legendary.blind')) {
         troops({ ...area, length: 72, width: 0 }, false, target => battle.blind(target - buildings, 14))

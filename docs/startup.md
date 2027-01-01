@@ -17,7 +17,7 @@ A new player should be able to draw troops within these times.
 
 ## Optimizations
 
-- A new IndexedDB store needs only the [campaign header](../src/campaign-format.ts) to create the opening save. Load the [campaign codec](../src/campaign-codec.ts) for existing records and subsequent progress writes. If another tab writes the first record, load the codec outside the transaction and reread the save.
+- New campaigns write the [initial record](../src/campaign-format.ts) without loading legacy migration tables. Load the [campaign writer](../src/campaign-writer.ts) and [decoder](../src/campaign-codec.ts) on the first progress update or alongside the battle readers when restoring a save. Load missing readers outside the IndexedDB transaction and reread the record. Always validate stored progress before using it.
 - Use native module preloading for the opening, campaign, save restoration and analytics. Keep other JavaScript dependency lists out of the opening scripts. Those screens load their imports on demand or during warm-up. Vite still loads each screen’s CSS before showing it.
 - [Warm-up](../src/warm-up.ts) prepares the likely next battle and full sprite sheets in small steps. Each step waits until the game has focus and frames are steady.
 - Use the small [Recall sheet](../scripts/emblem-atlas.ts) for the opening shortcuts and lesson. Share the full [emblem sheet](../src/emblems.ts) across spells, the upgrade tree and the handbook.

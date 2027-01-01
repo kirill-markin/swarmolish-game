@@ -1,5 +1,5 @@
 import type { Race } from './content/races.ts'
-import { actionFrame, armyRaces, armySlot, unitCatalogs, type Power, type PowerList, type UnitDefinition, type UnitSlot } from './content/units.ts'
+import { armyRaces, armySlot, unitCatalogs, type Power, type PowerList, type UnitDefinition, type UnitSlot } from './content/units.ts'
 import type { Spell } from './content/spells.ts'
 import { rank, type Ranks } from './content/training.ts'
 import type { Upgrade } from './content/training-ids.ts'
@@ -9,11 +9,11 @@ import { conquestPoints, kingdomBonuses, kingdomHealth, kingdomLimit, type Town 
 export { spellIds, type Spell } from './content/spells.ts'
 export type { Upgrade, Ranks }
 
-const kingdomMagic = { raiseSettlement: 82012, transfiguration: 82013, teleport: 82014 } as const
+const kingdomMagic = { raiseSettlement: 82014, transfiguration: 82015, teleport: 82016 } as const
 export const abilityIds = {
   wideBrush: 82001, magicalPresence: 82002, vitality: 82003, regeneration: 82004, sappers: 6360,
   magicReserve: 82006, soulHarvest: 82007, bloodSacrifice: 82008, spellEcho: 82009, phoenix: 82010,
-  magicalPresenceII: 82011, ...kingdomMagic,
+  magicalPresenceII: 82011, wideBrushII: 82012, wideBrushIII: 82013, ...kingdomMagic,
 } as const
 export type Ability = keyof typeof abilityIds
 export type Passive = Exclude<Ability, keyof typeof kingdomMagic>
@@ -87,29 +87,22 @@ export function trainedLimits(spec: UnitDefinition, bonuses: Bonuses | undefined
   return spec.summonLimits?.map((_, i) => summonLimit(spec, i + 1, bonuses)!)
 }
 
-export function trainUnit<T extends Pick<UnitDefinition, 'art' | 'body' | 'powers' | 'race'>>(spec: T, ranks: Ranks | undefined, bonuses?: Bonuses): T {
-  if (!ranks && !bonuses) return spec
-  const stat = (name: string) => rank(ranks, `${spec.race}.${spec.art}.${name}`)
-  const damage = stat('damage')
-  const reach = 1 + .1 * stat('range')
-  const reload = 1 - .1 * stat('firingRate')
+export function trainUnit<T extends Pick<UnitDefinition, 'art' | 'body' | 'powers' | 'race' | 'trained'>>(spec: T, ranks: Ranks | undefined, bonuses?: Bonuses): T {
+  const { trained, body, race, art } = spec
+  const bonus = bonuses?.[race] ?? 0
+  if (!trained || !ranks) {
+    return bonus ? { ...spec, body: { ...body, maxHp: kingdomHealth(body.maxHp, bonus) } } : spec
+  }
+  const value = (stat: keyof typeof trained, base: number) =>
+    trained[stat] !== undefined && rank(ranks, `${race}.${art}.${stat}`) ? trained[stat] : base
   function trainPower(power: Power): Power {
-    const trigger = Math.round(power.trigger * reach)
-    if (power.shape === 'heal') return { ...power, trigger, amount: Math.round(power.amount * (1 + .2 * stat('healing'))) }
-    const ticks = Math.max(Math.round(power.ticks * reload), actionFrame(power) + 1)
-    const hit = spec.art === 'worker' ? power.damage + damage : Math.round(power.damage * (1 + .15 * damage))
-    const attack = { ...power, trigger, ticks, damage: hit }
-    return attack.shape === 'single' ? { ...attack, wallDamage: Math.round(attack.wallDamage * (1 + .15 * damage)) } : attack
+    const trigger = value('range', value('fragments', power.trigger))
+    return power.shape === 'heal' ? { ...power, trigger, amount: value('healing', power.amount) }
+      : { ...power, trigger, damage: value('damage', power.damage) }
   }
   const [first, ...others] = spec.powers
   const powers: PowerList = [trainPower(first), ...others.map(trainPower)]
-  const { body } = spec
-  const maxHp = kingdomHealth(Math.round(body.maxHp * (1 + .15 * stat('health'))), bonuses?.[spec.race] ?? 0)
-  return {
-    ...spec,
-    body: { ...body, speed: body.speed * (1 + .08 * stat('speed')), maxHp },
-    powers,
-  }
+  return { ...spec, body: { ...body, maxHp: kingdomHealth(value('health', body.maxHp), bonus) }, powers }
 }
 
 export const bonusCapture = 5

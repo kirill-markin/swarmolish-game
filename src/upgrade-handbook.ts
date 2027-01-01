@@ -49,9 +49,10 @@ export function openUpgrade(purchased: Rewards, { reward, cost }: TreeNode, stat
       : reward.kind === 'ability' ? abilityLabels[reward.id] : trainingLabel(reward.id, army.bonuses)
     let category: string
     if ('owner' in details) {
-      const { owner, value, step, trait } = details
+      const { owner, value, step, ranked, trait } = details
       category = owner
-      if (!trait) rows.push([text.trainingStep, String(step)], [text.afterTraining, value(step)])
+      if (ranked) rows.push([text.trainingStep, String(step)])
+      if (!trait) rows.push([text.afterTraining, value(step)])
     } else if (reward.kind === 'spell') {
       category = text.spell
       rows.push(...spellRows(reward.id, army))

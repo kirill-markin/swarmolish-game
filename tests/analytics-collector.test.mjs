@@ -285,6 +285,12 @@ test('playtest reports combine v7 and v8 openings while the collector enforces e
     ['combat_totals', { counts: { 'damage:Imp': 7, 'kills:Imp': 1, 'killed:Peasant': 1 } }],
     ['upgrade_purchased', { reward: 'fireball', kind: 'spell', cost: 1, balance: 0 }],
     ['session_snapshot', { screen: 'battle', owned: 1, points: 0, questTracked: false, lesson: 'none', lastAction: 'draw' }],
+    ['upgrade_purchased', { reward: 'wideBrushIII', kind: 'ability', cost: 10, balance: 12 }],
+    ['upgrade_purchased', { reward: 'armageddon.volley.1', kind: 'training', cost: 12, balance: 0 }],
+    ['brush_width_changed', { rows: 15 }],
+    ['armageddon_mode_changed', { impacts: 3 }],
+    ['spell_cast', { spell: 'armageddon' }],
+    ['armageddon_cast', { impacts: 3 }],
     ['settlement_captured', { kind: 'City', site: 18, difficulty: 62, points: 16, balance: 16 }],
     ['upgrade_purchased', { reward: 'raiseSettlement', kind: 'ability', cost: 1, balance: 15 }],
     ['settlement_focused', { site: 0 }],
@@ -305,9 +311,13 @@ test('playtest reports combine v7 and v8 openings while the collector enforces e
     { ...batch.at(-1), properties: { ...town, level: 0 } },
     { ...batch.at(-1), properties: { ...town, kind: 'unknown' } },
     { ...batch.at(-1), properties: { ...town, faction: 'unknown' } },
+    { ...batch[0], event_type: 'brush_width_changed', properties: { rows: 4 } },
+    { ...batch[0], event_type: 'armageddon_mode_changed', properties: { impacts: '3' } },
+    { ...batch[0], event_type: 'armageddon_cast', properties: { impacts: 2 } },
   ]) assert.equal((await post([batch[1], invalid])).status, 400)
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM events').get().n, 0)
-  assert.equal((await post([legacy, ...batch])).status, 204)
+  assert.equal((await post([legacy, ...batch.slice(0, 10)])).status, 204)
+  assert.equal((await post(batch.slice(10))).status, 204)
   const report = name => db.prepare(reportQuery([name]).sql).all()
   const [session] = report('sessions')
   assert.deepEqual([session.opens, session.touch_sessions, session.keyboard_sessions, session.mouse_sessions], [2, 1, 1, 0])
@@ -323,6 +333,11 @@ test('playtest reports combine v7 and v8 openings while the collector enforces e
   assert.deepEqual([raise.town_faction, raise.town_level, raise.points_spent, raise.avg_balance_after_kingdom_action],
     ['demons', 8, 3, 12])
   assert.equal(rows.find(r => r.kind === 'teleport').points_spent, 0)
+  assert.equal(rows.find(r => r.reward === 'armageddon.volley.1').actions, 1)
+  assert.equal(rows.find(r => r.event_type === 'brush_width_changed').kind, 15)
+  assert.equal(rows.find(r => r.event_type === 'armageddon_mode_changed').kind, 3)
+  assert.equal(rows.find(r => r.event_type === 'armageddon_cast').kind, 3)
+  assert.equal(rows.find(r => r.event_type === 'spell_cast').actions, 1)
   assert.equal(report('combat').find(r => r.counter === 'damage:Imp').total, 7)
   assert.equal(report('acquisition')[0].content, 'post_3')
 })

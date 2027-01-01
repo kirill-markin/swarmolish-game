@@ -2,8 +2,19 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { armySlot, unit } from '../src/content/units.ts'
 import { firstBattle } from '../src/generation/opening-level.ts'
-import { migrateLive } from '../src/live-save.ts'
+import { migrateFireball, migrateLive } from '../src/live-save.ts'
+import { spellStatus } from '../src/content/spells.ts'
 import { createArmyHorde } from '../src/simulation/horde.ts'
+
+test('retiring the fastest Fireball recharge keeps stored shots and the next charge on time', () => {
+  for (const [tick, available, remaining] of [[120, 0, 1], [150, 1, 5], [270, 1, 1], [300, 2, 0]]) {
+    const simulation = { tick, castAt: { fireball: 0 } }
+    migrateFireball({ simulation }, 3)
+    const status = spellStatus('fireball', true, simulation.castAt.fireball, tick)
+    assert.equal(status.charges, available)
+    assert.equal(status.cooldown, remaining)
+  }
+})
 
 test('legacy mixed armies keep their units, cooldowns and resurrection targets with either starter', () => {
   for (const race of ['humans', 'demons']) {

@@ -1,15 +1,17 @@
 import type { Ability } from '../../progression.ts'
 
 export const abilityLabels = {
-  wideBrush: { name: 'Wide Brush', effect: 'Draw three rows of troops in one stroke.' },
+  wideBrush: { name: 'Wide Brush I', effect: 'Draw three rows of troops. Switch back to one row on the hotbar.' },
+  wideBrushII: { name: 'Wide Brush II', effect: 'Draw up to seven rows of troops in one stroke.' },
+  wideBrushIII: { name: 'Wide Brush III', effect: 'Draw up to fifteen rows of troops in one stroke.' },
   magicalPresence: { name: 'Magical Presence I', effect: 'Cast spells, summon troops and sustain your army twice as far from the wizard.' },
   magicalPresenceII: { name: 'Magical Presence II', effect: 'Double your casting and summoning range again. Troops can now roam 4× as far.' },
   vitality: { name: 'Vitality', effect: 'Double the wizard’s maximum health.' },
   regeneration: { name: 'Regeneration', effect: 'The wizard recovers twice as fast outside combat.' },
   sappers: { name: 'Sappers', effect: 'Breaking a wall brings down adjacent sections on the same straight run.' },
   magicReserve: { name: 'Magic Reserve', effect: 'Store two charges of each common spell.' },
-  soulHarvest: { name: 'Soul Harvest', effect: 'Each enemy death removes 0.1 s from spell cooldowns, up to 2 s every 5 s.' },
-  bloodSacrifice: { name: 'Blood Sacrifice', effect: 'Every ten fallen summons restore 1 wizard HP, up to 4 HP every 5 s.' },
+  soulHarvest: { name: 'Soul Harvest', effect: 'After 20 kills, recover a charge of your most recently used common spell with a missing charge. Once every 15 s.' },
+  bloodSacrifice: { name: 'Blood Sacrifice', effect: 'After 30 summons fall in combat, recover half your maximum health. Once every 15 s.' },
   spellEcho: { name: 'Spell Echo', effect: 'Common spells repeat once at reduced power.' },
   phoenix: { name: 'Phoenix', effect: 'Once per campaign, a lethal hit restores all wizard HP and burns nearby enemies.' },
   raiseSettlement: { name: 'Raise Settlement', effect: 'Spend points in My Kingdom to build on captured ruins or grow a settlement within the wizard’s reach.' },
@@ -18,6 +20,18 @@ export const abilityLabels = {
 } satisfies Record<Ability, { name: string, effect: string }>
 
 export const traits = {
+  woodDamage: ['Heavy Axes', 'Deal 6 damage instead of 2 to wooden buildings.'],
+  shieldDurability: ['Reinforced Shields', 'Block three quarters of frontal arrow damage instead of half.'],
+  coverWidth: ['Broad Shields', 'Intercept arrows up to 16 px off the firing line instead of 7.'],
+  chargeDamage: ['Gallop', 'Accelerate on a straight run. Charge damage rises from 48 to 120 before armor.'],
+  breachDamage: ['Siege Head', 'Break gates and walls. A hit on stone deals 400 damage instead of 150.'],
+  armorDamage: ['Armor Breaker', 'Hit armored enemies for 75 damage instead of 30 before exposure.'],
+  blastRadius: ['Wider Blast', 'Extend the blast radius from 25 to 48 px.'],
+  capacity: ['Deep Belly', 'Swallow six small troops before digesting instead of three.'],
+  speed: ['Head Start', 'Sprint for the first moments after summoning.'],
+  firingRate: ['Double Shot', 'Fire a second arrow just after the first in every volley.'],
+  leap: ['Pounce', 'Leap past an ally to reach wounded prey.'],
+  takeoff: ['Take Flight', 'Fly for one second after a kill, even in a crowd.'],
   torches: ['Torches', 'Ignite wooden buildings with melee hits.'],
   lastStand: ['Last Stand', 'Survive one lethal hit.'],
   fireArrows: ['Fire Arrows', 'Set wooden buildings alight.'],
@@ -26,13 +40,12 @@ export const traits = {
   deathPulse: ['Parting Light', 'Heal nearby allies on death.'],
   knockback: ['Trample', 'Knock light troops aside during a charge.'],
   pierce: ['Running Lance', 'Pierce several enemies in line during a charge.'],
-  roof: ['Covered Ram', 'Take half damage from incoming arrows.'],
+  roof: ['Covered Ram', 'Take one third of the damage from incoming arrows.'],
   silence: ['Silence', 'Briefly stop a struck tower or castle from firing.'],
-  fragments: ['Stone Fragments', 'Shards deal 35% of the shot’s damage to nearby buildings.'],
+  fragments: ['Stone Fragments', 'Extend reach from 245 to 320 px. Shards hit nearby buildings for 35% of the shot’s damage.'],
   burningShots: ['Burning Shot', 'Ignite wooden buildings near the impact.'],
   wings: ['Wings of Light', 'Extend the radius of protection from 84 to 130 px.'],
-  cleave: ['Long Blade', 'Extend the line of Heaven’s Judgment from 166 to 218 px.'],
-  sacredGround: ['Sacred Ground', 'Keep healing allies in the sword’s wake for longer.'],
+  cleave: ['Long Blade', 'Extend the strike from 166 to 250 px. Its wake heals allies for 4 s.'],
   blind: ['Radiance', 'Briefly blind nearby enemies on landing.'],
   pillar: ['Final Judgment', 'Strike enemies with a pillar of light on death.'],
   backstab: ['Backstab', 'Deal double damage to troops from behind.'],
@@ -41,46 +54,41 @@ export const traits = {
   sprint: ['Blood Scent', 'Move 50% faster in pursuit of wounded prey.'],
   execute: ['Execution', 'Deal triple damage to enemies below 25% health.'],
   interrupt: ['Interrupt', 'Interrupt the enemy’s attack windup.'],
-  sweep: ['Heavy Swing', 'Hit enemies next to the primary target.'],
-  firstHit: ['Diving Strike', 'Deal double damage on the first hit after landing.'],
+  sweep: ['Heavy Swing', 'Strike and expose enemies next to the primary target.'],
+  firstHit: ['Diving Strike', 'Dive faster and strike for 60 damage instead of 23 on landing.'],
   abduction: ['Abduction', 'Lift a light ground troop and drop it for 18 damage.'],
   ignite: ['Firebomb', 'Ignite wood around the explosion.'],
   stone: ['Stonebreaker', 'Deal double damage on direct hits to stone walls and gates.'],
   swallow: ['Bottomless Bite', 'Swallow up to three small troops in one bite.'],
-  feast: ['Feast', 'Recover 30 HP for each enemy digested.'],
+  feast: ['Feast', 'Digest in 2.5 s instead of 4 and recover 30 HP per enemy.'],
   hellfire: ['Hellfire', 'Widen and lengthen the cone of fire.'],
   burningGround: ['Burning Ground', 'Leave burning ground in the wake of Hellfire.'],
-  bloodHarvest: ['Blood Harvest', 'Extend the reach of healing from enemy deaths.'],
   fissures: ['Fissures', 'Open flaming cracks during Earthquake.'],
-  gates: ['Infernal Gates', 'Open temporary gates that release Imps after mass enemy deaths.'],
+  gates: ['Infernal Gates', 'Harvest souls up to 165 px away instead of 100. Rapid kills open gates that release Imps.'],
 } as const
+
+export const spellTraits: Readonly<Record<string, readonly [string, string]>> = {
+  'fireball.split': ['Split', 'Burst into three smaller fireballs on impact.'],
+  'fireball.burningGround': ['Burning Ground', 'Leave a burning patch at the impact point.'],
+  'shockWave.radius': ['Aftershock', 'A second wave scatters enemies out to 160 px after the first wave hits.'],
+  'arrowStorm.density': ['Second Volley', 'Rain arrows a second time after a short pause.'],
+  'giantsFist.shockwave': ['Shock Front', 'Scatter nearby enemies around the crushed target.'],
+  'iceWall.strength': ['Glacier', 'Stop 30 shots instead of 10 and hold the line for 15 s instead of 6.'],
+  'tornado.distance': ['Long Path', 'Travel 600 px instead of 260 at the same speed.'],
+  'resurrection.radius': ['Undying Army', 'Raise troops within 250 px instead of 136. They fight for 50 s instead of 20.'],
+  'armageddon.volley': ['Meteor Salvo', 'Choose one large impact or three smaller impacts at separate locations.'],
+  'blackHole.ring': ['Event Horizon', 'Destroy troops out to 1,200 px. Buildings outside the inner 600 px survive.'],
+}
 
 export const spellStatsLabels = {
   damage: ['Damage', ' HP'], healing: ['Healing', ' HP'], radius: ['Radius', ' px'],
-  cooldown: ['Cooldown', ' s'], knockback: ['Knockback', ' px'], density: ['Arrow density', ''],
-  length: ['Length', ' px'], strength: ['Strength', ''], duration: ['Duration', ' s'],
-  distance: ['Travel distance', ' px'], count: ['Targets', ''],
+  knockback: ['Knockback', ' px'], length: ['Length', ' px'], strength: ['Strength', ''],
+  duration: ['Duration', ' s'], count: ['Raised troops', ''],
 } as const
 
-export const statNames = {
-  damage: 'Damage', health: 'Maximum health', range: 'Reach', firingRate: 'Reload time',
-  healing: 'Healing', speed: 'Speed', woodDamage: 'Damage to wood', shieldDurability: 'Frontal arrow block',
-  coverWidth: 'Cover width', chargeDamage: 'Charge damage', breachDamage: 'Damage to gates and walls',
-  armorDamage: 'Damage to armor', exposure: 'Exposure', blastRadius: 'Blast radius',
-  capacity: 'Stomach capacity', digestion: 'Digestion time',
-}
+export const statNames = { damage: 'Damage', health: 'Maximum health', range: 'Reach', healing: 'Healing' }
 export const hp = (n: number) => `${n} HP`
-export const extraHp = (n: number) => `+${n} HP`
 export const pixels = (n: number) => `${n} px`
-export const seconds = (n: string) => `${n} s`
-export const speed = (n: string) => `${n} px/s`
-export const percent = (n: number) => `${n}%`
-export const extraPercent = (n: number) => `+${n}%`
-export const troops = (n: number) => `${n} troops`
-export const split = ['Split', 'Burst into three smaller fireballs on impact.'] as const
-export const burningGround = ['Burning Ground', 'Leave a burning patch at the impact point.'] as const
-export const meteors = 'Meteors'
-export const raisedTroops = 'Raised troops'
 export const worldLimit = 'World limit'
 export const improvement = (owner: string, before: string, after: string) => `${owner} · ${before} → ${after}`
 

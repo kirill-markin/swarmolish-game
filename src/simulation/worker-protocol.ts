@@ -20,7 +20,7 @@ export type GameCommand = Region | StrokeSample | { type: 'cast', spell: Spell, 
   | { type: 'stop' | 'resume' | 'suppress-hold' | 'prepare-defenses' | 'drain' | 'recallAll' }
   | { type: 'settle', site: number }
   | { type: 'rebuild', entry: Region['add'][number], origin: Point, sessionId: number, troops: IdleTroop[] }
-  | { type: 'catastrophe', impact: import('../generation/scars.ts').Scar, sites: number[] }
+  | { type: 'catastrophe', impacts: readonly import('../generation/scars.ts').Scar[], sites: number[] }
   | { type: 'join', troops: IdleTroop[] }
   | { type: 'raid', view: View }
   | { type: 'summon', slot: Exclude<Tool, 'eraser'>, request: number, reply: MessagePort }

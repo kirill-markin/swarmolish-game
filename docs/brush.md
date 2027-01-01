@@ -20,6 +20,8 @@ Aim [local spells](game-design.md#active-spells) within the wizard’s own circl
 
 If an older checkpoint has no wizard position and movement is still locked, place the wizard on reachable ground near an out-of-range battle.
 
+- With Meteor Salvo, toggle **3×** before choosing the three Armageddon targets. A single confirmation spends one cast and each settlement pays once. Event Horizon shows the Black Hole’s outer troop boundary separately from the permanent crater. Placing Moonfall previews the lake around protected land and counts the settlements it will cover.
+
 ## Controls
 
 - Pinching zooms the map or upgrade tree under the pointer. Over other controls it does nothing. Keep panel scrolling and browser keyboard zoom available.
@@ -35,7 +37,8 @@ If an older checkpoint has no wizard position and movement is still locked, plac
 - Drag an icon from the panel to assign it. Each action can occupy one slot. An assigned action swaps with the target. An unassigned one replaces the target, which remains in the panel. Drag a slot onto empty ground to clear it, even during battle. Save assignments and removals with campaign progress. Manual brush selections last for the page session.
 - When a battle first shows recruits in a page session, use the last new recruit in roster order. Select the recruit automatically until the player selects a tool or changes settlements. On reload, select the starting troop if assigned, otherwise the first troop on the hotbar. Leave the brush empty if none are assigned.
 - Switching tools during a stroke changes subsequent samples. While holding the left mouse button, select an empty slot to pause drawing. Select a troop or Recall to resume at the cursor without filling the gap. A drag that starts with an empty slot pans the map. Recalling frees the ground immediately as friendly troops shrink into sparks. It causes no casualties or death effects. Wide Brush widens summoning strokes only.
-- Try to spawn on press. Briefly defer the first touch so a second finger can take over without summoning or recalling troops. A tap still places a unit on release. While held, retry at the cursor every simulation tick, even without mouse movement. Wide Brush lays parallel rows along the stroke. Stop on release or cancellation.
+- Try to spawn on press. Briefly defer the first touch so a second finger can take over without summoning or recalling troops. A tap still places a unit on release. While held, retry at the cursor every simulation tick, even without mouse movement. Stop on release or cancellation.
+- Wide Brush adds a row count button to the hotbar. Tap it or press `G` to cycle through the unlocked widths while drawing. Start each session and each new brush rank at the widest setting. Only moving strokes draw parallel rows. Keep the chosen width on queued samples.
 - Capture the pointer and use intermediate samples when available. Convert samples to world coordinates using the camera at input time. Fill each segment at regular world-space intervals so fast strokes leave no gaps and zoom, mouse polling rate and FPS do not set troop density.
 - While a [district loads](../src/world-battles.ts), queue world points with their original tools. Replay them in order without holding between samples. End a stroke across a discarded district so a pan cannot draw a connecting line.
 - On a press or drag, replace all friendly ground troops overlapping the new footprint with the recall effect. If any overlap is the selected type, skip the entire placement. Check terrain, enemies and cooldowns before removing anyone. Touching edges and airborne troops do not block placement.

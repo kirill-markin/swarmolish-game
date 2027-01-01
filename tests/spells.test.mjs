@@ -87,7 +87,7 @@ test('Fireball pushes survivors up to a wall and burning ground hurts both armie
 
 test('charged fireballs echo once and persist their pending impacts', () => {
   const local = { ...level, abilities: new Set(['spellEcho', 'magicReserve']),
-    upgrades: { 'fireball.cooldown': 3, 'fireball.split': 1, 'fireball.burningGround': 1 } }
+    upgrades: { 'fireball.split': 1, 'fireball.burningGround': 1 } }
   const first = createHorde(local, 1, unitCatalogs.demons)
   assert.ok(first.cast('fireball', center))
   assert.ok(first.cast('fireball', post))
@@ -113,8 +113,51 @@ test('charged fireballs echo once and persist their pending impacts', () => {
   assert.ok(state.burning[0] > 0)
   assert.equal(state.magic.filter(field => field.burning).length, 4)
   assert.deepEqual(state.magic, advance(first, state.tick).magic)
-  assert.equal(spellStatus('fireball', local.upgrades, true, state.castAt.fireball, 149).charges, 0)
-  assert.equal(spellStatus('fireball', local.upgrades, true, state.castAt.fireball, 150).charges, 1)
+  assert.equal(spellStatus('fireball', true, state.castAt.fireball, 239).charges, 0)
+  assert.equal(spellStatus('fireball', true, state.castAt.fireball, 240).charges, 1)
+})
+
+test('a Fireball already in flight keeps the damage, reach and impact tick saved under the old tree', () => {
+  const battle = createHorde(level, 1, unitCatalogs.demons)
+  assert.ok(battle.cast('fireball', center))
+  advance(battle, 4)
+  const saved = battle.save()
+  const pending = saved.magic.fields[0]
+  pending.radius = 43.2
+  Object.assign(pending.stats, { radius: 43.2, damage: 90, cooldown: 5 })
+  const restored = createHorde({ ...level, upgrades: { 'fireball.damage': 1, 'fireball.radius': 1 } }, 2, unitCatalogs.demons)
+  restored.restore(saved)
+  const approach = advance(restored, fireballFlightTicks - 5)
+  assert.equal(approach.magic[0].radius, 43.2)
+  assert.equal(approach.hp[0], hall.maxHp)
+  assert.equal(advance(restored, 1).hp[0], hall.maxHp - 90)
+})
+
+test('a reload keeps the delayed outer wave and a second arrow barrage', () => {
+  const guard = { ...post, creature: settlementUnit('demons', unit.fast) }
+  const trained = { ...level, guards: [guard], upgrades: { 'shockWave.radius': 1, 'arrowStorm.density': 1 } }
+  const battle = createHorde(trained, 1, unitCatalogs.demons)
+  assert.ok(battle.cast('timeStop', post))
+  assert.ok(battle.cast('shockWave', center))
+  assert.ok(battle.cast('arrowStorm', post))
+  assert.equal(advance(battle, 30).guards[0].x, post.x)
+  const restored = createHorde(trained, 2, unitCatalogs.demons)
+  restored.restore(structuredClone(battle.save()))
+  assert.ok(advance(restored, 1).guards[0].x > post.x)
+  assert.equal(advance(restored, 44).guards[0].hp, guard.creature.body.maxHp - 60)
+  assert.equal(advance(restored, 11).guards[0].hp, 0)
+  assert.equal(restored.cast('arrowStorm', post), false)
+})
+
+test('the fist still damages only its target while the upgraded impact throws nearby troops', () => {
+  const nearby = { ...peasant, x: 65 }
+  const trained = { ...level, guards: [nearby], upgrades: { 'giantsFist.shockwave': 1 } }
+  const battle = createHorde(trained, 1, unitCatalogs.demons)
+  assert.ok(battle.cast('giantsFist', center))
+  const frame = advance(battle, 1)
+  assert.equal(frame.hp[0], hall.maxHp - 450)
+  assert.equal(frame.guards[0].hp, nearby.creature.body.maxHp)
+  assert.ok(frame.guards[0].x > nearby.x)
 })
 
 test('portal crosses the enclosure, ice blocks placement, earthquake breaches stone and spares troops', () => {
@@ -178,13 +221,13 @@ test('one cast crossing a boundary spends one charge and awards both victories',
   // The neighboring district finishes loading one tick before impact.
   region.update({ revision: 2, sessionId: 1, sites, add: add.slice(1) })
   tick()
-  assert.deepEqual(pulses, [[center, 36, 75, fireballKnockback]])
+  assert.deepEqual(pulses, [[center, 32, 75, fireballKnockback]])
   const frame = primary.snapshot()
   region.frame(frame, [], [])
   assert.deepEqual(frame.captures, [1, 2])
-  assert.equal(spellStatus('fireball', undefined, true, frame.castAt.fireball, summons.tick).charges, 1)
+  assert.equal(spellStatus('fireball', true, frame.castAt.fireball, summons.tick).charges, 1)
   assert.equal(frame.neighbors[0].frame.magic.length, 0)
   for (let i = 0; i < fireballBurnTicks; i++) tick()
-  assert.deepEqual(pulses, [[center, 36, 75, fireballKnockback], [center, 36, 8, 0]])
+  assert.deepEqual(pulses, [[center, 32, 75, fireballKnockback], [center, 32, 8, 0]])
   assert.equal(summons.wizardLife.hp, 100)
 })

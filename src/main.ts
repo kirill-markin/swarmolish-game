@@ -538,13 +538,13 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
   }
   stop()
   aim = ui.aimSpell({
-    spell, army, wizard: () => wizard, view: () => atlas.spellView, focus: atlas.focusSpell,
+    spell, army, wizard: () => wizard, view: () => atlas.spellView, focus: atlas.focusSpell, terrain: atlas.impactTerrain,
     dismiss(cast) {
       aim = undefined
       hotbar.aim(undefined)
       if (!cast && controls.step === 'castFireball') showLesson()
     },
-    commit(target, end, radius) {
+    commit(target, end, impacts) {
       if (worldPaused() || picker.open || pendingCatastrophe || !current || !army.spells.has(spell)) return false
       if (ui.spellStatus(spell, current, army).seconds) {
         countAction('spell:cooldown', 1)
@@ -557,7 +557,7 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
       }
       if (legendary) {
         resumeForCommand()
-        void castLegendary(spell, target, radius).catch(report)
+        void castLegendary(impacts).catch(report)
       } else {
         resumeForCommand()
         if (workerPaused) return false
@@ -976,7 +976,7 @@ function routeBrush(cmd: BrushCommand) {
   if (cmd.type !== 'down' && strokeArea === undefined) return
   const area = inside ? 'battle'
     : controls.attack && selected !== 'eraser' && local(cmd) && brushAction(preview(cmd)) ? 'blocked' : 'country'
-  const point = strokeArea !== area && cmd.type === 'move' ? { ...cmd, type: 'down' as const } : cmd
+  const point = { ...cmd, type: strokeArea !== area && cmd.type === 'move' ? 'down' as const : cmd.type, rows: hotbar.rows }
   if (strokeArea !== area) {
     if (strokeArea !== 'battle') map?.strays.stop()
     else if (field?.connected) field.endStroke()
@@ -996,7 +996,7 @@ function routeBrush(cmd: BrushCommand) {
     else send(point)
   }
   if (!inside || selected === 'eraser') {
-    const erased = map?.strays.sample({ type: point.type, ...world }, selected, measurement)
+    const erased = map?.strays.sample({ ...point, ...world }, selected, measurement)
     if (erased) {
       metrics?.erase(erased)
       countErased(erased)
@@ -1267,7 +1267,7 @@ async function restoreBattle(destination: Location, arena: Level | undefined) {
     }, (next, prepared) => {
       if (storage?.arena) restoredLayouts.set(site.id, next)
       if (live) {
-        simulation.send({ type: 'restore', state: live.simulation, captured: live.simulation.sites.filter(id => owned.has(id) && !owned.get(id)?.town) })
+        simulation.send({ type: 'restore', state: live.simulation, scars, captured: live.simulation.sites.filter(id => owned.has(id) && !owned.get(id)?.town) })
         live.simulation.encounters.clear()
       }
       showBattle(next, prepared, 'load')
@@ -1559,7 +1559,8 @@ async function raiseTown(town: Town, next: Level, cost: number, ready: number) {
   await requestBattle(settlementSource(site), (arena, prepared) => showBattle(arena, prepared, 'load'))
 }
 
-async function castLegendary(spell: import('./content/spells.ts').Spell, target: Point, radius: number) {
+async function castLegendary(impacts: readonly import('./generation/scars.ts').Scar[]) {
+  const { spell } = impacts[0]
   pendingCatastrophe = true
   try {
     const [world, atlas, { resolveCatastrophe }, disasters] = await Promise.all([
@@ -1568,10 +1569,11 @@ async function castLegendary(spell: import('./content/spells.ts').Spell, target:
     ])
     if (!wizardHp) return
     await autosave?.hold()
-    const { sites, affected } = await resolveCatastrophe(spell, target, radius, {
+    const { sites, affected } = await resolveCatastrophe(impacts, {
       world, atlas, field: field!, simulation, army, stats, disasters, sound: audio.player?.catastrophe, frame: () => current!,
     })
     track('spell_cast', { spell })
+    if (spell === 'armageddon') track('armageddon_cast', { impacts: impacts.length === 3 ? 3 : 1 })
     metrics?.flush()
     needsSnapshot = !!storage
     scars = world.scars.slice()
@@ -1693,6 +1695,8 @@ function control(command: ControlCommand, via: 'hotbar' | 'keyboard') {
     if (!playing) return
     hotbar.openPicker()
     syncBattlePause()
+  } else if (command === 'brushWidth') {
+    if (playing) hotbar.cycleWidth()
   } else if (playing) hotbar.activateSlot(command.slot, via)
   else hotbar.activateMap(command.slot, via)
 }

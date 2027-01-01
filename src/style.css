@@ -363,6 +363,11 @@ body:has(#game:active) #cursor.tracking::before {
   #brush-slots > div:nth-child(2) { margin-left: calc(.5 * var(--step)); }
   #brush-slots > div:nth-child(3) { margin-left: calc(.75 * var(--step)); }
   #brush-slots > div:nth-child(4) { margin-left: calc(1.25 * var(--step)); }
+  #brush-slots #brush-width {
+    position: absolute;
+    left: calc(5 * var(--step));
+    bottom: calc(3 * (var(--slot) + 6px));
+  }
   [data-pan] {
     display: flex;
     pointer-events: auto;
@@ -413,6 +418,13 @@ body:has(#game:active) #cursor.tracking::before {
 #brush-slots button {
   cursor: grab;
   transform: none;
+}
+#brush-slots #brush-width {
+  cursor: pointer;
+  line-height: .9;
+  white-space: pre-line;
+  font-size: calc(.44 * var(--slot));
+  color: #ffda75;
 }
 #brushes .empty { cursor: pointer; }
 #brush-slots .spell svg { width: 65%; }
@@ -465,6 +477,11 @@ body:has(#game:active) #cursor.tracking::before {
   letter-spacing: 0;
   white-space: pre;
   text-align: right;
+}
+#brush-slots small.long-counter {
+  font-size: calc(.32 * var(--slot));
+  transform-origin: right;
+  transform: scaleX(.78);
 }
 #brush-slots:where(:not(.recalling)) [aria-pressed="true"],
 #brush-slots.recalling [data-tool="recallAll"] {

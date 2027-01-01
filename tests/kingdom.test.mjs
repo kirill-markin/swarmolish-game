@@ -59,6 +59,7 @@ test('a human town boosts mixed-army humans and trains friendly guards without a
   const rewards = [
     impReward,
     ...[archer, catapult, judge, unit.archer].map(troop => ({ kind: 'unit', troop })),
+    { kind: 'training', id: 'humans.archer.limit.1' },
     { kind: 'training', id: 'humans.archer.range.1' },
   ]
   const army = armyFor(rewards, [town])
@@ -67,15 +68,15 @@ test('a human town boosts mixed-army humans and trains friendly guards without a
   const district = createArmyHorde({ ...field, town }, 1)
   const friendly = district.snapshot()
   const { player, settlement } = friendly.unitSpecs
-  assert.equal(player[archer].summonLimit, 40)
+  assert.equal(player[archer].summonLimit, 200)
   assert.equal(player[catapult].summonLimit, 2)
   assert.equal(player[judge].summonLimit, 1)
   assert.equal(player[unit.worker].summonLimit, undefined)
-  assert.equal(player[unit.archer].summonLimit, 30)
+  assert.equal(player[unit.archer].summonLimit, 40)
   assert.ok(player[archer].body.maxHp > creature.body.maxHp)
   assert.equal(friendly.guards[0].hp, player[archer].body.maxHp)
   assert.deepEqual(settlement[0].powers, player[archer].powers)
-  assert.ok(settlement[0].powers[0].trigger > creature.powers[0].trigger)
+  assert.equal(settlement[0].powers[0].trigger, 150)
   assert.deepEqual(createArmyHorde(field, 2).snapshot().unitSpecs.settlement[0], creature)
 
   const stronger = armyFor(rewards, [town, { ...town, id: 2 }])

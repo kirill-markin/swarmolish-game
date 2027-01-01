@@ -1,11 +1,10 @@
-import { InvalidCampaignSave, UnsupportedCampaignSave } from './campaign-format.ts'
-import type { campaignCodec, CampaignProgress } from './campaign-codec.ts'
+import type { CampaignProgress } from './campaign-codec.ts'
+import { InvalidCampaignSave, UnsupportedCampaignSave, type EncodedCampaign } from './campaign-format.ts'
 import { armyUnit } from './content/army-slots.ts'
 import { starterSlot } from './progression.ts'
 import type { District, Header } from './live-save.ts'
 
 const storeName = 'campaign'
-type EncodedCampaign = ReturnType<typeof campaignCodec.encode>
 
 export type CampaignTransaction = {
   clear(): void
@@ -42,13 +41,12 @@ export function forgetScreen(): void {
   }
 }
 
-function openDatabase(): Promise<{ db: IDBDatabase, created: boolean }> {
+function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     // Older clients must not open the database and reset a save format they cannot read.
     const request = indexedDB.open('swarmolish', 6)
-    let blocked = false, created = false
+    let blocked = false
     request.onupgradeneeded = event => {
-      created = true
       // Reset the pre-redesign campaign and its districts together, once per browser profile.
       if (event.oldVersion > 0 && event.oldVersion < 6) request.result.deleteObjectStore(storeName)
       if (event.oldVersion < 6) request.result.createObjectStore(storeName)
@@ -64,7 +62,7 @@ function openDatabase(): Promise<{ db: IDBDatabase, created: boolean }> {
       const db = request.result
       db.onversionchange = () => db.close()
       if (blocked) db.close()
-      else resolve({ db, created })
+      else resolve(db)
     }
   })
 }
@@ -93,7 +91,7 @@ function campaignTransaction(store: IDBObjectStore, fail: (error: unknown) => vo
 }
 
 export async function openStorage() {
-  const { db, created } = await openDatabase()
+  const db = await openDatabase()
   // The result may include district maps populated by queued reads. Await the entire transaction.
   function transaction<T>(key: 'load' | 'current' | 'stamp', update: Update<T>) {
     return new Promise<T>((resolve, reject) => {
@@ -120,5 +118,5 @@ export async function openStorage() {
       }
     })
   }
-  return { transaction, created, close: () => db.close() }
+  return { transaction, close: () => db.close() }
 }

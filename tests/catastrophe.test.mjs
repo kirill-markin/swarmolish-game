@@ -37,7 +37,7 @@ test('Moonfall resolves live, sleeping and open-country troops at world position
     saves.resume(id, battle)
     live.set(id, battle)
   }
-  const result = saves.catastrophe(impact, [...hit, 4])
+  const result = saves.catastrophe([impact], [...hit, 4])
   assert.deepEqual(saves.attempts, [{ site: 4, outcome: 'started' }])
   assert.equal(summons.wizardLife.hp, 7)
   assert.equal(summons.deployed[slot], 1)
@@ -58,4 +58,59 @@ test('Moonfall resolves live, sleeping and open-country troops at world position
   assert.deepEqual(country.troops.map(t => t.room), [true, false])
   country.resettle(result.survivors)
   assert.deepEqual(country.troops.map(t => t.x).sort(), [3510, 3545, 3555, 3600])
+})
+
+test('one Armageddon salvo resolves overlapping blasts once and strikes all three sites', () => {
+  const summons = { tick: 17, changes: new Map(), ready: {}, reserved: {}, deployed: {}, castAt: {} }
+  const live = new Map()
+  const input = resolveBattleInput({ ...generateLevel(41, 1), terrain: undefined }, [unit.worker])
+  const impacts = [0, 200, 1500].map(x => ({ spell: 'armageddon', x, y: 0, radius: 270 }))
+  for (const [id, point] of impacts.entries()) {
+    const battle = createBattleHorde(input, 1, defenses, summons, point)
+    live.set(id, battle)
+    assert.ok(battle.spawn({ x: 115, y: 0 }))
+  }
+  const saves = defenses.battleSaves(defenses, live, summons)
+  const result = saves.catastrophe(impacts, [0, 1, 2])
+  assert.equal(result.losses.get(unit.worker), 3)
+  assert.equal(summons.deployed[unit.worker], 0)
+  assert.equal(summons.castAt.armageddon, 17)
+  assert.equal(live.size, 0)
+})
+
+test('Black Hole consumes troops in its outer ring without razing a sleeping or unvisited village', () => {
+  const scar = { spell: 'blackHole', x: 0, y: 0, radius: 600, ring: true }
+  const home = { x: 1000, y: 0 }
+  const input = resolveBattleInput({ ...generateLevel(41, 2), terrain: undefined }, [unit.worker])
+  const summons = { tick: 17, changes: new Map(), ready: {}, reserved: {}, deployed: {}, castAt: {} }
+  const battle = () => createBattleHorde(input, 1, defenses, summons, home)
+  const original = battle()
+  const hp = original.snapshot().hp
+  assert.ok(original.snapshot().guards[0].hp)
+  assert.ok(original.spawn({ x: 115, y: 0 }))
+  const live = new Map([[1, original]])
+  const saves = defenses.battleSaves(defenses, live, summons)
+  const dormant = saves.save()
+  const fresh = new Map()
+  summons.deployed = {}
+  const sleeping = defenses.battleSaves(defenses, fresh, summons)
+  sleeping.restore(dormant, [])
+  const result = sleeping.catastrophe([scar], [])
+  assert.equal(result.losses.get(unit.worker), 1)
+  assert.deepEqual(result.conquered, [])
+  const restored = defenses.battleSaves(defenses, fresh, summons)
+  restored.restore(sleeping.save(), [], [scar])
+  for (const id of [1, 2]) {
+    const current = battle()
+    restored.resume(id, current)
+    fresh.set(id, current)
+    assert.deepEqual(current.snapshot().hp, hp)
+    assert.equal(current.snapshot().guards[0].hp, 0)
+    assert.equal(current.cleared, false)
+  }
+  assert.equal(restored.save().encounters.get(1).ringsApplied, 1)
+  const captured = battle()
+  restored.resume(3, captured, true)
+  assert.ok(captured.cleared)
+  assert.equal(restored.attempts.some(({ site }) => site === 3), false)
 })

@@ -1,7 +1,7 @@
 import { reserveTrainingTicks, standingRecruitAt, type Garrison, type OutpostSpec, type SiteTactic } from '../content/buildings.ts'
 import { faction, infantry, type troop, type BattleUnit, type SettlementUnit } from '../content/creatures.ts'
 import { materialFor, type MaterialCombat } from '../content/materials.ts'
-import { armyUnitFor, type UnitDefinition, type UnitContentId, type UnitSlot } from '../content/units.ts'
+import { armyUnitFor, unitFor, type UnitDefinition, type UnitContentId, type UnitSlot } from '../content/units.ts'
 import { isClearing } from './worker-protocol.ts'
 import { rank } from '../content/training.ts'
 import { summonLimit, trainUnit } from '../progression.ts'
@@ -61,9 +61,16 @@ export function prepareBattle(level: Level, slots: readonly UnitSlot[], starter:
   }
   if (level.roster?.some(id => !player[id])) throw new RangeError('The battle roster has an unresolved unit slot')
   const race = level.race ?? 'humans'
-  const settlement = level.guards.map(({ creature }) => {
+  const settlement = level.guards.map(({ creature, tuning }) => {
     if (!identified(creature)) throw new RangeError('Guard has no content ID')
-    if (level.town) return { ...trainUnit(creature, level.upgrades, level.bonuses), reinforced: reinforced(creature) }
+    if (level.town) {
+      const { trained, body } = unitFor(creature.race, creature.id)
+      // District guards can have a different starting health from summoned troops.
+      const stats = tuning && trained?.health
+        ? { ...trained, health: Math.round(tuning.maxHp * trained.health / body.maxHp) }
+        : trained
+      return { ...trainUnit({ ...creature, trained: stats }, level.upgrades, level.bonuses), reinforced: reinforced(creature) }
+    }
     return isClearing(level)
       ? { ...creature, behavior: { ...creature.behavior, aggro: 800, leash: 1200 } }
       : creature

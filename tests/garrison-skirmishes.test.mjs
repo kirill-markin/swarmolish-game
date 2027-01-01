@@ -3,14 +3,15 @@ import test from 'node:test'
 import { settlementUnit } from '../src/content/creatures.ts'
 import { unit } from '../src/content/units.ts'
 import { generateLevel } from '../src/generation/level.ts'
+import { kingdomBonuses } from '../src/kingdom.ts'
 import { battleRegion } from '../src/simulation/battle-region.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 
 test('neighboring garrisons fight across ownership lines, resume mid-swing and keep their buildings', () => {
   const hut = { ...generateLevel(415, 1), terrain: undefined }
   const creature = settlementUnit('humans', unit.infantry)
-  const west = { ...hut, town: { id: 1, race: 'humans', level: 2 },
-    upgrades: { 'humans.infantry.health': 2 }, guards: [{ x: 160, y: 0, creature }] }
+  const town = { id: 1, race: 'humans', level: 2 }
+  const west = { ...hut, town, bonuses: kingdomBonuses([town]), guards: [{ x: 160, y: 0, creature }] }
   const east = { ...hut, guards: [{ x: -160, y: 0, creature }] }
   const sites = [{ id: 1, x: 0, y: 0 }, { id: 2, x: 370, y: 0 }]
   function border(levels, saved) {
@@ -45,7 +46,8 @@ test('neighboring garrisons fight across ownership lines, resume mid-swing and k
     assert.deepEqual(frame.hp, before[i].hp)
   }
 
-  const improved = border([{ ...west, upgrades: { 'humans.infantry.health': 3 } }, east], resumed.save())
+  const bonuses = kingdomBonuses([town, { ...town, id: 3 }])
+  const improved = border([{ ...west, bonuses }, east], resumed.save())
   const upgraded = improved.advance(1)[0]
   const max = frame => frame.unitSpecs.settlement[0].body.maxHp
   assert.ok(max(upgraded) > max(after[0]))

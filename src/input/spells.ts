@@ -15,9 +15,9 @@ export function spellDetails(id: Spell, ranks?: Ranks) {
   return { name, effect: spellEffect(effect, duration, cooldown), icon: emblem(id) }
 }
 
-export function spellStatus(id: Spell, frame: GameSnapshot | undefined, army?: Pick<Army, 'abilities' | 'upgrades'>) {
+export function spellStatus(id: Spell, frame: GameSnapshot | undefined, army?: Pick<Army, 'abilities'>) {
   const reserve = !!army?.abilities.has('magicReserve')
-  const { charges: available, capacity, cooldown } = charges(id, army?.upgrades, reserve, frame?.castAt[id], frame?.summonTick ?? frame?.tick ?? 0)
+  const { charges: available, capacity, cooldown } = charges(id, reserve, frame?.castAt[id], frame?.summonTick ?? frame?.tick ?? 0)
   let remaining = 0
   function duration(fields: GameSnapshot['magic'], tick: number) {
     if (!fields) return

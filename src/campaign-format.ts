@@ -1,8 +1,19 @@
 import type { CampaignRecord } from './campaign-codec.ts'
+import type { GameMode } from './game-mode.ts'
+import { races, type Race } from './content/races.ts'
+import { armyUnit, type UnitCatalog } from './content/units.ts'
+import { abilityIds, spellIds, type Reward } from './progression.ts'
 
 export const arenaVersion = 11
-export const campaignVersion = 7
+export const campaignVersion = 8
 export const catalogVersion = 5
+export type EncodedCampaign = Omit<CampaignRecord, 'mode' | 'rewards' | 'towns'> & {
+  mode?: GameMode
+  version: typeof campaignVersion
+  catalogVersion: number
+  towns?: readonly [id: number, race: number, level: number][]
+  rewards: readonly (number | string)[]
+}
 
 export class InvalidCampaignSave extends Error {}
 export class UnsupportedCampaignSave extends Error {
@@ -32,12 +43,31 @@ export function assertCompatible(value: unknown): void {
   }
 }
 
-// The first transaction creates a campaign before any purchases or battles need encoding.
-export function encodeHeader(campaign: CampaignRecord) {
-  const { runId, revision, seed, layout, points, playerColor, openingMilestone, owned, lastVictory, battle, lineDrawn } = campaign
+export function encodeRecord(campaign: CampaignRecord, catalogs: Readonly<Record<Race, UnitCatalog>>): EncodedCampaign {
+  const { rewards, seed, layout, points, playerColor, openingMilestone, owned, lastVictory, battle, battleArena, lineDrawn, runId, revision } = campaign
+  function recruitId(reward: Extract<Reward, { kind: 'unit' }>) {
+    const owner = armyUnit(reward.troop)
+    return catalogs[owner.race].bySlot.get(owner.slot)?.contentId
+  }
   return {
     version: campaignVersion, catalogVersion, runId, revision, seed, layout, points, playerColor, openingMilestone,
     ...(campaign.mode !== 'campaign' && { mode: campaign.mode }),
-    owned, lastVictory, battle, lineDrawn,
-  } as const
+    ...(campaign.towns && { towns: campaign.towns.map(({ id, race, level }): [number, number, number] => [id, races[race].contentId, level]) }),
+    ...(campaign.conversionReady !== undefined && { conversionReady: campaign.conversionReady }),
+    ...(campaign.wizard && { wizard: campaign.wizard }),
+    ...(campaign.phoenixUsed !== undefined && { phoenixUsed: campaign.phoenixUsed }),
+    ...(campaign.scars && { scars: campaign.scars }),
+    ...(campaign.wizardHp !== undefined && { wizardHp: campaign.wizardHp }),
+    ...(campaign.hotbar && { hotbar: campaign.hotbar }),
+    ...(campaign.trackedQuest && { trackedQuest: campaign.trackedQuest }),
+    ...(campaign.onboardings && { onboardings: campaign.onboardings }),
+    owned, lastVictory, battle, lineDrawn, ...(battleArena !== undefined && { battleArena }),
+    rewards: rewards.map(reward => {
+      const id = reward.kind === 'unit' ? recruitId(reward)
+        : reward.kind === 'ability' ? abilityIds[reward.id]
+        : reward.kind === 'spell' ? spellIds[reward.id] : reward.id
+      if (!id) invalidSave('Cannot save a purchase without a content ID.')
+      return id
+    }),
+  }
 }

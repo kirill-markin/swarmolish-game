@@ -15,7 +15,7 @@ type SpellDefinition = Readonly<{
 
 export const spellCatalog = {
   fireball: { name: 'Fireball', effect: 'Blast and scatter friendly and enemy ground troops. Ignite wooden buildings.',
-    tier: 'common', cooldown: 8, duration: 0, radius: 36 },
+    tier: 'common', cooldown: 8, duration: 0, radius: 32 },
   healing: { name: 'Healing', effect: 'Restore health to allied troops in a green wave.',
     tier: 'common', cooldown: 10, duration: 0, radius: 75 },
   shockWave: { name: 'Shock Wave', effect: 'Scatter enemy ground troops and stun them on landing.',
@@ -54,32 +54,50 @@ export function isLegendary(spell: Spell): spell is LegendarySpell {
   return spellCatalog[spell].tier === 'legendary'
 }
 
-function cooldownSeconds(spell: Spell, ranks: Ranks | undefined) {
-  return spellCatalog[spell].cooldown - trainingRank(ranks, spell + '.cooldown')
+const trainedRadius: Readonly<Partial<Record<Spell, number>>> = {
+  fireball: 60, healing: 135, shockWave: 160, arrowStorm: 170, protectiveDome: 160, tornado: 95,
+  earthquake: 270, portal: 115, resurrection: 250, timeStop: 310, cataclysm: 1500, moonfall: 4200,
 }
 
 export function spellStats(spell: Spell, ranks?: Ranks) {
-  const base = spellCatalog[spell]
+  const base: SpellDefinition = spellCatalog[spell]
   const rank = (key: string) => trainingRank(ranks, spell + '.' + key)
-  const scaled = (amount: number, key: string) => amount * (5 + rank(key)) / 5
-  return {
-    radius: scaled(base.radius, 'radius'),
-    duration: scaled(base.duration, 'duration'),
-    cooldown: cooldownSeconds(spell, ranks),
-    distance: spell === 'iceWall' ? scaled(135, 'length') : spell === 'tornado' ? scaled(260, 'distance') : 0,
-    count: spell === 'armageddon' ? 16 + 4 * rank('count') : spell === 'resurrection' ? 8 + 2 * rank('count') : 0,
-    damage: scaled(spell === 'giantsFist' ? 450 : spell === 'earthquake' ? 650 : 75, 'damage'),
-    healing: scaled(60, 'healing'), knockback: scaled(48, 'knockback'), density: scaled(10, 'density'),
-    strength: scaled(spell === 'iceWall' ? 10 : 30, 'strength'),
+  const stats = {
+    radius: rank('radius') ? trainedRadius[spell] ?? base.radius : base.radius,
+    duration: base.duration, cooldown: base.cooldown, distance: 0, count: 0, damage: 0,
+    healing: rank('healing') ? 180 : 60, knockback: rank('knockback') ? 120 : 48, density: 10,
+    strength: rank('strength') ? 100 : 30,
     split: rank('split') > 0, burning: rank('burningGround') > 0,
   }
+  switch (spell) {
+    case 'fireball': stats.damage = rank('damage') ? 120 : 75; break
+    case 'giantsFist': stats.damage = rank('damage') ? 1200 : 450; break
+    case 'earthquake': stats.damage = rank('damage') ? 1800 : 650; break
+    case 'iceWall':
+      stats.distance = rank('length') ? 320 : 135
+      stats.strength = rank('strength') ? 30 : 10
+      if (rank('strength')) stats.duration = 15
+      break
+    case 'tornado':
+      stats.distance = rank('distance') ? 600 : 260
+      stats.duration = Math.round(base.duration * stats.distance / 260 * 10) / 10
+      break
+    case 'portal': if (rank('duration')) stats.duration = 15; break
+    case 'timeStop': if (rank('duration')) stats.duration = 14; break
+    case 'resurrection':
+      stats.count = [8, 32, 96][rank('count')]
+      if (rank('radius')) stats.duration = 50
+      break
+    case 'armageddon': stats.count = 16; break
+  }
+  return stats
 }
 
 const ticksPerSecond = Math.round(1000 / stepMs)
 
-export function spellStatus(spell: Spell, ranks: Ranks | undefined, magicReserve: boolean, last: number | undefined, tick: number) {
+export function spellStatus(spell: Spell, magicReserve: boolean, last: number | undefined, tick: number) {
   const capacity = magicReserve && spellCatalog[spell].tier === 'common' ? 2 : 1
-  const period = Math.round(cooldownSeconds(spell, ranks) * ticksPerSecond)
+  const period = spellCatalog[spell].cooldown * ticksPerSecond
   const elapsed = last === undefined ? capacity * period : tick - last
   const charges = Math.min(capacity, Math.floor(elapsed / period))
   const cooldown = charges === capacity ? 0 : (period - elapsed % period) / ticksPerSecond
@@ -87,5 +105,6 @@ export function spellStatus(spell: Spell, ranks: Ranks | undefined, magicReserve
   // then tracks both a single cooldown and sequentially refilling reserves.
   const spentAt = charges === capacity ? tick - (capacity - 1) * period : last! + period
   const fullAt = last === undefined ? tick : last + capacity * period
-  return { charges, capacity, cooldown, spentAt, fullAt }
+  const refundedAt = last === undefined ? undefined : last - period
+  return { charges, capacity, cooldown, spentAt, fullAt, refundedAt }
 }

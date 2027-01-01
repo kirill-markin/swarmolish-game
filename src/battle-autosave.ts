@@ -68,12 +68,12 @@ export function battleAutosave(worker: ReturnType<typeof bindSimulation>, strays
   }
 
   function trackCooldowns(ready: GameSnapshot['spawnReadyAt'], castAt: GameSnapshot['castAt'], tick: number) {
-    const { abilities, upgrades } = army()
+    const { abilities } = army()
     const reserve = abilities.has('magicReserve')
     cooldownUntil = -1
     for (const end of Object.values(ready ?? {})) cooldownUntil = Math.max(cooldownUntil, end!)
     for (const id of Object.keys(castAt) as Spell[]) {
-      cooldownUntil = Math.max(cooldownUntil, spellStatus(id, upgrades, reserve, castAt[id], tick).fullAt)
+      cooldownUntil = Math.max(cooldownUntil, spellStatus(id, reserve, castAt[id], tick).fullAt)
     }
   }
 
@@ -85,7 +85,7 @@ export function battleAutosave(worker: ReturnType<typeof bindSimulation>, strays
       if (timer === undefined) changed()
     }
     if (timer !== undefined) return
-    if (count || (frame.summonTick ?? 0) <= Math.max(cooldownUntil, conversionReady ?? -1) || changedDistrict(frame, previous) ||
+    if (count || frame.harvestCooling || (frame.summonTick ?? 0) <= Math.max(cooldownUntil, conversionReady ?? -1) || changedDistrict(frame, previous) ||
       frame.neighbors?.some(({ id, frame }) => changedDistrict(frame, previous?.neighbors?.find(d => d.id === id)?.frame))) {
       schedule(3000)
     }

@@ -122,6 +122,8 @@ function flush(): void {
   if (snapshot.deathPoses?.length) transfer.push(snapshot.deathPoses.buffer)
   if (region || site !== undefined) snapshot.summonTick = summons.tick
   region?.frame(snapshot, buffers, transfer)
+  const harvest = summons.wizardLife?.harvest
+  if (harvest && summons.tick < Math.max(harvest.soulReadyAt, harvest.bloodReadyAt)) snapshot.harvestCooling = true
   if (summons.wizardLife?.vulnerable) {
     snapshot.wizardHp = summons.wizardLife.hp
     snapshot.wizardHealthLimit = wizardHealth(abilities)
@@ -184,7 +186,7 @@ function prepareDefenses(): void {
 self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
   switch (data.type) {
     case 'restore':
-      saves!.restore(data.state, data.captured)
+      saves!.restore(data.state, data.captured, data.scars)
       break
     case 'save':
       save()
@@ -208,10 +210,10 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
       if (data.add.length) abilities = data.add[0].level.abilities
       if (!defenses) throw new Error('Prepare defenses before entering the world.')
       const { sessionId } = data
-      region ??= defenses.battleRegion(encounters, ({ id, level, field }, origin) => {
+      region ??= defenses.battleRegion(encounters, ({ id, level, field, captured }, origin) => {
         const battle = createBattleHorde(field ? extendField(level, field) : level, sessionId, defenses, summons, origin)
         battle.setSounds(sounds)
-        saves!.resume(id, battle)
+        saves!.resume(id, battle, captured)
         return battle
       }, summons, horde?.cleared ? site : undefined, horde?.loadout)
       const standalone = standaloneSession === sessionId && site !== undefined && horde ? { id: site, battle: horde } : undefined
@@ -247,7 +249,7 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
         const level = data.field ? extendField(data.level, data.field) : data.level
         const defended = needsDefenses(level) || (site !== undefined && saves?.has(site))
         horde = createBattleHorde(level, data.sessionId, defended ? defenses : undefined, site === undefined ? undefined : summons, data.origin)
-        if (site !== undefined) saves?.resume(site, horde)
+        if (site !== undefined) saves?.resume(site, horde, data.captured)
         if (data.captured && !data.level.town && !horde.cleared) horde.settle()
       }
       if (site !== undefined) {
@@ -282,7 +284,7 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
       break
     }
     case 'catastrophe':
-      catastrophe = saves!.catastrophe(data.impact, data.sites)
+      catastrophe = saves!.catastrophe(data.impacts, data.sites)
       if (site !== undefined && data.sites.includes(site)) standaloneSession = undefined
       dirty = true
       flush()

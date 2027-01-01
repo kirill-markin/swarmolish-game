@@ -366,7 +366,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     for (const j of shields) {
       const cover = guards[j]
       if (!cover.hp || cover.airborne || (cover.x - goal.x) ** 2 + (cover.y - goal.y) ** 2 > 23 ** 2
-        || !screens(x, y, goal.x, goal.y, cover.x, cover.y, cover.facing, 7 + 2 * coverWidth)) continue
+        || !screens(x, y, goal.x, goal.y, cover.x, cover.y, cover.facing, coverWidth ? 16 : 7)) continue
       return level.sites.length + j
     }
     return target
@@ -492,6 +492,7 @@ export type GuardActions = {
   dryLanding: ReturnType<typeof navigation>['dryLanding']
   pace: (x: number, y: number) => number
   gallop: (index: number, x: number, y: number) => void
+  charging: (index: number, x: number, y: number, dx: number, dy: number) => boolean
   priority: (role: number, gap: number, offset: number) => number
   paceFor: (index: number) => number
   cue: (x: number, y: number) => void
@@ -528,8 +529,40 @@ export function advanceGuards(
         owner: level.sites.length + k, timers: actions.timers, friendly, offset: district,
         radius: specs[k].body.radius, facing, tick,
       })
+      if (friendly && kind === role.harpy && !guard.hp && rank(level.upgrades, 'demons.flier.takeoff')) {
+        const { radius } = specs[k].body
+        if (clear(x, y, radius, guards[k], 'air') && grid.blocker(units, x, y, -1, radius, 'air') < 0) {
+          guards[k].airborne = true
+          actions.timers.soaring.set(level.sites.length + k, tick + 30)
+        }
+      }
       if (kind === role.demolition) actions.apply(k, power, noTarget, undefined)
     }
+  }
+
+  function pounce(k: number, post: PostBounds, goal: Point, distance: number, gap: number, speed: number, phase: number) {
+    const g = guards[k], size = specs[k].body.radius
+    const friends = state.occupancy!
+    const dx = (goal.x - g.x) / distance, dy = (goal.y - g.y) / distance
+    if (friends.grid.blocker(friends.units, g.x + dx * speed, g.y + dy * speed, 2 * k, size) < 0) return false
+    const length = gap - 1
+    const x = g.x + dx * length, y = g.y + dy * length
+    if (!withinPost(post, g, x, y) || !clear(x, y, size, g, 'ground') || !actions.clearSites(g.x, g.y, { x, y }, size)) return false
+    // Pounce can cross a friendly rank, but cannot skip over an enemy to reach wounded prey.
+    for (const district of rivals) {
+      const enemy = district.military.defenders
+      if (!enemy) continue
+      for (let d = length; d > 0; d -= size) {
+        if (enemy.grid.within(enemy.units, g.x + dx * d - district.x, g.y + dy * d - district.y, size, 'placement').length) return false
+      }
+    }
+    if (!land(x, y, size, g) || grid.blocker(units, x, y, -1, size) >= 0) return false
+    cue(g.x, g.y)
+    g.facing = Math.atan2(dy, dx)
+    g.idleTicks = 0
+    g.runPhase = advanceRun(phase, length, specs[k].runPhasePerUnit)
+    state.moveGuard(k, x, y)
+    return true
   }
 
   // Fill the outside of the fan first so later recruits can still walk straight out.
@@ -782,7 +815,8 @@ export function advanceGuards(
     const sees = (goal: Point, above: boolean) => colossal || (airStrike && g.airborne) || above || visible(g, goal.x, goal.y)
     if (g.attackTick >= 0) {
       g.attackTick++
-      if (g.attackTick === actionFrame(power)) {
+      if (g.attackTick === actionFrame(power) || (friendly && kind === role.archer &&
+        g.attackTick === actionFrame(power) + 6 && rank(level.upgrades, 'humans.archer.firingRate'))) {
         const goal = point(locked[k])
         const gap = goal ? Math.hypot(goal.x - g.x, goal.y - g.y) - size(locked[k]) - body.radius : Infinity
         const above = goal && airborne(locked[k])
@@ -810,10 +844,6 @@ export function advanceGuards(
       target = skirmishTarget(rivals, state.opponents, k, g, level.unitSpecs.settlement[k], power, watch, actions.engage, visible)
     }
     if (target < foreignPost && state.opponents.size) state.opponents.delete(foreignPost + k)
-    if (target >= foreignPost && friendly && kind === role.hellhound && rank(level.upgrades, 'demons.fast.sprint')) {
-      const foe = external(target)
-      if (foe && foe.guard.hp < foe.spec.body.maxHp) speedFactor *= 1.5
-    }
     const goal = point(target)
     if (!mixed && locked[k] !== target) {
       locked[k] = target
@@ -911,6 +941,20 @@ export function advanceGuards(
 
     const contact = goal ? body.radius + size(target) : 0
     const gap = goal ? distance - contact : Infinity
+    const soaring = friendly && kind === role.harpy && g.airborne && (actions.timers.soaring.get(level.sites.length + k) ?? 0) > tick
+    if (soaring) {
+      if (gap <= power.trigger || !goal) continue
+      speedFactor *= 2
+    }
+    if (friendly && kind === role.harpy && gap > power.trigger && gap < 80 && rank(level.upgrades, 'demons.flier.firstHit')) speedFactor = 2
+    if (friendly && kind === role.hellhound && target >= foreignPost && goal) {
+      const foe = external(target)
+      if (foe && foe.guard.hp < foe.spec.body.maxHp) {
+        if (rank(level.upgrades, 'demons.fast.sprint')) speedFactor *= 1.5
+        if (gap > 2 * body.radius && gap <= 36 && rank(level.upgrades, 'demons.fast.leap')
+          && pounce(k, post, goal, distance, gap, body.speed * speedFactor, phase)) continue
+      }
+    }
     const retreat = (!g.airborne || attacksInAir) && retreating(power, gap, !!backing[k])
     backing[k] = Number(retreat)
     if (g.attackTick < 0 && goal && (attacksInAir || !g.airborne) && !retreat && gap <= power.trigger && sees(goal, airborne(target))) {
@@ -982,6 +1026,8 @@ export function advanceGuards(
       }
       continue
     }
+    if (friendly && kind === role.knight && goal && rank(level.upgrades, 'humans.fast.chargeDamage')
+      && actions.charging(k, g.x, g.y, tx / distance, ty / distance)) speedFactor *= 2
     const speed = (retreat && power.shape === 'arrow' ? power.retreatSpeed : body.speed * (flying ? 1 : pace(g.x, g.y))) * speedFactor
     let step = coincidentRetreat ? speed : Math.min(speed, distance)
     const routedRetreat = retreat && mixed && !flying

@@ -10,7 +10,7 @@ const spells = {
 } satisfies Record<Spell, number>
 
 const passives = {
-  wideBrush: 16, magicalPresence: 17, magicalPresenceII: 17, vitality: 18, regeneration: 19, sappers: 20,
+  wideBrush: 16, wideBrushII: 16, wideBrushIII: 16, magicalPresence: 17, magicalPresenceII: 17, vitality: 18, regeneration: 19, sappers: 20,
   magicReserve: 21, soulHarvest: 22, bloodSacrifice: 23, spellEcho: 24, phoenix: 25,
   raiseSettlement: spells.protectiveDome, transfiguration: spells.resurrection, teleport: spells.portal,
 } satisfies Record<Ability, number>
@@ -28,13 +28,13 @@ const training = {
   woodDamage: blade, torches: flame, range: target, firingRate: arrows, fireArrows: flame, skyHunter: wings,
   healing: spells.healing, secondAlly: pairedCare, deathPulse: spells.shockWave, speed: boot, chargeDamage: blade,
   knockback: spells.shockWave, pierce: arrows, breachDamage: passives.sappers, roof: shield, silence: spells.timeStop,
-  damage: blade, fragments: dazzle, burningShots: spells.fireball, wings, cleave: blade, sacredGround: spells.healing,
+  damage: blade, fragments: dazzle, burningShots: spells.fireball, wings, cleave: blade, leap: boot,
   blind: dazzle, pillar: spells.resurrection, backstab: target, spines: spells.arrowStorm, poison,
-  sprint: arrows, execute: poison, armorDamage: blade, exposure: target, interrupt: spells.timeStop,
+  sprint: arrows, execute: poison, armorDamage: blade, takeoff: wings, interrupt: spells.timeStop,
   sweep: spells.shockWave, firstHit: dazzle, abduction: wings, blastRadius: area, ignite: flame, stone: passives.sappers,
-  capacity: fangs, digestion: hourglass, swallow: swarm, feast: spells.healing, hellfire: flame,
-  burningGround: spells.fireball, bloodHarvest: passives.bloodSacrifice, fissures: spells.earthquake, gates: spells.portal,
-  radius: area, cooldown: passives.regeneration, split: spells.armageddon, density: swarm, length: arrows, strength: shield,
+  capacity: fangs, ring: area, swallow: swarm, feast: spells.healing, hellfire: flame,
+  burningGround: spells.fireball, volley: spells.armageddon, fissures: spells.earthquake, gates: spells.portal,
+  radius: area, shockwave: spells.shockWave, split: spells.armageddon, density: swarm, length: arrows, strength: shield,
   duration: hourglass, distance: arrows, count: ranks,
 } satisfies Record<Stat, number>
 

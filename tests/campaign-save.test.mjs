@@ -57,7 +57,7 @@ test('v5 saves keep the starter, removed shortcuts and fifth-capture reward with
 })
 
 test('towns require captured sites and old campaigns keep their ruins', () => {
-  const { campaign } = reopen({ ...midgame, version: 6 }, campaignCodec)
+  const { campaign } = reopen({ ...midgame, version: 7 }, campaignCodec)
   assert.equal(campaign.towns, undefined)
   const town = [0, 52749, 4]
   const built = { ...midgame, towns: [town], conversionReady: 3700 }
@@ -68,6 +68,28 @@ test('towns require captured sites and old campaigns keep their ruins', () => {
     assert.throws(() => campaignCodec.decode({ ...built, towns }), InvalidCampaignSave)
   }
   assert.throws(() => campaignCodec.decode({ ...built, conversionReady: -1 }), InvalidCampaignSave)
+})
+
+test('legacy ranks merge once and removed purchases refund their original prices', () => {
+  const training = ['humans.infantry.health.1', 'humans.infantry.health.2',
+    12834, 'humans.engineer.health.1', 'humans.engineer.roof.1',
+    ...[1, 2, 3, 4].map(rank => 'humans.engineer.limit.' + rank),
+    ...[1, 2, 3, 4, 5].map(rank => 'fireball.damage.' + rank), 'fireball.cooldown.1']
+  const kept = [...midgame.rewards, 'humans.infantry.shieldDurability.1', 12834, 'humans.engineer.roof.1',
+    'humans.engineer.limit.1', 'humans.engineer.limit.2', 'fireball.damage.1']
+  const refunded = 2 + 1 + (3 + 5) + (2 + 3 + 5 + 8) + 1
+  for (const version of [5, 6]) {
+    const rewards = [...midgame.rewards.slice(version === 5 ? 1 : 0), ...training]
+    const wire = { ...midgame, version, rewards, ...(version === 5 && { race: 52749 }) }
+    assert.equal(campaignCodec.decode(wire).rewrite, true)
+    const { canonical } = reopen(wire, campaignCodec)
+    assert.deepEqual(canonical, { ...midgame, points: midgame.points + refunded, rewards: kept })
+    for (const id of ['fireball.cooldown.1', 'fireball.cooldown.4', 'humans.worker.limit.1', 'unknown.stat.1']) {
+      assert.throws(() => campaignCodec.decode({ ...wire, rewards: [...rewards, id] }), InvalidCampaignSave)
+    }
+    assert.throws(() => campaignCodec.decode({ ...wire, points: Number.MAX_SAFE_INTEGER }), InvalidCampaignSave)
+  }
+  assert.throws(() => campaignCodec.decode({ ...midgame, rewards: [...midgame.rewards, ...training] }), InvalidCampaignSave)
 })
 
 test('mixed armies, one-time training nodes, both colossi and all wizard skills survive a reload', () => {

@@ -2,7 +2,7 @@ import { track } from '../analytics.ts'
 import { countAction } from '../play-metrics.ts'
 import { workerJob } from '../locale/en/content.ts'
 import {
-  armyTitle, atLimit, coolingDown, countdown, dropTool, emptySlot as emptySlotLabel, inspectLabel,
+  armyTitle, atLimit, brushTooltip, brushWidth, changeBrushWidth, coolingDown, countdown, dropTool, emptySlot as emptySlotLabel, inspectLabel,
   legendarySpells, loadingArmy, readinessLabel, reassign, slotLabel,
 } from '../locale/en/tools.ts'
 import type { unitJob } from '../content/unit-jobs.ts'
@@ -17,6 +17,7 @@ import {
 } from './hotbar-layout.ts'
 import { portrait, recruitDescription, secondsLeft, type Portraits } from '../roster.ts'
 import type { GameSnapshot, Tool } from '../world.ts'
+import { brushRows, maxBrushRows, type BrushRows } from '../world-core.ts'
 
 export const armyPicker = lazy(armyTitle, () => import('./army-picker.ts'))
 
@@ -52,6 +53,25 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
   mapSpells.setAttribute('role', 'group')
   mapSpells.ariaLabel = legendarySpells
   const legendary = new Map<Cast, HTMLButtonElement>()
+  const width = document.createElement('button')
+  width.id = 'brush-width'
+  width.className = 'panel'
+  width.ariaKeyShortcuts = 'G'
+  width.ariaDescription = changeBrushWidth
+  width.onclick = () => command('brushWidth')
+  let rows: BrushRows = 1
+
+  function setRows(next: BrushRows) {
+    rows = next
+    width.textContent = brushWidth(rows)
+    width.dataset.tooltip = width.ariaLabel = brushTooltip(rows)
+  }
+
+  function cycleWidth() {
+    if (bar.inert || !width.isConnected) return
+    setRows(rows === maxBrushRows(army.abilities) ? 1 : brushRows[brushRows.indexOf(rows) + 1])
+    track('brush_width_changed', { rows })
+  }
 
   const buttons = [...strip.querySelectorAll<HTMLButtonElement>('button[data-slot]')]
   const drag = bindDrag(picker, buttons, icon, (action, to) => {
@@ -192,9 +212,11 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     const full = status?.full
     button.classList.toggle('cooling', cooling || !!full)
     const timer = status?.seconds ? countdown(status.seconds) : ''
+    const counter = button.querySelector('small')!
     const capacity = status?.capacity
-    button.querySelector('small')!.textContent = button.dataset.spell ? timer : button.dataset.slot
-      ? [timer, capacity && capacity.length > 7 ? capacity.replace('/', '/\n') : capacity].filter(Boolean).join('\n') : text
+    counter.classList.toggle('long-counter', (capacity?.length ?? 0) >= 7)
+    counter.textContent = button.dataset.spell ? timer : button.dataset.slot
+      ? [timer, capacity && capacity.length > 8 ? capacity.replace('/', '/\n') : capacity].filter(Boolean).join('\n') : text
     const { name, effect } = describe(tool)
     const label = full ? atLimit(text) : cooling ? coolingDown(text) : text
     button.dataset.tooltip = button.ariaLabel = [name, label].filter(Boolean).join(' · ')
@@ -309,6 +331,12 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
         if (!army.roster.includes(kind)) recruit = { kind, site }
       }
     }
+    const widest = maxBrushRows(next.abilities)
+    if (!army || widest !== maxBrushRows(army.abilities)) {
+      setRows(widest)
+      if (widest === 1) width.remove()
+      else strip.append(width)
+    }
     army = next
     bindings = saveBindings(army, slots)
     portraits = icons
@@ -338,7 +366,8 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
   }
 
   return {
-    show, update, guide, aim,
+    show, update, guide, aim, cycleWidth,
+    get rows() { return rows },
     get bindings() { return bindings },
     set bindings(next: Bindings | undefined) { bindings = next },
     allowErase(allowed: boolean) {

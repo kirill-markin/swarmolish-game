@@ -2,7 +2,8 @@ import { emblem } from '../emblems.ts'
 import { projection, type MagicEffect } from '../world.ts'
 import type { AtlasView } from '../input/atlas.ts'
 import { preferences } from '../preferences.ts'
-import { loadOverviewSpells } from './overview-spells.ts'
+import { loadOverviewDetail, loadOverviewSpells } from './overview-spells.ts'
+import { overviewCrop } from './overview-layout.ts'
 import { drawMapMagic } from './magic.ts'
 import { sigilSize, sigilX } from './magic-tiles.ts'
 import './map-activity.css'
@@ -32,10 +33,11 @@ function spellMarker(plane: HTMLElement, field: MagicEffect) {
 
 export function overviewMagic(plane: HTMLElement, report: (error: Error) => void) {
   const icons: { marker: HTMLElement, field: MagicEffect }[] = []
-  const sprites: HTMLElement[] = []
+  const sprites: { element: HTMLElement, size: number }[] = []
   const labels: number[] = []
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   let sheet: HTMLImageElement | undefined, requested = false
+  let detail: HTMLImageElement | undefined, requestedDetail = false
   let fields: readonly MagicEffect[] | undefined, clock: number, view: AtlasView
 
   // Reuse the battle choreography and signed sprite dimensions on the map plane.
@@ -45,23 +47,41 @@ export function overviewMagic(plane: HTMLElement, report: (error: Error) => void
     const w = innerWidth / zoom, h = innerHeight / zoom
     const cx = w / 2 - x, cy = h / 2 - y
     labels.length = 0
-    if (fields?.length && sheet) {
+    if (fields?.length) {
       drawMapMagic({ w, h, cx, cy, zoom }, fields, clock, reduced.matches, preferences.effects, labels, { x: w, y: 0 })
     }
     for (let i = 0; i < labels.length; i += 8) {
+      const u = labels[i + 2], width = labels[i + 4], height = labels[i + 5]
+      const crop = overviewCrop(u, Math.max(Math.abs(width), Math.abs(height)) * zoom)
+      if (crop && !detail && !requestedDetail) {
+        requestedDetail = true
+        void loadOverviewDetail().then(image => {
+          detail = image
+          paint()
+        }).catch(report)
+      }
+      if (!sheet) continue
+      const tile = detail && crop
+      const size = tile?.size ?? sigilSize
       let sprite = sprites[i / 8]
       if (!sprite) {
-        sprite = document.createElement('span')
-        sprite.className = 'map-magic'
-        sprite.style.backgroundImage = `url("${sheet!.src}")`
-        sprite.style.width = sprite.style.height = sigilSize + 'px'
-        plane.append(sprite)
+        const element = document.createElement('span')
+        element.className = 'map-magic'
+        plane.append(element)
+        sprite = { element, size: 0 }
         sprites.push(sprite)
       }
-      sprite.style.backgroundPositionX = sigilX.fire - labels[i + 2] + 'px'
-      sprite.style.transform = `translate(${labels[i] - cx}px,${labels[i + 1] - cy}px) scale(${labels[i + 4] / sigilSize},${labels[i + 5] / sigilSize})`
+      const style = sprite.element.style
+      if (sprite.size !== size) {
+        sprite.size = size
+        style.backgroundImage = `url("${tile ? detail!.src : sheet.src}")`
+        style.width = style.height = size + 'px'
+        style.backgroundPositionY = -(tile?.y ?? 0) + 'px'
+      }
+      style.backgroundPositionX = -(tile?.x ?? u - sigilX.fire) + 'px'
+      style.transform = `translate(${labels[i] - cx}px,${labels[i + 1] - cy}px) scale(${width / size},${height / size})`
     }
-    while (sprites.length > labels.length / 8) sprites.pop()!.remove()
+    while (sprites.length > labels.length / 8) sprites.pop()!.element.remove()
     let count = 0
     for (const field of fields ?? []) {
       if (field.silent || clock >= field.until) continue
@@ -85,7 +105,7 @@ export function overviewMagic(plane: HTMLElement, report: (error: Error) => void
     fields = next
     clock = tick
     view = camera
-    if (!fields?.length) requested = false
+    if (!fields?.length) requested = requestedDetail = false
     else if (!sheet && !requested) {
       requested = true
       void loadOverviewSpells().then(image => {

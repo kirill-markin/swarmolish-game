@@ -16,24 +16,31 @@ function tile(kind: Sigil) {
   return { u: sigilX[kind], v: abilityY, width: sigilSize, height: sigilSize }
 }
 
-export function largeMagicStrip(art: SpellArt) {
-  function paint(brush: Brush) {
-    paintIndicators(brush, abilityY)
-    for (const kind of greatSpells) {
-      brush.ctx.drawImage(art.get(kind)!, sigilX[kind], abilityY, sigilSize, sigilSize)
-    }
-  }
-  return { tiles: Array.from(large, tile), paint }
-}
+const particleTiles = motes.map(kind => ({ u: moteX[kind], v: abilityY + sigilSize, width: moteSize, height: moteSize }))
 
-export async function magicStrip(scale: number, art: SpellArt, magic: Sharp) {
-  const fields = scale === 1 ? largeMagicStrip(art) : undefined
+export async function largeMagicStrip(art: SpellArt, scale: number) {
   const particles = sharp(fileURLToPath(new URL('../art/spell-particles.png', import.meta.url)))
   const side = scale * moteSize
   const dust = pixels(4 * side, 2 * side)
   const accents = dust.ctx.createImageData(4 * side, 2 * side)
   accents.data.set(await particles.resize(4 * side, 2 * side, { fit: 'fill' }).ensureAlpha().raw().toBuffer())
   dust.ctx.putImageData(accents, 0, 0)
+  function paint(brush: Brush) {
+    const { ctx } = brush
+    motes.forEach((kind, i) => {
+      ctx.drawImage(dust.canvas, i % 4 * side, Math.floor(i / 4) * side, side, side,
+        moteX[kind], abilityY + sigilSize, moteSize, moteSize)
+    })
+    paintIndicators(brush, abilityY)
+    for (const kind of greatSpells) {
+      brush.ctx.drawImage(art.get(kind)!, sigilX[kind], abilityY, sigilSize, sigilSize)
+    }
+  }
+  return { tiles: [...Array.from(large, tile), ...particleTiles], paint }
+}
+
+export async function magicStrip(scale: number, art: SpellArt, magic: Sharp) {
+  const fields = scale === 1 ? await largeMagicStrip(art, scale) : undefined
   const size = sigilSize * scale
   const page = pixels(columns * size, rows * size)
   const image = page.ctx.createImageData(page.canvas.width, page.canvas.height)
@@ -41,7 +48,7 @@ export async function magicStrip(scale: number, art: SpellArt, magic: Sharp) {
   page.ctx.putImageData(image, 0, 0)
   const tiles = [
     ...sigils.filter(kind => fields || !large.has(kind)).map(tile),
-    ...motes.map(kind => ({ u: moteX[kind], v: abilityY + sigilSize, width: moteSize, height: moteSize })),
+    ...(fields ? particleTiles : []),
     ...pulses.flatMap(kind => Array.from({ length: pulse.frames }, (_, i) => {
       const { u, v } = pulseTile(kind, i)
       return { u, v: abilityY + v, width: pulse.size, height: pulse.size }
@@ -52,10 +59,6 @@ export async function magicStrip(scale: number, art: SpellArt, magic: Sharp) {
     if (fields) fields.paint(brush)
     else paintIndicators(brush, abilityY)
     const { ctx } = brush
-    motes.forEach((kind, i) => {
-      ctx.drawImage(dust.canvas, i % 4 * side, Math.floor(i / 4) * side, side, side,
-        moteX[kind], abilityY + sigilSize, moteSize, moteSize)
-    })
     magicCells.forEach((kind, i) => {
       const x = i % columns * size, y = Math.floor(i / columns) * size
       if (kind !== 'wideBrush' && kind !== 'sappers') {

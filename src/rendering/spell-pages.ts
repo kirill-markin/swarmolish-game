@@ -13,4 +13,7 @@ export const spellPages = {
   'spell-impact': { scale: 12, cells: ['fireball', 'giantsFist', 'timeStop'] },
   'spell-gates': { scale: 12, cells: ['portal', 'presence', 'lava', 'infernalGate'] },
   'spell-pillar': { scale: 18, cells: ['pillar'] },
+  'spell-rupture': { scale: 14, cells: ['quake', 'fissures'] },
+  'spell-phoenix': { scale: 12, cells: ['phoenix'] },
+  'spell-breath': { scale: 6, cells: ['hellfire', 'fireTrail', 'flight', 'star'] },
 } as const satisfies Record<string, { scale: number, cells: readonly Sigil[] }>

@@ -11,7 +11,7 @@ const rings = {
   warn: ['#8c2037', '#ff4445', '#ffdb98', '#ff3b334e'],
 }
 
-function paintSigil(brush: Brush, kind: typeof indicators[number]) {
+export function paintSigil(brush: Brush, kind: typeof indicators[number]) {
   const { scale, box, line, oval } = brush
   const p = 1 / scale
   function disk(r: number, inner: number, rim: string, core: string) {

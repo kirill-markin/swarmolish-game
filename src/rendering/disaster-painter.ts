@@ -1,5 +1,6 @@
 import { hitBy, type Scar } from '../generation/scars.ts'
 import { mix } from '../random.ts'
+import { disasterSparks } from './disaster-sparks.ts'
 import type { DisasterWindow } from './disaster-window.ts'
 import { projection } from '../world-core.ts'
 import type { Point } from '../world.ts'
@@ -14,6 +15,8 @@ export const disasterCells = {
   flash: [12, low], plume: [13, tall], ash: [14, tall], dust: [15, middle],
   moon: [16, middle], splash: [17, low], breaker: [18, low], ripples: [19, middle],
 } as const
+
+type Sparks = ReturnType<typeof disasterSparks>
 
 const tau = 2 * Math.PI
 const clamp = (x: number) => Math.min(1, Math.max(0, x))
@@ -39,7 +42,8 @@ export function disasterPainter(context: CanvasRenderingContext2D, sheet: ImageB
     const cell = sheet.width / columns
     const u = n % columns * cell
     const v = n < 4 ? Math.floor(n / 2) * cell : sheet.width + Math.floor((n - 4) / 4) * cell
-    context.globalAlpha = clamp(opacity) * coverage(size, cell)
+    const cover = coverage(size, cell)
+    context.globalAlpha = clamp(opacity) * (name === 'moon' || name === 'meteor' ? Math.max(.8, cover) : cover)
     context.drawImage(sheet, u, v, cell, cell, x - size / 2, y - size * pivot, size, size)
   }
 
@@ -64,10 +68,12 @@ export function disasterPainter(context: CanvasRenderingContext2D, sheet: ImageB
   function groundBursts(crop: DisasterWindow, t: number) {
     const water = kind === 'moonfall'
     const { x, y, w, h, scale } = crop
-    for (let spacing = 80; spacing >= 1; spacing /= 4) {
+    // Crossfade neighboring octaves without drawing hundreds of tiny
+    // resampled water plumes underneath the visible crest.
+    for (let spacing = 80; spacing >= 1; spacing /= 2) {
       const pixels = scale * spacing
       const projected = detailScale * spacing
-      const strength = clamp((projected - 52) / 90) * clamp((760 - projected) / 340)
+      const strength = clamp((projected - 168) / 88) * clamp((512 - projected) / 176)
       if (!strength) continue
       const stepY = pixels * projection
       const limit = Math.ceil(200 / spacing)
@@ -109,13 +115,15 @@ export function disasterPainter(context: CanvasRenderingContext2D, sheet: ImageB
     }
   }
 
-  function moonfall(t: number, crop: DisasterWindow) {
+  function moonfall(t: number, crop: DisasterWindow, sparks: Sparks) {
     const fall = clamp(t / .23)
     const wave = clamp((t - .23) / .77)
     const r = 200 * ease(wave * 1.5)
     stamp('ripples', 0, 0, 260 * fall + r, 1)
     if (fall < 1) {
-      stamp('moon', 0, -360 + 223 * fall ** 2, 116 + 249 * fall ** 2, fall * 8)
+      const y = -360 + 223 * fall ** 2, size = 116 + 249 * fall ** 2
+      stamp('moon', 0, y, size, fall * 8)
+      sparks.fall(0, y, size, fall, true)
       return
     }
     stamp('moonfall', 0, 100 * wave ** 2, 466, 2 - 3.8 * wave)
@@ -128,9 +136,10 @@ export function disasterPainter(context: CanvasRenderingContext2D, sheet: ImageB
       context.restore()
     }
     groundBursts(crop, wave)
+    sparks.burst(0, 0, r, wave, true)
   }
 
-  function blackHole(t: number, crop: DisasterWindow) {
+  function blackHole(t: number, crop: DisasterWindow, sparks: Sparks) {
     const progress = clamp(t * 2)
     if (progress < 1) {
       context.save()
@@ -161,6 +170,7 @@ export function disasterPainter(context: CanvasRenderingContext2D, sheet: ImageB
       stamp('core', 0, 0, (62 + 4 * Math.sin(t * tau * 6)) * scale, inner)
       stamp('disk', 0, 0, 112 * scale, inner)
     }
+    sparks.orbit(t, 192 * scale)
     for (let i = 0; i < 64; i++) {
       const age = (i * .39 + t * (i < 48 ? 1.8 : 3.5)) % 1
       const d = (i < 48 ? 221 : 60) * (1 - age) * scale
@@ -176,7 +186,7 @@ export function disasterPainter(context: CanvasRenderingContext2D, sheet: ImageB
     }
   }
 
-  function armageddon(t: number) {
+  function armageddon(t: number, _crop: DisasterWindow, sparks: Sparks) {
     for (let i = 0; i < meteors.length; i++) {
       const age = t - i / meteors.length * .76
       if (age < 0 || age > .36) continue
@@ -189,8 +199,10 @@ export function disasterPainter(context: CanvasRenderingContext2D, sheet: ImageB
         const glow = clamp(age * 35) * (.8 - .55 * travel)
         stamp('dust', x, y, size * (.35 + .52 * travel), glow)
         if (detailScale > 3) stamp('dust', x, y, size * (.08 + .14 * travel), glow * clamp((detailScale - 3) / 4))
-        stamp('meteor', x + size * .26 + Math.min(180, 246 - x - size * .65) * travel,
-          y - size * .24 - Math.min(290, 406 + y - size * .6) * travel, size, age * 25)
+        const px = x + Math.min(180, 246 - x - size * .65) * travel
+        const py = y - Math.min(290, 406 + y - size * .6) * travel
+        stamp('meteor', px + size * .26, py - size * .24, size, age * 25)
+        sparks.fall(px, py, size, age / .14, false)
       } else {
         const blast = (age - .14) / .22
         const opacity = 2.4 * (1 - blast)
@@ -198,11 +210,12 @@ export function disasterPainter(context: CanvasRenderingContext2D, sheet: ImageB
         stamp('fireball', x, y, size, Math.min(blast * 8, 2 - blast * 3))
         stamp('smoke', x, y - size * .21 * blast ** 2, size * (1 + blast * .2), Math.min(4 * blast - 1, opacity))
         action(x, y, size * (1 + .26 * ease(blast * 3)), blast, opacity)
+        sparks.burst(x, y, size * .5, blast, false)
       }
     }
   }
 
-  function cataclysm(t: number, crop: DisasterWindow) {
+  function cataclysm(t: number, crop: DisasterWindow, sparks: Sparks) {
     const front = clamp(t * 2)
     context.globalAlpha = clamp((1 - front) * 6)
     context.lineWidth = Math.min(9, 6 / crop.scale)
@@ -223,6 +236,7 @@ export function disasterPainter(context: CanvasRenderingContext2D, sheet: ImageB
     stamp('ash', 0, -150 * Math.max(0, t - .64), size, 10 * t - 7.5)
     stamp('dust', 0, 0, 552 * ease(t * 2), 1 - t * 1.5)
     groundBursts(crop, t)
+    sparks.burst(0, 0, size * .5, t, false)
   }
 
   const animate = { moonfall, blackHole, armageddon, cataclysm }[kind]
@@ -234,6 +248,6 @@ export function disasterPainter(context: CanvasRenderingContext2D, sheet: ImageB
     context.imageSmoothingEnabled = false
     context.setTransform(scale, 0, 0, scale, -x, -y)
     if (reduced) stamp(kind, 0, 0, 450, 1)
-    else animate(t, crop)
+    else animate(t, crop, disasterSparks(context, crop))
   }
 }

@@ -4,6 +4,7 @@ import sharp from 'sharp'
 import { disasterCells, disasterStages } from '../src/rendering/disaster-painter.ts'
 import { brushes, pixels, random } from '../src/rendering/pixels.ts'
 import { projection } from '../src/world-core.ts'
+import { accretion, horizon, surge } from './disaster-currents.ts'
 
 const side = 512
 const tau = 2 * Math.PI
@@ -17,13 +18,12 @@ function sequence(ctx: OffscreenCanvasRenderingContext2D, source: CanvasImageSou
   const [row, anchor] = disasterCells[spell]
   const water = spell === 'moonfall', disk = spell === 'blackHole'
   const t = stage / disasterStages
-  const key = Math.floor(stage / 2)
   const { line } = brushes(ctx)
   const palette = disk ? orbit : water ? foam : embers
   function pose(column: number, x: number, y: number, size: number) {
     ctx.drawImage(source, column * 640, row * 640, 640, 640, Math.round(x - size / 2), Math.round(y - size * anchor), size, size)
   }
-  function stamp(name: 'dust' | 'smoke' | 'column' | 'arch' | 'ripples' | 'breaker', x: number, y: number, size: number) {
+  function stamp(name: 'dust' | 'smoke' | 'flash' | 'plume' | 'ash' | 'fireball' | 'splash' | 'column' | 'arch' | 'ripples' | 'breaker', x: number, y: number, size: number) {
     const [cell, contact] = disasterCells[name]
     const width = sheet.width / 4
     ctx.drawImage(sheet, cell % 4 * width, sheet.width + Math.floor((cell - 4) / 4) * width, width, width,
@@ -41,7 +41,7 @@ function sequence(ctx: OffscreenCanvasRenderingContext2D, source: CanvasImageSou
       const height = 60 + pick(water ? 204 : 245)
       const age = (t + .12 - start * .36) * 1.36
       if ((Math.sin(angle) >= 0) !== front || !disk && (age <= 0 || age > 1)) continue
-      const size = disk ? (i % 3 === 0 ? 8 : 4) : (i % 4 ? 2 : 4)
+      const size = disk ? (i % 3 === 0 ? 5 : 3) : (i % 4 ? 2 : 4)
       let u = 0, v = 0
       for (let k = 11; k >= 0; k--) {
         const f = Math.max(0, age - k * .004)
@@ -53,48 +53,64 @@ function sequence(ctx: OffscreenCanvasRenderingContext2D, source: CanvasImageSou
         u = x
         v = y
       }
-      if (disk && i < 5) {
+      if (disk && i < 6) {
         ctx.save()
         ctx.translate(u, v)
         ctx.rotate(angle + t * tau)
-        stamp(i === 0 ? 'arch' : 'column', 0, 0, 48)
+        stamp(i % 3 ? 'column' : 'arch', 0, 0, Math.min(115 - i * 5, (250 - Math.abs(u)) * 1.65))
         ctx.restore()
       }
     }
   }
 
+  if (disk) accretion(ctx, t)
   ejecta(false)
   if (disk) {
-    pose(key, 0, 0, side)
-  } else if (stage === 1 || stage === 3) {
-    // The next column rises through the back of the old explosion. Keep
-    // the front bank rooted as the plume overtakes it.
-    pose(key + 1, 0, -12, stage === 1 ? 358 : 448)
-    pose(key, 0, 0, side)
-  } else if (stage === 5) {
-    if (water) {
+    horizon(ctx, source, row, stage % 4)
+  } else if (stage % 2 === 0) {
+    pose(stage / 2, 0, 0, side)
+  } else if (water) {
+    stamp('ripples', 0, 0, 260 + 36 * stage)
+    if (stage === 1) {
+      stamp('splash', 0, -58, 324)
+      pose(0, 0, 0, 496)
+    } else if (stage < 7) {
       for (const sign of [-1, 1]) {
         ctx.save()
         ctx.scale(sign, 1)
-        stamp('breaker', -112, -15, 272)
+        stamp('breaker', stage === 3 ? -83 : -119, stage === 3 ? -44 : -9, stage === 3 ? 300 : 254)
         ctx.restore()
       }
-    } else {
-      pose(2, 0, -28, 476)
+      if (stage === 3) pose(1, 0, 0, 428)
+      else stamp('splash', 0, 0, 285)
     }
-    pose(3, 0, 0, 456)
-  } else if (stage === 7) {
-    if (water) {
-      stamp('ripples', 0, 0, side)
-      pose(3, 0, 0, 352)
+  } else if (spell === 'cataclysm') {
+    if (stage === 1) {
+      stamp('flash', 0, 0, 412)
+    } else if (stage === 3) {
+      stamp('plume', 0, 0, 412)
+    } else if (stage === 5) {
+      stamp('ash', 0, -31, 470)
+      stamp('fireball', 0, 0, 278)
     } else {
-      stamp('dust', 0, 0, side)
-      pose(3, 0, -36, 484)
-      stamp('smoke', 0, 0, 400)
+      stamp('ash', 23, -82, 374)
+      stamp('smoke', 0, 0, 470)
     }
+  } else if (stage === 1) {
+    pose(1, 0, 0, 398)
+    stamp('fireball', 0, 0, 271)
+  } else if (stage === 3) {
+    stamp('fireball', -16, -106, 387)
+    pose(1, 0, 0, 493)
+  } else if (stage === 5) {
+    pose(2, 0, -31, 493)
+    stamp('smoke', 0, 0, 481)
   } else {
-    pose(key, 0, 0, side)
+    stamp('dust', 0, 0, side)
+    stamp('smoke', -21, -71, 425)
+    stamp('smoke', 0, 0, 379)
   }
+  if (water || spell === 'armageddon') surge(ctx, t, water)
   ejecta(true)
 }
 

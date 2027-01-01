@@ -72,7 +72,7 @@ export async function buildEffects(output: URL, save: (name: string, canvas: Off
   }))
   await bake('strikes', [{ tiles: rings, paint: paintRings }])
   await bake('magic', [await magicStrip(closeScale, close, magic)])
-  await bake('great-spells', [largeMagicStrip(close)], greatSpellScale)
+  await bake('great-spells', [await largeMagicStrip(close, greatSpellScale)], greatSpellScale)
   await bake('combat', [
     ...await battleArt(closeScale),
     { tiles: row(impact.u, impact.v, impact.size, impact.frames), paint: paintFlashes },

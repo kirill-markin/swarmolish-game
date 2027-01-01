@@ -1,8 +1,10 @@
 import { fileURLToPath } from 'node:url'
 import sharp, { type Sharp } from 'sharp'
-import { pixels } from '../src/rendering/pixels.ts'
+import { pixels, scaledBrushes } from '../src/rendering/pixels.ts'
+import { paintSigil } from '../src/rendering/magic-art.ts'
 import { greatSpells, greatSpellScale, magicCells, sigilSize, sigilX, type Sigil } from '../src/rendering/magic-tiles.ts'
 import { spellPages } from '../src/rendering/spell-pages.ts'
+import { overviewCrop, overviewFields, overviewFieldSize, overviewRings, overviewRingSize } from '../src/rendering/overview-layout.ts'
 import { closeScale } from '../src/rendering/unit-sheet.ts'
 import { abilityY } from '../src/rendering/sheet.ts'
 import { cell, projectGreatSpells, projectMagic } from './magic-projection.ts'
@@ -10,6 +12,7 @@ import { paintRestoration } from './restoration-art.ts'
 import { paintArcaneDetail } from './arcane-detail.ts'
 import { paintGreatDetail } from './great-spell-detail.ts'
 import { paintKingdomDetail } from './kingdom-detail.ts'
+import { paintInfernoDetail } from './inferno-detail.ts'
 import { packCells } from './pack-close.ts'
 
 type Kind = typeof spellPages[keyof typeof spellPages]['cells'][number]
@@ -41,13 +44,38 @@ async function study(source: Sharp, index: number, columns: number, side: number
   return page
 }
 
+function overviewSheet() {
+  const width = Math.max(overviewRingSize * overviewRings.length, overviewFieldSize * overviewFields.length)
+  const sheet = pixels(width, overviewRingSize + overviewFieldSize)
+  const { ctx } = sheet
+  const scale = overviewRingSize / sigilSize
+  const brush = { ...sheet, ...scaledBrushes(ctx, scale) }
+  for (const [i, kind] of overviewRings.entries()) {
+    ctx.save()
+    ctx.translate((i + .5) * overviewRingSize, overviewRingSize / 2)
+    ctx.scale(scale, scale)
+    paintSigil(brush, kind)
+    ctx.restore()
+  }
+  return sheet
+}
+
 export async function buildSpellDetails(save: (name: string, canvas: OffscreenCanvas) => Promise<void>) {
   const magic = await projected('magic', 8 * cell, 5 * cell, projectMagic)
   const great = await projected('great-spells', 1254, 1254, projectGreatSpells)
   const layout: Record<string, number[]> = {}
   const base: SpellArt = new Map(), close: SpellArt = new Map()
+  const overview = overviewSheet()
   const large = new Set<Sigil>(greatSpells)
   async function draw(kind: Kind, size: number) {
+    if (kind === 'star') {
+      const { canvas, ctx } = pixels(size, size)
+      const scale = size / sigilSize
+      ctx.translate(size / 2, size / 2)
+      ctx.scale(scale, scale)
+      paintSigil({ canvas, ctx, ...scaledBrushes(ctx, scale) }, kind)
+      return canvas
+    }
     if (kind === 'healing' || kind === 'resurrection') {
       const { canvas, ctx } = pixels(size, size)
       paintRestoration(ctx, kind, size)
@@ -60,7 +88,8 @@ export async function buildSpellDetails(save: (name: string, canvas: OffscreenCa
     }
     const { canvas, ctx } = await study(magic, magicCells.indexOf(kind), 8, cell, size)
     if (kind === 'presence' || kind === 'pillar' || kind === 'lava' || kind === 'infernalGate') paintKingdomDetail(ctx, kind, size)
-    else paintArcaneDetail(ctx, kind, size)
+    else if (kind === 'fireball' || kind === 'arrowStorm' || kind === 'giantsFist' || kind === 'portal' || kind === 'timeStop') paintArcaneDetail(ctx, kind, size)
+    else paintInfernoDetail(ctx, kind, size)
     return canvas
   }
   for (const [name, { scale, cells }] of Object.entries(spellPages)) {
@@ -71,6 +100,12 @@ export async function buildSpellDetails(save: (name: string, canvas: OffscreenCa
       page.ctx.drawImage(canvas, i * size, 0)
       const image = canvas.getContext('2d')!.getImageData(0, 0, size, size)
       const source = sharp(image.data, { raw: { width: size, height: size, channels: 4 } })
+      const crop = overviewCrop(sigilX[kind], size)
+      if (crop) {
+        const tile = overview.ctx.createImageData(crop.size, crop.size)
+        tile.data.set(await source.clone().resize(crop.size).raw().toBuffer())
+        overview.ctx.putImageData(tile, crop.x, crop.y)
+      }
       for (const target of [base, close]) {
         const side = sigilSize * (target === base ? 1 : large.has(kind) ? greatSpellScale : closeScale)
         const small = pixels(side, side)
@@ -84,5 +119,6 @@ export async function buildSpellDetails(save: (name: string, canvas: OffscreenCa
     layout[name] = cells.flatMap((kind, i) => [sigilX[kind], abilityY, ...packed.layout.slice(i * 6, i * 6 + 6)])
     await save('shared-' + name + '-architecture', packed.canvas)
   }
+  await save('overview-spells-detail', overview.canvas)
   return { layout, base, close, magic }
 }

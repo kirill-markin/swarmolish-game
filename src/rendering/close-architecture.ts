@@ -18,6 +18,8 @@ export type Tile = { page: Structure, index: number, left: number, top: number, 
 type Sheet = Race | 'shared'
 type Index = { warm: Structure[], tiles: Map<number, Tile>, fine: Map<number, Tile>, ready: Promise<void> }
 const loaded = new Map<Sheet, Index>()
+// Passive bursts have no aiming interval and can finish during a cold upload.
+const bursts = new Set<keyof typeof spellPages>(['spell-rupture', 'spell-phoenix', 'spell-breath'])
 async function index(race: Sheet, tiles: Map<number, Tile>, fine: Map<number, Tile>, warm: Structure[]) {
   const sources = await layouts['../generated/' + race + '-architecture.json']()
   for (const [name, values] of Object.entries(sources)) {
@@ -29,7 +31,7 @@ async function index(race: Sheet, tiles: Map<number, Tile>, fine: Map<number, Ti
     const scale = detail ? spellPages[name as keyof typeof spellPages].scale : name === 'great-spells' ? greatSpellScale : closeScale
     const magic = detail || race === 'shared' && (name === 'magic' || name === 'great-spells')
     const page: Structure = { row, url: urls[key], frames: [], scale, magic }
-    if (race === 'shared' && !detail && name !== 'ground') warm.push(page)
+    if (race === 'shared' && (detail ? bursts.has(name as keyof typeof spellPages) : name !== 'ground')) warm.push(page)
     for (let i = 0; i < values.length; i += 8) {
       const [x, y, u, v, left, top, right, bottom] = values.slice(i, i + 8)
       const address = y * unitPageWidth + x

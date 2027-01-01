@@ -93,7 +93,7 @@
 }
 .town-heading, .town-summary { display: flex; align-items: center; gap: 12px; }
 .town-heading { flex-wrap: wrap; justify-content: space-between; gap: 4px; }
-#town-picker {
+#towns select {
   margin: 10px 0;
   width: 100%;
   font: inherit;
@@ -102,6 +102,7 @@
   cursor: pointer;
   text-overflow: ellipsis;
 }
+#towns label[for=conquest-picker] { display: block; margin-top: 20px; }
 #town-actions { display: grid; gap: 12px; text-align: center; }
 .town-summary { justify-content: center; }
 .town-summary h3 { margin: 0 0 8px; color: #ffda75; font-size: 1.3em; font-weight: normal; }
@@ -109,6 +110,7 @@
 #town-actions button { min-height: 44px; height: auto; padding: 8px; flex-direction: column; }
 #town-focus { width: 100%; }
 #town-actions button[data-action=raise]:enabled { color: #79ffca; border-color: #69c797; }
+#town-actions button[data-action=capital]:enabled { color: #ffda75; border-color: #ffda75; }
 #town-actions button:disabled { cursor: default; background: #302734; transform: none; color: #cbb8ac; border-color: #67504b; }
 #town-actions button span { color: #e7bd82; font-size: .85em; }
 .town-bonuses { margin-top: 20px; border-top: 2px solid #584243; padding-top: 14px; font-size: .92em; }

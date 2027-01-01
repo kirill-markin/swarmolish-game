@@ -1,7 +1,7 @@
 import { projection, type Point } from '../world.ts'
 import { wizardRadius, wizardTargetRadius } from '../wizard.ts'
-import type { PresenceCircle } from '../town-presence.ts'
-import type { AtlasView } from '../input/atlas.ts'
+import { roadRadius, type PresenceField } from '../town-presence.ts'
+import type { AtlasBounds, AtlasView } from '../input/atlas.ts'
 import type { TerrainDepth } from './atlas-depth.ts'
 
 // Query only blocks touching the stroke. Terrain depth already excludes ground shadows.
@@ -25,10 +25,46 @@ function clipGround(ctx: CanvasRenderingContext2D, depth: TerrainDepth, x: numbe
   ctx.clip(clip, 'evenodd')
 }
 
+const routes = new WeakMap<Float32Array, AtlasBounds & { path: Path2D }>()
+
+function drawRoads(ctx: CanvasRenderingContext2D, view: AtlasView, field: PresenceField) {
+  if (!field.roads?.length) return
+  ctx.save()
+  const { zoom, x, y } = view
+  const dx = ctx.canvas.width / (2 * zoom) + roadRadius
+  const dy = ctx.canvas.height / (2 * zoom * projection) + roadRadius
+  ctx.setTransform(zoom, 0, 0, zoom * projection, ctx.canvas.width / 2 - x * zoom, ctx.canvas.height / 2 - y * zoom)
+  ctx.strokeStyle = '#8af2cb30'
+  ctx.lineWidth = roadRadius * 2
+  ctx.lineCap = ctx.lineJoin = 'round'
+  for (const road of field.roads) {
+    let route = routes.get(road)
+    if (!route) {
+      const path = new Path2D()
+      path.moveTo(road[0], road[1])
+      let left = road[0], right = left, top = road[1], bottom = top
+      for (let i = 2; i < road.length; i += 2) {
+        path.lineTo(road[i], road[i + 1])
+        left = Math.min(left, road[i])
+        right = Math.max(right, road[i])
+        top = Math.min(top, road[i + 1])
+        bottom = Math.max(bottom, road[i + 1])
+      }
+      routes.set(road, route = { path, left, right, top, bottom })
+    }
+    if (route.right < x - dx || route.left > x + dx || route.bottom < y / projection - dy || route.top > y / projection + dy) continue
+    ctx.stroke(route.path)
+  }
+  ctx.restore()
+}
+
 export function paintWizardRange(ctx: CanvasRenderingContext2D, wizard: Point, view: AtlasView, depth?: TerrainDepth, reach?: number,
-  towns?: readonly PresenceCircle[]) {
+  field?: PresenceField) {
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
-  if (towns) for (const town of towns) drawRange(ctx, town, view, depth, town.radius, '#8af2cb')
+  if (field) {
+    drawRoads(ctx, view, field)
+    for (const town of field.centers) drawRange(ctx, town, view, depth, town.radius, '#8af2cb')
+  }
   // At world scale the actual circle fits inside the wizard icon.
   drawRange(ctx, wizard, view, depth, Math.max(reach ?? wizardRadius, 32 / view.zoom), '#e6ceff')
 }

@@ -52,7 +52,18 @@ self.onmessage = ({ data }: MessageEvent<{ seed: number, layout: WorldLayout, mo
       return
     }
     if (typeof data !== 'number' && 'border' in data) {
-      self.postMessage({ border: data.border, territory: territoryPath(plan.sites, new Set(data.owned)) })
+      const owned = new Set(data.owned)
+      const territory = territoryPath(plan.sites, owned)
+      territory.roads = plan.roads.filter(({ a, b }) => owned.has(a.id) && owned.has(b.id))
+        .map(({ a, b, points }) => {
+          const path = new Float32Array(points.length * 2)
+          for (let i = 0; i < points.length; i++) {
+            path[i * 2] = points[i].x
+            path[i * 2 + 1] = points[i].y
+          }
+          return { a: a.id, b: b.id, points: path }
+        })
+      self.postMessage({ border: data.border, territory })
       return
     }
     if (typeof data !== 'number' && 'recorded' in data) {
@@ -67,12 +78,12 @@ self.onmessage = ({ data }: MessageEvent<{ seed: number, layout: WorldLayout, mo
       const previous = site.town
       const next = recorded?.id === site.id ? undefined : recorded
       try {
-        applyTown(world, site, town)
+        applyTown(world, site, town.level === 0 ? undefined : town)
         const level = worldDistrict(world, site, true, next)
         recorded = next
         openGround = undefined
         latestWalk = 0
-        self.postMessage({ town, level })
+        self.postMessage({ town, level, difficulty: districtRating(site, level) })
       } catch (error) {
         applyTown(world, site, previous)
         if (!(error instanceof RangeError)) throw error

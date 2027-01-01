@@ -61,13 +61,32 @@ test('towns require captured sites and old campaigns keep their ruins', () => {
   assert.equal(campaign.towns, undefined)
   const town = [0, 52749, 4]
   const built = { ...midgame, towns: [town], conversionReady: 3700 }
-  const restored = reopen(built, campaignCodec)
+  const restored = reopen({ ...built, version: 8 }, campaignCodec)
   assert.deepEqual(restored.canonical, built)
   assert.deepEqual(restored.campaign.towns, [{ id: 0, race: 'humans', level: 4 }])
   for (const towns of [[town, town], [[1, 52749, 1]], [[0, 0, 1]], [[0, 52749, 0]]]) {
     assert.throws(() => campaignCodec.decode({ ...built, towns }), InvalidCampaignSave)
   }
   assert.throws(() => campaignCodec.decode({ ...built, conversionReady: -1 }), InvalidCampaignSave)
+})
+
+test('only one capital, distinct allies and an unlocked auto-founding faction survive a campaign reload', () => {
+  const rewards = [...midgame.rewards, 18792, abilityIds.capital, abilityIds.alliance, abilityIds.divineConquest]
+  const built = { ...midgame, rewards, towns: [[0, 52749, 4, 14373, 1], [7, 14373, 2, 52749]], conquestRace: 14373 }
+  const { campaign, canonical } = reopen(built, campaignCodec)
+  assert.deepEqual(canonical, built)
+  assert.equal(campaign.conquestRace, 'demons')
+  assert.deepEqual(campaign.towns, [
+    { id: 0, race: 'humans', level: 4, ally: 'demons', capital: true },
+    { id: 7, race: 'demons', level: 2, ally: 'humans' },
+  ])
+  for (const fields of [
+    { towns: [[0, 52749, 4, 0, 1], [7, 14373, 2, 0, 1]] },
+    { towns: [[0, 52749, 4, 52749]] }, { towns: [[0, 52749, 4, 42]] },
+    { conquestRace: 0 }, { rewards: rewards.filter(id => id !== 18792) },
+    { towns: [], rewards: rewards.filter(id => id !== 18792) },
+    ...[abilityIds.capital, abilityIds.alliance, abilityIds.divineConquest].map(remove => ({ rewards: rewards.filter(id => id !== remove) })),
+  ]) assert.throws(() => campaignCodec.decode({ ...built, ...fields }), InvalidCampaignSave)
 })
 
 test('legacy ranks merge once and removed purchases refund their original prices', () => {

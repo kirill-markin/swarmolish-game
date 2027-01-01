@@ -135,6 +135,9 @@ export function renderJournal(dialog: HTMLDialogElement, initial: JournalTab, st
       if (!dialog.open || !towns.isConnected || panel.hidden) return
       renderTowns(towns, actions.owned, town, {
         state: actions.kingdom.state,
+        rate: actions.kingdom.rate,
+        setConquestRace: actions.kingdom.setConquestRace,
+        fail: actions.fail,
         select(id) { town = id },
         focus(id) {
           dialog.close()

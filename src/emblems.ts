@@ -9,16 +9,20 @@ const spells = {
   earthquake: 8, portal: 9, resurrection: 10, timeStop: 11, armageddon: 12, blackHole: 13, cataclysm: 14, moonfall: 15,
 } satisfies Record<Spell, number>
 
+const ranks = 28, blade = 29, shield = 30, target = 31, arrows = 32, flame = 33, boot = 34, area = 35
+const wings = 36, hourglass = 37, dazzle = 38, fangs = 39, pairedCare = 40, swarm = 41, poison = 42
+
 const passives = {
   wideBrush: 16, wideBrushII: 16, wideBrushIII: 16, magicalPresence: 17, magicalPresenceII: 17, vitality: 18, regeneration: 19, sappers: 20,
   magicReserve: 21, soulHarvest: 22, bloodSacrifice: 23, spellEcho: 24, phoenix: 25,
   raiseSettlement: spells.protectiveDome, transfiguration: spells.resurrection, teleport: spells.portal,
+  returnHome: wings, greaterInfluence: area, arcaneTowers: spells.fireball, royalRoads: boot,
+  borderlands: target, omnipresence: 17, empireOfMagic: 21, greatArchitect: 20, capital: dazzle,
+  metropolis: swarm, prosperity: 19, reconstruction: 24, divineConquest: spells.armageddon,
+  secondLife: 25, instantTransfiguration: hourglass, alliance: pairedCare, militaryEmpire: ranks, blessedLands: 18,
 } satisfies Record<Ability, number>
 
 const recalls = { eraser: 26, recallAll: 27 } satisfies Record<keyof typeof recallSkills, number>
-const ranks = 28, blade = 29, shield = 30, target = 31, arrows = 32, flame = 33, boot = 34, area = 35
-const wings = 36, hourglass = 37, dazzle = 38, fangs = 39, pairedCare = 40, swarm = 41, poison = 42
-
 type StatKeys<T> = T extends object ? keyof T : never
 type Rosters = typeof unitTracks[keyof typeof unitTracks]
 type Stat = 'limit' | StatKeys<Rosters[keyof Rosters] | typeof spellTracks[Spell]>
@@ -54,7 +58,8 @@ export function futureSymbols() {
   return Object.entries(future).map(([id, index]) => cell(index, id)).join('')
 }
 
-export function emblem(id: Ability | Spell | Upgrade | keyof typeof recallSkills | 'owned'): string {
+export function emblem(id: Ability | Spell | Upgrade | keyof typeof recallSkills | 'owned' | 'future'): string {
+  if (id === 'future') return cell(future.mark)
   if (id === 'owned') return `<svg viewBox="0 0 20 20" aria-hidden="true">
     <path fill="#67efc3" d="M1 9h4v3h3V9h3V6h3V3h5v5h-3v3h-3v3h-3v3H6v-2H4v-2H1z"/></svg>`
   const index = Object.hasOwn(emblems, id)

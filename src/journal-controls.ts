@@ -1,5 +1,6 @@
 import { track } from './analytics.ts'
 import type { WorldMap } from './campaign.ts'
+import type { Race } from './content/races.ts'
 import type { Army } from './input/hotbar-layout.ts'
 import { upgradeLabel } from './locale/en/game.ts'
 import { lazy } from './lazy.ts'
@@ -14,7 +15,9 @@ import { campaignQuests, subtaskLabel, type TrackedQuest } from './quests.ts'
 const screen = lazy(journalResource, () => import('./journal.ts'))
 
 export type KingdomControls = {
-  state: (id: number) => KingdomState
+  state: (id: number) => KingdomState & { conquestRace?: Race }
+  rate: (site: Location) => Promise<number>
+  setConquestRace: (race: Race | undefined) => void
   cast: (action: KingdomAction) => Promise<void>
   focus: (id: number) => void
 }

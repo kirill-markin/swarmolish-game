@@ -85,7 +85,7 @@ async function cast(targets: readonly Scar[], campaign: Campaign) {
   stats.receive(new Map([...losses].map(([slot, count]) => ['fallen:' + armyUnitFor(slot).contentId, count])))
   for (const id of result.conquered) sites.push(field.byId.get(id)!)
   await Promise.all(sites.filter(site => !site.difficulty).map(site => world.rate(site)))
-  const scars = impacts.map(target => ({ ...target, reserveGrowth: true } as const))
+  const scars = impacts.map(target => ({ ...target, reserveGrowth: 2 } as const))
   const { affected, areas } = world.scar(scars)
   atlas.scars(scars, areas)
   for (const id of affected) field.districts.delete(id)

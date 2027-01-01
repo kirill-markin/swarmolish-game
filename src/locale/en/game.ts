@@ -47,5 +47,7 @@ export const backgroundResource = 'background preparation'
 export const upgradeLabel = (points: number) => `Upgrades · ${points} upgrade ${points === 1 ? 'point' : 'points'}`
 export const settlements = (count: number) => count + ' settlements'
 export const capture = (name: string, points: number) => name + ' captured · +' + points + (points === 1 ? ' point' : ' points')
+export const autoFound = (name: string, level: number) => `Divine Conquest · ${name} rebuilt at ★ ${level}`
+export const secondLife = (name: string) => `Second Life · You sacrificed ${name} to return. Choose a new capital.`
 export const missingSettlement = (x: number, y: number) => `The saved settlement at ${x},${y} is missing from this campaign layout.`
 export const groundHint = (blocked: Ground | 'edge') => (blocked === 'edge' ? undefined : grounds[blocked].brushHint) ?? openGround

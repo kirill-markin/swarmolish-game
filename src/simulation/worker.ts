@@ -271,10 +271,10 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
       break
     case 'rebuild': {
       const { entry: { id, level, field }, sessionId, origin } = data
-      if (!paused || !level.town || !defenses || !saves) throw new Error('Rebuilding requires a paused town.')
+      if (!paused || !defenses || !saves) throw new Error('Rebuilding requires a paused town.')
       const battle = createBattleHorde(field ? extendField(level, field) : level, sessionId, defenses, summons, origin)
       battle.setSounds(sounds)
-      saves.rebuild(id, battle)
+      saves.rebuild(id, battle, data.landing)
       battle.magic?.project(summons.worldMagic ?? [], origin, id)
       joined = defenses.settleArmy(battle, origin, data.troops, summons)
       for (const id of joined) leaveCountry(id)
@@ -297,7 +297,7 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
       flush()
       break
     case 'presence':
-      summons.presence = data.centers.length ? defenses!.indexPresence(data.centers) : undefined
+      summons.presence = data.field ? defenses!.indexPresence(data.field) : undefined
       break
     case 'wizard':
       if (summons.wizardLife?.hp === 0) return
@@ -376,7 +376,8 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
       if (paused || !horde) return
       const { spell, target, end } = data
       const wizard = summons.wizard
-      if (wizard && (!inWizardRange(wizard, target, abilities) || end && !inWizardRange(wizard, end, abilities))) return
+      const reaches = (point: Point) => !wizard || inWizardRange(wizard, point, abilities) || summons.presence?.casts(point)
+      if (!reaches(target) || end && !reaches(end)) return
       const local = (p: Point) => origin ? { x: p.x - origin.x, y: p.y - origin.y } : p
       const accepted = region ? region.cast(data)
         : site === undefined ? horde.cast(spell, local(target), end && local(end))

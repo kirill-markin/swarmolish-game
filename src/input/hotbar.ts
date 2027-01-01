@@ -1,6 +1,6 @@
 import { track } from '../analytics.ts'
 import { countAction } from '../play-metrics.ts'
-import { workerJob } from '../locale/en/content.ts'
+import { workerJob } from '../locale/en/units.ts'
 import {
   armyTitle, atLimit, brushTooltip, brushWidth, changeBrushWidth, coolingDown, countdown, dropTool, emptySlot as emptySlotLabel, inspectLabel,
   legendarySpells, loadingArmy, readinessLabel, reassign, slotLabel,

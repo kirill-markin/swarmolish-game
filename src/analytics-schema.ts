@@ -157,11 +157,12 @@ const v7LastActions = [...actions, 'none', 'draw', 'camera', 'erase', 'menu_open
   'journal_tab_selected', 'bestiary_category_selected', 'save_imported', 'save_exported', 'campaign_reset'] as const
 const v8LastActions = [...v7LastActions, 'brush_width_changed', 'armageddon_mode_changed',
   'kingdom_action', 'settlement_focused'] as const
-export const isLastAction = oneOf(...v8LastActions, 'campaign_continued')
+export const isLastAction = oneOf(...v8LastActions, 'campaign_continued', 'conquest_faction_changed')
 export type Action = typeof actions[number]
 export type LastAction = typeof isLastAction extends Check<infer V> ? V : never
 const tag = matches(/^[a-z0-9_-]{0,40}$/)
-const faction = oneOf('demons', 'humans')
+const factions = ['demons', 'humans'] as const
+const faction = oneOf(...factions)
 const opening = { ...legacyEvents.game_opened, medium: tag, campaign: tag, content: tag }
 const v7Events = {
   ...v6Events,
@@ -192,6 +193,9 @@ const v8Events = {
 
 const events = {
   ...v8Events,
+  kingdom_action: { ...v8Events.kingdom_action,
+    kind: oneOf('found', 'raise', 'convert', 'teleport', 'capital', 'ally', 'autoFound', 'secondLife') },
+  conquest_faction_changed: { faction: oneOf(...factions, 'off') },
   campaign_completed: { settlements: positive },
   campaign_continued: {},
   campaign_reset: { reason: oneOf('settings', 'defeat', 'victory') },

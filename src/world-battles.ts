@@ -336,13 +336,13 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
     layers.clear()
   }
 
-  async function rebuild(site: Location, level: Level, army: ReturnType<typeof armyFor>) {
-    const [ground] = await Promise.all([world.approach(site, level), prepare()])
+  async function rebuild(site: Location, level: Level, army: ReturnType<typeof armyFor>, landing?: Point) {
+    const [ground] = await Promise.all([level.town && world.approach(site, level), prepare()])
     detachRegion()
     for (const id of world.affectedByTown(site.id)) districts.delete(id)
-    const entry = regionEntry(site, level, { ...level, ...ground }, army)
+    const entry = regionEntry(site, level, ground ? { ...level, ...ground } : level, army)
     strays.equip(army.roster[0], army.abilities, army.upgrades, army.bonuses)
-    send({ type: 'rebuild', entry, origin: { x: site.x, y: site.y }, sessionId: session, troops: strays.nearTown(site, level) })
+    send({ type: 'rebuild', entry, origin: { x: site.x, y: site.y }, sessionId: session, landing, troops: strays.nearTown(site, level) })
   }
 
   function move(sites: Location[], sessionId: number, army: ReturnType<typeof armyFor>) {

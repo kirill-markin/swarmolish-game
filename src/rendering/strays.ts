@@ -455,6 +455,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       for (const probe of pending) probe()
       pending = []
     },
+    get abilities() { return abilities },
     get range() { return magicRange(abilities) },
     get presence() { return presence },
     setPresence(next: Presence) {

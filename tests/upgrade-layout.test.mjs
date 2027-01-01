@@ -51,10 +51,17 @@ test('the tree offers every purchase exactly once with the same prerequisites as
   expected.push(...Object.keys(abilityIds), ...Object.keys(spellIds))
   const graph = routes(upgradeTrees([impReward], 1))
   const maps = branches().map(upgradeMap)
-  const keys = maps.flatMap(({ nodes }) => nodes.slice(1).map(node => node.key))
+  const markers = maps.flatMap(({ nodes }) => nodes.slice(1))
+  const keys = markers.filter(node => !node.preview).map(node => node.key)
+  const previews = new Map(markers.filter(node => node.preview).map(node => [node.key, node.preview.parent]))
   assert.deepEqual(keys.sort(), [...graph.keys()].sort())
   assert.deepEqual([...graph].filter(([, { node }]) => node.reward.kind !== 'training').map(([key]) => key).sort(), expected.sort())
   for (const { from, to } of maps.flatMap(({ edges }) => edges)) {
+    if (previews.has(to)) {
+      assert.equal(previews.get(to), from)
+      assert.ok(!graph.has(to))
+      continue
+    }
     const { parents } = graph.get(to)
     assert.deepEqual(parents.map(parent => rewardKey(parent.reward)), from === 'player' ? [] : [from])
   }

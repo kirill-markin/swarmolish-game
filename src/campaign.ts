@@ -94,7 +94,7 @@ export type WorldMap = ReturnType<typeof bindCampaign>
 export function bindCampaign(capital: Location, layout: WorldLayout, owned: ReadonlyMap<number, Location>, color: PlayerColor, getLevel: () => Level,
   move: (near: Location | undefined, playing: boolean, sites: Location[]) => void,
   stop: () => void, report: (error: Error) => void, onInput: (action: CameraAction) => void, send: (cmd: GameCommand) => void,
-  stats: KingdomStats, togglePause: () => void, wizardOptions: WizardControls, openTown: (id: number) => void) {
+  stats: KingdomStats, togglePause: () => void, wizardOptions: WizardControls, openTown: (id: number) => void, refreshPresence: () => void) {
   const range = campaign.querySelector<HTMLCanvasElement>('#wizard-range')!
   const brush = range.getContext('2d')!
   const targetCanvas = campaign.querySelector<HTMLCanvasElement>('#wizard-target')!
@@ -202,7 +202,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     const taken = owned.has(site.id)
     const pin = taken ? ownedMarker(site) : site
     const source = world?.byId(site.id)
-    const capacity = source && townCapacity(source)
+    const capacity = source && townCapacity(source, strays.abilities)
     const open = targets.has(site.id)
     const button = document.createElement('button')
     button.className = 'location ' + (taken ? 'captured' : open ? 'reachable' : 'remote')
@@ -319,7 +319,8 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     const x = opening ? opening.site.x - opening.frame.cx : 0
     const y = opening ? Math.round(opening.site.y * projection) - opening.frame.cy : 0
     range.style.transform = `translate(${view.x - x}px, ${view.y - y}px) scale(${1 / view.zoom}) translate(-50%, -50%)`
-    paintWizardRange(brush, point, view, depth, reach, presence?.centers)
+    if (ring?.presence !== presence) perimeter.parentElement!.classList.toggle('borderlands', !!presence?.field.edges)
+    paintWizardRange(brush, point, view, depth, reach, presence?.field)
     if (ring?.target !== target) {
       targetCanvas.hidden = !target
       if (!target) targetCanvas.width = targetCanvas.height = 0
@@ -505,6 +506,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
         if (count !== owned.size) return
         kingdomBounds = bounds
         perimeter.setAttribute('d', path)
+        if (strays.abilities?.has('royalRoads')) refreshPresence()
         if (pendingHome && !camera.navigated && !defeat) camera.jump(homeDestination())
         pendingHome = false
       }).catch(report)
@@ -608,6 +610,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       return columns
     },
     relative: (site: Location) => districtView(site, view, innerWidth, innerHeight),
+    refreshMarkers,
     refresh: () => draw(view),
     hideImpact(id: number) {
       struck.add(id)
@@ -630,7 +633,8 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     rebuild(town: Town) {
       if (!world) throw new Error('Cannot rebuild a settlement before loading the world.')
       openingGround = false
-      previews.rebuild(town.id)
+      if (town.level === 0) previews.capture(town.id)
+      else previews.rebuild(town.id)
       removeArt(town.id)
       tiles.rebuild(town, world.townArea(town.id))
       refreshMarkers()

@@ -23,13 +23,14 @@ type Aim = {
   army: Army
   view: () => AtlasView
   wizard: () => Point
+  presence: () => import('../town-presence.ts').Presence | undefined
   terrain: () => Kingdom | undefined
   commit: (start: Point, end: Point | undefined, impacts: readonly Scar[]) => boolean
   focus: (range: number) => void
   dismiss: (cast: boolean) => void
 }
 
-export function aimSpell({ spell, army, view, wizard, terrain, commit, focus, dismiss }: Aim) {
+export function aimSpell({ spell, army, view, wizard, presence, terrain, commit, focus, dismiss }: Aim) {
   const legendary = isLegendary(spell)
   const { radius, distance } = spellStats(spell, army.upgrades)
   const split = spell === 'armageddon' && rank(army.upgrades, 'armageddon.volley') > 0
@@ -39,9 +40,11 @@ export function aimSpell({ spell, army, view, wizard, terrain, commit, focus, di
   const impactRadius = () => volley ? 270 : radius
   function impactAt(point: Point): Scar {
     if (!isLegendary(spell)) throw new RangeError('Expected a legendary spell')
-    return { ...point, spell, radius: impactRadius(), ...(outerRing && { ring: true }) }
+    return { ...point, spell, radius: impactRadius(), reserveGrowth: 2, ...(outerRing && { ring: true }) }
   }
   const range = magicRange(army.abilities) * (legendary ? 8 : 1)
+  const fromKingdom = (point: Point) => !!presence()?.casts(point, legendary)
+  const reaches = (start: Point, end?: Point) => spellInReach(wizard(), range, start, end, fromKingdom)
   const directional = spell === 'iceWall' || spell === 'tornado'
   const layer = document.createElement('div')
   layer.id = 'spell-target'
@@ -71,6 +74,7 @@ export function aimSpell({ spell, army, view, wizard, terrain, commit, focus, di
     `<circle cx="${x}" cy="${y}" r="${radius}" vector-effect="non-scaling-stroke"/>`).join('') : ''
   layer.innerHTML = `<svg aria-hidden="true">
     <ellipse stroke="#ffdb7d" stroke-dasharray="10 6" fill="none"/>
+    <g class="towns" stroke="#8af2cb" stroke-dasharray="6 4" fill="none"/>
     ${meteors ? `<defs><g id="meteor-shower">${meteors}</g></defs>
     <g class="landings" stroke="#ffae55" fill="#ffae55" fill-opacity=".27">
       <use href="#meteor-shower"/><use href="#meteor-shower"/>
@@ -82,6 +86,12 @@ export function aimSpell({ spell, army, view, wizard, terrain, commit, focus, di
     </g>
   </svg>`
   const ring = layer.querySelector('ellipse')!
+  const towns = layer.querySelector<SVGGElement>('.towns')!
+  const influence = presence()?.field
+  if (legendary && influence?.empire) {
+    towns.innerHTML = influence.centers.map(({ x, y, radius }) =>
+      `<circle cx="${x}" cy="${y}" r="${radius}" vector-effect="non-scaling-stroke"/>`).join('')
+  }
   const marker = layer.querySelector<SVGGElement>('.marker')!
   const landings = layer.querySelectorAll<SVGUseElement>('.landings use')
   const boundary = layer.querySelector<SVGGElement>('.boundary')!
@@ -142,7 +152,7 @@ export function aimSpell({ spell, army, view, wizard, terrain, commit, focus, di
     const point = fixed ?? (hover && target(hover))
     preview = anchor ?? point
     end = directional && anchor && point ? spellEnd(anchor, point, distance, spell) : undefined
-    const valid = preview && spellInReach(center, range, preview, end) && chosen.every(p => spellInReach(center, range, p))
+    const valid = preview && reaches(preview, end) && chosen.every(p => reaches(p))
     const world = spell === 'moonfall' && fixed ? terrain() : undefined
     if (spell === 'moonfall') showLake(world)
     const description = preview && !valid ? outOfRange
@@ -162,6 +172,7 @@ export function aimSpell({ spell, army, view, wizard, terrain, commit, focus, di
     const scale = zoom * (meteors ? impactRadius() : 1)
     const ground = `scale(${scale} ${scale * projection})`
     if (legendary) {
+      if (influence?.empire) towns.setAttribute('transform', `translate(${innerWidth / 2 - camera.x * zoom} ${innerHeight / 2 - camera.y * zoom}) scale(${zoom} ${zoom * projection})`)
       ring.setAttribute('cx', String(screenX(center)))
       ring.setAttribute('cy', String(screenY(center)))
       ring.setAttribute('rx', String(range * zoom))
@@ -199,7 +210,7 @@ export function aimSpell({ spell, army, view, wizard, terrain, commit, focus, di
   }
   function chooseLanding(screen: Point) {
     const point = target(screen)
-    if (!spellInReach(wizard(), range, point)) countAction('spell:range', 1)
+    if (!reaches(point)) countAction('spell:range', 1)
     else if (volley && chosen.length < 2) {
       chosen.push(point)
       hover = undefined
@@ -209,7 +220,7 @@ export function aimSpell({ spell, army, view, wizard, terrain, commit, focus, di
   function cast() {
     paint()
     if (!preview) return
-    if (!spellInReach(wizard(), range, preview, end)) return countAction('spell:range', 1)
+    if (!reaches(preview, end)) return countAction('spell:range', 1)
     if (legendary && confirm.disabled) return
     if (directional && !end) return
     if (commit(preview, end, legendary ? [...chosen, preview].map(impactAt) : [])) close(true)
@@ -234,7 +245,7 @@ export function aimSpell({ spell, army, view, wizard, terrain, commit, focus, di
     hover = screen(e)
     if (directional && !anchor) {
       const start = target(hover)
-      if (spellInReach(wizard(), range, start)) anchor = start
+      if (reaches(start)) anchor = start
     }
     paint()
   }

@@ -274,7 +274,7 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
   #lands.fine > .native canvas { opacity: 1 !important; }
 }
 .world-buildings { position: absolute; pointer-events: none; }
-#campaign.drawing #territory { display: none; }
+#campaign.drawing #territory:not(.borderlands) { display: none; }
 #territory {
   position: absolute;
   inset: 0;

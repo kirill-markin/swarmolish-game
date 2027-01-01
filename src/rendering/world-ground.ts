@@ -548,7 +548,7 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
   function rebuild(town: Town) {
     const site = world.sites.find(s => s.id === town.id)
     if (!site) throw new RangeError(`Settlement ${town.id} is outside the atlas.`)
-    applyTown(world, site, town)
+    applyTown(world, site, town.level === 0 ? undefined : town)
     routes.invalidate(site.id)
     refreshDistricts()
   }

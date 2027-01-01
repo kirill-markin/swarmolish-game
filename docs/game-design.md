@@ -33,7 +33,7 @@ Use the *Path of Exile 2* passive skill tree as inspiration for exploring a dens
 
 ### One circle with asymmetric branches
 
-Put the wizard at the center, surrounded by [shared passives](#wizard-passives). Give the [shared spellbook](#active-spells) the two sectors at the top, Destruction on the left and Support and Control on the right. Both start at the wizard and require no recruits. Continue clockwise from the upper right through Humans, Technocrats, Insects, [Kingdom Magic](#kingdom-magic), Undead, Magical Creatures and Demons. Keep basic choices close to the center and place colossi and legendary spells near the rim.
+Put the wizard at the center, surrounded by [shared passives](#wizard-passives). Across the top, place **Destruction**, **Control** and **[Kingdom](#kingdom-magic)** from left to right. All three open directly from the wizard. Shape Kingdom like a golden crown. Continue clockwise through Humans, Technocrats, Insects, Undead, Mystics and Demons. Keep basic choices close to the center and place colossi and legendary spells near the rim.
 
 Make each [faction](#faction-roadmap) recognizable by the shape of its paths even with colors and labels hidden.
 
@@ -44,7 +44,7 @@ Make each [faction](#faction-roadmap) recognizable by the shape of its paths eve
 | Technocrats | Stepped lines with clipped corners like circuit traces |
 | Insects | Tight clusters of short chains like honeycomb cells |
 | Undead | Curved spines with smaller branches sweeping off like ribs |
-| Magical Creatures | Broad, nested arcs that curl back around smaller chains |
+| Mystics | Broad, nested arcs that curl back around smaller chains |
 
 Let spell paths sweep around their diamonds in open arcs. Vary branch length and density to fit the choices each faction offers. Leave empty space where it helps the eye follow a path. Every line represents a prerequisite. Keep nodes apart and lines clear of unrelated nodes and other paths. Paths may meet only at a shared node.
 
@@ -54,6 +54,7 @@ Let spell paths sweep around their diamonds in open arcs. Vary branch length and
 - **Separate training paths.** Keep combat training independent of limits. Prefer one decisive change per stat. Combine related effects when one purchase changes a tactic, such as a longer cleave healing the entire path for longer. Keep each weakness exploitable. See [training tracks](../src/content/training-ids.ts) and [prices](../src/upgrade-trees/definition.ts).
 - **Keep the whole network visible.** Each time Upgrades opens, center the whole tree in view, including during the Fireball lesson. At overview scale draw every node in view as a simple dot with its connections and purchase state. Label sectors along the rim and let players tap a name to zoom to that branch. Reveal icons, then labels and values as the player zooms in. Keep positions fixed and distant dots cheap to draw.
 - **Inspect in place.** Selecting a node highlights its prerequisite path and opens a brief callout anchored to it. Show the effect, cost, missing steps and an **i** button at the upper right for details. Keep the target visible near screen edges. Selecting another node moves the callout. Tapping empty space or pressing Escape dismisses it without spending points.
+- **Preview future skills.** Show the name, planned effect and connections of each **Coming soon** node. Players can inspect these nodes but cannot buy them. No playable skill requires a preview.
 
 ## Faction roadmap
 
@@ -66,7 +67,7 @@ Humans and Demons are [playable](../src/content/races.ts). Add the remaining fac
 | 3 | Technocrats | Concentrate power across distance. Draw a chain of relay drones to feed shields or heavy weapons at a distant breach. | Break a visible link. Troops beyond the cut lose the power boost until the chain reconnects. |
 | 4 | Insects | Grow several fronts at once. Seed small broods on quiet flanks, then reinforce the ones that survive to hatch. | Sweep the broods before they mature. An immediate fight denies them time to multiply. |
 | 5 | Undead | Win prolonged fights over the same ground. Draw a second wave of skeletons from fallen enemies, each body usable once. | Pull the fight away from the dead. A fresh front or an undefended wall offers no bodies to raise. |
-| 6 | Magical Creatures | Control when enemies reach a fight. Draw a short-lived time field across one approach to split a wave and fight it in parts. | Spread out, bait the field with a small wave and attack elsewhere while the casters recover. |
+| 6 | Mystics | Control when enemies reach a fight. Draw a short-lived time field across one approach to split a wave and fight it in parts. | Spread out, bait the field with a small wave and attack elsewhere while the casters recover. |
 
 Give each future faction a named, inactive tree with muted square and circular nodes. Show question marks as the player zooms in. These branches follow the same spacing and connection rules and grant no purchases or troops.
 
@@ -173,7 +174,7 @@ See the [spell catalog](../src/content/spells.ts) for targeting, cooldowns and u
 - Armageddon leaves gaps between individual meteor strikes. Use the same footprints for aiming, land damage and casualties. A settlement falls if a strike covers its center. Count overlapping hits once per soldier and settlement, including a three-target salvo.
 - Black Hole pulls in troops and projectiles. Its outer ring spares buildings. Cataclysm sweeps outward from the center. Apply each cast once to sleeping and unvisited districts. Preview the Moonfall shoreline and affected settlement count before confirmation.
 
-- Aim legendary spells on the world map within extended wizard range. Show the footprint before committing. Friendly troops can die. The wizard survives his own magic. Award full capture points once for every enemy settlement destroyed, even when one impact takes several cities.
+- Aim legendary spells on the world map within [casting range](brush.md#wizard). Show the footprint before committing. Friendly troops can die. The wizard survives his own magic. Award full capture points once for every enemy settlement destroyed, even when one impact takes several cities.
 - Keep permanent changes compact. Store the [impact footprints](../src/generation/scars.ts) with the seed. Rebuild only affected areas. Check warm and cold loads after repeated casts as well as a fresh world. The animation and resulting terrain can gain detail later without changing the saved geometry.
 - Make the aftermath playable. A new shoreline cuts roads and changes where armies can cross or deploy. Keep surviving settlements reachable. Save permanent changes with the [seeded world](procedural-generation.md#zoom-across-scales) so the overview, close terrain, settlement state and movement agree after travel and reload.
 - Test Moonfall by revisiting the shore after a reload and zooming out to see the same lake across all three sites. Keep [large effects](rendering.md#large-units-and-effects) readable with decoration off. Bound debris and particle counts independently of the destruction area and avoid simulating every fragment or drop of water.
@@ -321,27 +322,28 @@ Claiming the last enemy settlement wins the campaign. Count the whole map, inclu
 - Open the paused handbook with the **i** button on the selected tool, a troop or active skill in **Army & Skills**. On desktop, right-click a tool, troop icon, learned spell, visible soldier, building, gate or wall. Defense cards show section HP, door state where applicable and whether the enclosure still blocks drawing. Troop cards show direct damage by body class or material before shields, overkill and situational effects. Inspecting a soldier shows their current HP and, for fliers, whether they are airborne. Defender damage uses the local troop’s stats. Spell cards show the active time or the cooldown remaining.
 - Open **My Kingdom** in the Journal at any zoom. Show captured settlements and living troops across the whole map, including distant troops and open-ground summons. Expand all-time summons, losses, hits, enemies defeated and buildings destroyed by type. Restoring troops never counts as summoning them. Full reset clears the totals.
 
-## Kingdom Magic
+## Kingdom magic
 
-Use one level scale for both sides. Rate enemy sites by their original buildings, garrisons, guards, recruitment posts and fortifications. The clearing and western village start at levels 1 and 2. Capture leaves owned ruins at level 0. [Geography](procedural-generation.md#campaign-settlements) sets the growth ceiling, independent of distance from the capital. Show the current and maximum levels on owned sites.
+Use one level scale for both sides. Rate enemy sites by their original buildings, garrisons, guards, recruitment posts and fortifications. The clearing and western village start at levels 1 and 2. Capture leaves owned ruins at level 0 until rebuilt. Show the current level and [local growth ceiling](procedural-generation.md#campaign-settlements) on owned sites.
 
-The wizard draws the attacking army and shapes whole settlements through magic. Leave building placement to the generator. Skip resource gathering and individual building orders.
+The wizard draws the attacking army and shapes whole settlements through magic. Leave building placement to the generator. Unlock [Kingdom skills](../src/upgrade-trees/army.ts) in Upgrades. Select an owned site on the map or in [My Kingdom](../src/town-dialog.ts) for its benefits, actions and prices.
 
-- Unlock [Kingdom Magic](../src/upgrade-trees/army.ts) in Upgrades. Select an owned site on the map or in [My Kingdom](../src/town-dialog.ts) to see its benefits, available actions and prices.
-- **Raise Settlement** spends the same points as army upgrades. Within the wizard’s own radius, found a level 1 settlement of any [unlocked faction](#endless-progression-between-sessions). Cast again to double its level up to the local ceiling. Increase the price as the settlement grows.
-- **Transfiguration** changes a nearby settlement to another eligible faction at the same level. It costs no points per cast and has a shared cooldown.
-- **Teleport** moves the wizard from within reach of one developed settlement to open ground at another. The army stays subject to [summoning range](brush.md#wizard).
-- Add each settlement’s [bonuses](../src/kingdom.ts) to its faction’s troop health and worldwide limits. Keep starter swarms unlimited and summoned colossi unique. All unlocked factions can use any friendly settlement’s summoning circle.
+- **Raise Settlement** spends upgrade points to found a level 1 settlement of any [unlocked faction](#endless-progression-between-sessions). Cast again to double its level up to the local ceiling. Great Architect quadruples it instead. Growth costs more as the settlement expands. Prosperity halves that cost, rounded up.
+- **Reconstruction** starts a settlement at half the original enemy level, rounded down to at least 1 and capped locally. With **Divine Conquest**, choose a faction for free automatic founding on capture or turn it off. Apply Reconstruction to free settlements too. Permanent craters and lakes stay empty.
+- **Transfiguration** changes faction without losing levels or spending points. Instant Transfiguration removes its shared cooldown. **Alliance** shares the full [army bonuses](../src/kingdom.ts) with a second unlocked faction. Military Empire doubles the bonus to troop limits and Blessed Lands doubles the health bonus. Keep starter swarms unlimited and summoned colossi unique.
+- **Capital** triples one settlement’s army bonuses and its contribution to kingdom development. Choose it independently of the starting clearing. Moving the capital transfers the bonuses. The capital can also save the [wizard](#wizard-and-defeat).
+- Manage settlements within the wizard’s own radius until **Omnipresence** allows remote management. **Teleport** moves only the wizard between developed settlements. **Return Home** allows departure from anywhere. Apply [summoning and spell range](brush.md#wizard) independently of travel and management.
 
 ## Wizard and defeat
 
 - Once [wizard movement](brush.md#wizard) unlocks, enemy defenders target the wizard like a light ground unit. Keep his HP bar visible at drawing scale. He slowly regains health outside combat.
-- Death freezes the battle and saves defeat immediately. [Focus on the falling wizard](../src/rendering/defeat.ts) as the world fades to black, then show **You lost** after two seconds. Reloads go straight to the message until **Start over** resets progress and begins the tutorial on a new map.
+- On a lethal hit, use [Phoenix](#wizard-passives) first if available. Otherwise **Second Life** revives the wizard at the chosen capital and reduces it to owned ruins. This sacrifice earns no capture reward and never triggers Divine Conquest. Naming a capital again enables another rescue, with no campaign limit.
+- If neither rescue applies, freeze the battle and save defeat immediately. [Focus on the falling wizard](../src/rendering/defeat.ts) as the world fades to black, then show **You lost** after two seconds. Reloads go straight to the message until **Start over** resets progress and begins the tutorial on a new map.
 
 ## Endless progression between sessions
 
 - The wizard has no faction. A faction is unlocked when at least one of its troops is unlocked, regardless of hotbar assignments. Start with only the Imp unlocked and selected. Spend one point on the Peasant to open the Human branch. Mix troops from any faction in one battle. Debug swaps matching troop slots, limits and common stat tracks between rosters. Unique traits stay with their owners. Spells and shortcuts remain available. Roads suggest routes. With onboarding off, the wizard can lead the first attack at any settlement.
-- On [capture](#war-and-peace), keep the camera in place and award points once per settlement. Give two points for the capital. Elsewhere, scale [rewards](../src/kingdom.ts) with the defeated settlement’s level and the development of the player’s kingdom. Waiting earns no points.
+- On [capture](#war-and-peace), keep the camera in place and award points once per settlement. Give two points for the opening clearing. Elsewhere, scale [rewards](../src/kingdom.ts) with the defeated settlement’s level and the development of the player’s kingdom. Waiting earns no points.
 - Award one extra upgrade point on the fifth capture. Keep siege specialists in the upgrade tree.
 - [Upgrades](#upgrade-tree) share one point balance. No purchase permanently closes another path. A player with enough points can own the entire tree. Calibrate total available rewards separately from prerequisites.
 - Recall and Recall All are free wizard skills. Select upgrades to preview the result. **Buy** applies the selection. Closing the tree discards pending choices. Unspent points carry forward.
@@ -350,7 +352,7 @@ The wizard draws the attacking army and shapes whole settlements through magic. 
 
 ## Future modes
 
-Defer invasions, loss and recapture of territory, autonomous enemy development and distant wars. Generated outposts placed by the wizard between settlements and strategic defense of roads and borders belong to a future invasion system.
+Defer invasions, loss and recapture of territory, autonomous enemy development and distant wars. Preview generated outposts and settlement defenses in Kingdom alongside army transport, two-way portals and astral projection. Keep the Control spell Portal available for drawing inside intact enemy walls.
 
 Procedurally generated bosses and ways to keep late-game play varied are open design questions.
 

@@ -26,6 +26,13 @@ export function openRecall(tool: keyof typeof recallSkills) {
   showEntry()
 }
 
+export function openPreview(id: keyof typeof text.futureSkills) {
+  const { name, effect } = text.futureSkills[id]
+  const category = text.withDetail(text.sectorNames.kingdom, text.comingSoon)
+  renderCard(entry, { name, category, description: effect, icon: emblem('future'), rows: [] })
+  showEntry()
+}
+
 export function openUpgrade(purchased: Rewards, { reward, cost }: TreeNode, status: string, towns?: readonly Town[]) {
   const army = armyFor(purchased, towns)
   const rows: Row[] = [[text.cost, text.price(cost)]]
@@ -58,7 +65,8 @@ export function openUpgrade(purchased: Rewards, { reward, cost }: TreeNode, stat
       rows.push(...spellRows(reward.id, army))
     } else if (reward.kind === 'ability' && isKingdomMagic(reward.id)) {
       category = text.sectorNames.kingdom
-      rows.push([text.activation, text.kingdomActivation])
+      const manual = ['raiseSettlement', 'transfiguration', 'teleport', 'returnHome', 'capital', 'alliance', 'divineConquest']
+      rows.push([text.activation, manual.includes(reward.id) ? text.kingdomActivation : text.automatic])
     } else {
       category = text.passive
       rows.push([text.activation, text.automatic])

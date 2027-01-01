@@ -30,7 +30,8 @@ FROM player_events JOIN player_openings USING (platform, player_id, session_id)
 LEFT JOIN json_each(properties, '$.counts') AS counter ON event_type = 'action_totals'
 WHERE event_type IN ('action_totals', 'brush_totals', 'tool_selected', 'control_used', 'wizard_order',
                      'brush_width_changed', 'armageddon_mode_changed', 'armageddon_cast',
-                     'settlement_captured', 'kingdom_action', 'settlement_focused', 'upgrade_purchased', 'spell_cast', 'wizard_died',
+                     'settlement_captured', 'kingdom_action', 'conquest_faction_changed', 'settlement_focused',
+                     'upgrade_purchased', 'spell_cast', 'wizard_died',
                      'lesson_started', 'lesson_completed', 'lesson_skipped', 'game_paused', 'session_backgrounded',
                      'menu_opened', 'menu_closed', 'session_foregrounded', 'campaign_reset', 'troops_erased', 'camera_activity',
                      'journal_tab_selected', 'bestiary_category_selected',

@@ -71,15 +71,17 @@ export function createDefenseRoutes(level: BattleInput, hp: readonly number[], b
     return !nearby(start, goal, largest + size, i => hp[i] > 0
       && distanceToSegmentSquared(buildings[i], start, goal) < (size + level.sites[i].radius) ** 2)
   }
-  const sites = nav.routesAround({
-    cacheSteps,
-    blocked: (x, y, size) => barriers.blocked(x, y, size) || !clearSites(x, y, { x, y }, size),
-    clear: (x, y, goal, size) => barriers.clearPath(x, y, goal, size) && clearSites(x, y, goal, size),
-    visible: (from, x, y) => barriers.clearPath(x, y, from, 0),
-  })
+  function streets(path: Routing['clearPath']): Routing {
+    const clearPath: Routing['clearPath'] = (x, y, goal, size) => path(x, y, goal, size) && clearSites(x, y, goal, size)
+    const blocked: Routing['blocked'] = (x, y, size) => !clearPath(x, y, { x, y }, size)
+    const exterior = nav.routesAround({ cacheSteps, blocked, clear: clearPath, visible: (from, x, y) => barriers.clearPath(x, y, from, 0) })
+    return { fields: new Map(), blocked, clearPath, exterior }
+  }
+  const lanes = streets(barriers.clearPath)
+  const sites = lanes.exterior
   let siege: ReturnType<typeof createSiege> | undefined
   function localRoutes() {
-    if (level.fort || level.cityWall) return siege ??= createSiege(level, barriers, nav, clearSites, sites)
+    if (level.fort || level.cityWall) return siege ??= createSiege(level, barriers, nav, lanes, streets(barriers.guardPath))
   }
 
   function approach(x: number, y: number, goal: Point, size: number, range: ActionRange | undefined) {
@@ -104,7 +106,10 @@ export function createDefenseRoutes(level: BattleInput, hp: readonly number[], b
     return point
   }
 
-  function guardApproach(x: number, y: number, goal: Point, size: number, range: ActionRange | undefined) {
+  function guardApproach(x: number, y: number, goal: Point, size: number, range: RouteRange) {
+    const local = localRoutes()
+    if (local) return local.guardApproach(x, y, goal, size, range)
+    if (range && 'range' in range) return sites.reachableApproach(x, y, goal, size, range)
     const waypoint = approach(x, y, goal, size, range)
     if (!level.terrain || clearSites(x, y, waypoint, size)) return waypoint
     return sites.reachableApproach(x, y, goal, size, range)
@@ -146,7 +151,7 @@ export function createDefenseRoutes(level: BattleInput, hp: readonly number[], b
 
 function createSiege(
   level: Level, barriers: Barriers, terrain: Pick<ReturnType<typeof navigation>, 'clear' | 'routesAround'>,
-  clearSites: Routing['clearPath'], siteRoutes: Routing['exterior'],
+  lanes: Routing, guardLanes: Routing,
 ) {
   const { cityWall, fort } = level
   const { sections, blocked, clearPath, solid, targets } = barriers
@@ -446,7 +451,7 @@ function createSiege(
       if ((stop !== start || action) && !obstruction(level, stop.x, stop.y, size) && step(stop)
         && (action ? firingPoint(stop, goal, range) : visible(goal, stop.x, stop.y))) return stop
     }
-    if (range && separated(x, y, goal)) return undefined
+    if (range && routing !== guardLanes && separated(x, y, goal)) return undefined
     const exteriorSource = outside(x, y)
     if (range && exteriorSource) {
       const continuation = routing.exterior.reachableApproach(x, y, goal, size, query)
@@ -514,7 +519,21 @@ function createSiege(
 
   function mixedApproach(x: number, y: number, goal: Point, size: number, action: ActionRoute) {
     if (separated(x, y, goal)) return undefined
-    return routedApproach(x, y, goal, size, action, undefined, lanes) ?? siteRoutes.reachableApproach(x, y, goal, size, action)
+    return routedApproach(x, y, goal, size, action, undefined, lanes) ?? lanes.exterior.reachableApproach(x, y, goal, size, action)
+  }
+
+  // Share the long march both toward a moving swarm and back to scattered
+  // posts. Switch to the exact goal before reaching the destination cell.
+  function guardApproach(x: number, y: number, goal: Point, size: number, query: RouteRange) {
+    const side = query ? 120 : 300
+    if (level.terrain && (!query || !('range' in query)) && (x - goal.x) ** 2 + (y - goal.y) ** 2 > ((query?.max ?? 0) + side * 1.5) ** 2) {
+      const rally = { x: Math.round(goal.x / side) * side, y: Math.round(goal.y / side) * side }
+      const band = { min: 0, max: Math.SQRT1_2 * side + 5 }
+      const step = guardLanes.exterior.reachableApproach(x, y, rally, size, band)
+        ?? routedApproach(x, y, rally, size, band, undefined, guardLanes)
+      if (step) return step
+    }
+    return routedApproach(x, y, goal, size, query, undefined, guardLanes) ?? guardLanes.exterior.reachableApproach(x, y, goal, size, query)
   }
 
   function cellOf(x: number, y: number) {
@@ -530,11 +549,6 @@ function createSiege(
   type Assault = Field & { labels: Int32Array, stops: Map<number, Point> }
   const assaults = new Map<string, Assault>()
   const passages = new Map<string, Section[]>()
-  const lanes: Routing = {
-    fields: new Map(), exterior: siteRoutes,
-    blocked: (x, y, size) => blocked(x, y, size) || !clearSites(x, y, { x, y }, size),
-    clearPath: (x, y, goal, size) => clearPath(x, y, goal, size) && clearSites(x, y, goal, size),
-  }
 
   function offset(w: Section, along: number, across: number) {
     return worldPoint(w, w.x + (w.vertical ? across : along), w.y + (w.vertical ? along : across), w.geometry)
@@ -715,22 +729,23 @@ function createSiege(
 
   function demolish(site: Point, radius: number) {
     refresh(lanes, site, radius)
+    refresh(guardLanes, site, radius)
+    refreshTerrain(guardLanes.exterior, site, radius)
     assaults.clear()
     passages.clear()
   }
 
   function invalidate(section?: Point) {
     links.clear()
-    if (section) {
-      for (const routing of [walls, lanes]) refresh(routing, section)
-    } else {
-      walls.fields.clear()
-      lanes.fields.clear()
+    for (const routing of [walls, lanes, guardLanes]) {
+      if (section) refresh(routing, section)
+      else routing.fields.clear()
     }
     assaults.clear()
     passages.clear()
     refreshTerrain(exterior, section, 32)
+    refreshTerrain(guardLanes.exterior, section, 32)
   }
 
-  return { sectionAhead, wallApproach, approach, mixedApproach, demolish, invalidate }
+  return { sectionAhead, wallApproach, approach, mixedApproach, guardApproach, demolish, invalidate }
 }

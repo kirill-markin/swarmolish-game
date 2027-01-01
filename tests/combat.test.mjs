@@ -1065,24 +1065,24 @@ function barracks() {
     guards: [{ creature, x: 0, y: 90, reserveFor: 0 }] }
 }
 
-test('reloading keeps deployed defenders and the remaining time until the next recruit', () => {
+test('reloading preserves seven deployed recruits and the countdown to the eighth', () => {
   const level = barracks()
   const battle = createHorde(level, 1)
   const point = { x: -75, y: 0 }
   assert.ok(battle.spawn(point))
   battle.erase(point)
   const duration = battle.snapshot().training[0]
-  for (let i = 0; i < duration * 2 - 1; i++) battle.advance()
+  for (let i = 0; i < duration * 8 - 1; i++) battle.advance()
   const before = battle.snapshot()
   assert.equal(before.training[0], 1)
-  assert.equal(livingGuardCount(before), 1)
+  assert.equal(livingGuardCount(before), 7)
   const restored = createHorde(level, 2)
   restored.restore(structuredClone(battle.save()))
   assert.deepEqual(restored.snapshot().guards, before.guards)
   battle.advance()
   restored.advance()
   const after = restored.snapshot()
-  assert.equal(livingGuardCount(after), 2)
+  assert.equal(livingGuardCount(after), 8)
   assert.deepEqual(after.guards, battle.snapshot().guards)
   assert.deepEqual(after.civilians, battle.snapshot().civilians)
   assert.equal(after.training[0], duration)
@@ -1176,8 +1176,8 @@ test('only local hostilities mobilize a settlement, and peace dismisses recruits
   const deployed = battle.snapshot()
   assert.equal(deployed.guards[0].spawnedAt, alarm.tick + training)
   assert.ok(deployed.guards[0].hp)
-  assert.equal(deployed.training[0], -2)
-  assert.equal(livingGuardCount(deployed), 7)
+  assert.ok(deployed.training[0] > 0 || deployed.training[0] === -1)
+  assert.ok(livingGuardCount(deployed) > 7)
   assert.ok(battle.spawn(point))
   battle.erase(point)
   advance(quietTicks - 1)
@@ -1315,31 +1315,34 @@ test('recruits return to separate posts when pursuit starts before or at the sec
   }
 })
 
-test('losing a recruit frees its slot without restarting training or replacing a survivor', () => {
+test('a later wave reuses a fallen recruit’s slot without restarting training or replacing survivors', () => {
   const level = { ...barracks(), spells: new Set(['giantsFist']) }
   const battle = createHorde(level, 1)
   const point = { x: -75, y: 0 }
   assert.ok(battle.spawn(point))
   battle.erase(point)
   const duration = battle.snapshot().training[0]
-  for (let i = 0; i < 2 * duration; i++) battle.advance()
-  const pair = battle.snapshot()
-  assert.ok(battle.cast('giantsFist', pair.guards[0]))
-  let loss = pair
-  while (!loss.deaths.length && loss.tick < 3 * duration) {
+  for (let i = 0; i < 7 * duration; i++) battle.advance()
+  const wave = battle.snapshot()
+  const slot = wave.guards.findIndex(g => g.spawnedAt === wave.tick)
+  assert.ok(slot >= 0)
+  assert.ok(battle.cast('giantsFist', wave.guards[slot]))
+  let loss = wave
+  while (!loss.deaths.length && loss.tick < 8 * duration) {
     battle.advance()
     loss = battle.snapshot()
   }
-  assert.equal(loss.deathUnits.length, 1)
-  assert.equal(livingGuardCount(loss), 1)
-  assert.equal(loss.training[0], 3 * duration - loss.tick)
+  assert.deepEqual([...loss.deathUnits], [slot])
+  assert.equal(livingGuardCount(loss), 6)
+  assert.equal(loss.training[0], 8 * duration - loss.tick)
   for (let i = 0; i < loss.training[0]; i++) battle.advance()
   const next = battle.snapshot()
-  const slot = loss.deathUnits[0]
-  assert.equal(next.guards[slot].spawnedAt, 3 * duration)
+  assert.equal(next.guards[slot].spawnedAt, 8 * duration)
   assert.equal(next.guards[slot].hp, level.guards[0].creature.body.maxHp)
   assert.equal(next.guards[slot].hurtUntil, undefined)
-  assert.equal(next.guards[1 - slot].spawnedAt, pair.guards[1 - slot].spawnedAt)
+  for (const [i, survivor] of loss.guards.entries()) {
+    if (survivor.hp) assert.equal(next.guards[i].spawnedAt, survivor.spawnedAt)
+  }
   assert.equal(next.training[0], duration)
 })
 

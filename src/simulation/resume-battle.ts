@@ -9,7 +9,7 @@ import type { BattleInput } from './battle-input.ts'
 import type * as Defenses from './defenses.ts'
 import type { Activity, Walk } from './idle.ts'
 import type { Landing } from './navigation.ts'
-import { saveCycles, type PowerCycle, type Shot } from './powers.ts'
+import { saveCycles, wallBase, type PowerCycle, type Shot } from './powers.ts'
 import type { createConditions } from './tactics.ts'
 
 type LiveBattle = {
@@ -89,6 +89,7 @@ export function saveBattle(state: LiveBattle, counters: Counters) {
     hp: state.hp.slice(), repairBudget: state.repairBudget.slice(), healingBudget: state.healingBudget.slice(),
     timers: structuredClone(timers), flights: structuredClone(state.flights), local: local && structuredClone(local),
     magic: state.magic?.save(),
+    ...(state.barriers?.sections.length && { wallBase }),
     barriers: state.barriers?.save(), guards: state.guards?.save(), alarm: state.alarm?.save(),
     civilians: state.civilians?.save(), tactics: state.tactics?.save(), archery: state.archery?.save(), battery: state.battery?.save(),
   }
@@ -199,5 +200,20 @@ export function resumeBattle(state: LiveBattle, saved: SavedHorde) {
   if (saved.archery) state.archery!.restore(saved.archery)
   if (saved.battery) state.battery!.restore(saved.battery)
   if (saved.colossi) state.colossi!.restore(saved.colossi)
-  if (saved.formations) state.formations?.restore(saved.formations, state.units, count, saved.tick)
+  let formations = saved.formations
+  if (saved.barriers?.count && saved.wallBase === undefined) {
+    // Legacy wall targets followed the last guard slot, including unused reserves.
+    const first = hp.length + saved.healingBudget.length
+    const end = first + saved.barriers.count
+    const migrate = (id: number) => id >= first && id < end ? wallBase + id - first : id
+    for (let k = 0; k < count; k++) state.targets[k] = migrate(state.targets[k])
+    for (const [i, cycle] of saved.mixedPowers) {
+      state.mixedPowers.set(i, { ...cycle, actions: cycle.actions.map(migrate), pursuits: cycle.pursuits.map(migrate) })
+    }
+    for (const [tick, shots] of saved.flights) {
+      state.flights.set(tick, shots.map(shot => ({ ...shot, target: migrate(shot.target) })))
+    }
+    if (formations) formations = { ...formations, groups: formations.groups.map(g => ({ ...g, target: migrate(g.target) })) }
+  }
+  if (formations) state.formations?.restore(formations, state.units, count, saved.tick)
 }

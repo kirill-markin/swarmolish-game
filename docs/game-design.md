@@ -124,7 +124,7 @@ Use one poison timer per target and a prepared flight animation with a simple dr
 
 Allow the wizard [one of each kind worldwide](brush.md#summon-limits), including both in a mixed army. Each Metropolis has one defending colossus of its own faction. Producers cannot replace it. Aim for a colossus that can level a small village alone yet fall to well-placed basic troops. Its strongest attack should reveal its weakness. Keep [that moment legible](rendering.md#large-units-and-effects) at both detail levels under the [crowd stress test](performance.md#crowd-stress-test).
 
-Both colossi tower over rooftops and move straight across buildings, walls, water, rough ground and crowds. Keep the usual summon restrictions. Give each new Metropolis a ceremonial square where its guardian patrols between raids. The guardian defends the entire city up to the outer walls and returns when the threat passes.
+Both colossi tower over rooftops and move straight across buildings, walls, water, rough ground and crowds. Keep the usual summon restrictions. Give each new Metropolis a ceremonial square where its guardian patrols between raids. The guardian answers the [settlement alarm](#war-and-peace) even beyond the outer walls.
 
 ### Humans — Celestial Judge
 
@@ -212,7 +212,7 @@ See [training tracks](../src/content/training-ids.ts) for individual unit and sp
 
 *Heroes of Might and Magic III* and *Heroes of Might and Magic V* inspire how a race feels like a coherent army. Give each race a recognizable town silhouette, a homeland and a short ladder of increasingly dangerous creatures. Keep Swarmolish’s brush combat and original pixel art.
 
-Each faction has one roster for both armies. [Starting guards](../src/generation/level.ts) and [reinforcements](../src/generation/recruits.ts) use the same [unit definitions](../src/content/units.ts) as the player. Defenders get patrols, home posts and [local training limits](#war-and-peace). Hover over a producer to see its recruit, status and deployed count. Inspect it in the handbook for the full training time. [Faction names](../src/content/races.ts)
+Each faction has one roster for both armies. [Starting guards](../src/generation/level.ts) and [reinforcements](../src/generation/recruits.ts) use the same [unit definitions](../src/content/units.ts) as the player. Defenders get patrols, home posts and [wartime recruitment](#war-and-peace). Hover over a producer to see its recruit, status and deployed count. Inspect it in the handbook for the full training time. [Faction names](../src/content/races.ts)
 
 ## Settlement defenses
 
@@ -289,8 +289,8 @@ Draw on the same map across neighboring settlements. Units choose targets, move 
 
 - Ownership determines allies and enemies across all factions. Both sides share residents, patrols, alarms, recruitment and repairs. Friendly guards inherit the wizard’s training for their unit type. Garrisons act autonomously, skirmish with nearby opposing guards and return to their posts. They never join the brush army or use its summon limits.
 - Each settlement starts at peace. Patrols walk the streets and gates stand open. An attacker entering local defense range or engaging in combat raises the [alarm](../src/simulation/defenses.ts). A distant pursuit alone leaves the settlement at peace. Gates close as their thresholds clear.
-- During an alarm, [guards and recruits](../src/simulation/guards.ts) leave their posts to fight nearby attackers across the settlement. They return when they lose their targets. The wider response range does not trigger the alarm.
-- On alarm, each surviving [producer](../src/simulation/guards.ts) starts training. It can field **up to six living recruits** in addition to the standing guards. Each deployment starts the next cooldown immediately. Losing a recruit frees a slot without restarting the timer. At capacity or with a crowded exit, one ready recruit waits for a free slot and enough room to step out. Destroying the site stops training. Deployed troops fight on.
+- An alarm calls the entire [garrison](../src/simulation/guards.ts), including new recruits and the guardian, to fight attackers anywhere in the settlement, including the outskirts. Guards can pass through their own closed gates in both directions. They return when they lose their targets. The wider response range does not trigger the alarm.
+- Each surviving producer trains continuously during war with no population cap. Each deployment starts the next cooldown immediately. A ready recruit waits for room to step out. Destroying the site stops training. Deployed troops fight on.
 - After **120 seconds of active simulation** without local threats or combat, peace returns. Lingering fire damage delays it. Intact gates open, training resets and recruits stand down without kill credit. The remaining starting guards stay on duty. Every two seconds, surviving buildings, walls and doors regain 1% of maximum HP rounded up. Ruins and breaches persist for the rest of the encounter.
 - Claim the enemy settlement as soon as every building is down and no deployed defenders remain. Recheck on dismissal if recruits were the last defenders. Civilians, walls, gates and recruits still in training never block victory. Destroying the keep collapses its own defenses. Capture collapses the remaining perimeter.
 

@@ -16,7 +16,7 @@ export const topics = [
   ['World limits', 'The starter swarm is unlimited. Other troops have a limit across the map. Recall them to free space.'],
   ['Capture', 'Destroy every building and defeat every guard. Stronger targets and a larger kingdom earn you more points. Spend them on upgrades or settlements.'],
   ['Kingdom magic', 'Learn Raise Settlement in Upgrades. Move the wizard near captured ruins and open My Kingdom. Choose a faction with an unlocked troop. Raise the settlement again to grow it.'],
-  ['Garrisons', 'Your guards patrol and defend their own settlement. They use your troop upgrades and train reinforcements during attacks. They take no places in your army.'],
+  ['Garrisons', 'An alarm calls the whole garrison to defend the settlement. Military buildings keep sending reinforcements. Your guards use your troop upgrades and take no places in your army.'],
   ['Walls', 'Break a gate or wall to draw inside. Each inner wall needs its own breach.'],
   ['World map', 'Zoom out to scout. Battles pause while settlements appear as icons. Zoom in to fight.'],
 ]
@@ -31,5 +31,5 @@ export const settlements = {
   Fortress: 'A walled city. Look for an inner wall or moat before attacking the keep.',
   Citadel: 'Several defensive lines protect the center. Secure each gate before moving the wizard up.',
   Outpost: 'Guards a road to a metropolis. Capture it separately for its own reward.',
-  Metropolis: 'A vast city with moats, guarded bridges and a giant guardian. Attack one district at a time.',
+  Metropolis: 'A vast city with moats and guarded bridges. Even an attack on the outskirts draws the giant guardian into battle.',
 } satisfies Record<Location['kind'], string>

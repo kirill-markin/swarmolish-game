@@ -4,8 +4,9 @@ import { settlementUnit } from '../src/content/creatures.ts'
 import { isLegendary, spellIds, spellStats, spellStatus } from '../src/content/spells.ts'
 import { unit, unitCatalogs, unitFor } from '../src/content/units.ts'
 import { fireballBurnTicks, fireballFlightTicks, fireballKnockback, fireballScatter, fireballSplitTicks } from '../src/fireball.ts'
-import { drawMagic } from '../src/rendering/magic.ts'
-import { sigilSize, sigilX } from '../src/rendering/magic-tiles.ts'
+import { drawMagic, drawMapMagic } from '../src/rendering/magic.ts'
+import { overviewCrop } from '../src/rendering/overview-layout.ts'
+import { greatSpellScale, indicators, moteSize, sigils, sigilSize, sigilX } from '../src/rendering/magic-tiles.ts'
 import { spellPages } from '../src/rendering/spell-pages.ts'
 import { closeScale } from '../src/rendering/unit-sheet.ts'
 import { schedule, visibleFields } from '../src/simulation/world-magic.ts'
@@ -31,28 +32,62 @@ function advance(horde, count) {
   return horde.snapshot()
 }
 
-test('trained spell artwork covers its largest inspection pose with and without motion', () => {
+test('inspection and overview art cover spell poses and secondary effects', () => {
   const view = { cx: 500, cy: 400, w: 1000, h: 800 }
+  const corner = { x: view.w, y: 0 }
+  const byX = new Map(sigils.map(kind => [sigilX[kind], kind]))
+  const pages = Object.values(spellPages)
+  function inspect(now, reduced) {
+    const labels = []
+    drawMagic(view, now, [], 0, 0, reduced, true, labels, corner, undefined, closeScale)
+    const seen = new Set()
+    for (let i = 0; i < labels.length; i += 8) {
+      const size = Math.max(Math.abs(labels[i + 4]), Math.abs(labels[i + 5]))
+      if (labels[i + 6] === moteSize) {
+        assert.ok(size * closeScale <= moteSize * greatSpellScale)
+        continue
+      }
+      const kind = byX.get(labels[i + 2])
+      assert.ok(kind)
+      seen.add(kind)
+      // Ring edges are evaluated per fragment at the destination resolution.
+      if (kind !== 'star' && indicators.includes(kind)) continue
+      const page = pages.find(p => p.cells.includes(kind))
+      assert.ok(size * closeScale <= sigilSize * (page?.scale ?? closeScale), kind + ' needs ' + Math.ceil(size * closeScale) + ' pixels')
+    }
+    return seen
+  }
   for (const kind of Object.keys(spellIds)) {
     if (isLegendary(kind)) continue
-    const upgrades = { [kind + '.radius']: 1 }
+    const upgrades = { [kind + '.radius']: 1, 'fireball.burningGround': 1, 'giantsFist.shockwave': 1 }
     const fields = schedule({ spells: new Set([kind]), upgrades }, {}, 0, kind, center, post)
     const end = Math.max(...fields.map(f => f.until))
-    const page = Object.values(spellPages).find(p => p.cells.includes(kind))
-    const available = sigilSize * (page?.scale ?? closeScale)
     for (const reduced of [true, false]) {
-      let largest = 0
+      let visible = false
       for (let tick = 0; tick < end; tick++) {
-        const labels = []
-        const now = { tick, magic: visibleFields(fields, tick), effects: [] }
-        drawMagic(view, now, [], 0, 0, reduced, true, labels, { x: view.w, y: 0 }, undefined, closeScale)
-        for (let i = 0; i < labels.length; i += 8) {
-          if (labels[i + 2] === sigilX[kind]) largest = Math.max(largest, Math.abs(labels[i + 4]), Math.abs(labels[i + 5]))
+        const magic = visibleFields(fields, tick)
+        if (inspect({ tick, magic, effects: [] }, reduced).has(kind)) visible = true
+        const zoom = .2237
+        const map = []
+        drawMapMagic({ ...view, zoom }, magic, tick, reduced, true, map, corner)
+        for (let i = 0; i < map.length; i += 8) {
+          const pixels = Math.max(Math.abs(map[i + 4]), Math.abs(map[i + 5])) * zoom
+          assert.ok(pixels <= (overviewCrop(map[i + 2], pixels)?.size ?? sigilSize), kind)
         }
       }
-      assert.ok(largest > 0 && largest * closeScale <= available, kind + ' needs ' + Math.ceil(largest * closeScale) + ' pixels')
+      assert.ok(visible, kind)
     }
   }
+  const colossi = ['quake', 'fissures', 'hellfire', 'fireTrail'].map(kind => ({
+    ...center, kind, tick: 0, until: 36, facing: Math.PI, width: 94,
+    length: kind === 'quake' || kind === 'fissures' ? 80 : 184,
+  }))
+  const seen = new Set()
+  for (let tick = 0; tick < 36; tick++) {
+    const effects = [{ ...center, kind: 'phoenix', tick: 0 }]
+    for (const kind of inspect({ tick, effects, colossi }, false)) seen.add(kind)
+  }
+  for (const kind of ['phoenix', ...colossi.map(area => area.kind)]) assert.ok(seen.has(kind), kind)
 })
 
 test('every tactical spell accepts empty ground and spends one charge without creating a district', () => {

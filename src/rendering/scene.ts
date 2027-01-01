@@ -2,6 +2,7 @@ import { propHeight, propWidth, visibleProps } from './prop-layout.ts'
 import { profileColumns } from './contact-profile.ts'
 import { actorDensity, prepareZoom } from './atlas-tiles.ts'
 import { closeArt, closeBatch, structurePage, wizardPage } from './close-art.ts'
+import { sigilX } from './magic-tiles.ts'
 import type * as CloseUnits from './close-units.ts'
 import { preferences } from '../preferences.ts'
 import { fireballScatter } from '../fireball.ts'
@@ -72,6 +73,7 @@ uniform float landscapeOpacity;
 out vec2 uv;
 out vec2 local;
 flat out float foliage;
+flat out float radial;
 flat out vec2 selection;
 flat out vec4 region;
 flat out vec4 crop;
@@ -108,6 +110,7 @@ void main(){
   bool structure = page >= ${structurePage}.;
   unitPage = structure ? -1. : page - 1.;
   vec2 origin = mod(abs(source), ${unitPageWidth}.);
+  radial = float(structure && label && origin.y == ${abilityY}. && origin.x >= ${sigilX.fire}. && origin.x < ${sigilX.star}.);
   local = corner * (label ? depthAndTeam : size);
   vec2 pitch = 1. / (unitPage < 0. ? sheet : unitSize[int(unitPage)]);
   uv = (origin + local) * pitch;

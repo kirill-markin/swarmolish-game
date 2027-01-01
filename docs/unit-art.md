@@ -24,7 +24,7 @@ Check troops, mounts and residents against a 2:1 ground diamond at the soles. A 
 | 13–18 | South and north steps, east passing and opposite step, southeast and northeast opposite steps |
 | 19–24 | Windup facing southeast, northeast, south, north and east, then fallen |
 
-For the ram and catapult, draw wheel rotation in the stride columns. Keep the chassis and wheel contacts fixed during the attack. Show the pullback, release and recoil in the windup, contact and standing columns (25–29 for recoil). Use the ready drawing while parked and leave recognizable wreckage in the fallen cell.
+For the ram and catapult, align wheel centers across the ready and stride columns. The [wheel animation](../scripts/siege-wheels.ts) turns the spokes inside the rims and rolls the tread joints in edge-on views. Keep the chassis and wheel contacts fixed during the attack. Show the pullback, release and recoil in the windup, contact and standing columns (25–29 for recoil). Use the ready drawing while parked and leave recognizable wreckage in the fallen cell.
 
 ## Player wizard
 

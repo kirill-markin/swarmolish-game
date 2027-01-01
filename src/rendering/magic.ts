@@ -158,7 +158,10 @@ export function drawMagic(
         const drop = Math.max(0, 1 - progress * 4)
         const size = 2.1 * r * Math.min(1, 3 * (1 - progress))
         mark(drop ? 'warn' : 'fire', x, y, r)
-        if (!drop && ornaments) stamp('fissures', x, y, size * 1.6, size * 1.6)
+        if (!drop && ornaments) {
+          const cracks = size * 1.6
+          stamp('fissures', x, y - cracks * .07, cracks, cracks)
+        }
         stamp(kind, x, y - size * .24 - drop ** 2 * 90, size, size)
         scatter('rock', x, y, r * 1.6, (progress - .25) / .75)
         break

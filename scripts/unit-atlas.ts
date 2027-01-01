@@ -7,6 +7,7 @@ import { bottomRows, contactInk, contactStrip } from '../src/rendering/contact.t
 import { sentryTransform, unitTransforms } from '../src/rendering/unit-effects.ts'
 import { paintUnitShadows } from './unit-shadows.ts'
 import { parkedEngine } from './siege-idle.ts'
+import { turnWheels } from './siege-wheels.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 import { figureColumn } from '../src/rendering/portrait-size.ts'
 import { closeScale, poseHeight, sentryShot, sheetHeight, siegeMachine, unitFrame, unitPageWidth, unitPageHeight, unitViews, unitFrames, unitBands, type UnitBand, type FieldArt } from '../src/rendering/unit-sheet.ts'
@@ -198,8 +199,10 @@ function paint(ctx: OffscreenCanvasRenderingContext2D, race: UnitCatalog['race']
       ctx.save()
       ctx.translate(x + shift, y - lift)
       ctx.scale(flip ? -1 : 1, 1)
-      if (machine && (frame === 9 || frame === 10)) {
-        parkedEngine(ctx, image, column, base, index, art, frame === 9 ? scale : -scale)
+      if (machine && (frame === 2 || frame === 9 || frame === 10)) {
+        ctx.save()
+        parkedEngine(ctx, image, column, base, index, art, frame === 10 ? -scale : scale)
+        ctx.restore()
       } else if (downstroke && view === 2) {
         harpyDownstroke(ctx, image, base)
       } else if (wall) {
@@ -210,6 +213,10 @@ function paint(ctx: OffscreenCanvasRenderingContext2D, race: UnitCatalog['race']
         shiftWeight(ctx, image, resting ? 0 : column, base, side, frame === 10 ? -step : step)
       } else {
         ctx.drawImage(image, resting ? 0 : column * size, 0, size, size, -size / 2, -base, size, size)
+      }
+      if (machine && frame < run.length) {
+        ctx.translate(-size / 2, -base)
+        turnWheels(ctx, image, poses.ready, index, art === 'engineer', frame)
       }
       ctx.restore()
     }

@@ -40,6 +40,8 @@ const corrections: Partial<Record<Kind, Row>> = {
   sacredGround: diagonal(-.205, 157),
   pillar: ring(210, 170, 205, 243, groundOffset),
   quake: ring(216, 126, 153, 182, .07),
+  // The molten seams cross at row 126, above the rubble's ground anchor.
+  fissures: (_, y) => y - 20,
   fireTrail: diagonal(.271, 172),
   harvest: ring(214, 194, 216, 236, groundOffset),
   phoenix: ring(206, 184, 209, 235, groundOffset),

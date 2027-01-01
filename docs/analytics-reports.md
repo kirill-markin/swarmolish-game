@@ -4,15 +4,17 @@ Use the [event catalog and source rules](analytics.md) before comparing reports.
 
 ## Private dashboard
 
-Open [Swarmolish Analytics](https://analytics.swarmolish.com/) with the owner's Google account. Select **QA & Debug** to see only test sessions. **Players** excludes them, including events before a late Debug marker. The audit always separates both groups. HTTP traffic includes all requests in its scope. Choose a chart metric or sort a column to inspect details.
+Open [Overview](https://analytics.swarmolish.com/) with the owner's Google account. **Players** excludes entire test sessions, including events before a late Debug marker. **QA & Debug** shows only those sessions. Keep detailed investigations in the read-only CLI tools below.
 
-Dates are inclusive UTC days. Most reports select whole sessions by opening (first event if missing). First visits, retention and battle attempts use the start shown in the filter, keeping later outcomes. Engagement looks back 1, 7 and 30 days from the selected end. Each view loads one report on demand.
+The [overview query](../dashboard/overview.sql) compares 1–366 inclusive UTC days with the preceding period of equal length. The default seven days include today, which is incomplete. Count a browser separately on each platform and exclude imported sessions.
 
-The [separate Worker](../dashboard/wrangler.jsonc) protects every asset and API route with Cloudflare Access. Keep the whole hostname behind one allow policy for the owner with Google as the only login method. Keep previews and workers.dev off. The [Worker](../dashboard/access.ts) also checks the signed app token, issuer, audience, origin and owner. Keep `OWNER_EMAIL` and the four read settings below (account ID, zone ID and both read tokens) in this Worker's secrets. Never give it a deployment token.
+- New players have their first observed opening in the period, including restored saves. The funnel follows only fresh starts in that first session, in order, through two distinct captures. Upgrades are optional.
+- DAU, WAU and MAU count active players over 1, 7 and 30 days ending on the last selected day. Session duration and frequency use positive play samples inside the period. A session crossing midnight can contribute to both days.
+- D1, D7 and D30 use **return dates** in the period. For each completed date, divide exact-day returns by players first active that many days earlier, pooling counts across dates. An empty denominator means the rate is unknown.
 
-When adding a [SQL report](../reports/), update the [allowlist and date logic](../dashboard/reports.ts), [view](../dashboard/ui/catalog.ts) and tests. Preserve dashboard filter markers in shared SQL. Keep player identifiers and custom SQL out of the web API.
+The [separate Worker](../dashboard/wrangler.jsonc) protects every asset and `/api/overview` with Cloudflare Access. Keep the whole hostname behind one allow policy for the owner with Google as the only login method. Keep previews and workers.dev off. The [Worker](../dashboard/access.ts) also checks the signed app token, issuer, audience, origin and owner. Keep only `OWNER_EMAIL`, `CLOUDFLARE_ACCOUNT_ID` and `SWARMOLISH_D1_READ_TOKEN` in its secrets. Keep player identifiers and custom SQL out of the web API.
 
-Deploy separately from the game after dashboard or report changes. From the repository root with root dependencies installed, run the following in a trusted checkout. Supply deployment credentials to Wrangler only. Verify anonymous requests to both `/` and `/api/sessions` redirect to Access and the owner can load a QA report.
+Deploy separately from the game after dashboard changes. With root dependencies installed, run the following in a trusted checkout. Supply deployment credentials to Wrangler only. Verify anonymous requests to both `/` and `/api/overview` redirect to Access and the owner can load the QA overview.
 
 ```sh
 npm ci --prefix dashboard

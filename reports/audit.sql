@@ -1,5 +1,5 @@
 WITH sessions AS (
-  SELECT e.platform, e.player_id, e.session_id, COUNT(*) AS events, MIN(e.occurred_at) AS first_event,
+  SELECT e.platform, e.player_id, e.session_id, COUNT(*) AS events,
          MIN(e.occurred_at) FILTER (WHERE e.event_type = 'game_opened') AS opened_at,
          MAX(e.is_test OR e.source = 'kirill_test' OR e.is_debug OR e.event_type GLOB 'debug_*') AS qa,
          COUNT(p.event_id) AS player_rows,
@@ -51,5 +51,4 @@ SELECT s.platform, CASE WHEN qa THEN 'qa' ELSE 'players' END AS traffic,
        COUNT(*) FILTER (WHERE first_debug <= last_unmarked) AS violation_debug_flag,
        SUM(qa AND player_rows > 0) AS violation_test_leak
 FROM sessions s LEFT JOIN unmatched u USING (platform, player_id, session_id)
-/* dashboard:session */
 GROUP BY s.platform, qa ORDER BY s.platform, qa;

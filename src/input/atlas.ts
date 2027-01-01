@@ -145,6 +145,13 @@ export function homeView(wizard: Point): AtlasView {
   return { x: wizard.x, y: wizard.y * projection, zoom: closestIconZoom }
 }
 
+export function spellRangeView(currentZoom: number, wizard: Point, reach: number, width: number, height: number): AtlasView | undefined {
+  const diameter = 2 * reach
+  const zoom = Math.min(width / diameter, height / (diameter * projection))
+  if (currentZoom <= zoom) return
+  return { x: wizard.x, y: wizard.y * projection, zoom }
+}
+
 export function openingLimits(site: Point, level: Level, width: number, height: number, max: number) {
   const start = battleView(site, levelViewport(width, height, level), width)
   return { min: start.zoom, max, start, bounds: projectedBounds(site, level) }

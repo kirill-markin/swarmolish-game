@@ -20,7 +20,7 @@ import type { SettlementFootprint } from './generation/settlement-rank.ts'
 import { settlement } from './generation/settlement-size.ts'
 import { townCapacity } from './generation/town.ts'
 import { worldGrid } from './generation/world-grid.ts'
-import { atDrawingScale, atlasWindow, battleView, battleWindow, districtView, bindAtlas, constrainView, defeatView, fitAtlas, focusScale, homeView, inBattleReach, maxAtlasZoom, openingLimits, wizardLessonView, zoomOutProgress, type AtlasBounds, type AtlasView, type CameraAction, type CameraControls, type CameraLimits } from './input/atlas.ts'
+import { atDrawingScale, atlasWindow, battleView, battleWindow, districtView, bindAtlas, constrainView, defeatView, fitAtlas, focusScale, homeView, inBattleReach, maxAtlasZoom, openingLimits, spellRangeView, wizardLessonView, zoomOutProgress, type AtlasBounds, type AtlasView, type CameraAction, type CameraControls, type CameraLimits } from './input/atlas.ts'
 import { battleDensity } from './rendering/atlas-tiles.ts'
 import { groundCenter } from './rendering/landscape-layout.ts'
 import { landscape, type DistrictArt } from './rendering/atlas.ts'
@@ -574,8 +574,8 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     get spellView() { return view },
     impactTerrain: () => world,
     focusSpell(reach: number) {
-      camera.jump({ x: wizard.point.x, y: wizard.point.y * projection,
-        zoom: Math.min(.2, innerWidth * .42 / reach, innerHeight * .7 / reach) })
+      const target = spellRangeView(view.zoom, wizard.point, reach, innerWidth, innerHeight)
+      if (target) camera.jump(target)
     },
     mapHint,
     get ranges() { return ranges },

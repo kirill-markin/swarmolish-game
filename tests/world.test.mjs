@@ -51,7 +51,7 @@ import { generateLevel } from '../src/generation/level.ts'
 import { applyTown, approachGround, atlasDistricts, atlasNetworks, cacheDistricts, districtDifficulty, openCountryGround, wizardGround, worldDistrict } from '../src/generation/world-settlements.ts'
 import { townCapacity } from '../src/generation/town.ts'
 import { savedCamera } from '../src/input/camera-save.ts'
-import { atDrawingScale, atlasWindow, battleView, battleWindow, constrainView, defeatView, districtView, homeView, inBattleReach, openingLimits, fitAtlas, touchGesture, wizardLessonView, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
+import { atDrawingScale, atlasWindow, battleView, battleWindow, constrainView, defeatView, districtView, homeView, inBattleReach, openingLimits, fitAtlas, spellRangeView, touchGesture, wizardLessonView, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
 import { createWizardJourney } from '../src/input/wizard-journey.ts'
 import { bindWheelGesture } from '../src/input/wheel.ts'
 import { createHorde } from '../src/simulation/horde.ts'
@@ -2869,6 +2869,16 @@ test('Home centers the wizard at icon scale just before troops appear', () => {
   assert.equal(view.y, wizard.y * projection)
   assert.ok(!atDrawingScale(view.zoom))
   assert.ok(atDrawingScale(view.zoom + .001))
+})
+
+test('legendary spells move the camera only when the casting range exceeds the screen', () => {
+  const wizard = { x: -1800, y: 765 }
+  for (const [width, height, zoom] of [[1200, 800, .3], [2000, 500, .25]]) {
+    const focus = current => spellRangeView(current, wizard, 2000, width, height)
+    assert.equal(focus(.01), undefined)
+    assert.equal(focus(zoom), undefined)
+    assert.deepEqual(focus(.4), { x: wizard.x, y: wizard.y * projection, zoom })
+  }
 })
 
 test('defeat centers before the fall and holds the last pose on black before the message', () => {

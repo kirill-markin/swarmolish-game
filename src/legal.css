@@ -10,7 +10,7 @@
   color: #ffda75;
 }
 .legal-links > button:hover { color: #fff1ce; }
-.legal-links button:focus-visible, #legal-document article:focus-visible { outline: 2px solid #ffcd55; }
+#legal-document article:focus-visible { outline: 2px solid #ffcd55; }
 #legal-document[open] {
   display: flex;
   flex-direction: column;

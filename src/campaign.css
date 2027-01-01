@@ -125,7 +125,6 @@ body:has(#pause-banner:not([hidden])) > #notification { --notice-top: calc(var(-
   .game-actions { grid-column: 2 / 4; }
 }
 #open-journal { padding: 0 14px; gap: 9px; }
-.game-actions button:focus-visible { outline: 2px solid #ffda75; outline-offset: 3px; }
 #open-journal::before, [data-demo=openJournal] #button-demo, #upgrades::before, [data-demo=upgrade] #button-demo::before {
   content: '';
   width: 1em;
@@ -140,25 +139,24 @@ body:has(#pause-banner:not([hidden])) > #notification { --notice-top: calc(var(-
   color: #fff1a7;
   paint-order: stroke fill;
   -webkit-text-stroke: 3px #391d27;
-  text-shadow: 0 2px #6d3027, 0 0 8px #ff9a19;
+  text-shadow: 0 2px #6d3027;
+  filter: drop-shadow(0 0 5px #ff931a);
 }
 #upgrades {
   min-width: 2.2em;
+  justify-content: flex-end;
   font-size: 1.2em;
   background: transparent;
   border: none;
 }
-#points { min-width: 1em; text-align: left; }
 #upgrades::before, [data-demo=upgrade] #button-demo::before {
   background-image: url('./input/upgrades.svg');
-  filter: drop-shadow(0 0 4px #ff931a);
 }
-#upgrades:is(:hover, :focus-visible) { color: white; }
-#upgrades:is(:hover, :focus-visible)::before { filter: brightness(1.25) drop-shadow(0 0 6px #ffbf30); }
+#upgrades:hover { color: white; filter: drop-shadow(0 0 6px #ffbf30); }
 @media (prefers-reduced-motion: no-preference) {
-  #upgrades:not(:hover, :focus-visible)::before { animation: point-glow 1s ease-in-out infinite alternate; }
+  #upgrades:not(:hover)::before { animation: point-rise 1s ease-in-out infinite alternate; }
 }
-@keyframes point-glow { to { translate: 0 -3px; filter: drop-shadow(0 0 8px #ffb526) brightness(1.2); } }
+@keyframes point-rise { to { translate: 0 -3px; filter: brightness(1.2); } }
 @media (max-width: 850px) {
   #open-journal { gap: 6px; padding: 0 8px; }
 }

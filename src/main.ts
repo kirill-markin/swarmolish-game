@@ -55,6 +55,9 @@ function report(reason: Error | string, retry?: () => void) {
   trackFailure(reason instanceof LoadError ? 'load' : 'runtime', reason)
   showFailure(reason, retry)
 }
+function prepareFeedback() {
+  if (import.meta.env.VITE_SWARM_FEEDBACK === 'true') void import('./feedback.ts').catch(console.warn)
+}
 function showFailure(reason: Error | string, retry?: () => void) {
   const retryable = reason instanceof LoadError
   if (retryable && !error.hidden && !failedLoad) return
@@ -64,6 +67,7 @@ function showFailure(reason: Error | string, retry?: () => void) {
   retryButton.onclick = retry ?? null
   retryButton.hidden = !retry
   error.hidden = false
+  prepareFeedback()
   if (retry) retryButton.focus()
 }
 function hideFailedLoad() {
@@ -2046,7 +2050,7 @@ function drawBattle(time: number, pose?: WizardPose) {
     if (!drawn) {
       drawn = true
       performance.mark('battle-drawn')
-      if (import.meta.env.VITE_SWARM_FEEDBACK === 'true') void import('./feedback.ts').catch(warnInAdvance)
+      prepareFeedback()
       audio.player?.sync()
       if (current.awaitingRaid && !raidReady) requestAnimationFrame(prepareRaid)
       if (campaign.hidden) requestAnimationFrame(openWorld)

@@ -28,13 +28,14 @@ function inbox(t) {
       }) }
     } },
   }
-  async function post(url, headers, body) {
+  async function submit(url, headers, body) {
     const request = new Request(url, { method: 'POST', headers, body: JSON.stringify(body) })
     const response = await archive.fetch(request, env, { waitUntil: task => tasks.push(task) })
     await Promise.all(tasks)
-    return response.status
+    return response
   }
-  return { db, env, outbox, post }
+  const post = async (url, headers, body) => (await submit(url, headers, body)).status
+  return { db, env, outbox, post, submit }
 }
 
 test('voluntary feedback stays separate from analytics and only notifies the owner with a dashboard link', async t => {
@@ -62,11 +63,38 @@ test('voluntary feedback stays separate from analytics and only notifies the own
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM feedback WHERE notified_at IS NULL').get().n, 0)
 })
 
-test('feedback blocks portal requests, malformed submissions and excess volume before notifying', async t => {
+test('itch feedback accepts screenshots without a reply address or analytics consent', async t => {
+  const { db, env, outbox, submit } = inbox(t)
+  db.exec('UPDATE analytics_control SET enabled = 0')
+  const { email, ...message } = report
+  for (const origin of ['https://html.itch.zone', 'https://html-classic.itch.zone']) {
+    const preflight = await archive.fetch(new Request(endpoint, { method: 'OPTIONS', headers: { origin } }), env)
+    assert.equal(preflight.status, 204)
+    assert.equal(preflight.headers.get('Access-Control-Allow-Origin'), origin)
+    assert.equal(preflight.headers.get('Access-Control-Allow-Methods'), 'POST')
+    assert.equal(preflight.headers.get('Access-Control-Allow-Headers'), 'Content-Type')
+    const rejected = await submit(endpoint, { ...headers, origin }, report)
+    assert.equal(rejected.status, 400)
+    assert.equal(rejected.headers.get('Access-Control-Allow-Origin'), origin)
+    const accepted = await submit(endpoint, { ...headers, origin }, message)
+    assert.equal(accepted.status, 204)
+    assert.equal(accepted.headers.get('Access-Control-Allow-Origin'), origin)
+  }
+  assert.equal(outbox.length, 2)
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM feedback WHERE email = '' AND screenshot = ?").get(report.screenshot).n, 2)
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM events').get().n, 0)
+})
+
+test('feedback blocks unapproved origins, malformed submissions and excess volume before notifying', async t => {
   const { db, env, post, outbox } = inbox(t)
   assert.equal((await archive.fetch(new Request(endpoint), env)).status, 405)
   assert.equal(await post('https://preview.workers.dev/feedback', headers, report), 403)
-  assert.equal(await post(endpoint, { ...headers, origin: 'https://html.itch.zone' }, report), 403)
+  for (const origin of ['null', 'https://html.itch.zone.example.com', 'https://itch.io']) {
+    const denied = await archive.fetch(new Request(endpoint, { method: 'OPTIONS', headers: { origin } }), env)
+    assert.equal(denied.status, 403)
+    assert.equal(denied.headers.get('Access-Control-Allow-Origin'), null)
+    assert.equal(await post(endpoint, { ...headers, origin }, report), 403)
+  }
   assert.equal(await post(endpoint, { ...headers, 'Content-Type': 'text/plain' }, report), 415)
   assert.equal(await post(endpoint, headers, { ...report, message: 'a'.repeat(415_000) }), 413)
   for (const change of [

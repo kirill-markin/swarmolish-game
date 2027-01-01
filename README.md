@@ -6,7 +6,7 @@ Swarmolish is a real-time strategy game you play with a brush. Drag across open 
 
 **[Play Swarmolish in your browser](https://swarmolish.com/)** · No download or account needed
 
-[![A wand draws a curved line of Imps while Hellhounds and Spinecasters attack South Stonefall’s gate beside the market stalls.](https://assets.swarmolish.com/v1-aaad5ad33389a0e606e356b3ee5c4a2a4d35bae6102aa2c422ae795404f9953e.png)](https://swarmolish.com/)
+[![A wand draws a curved line of Imps as three Hellhounds charge South Stonefall’s gate and the Lord of the Inferno sets houses ablaze on the right.](https://assets.swarmolish.com/v1-f1b331742d5e0b0f3ab244bacab1dd9da62ba433ecd29560b12dbaf46e29f298.png)](https://swarmolish.com/)
 
 ## Draw your first army
 

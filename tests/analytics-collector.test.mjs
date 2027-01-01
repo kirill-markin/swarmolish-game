@@ -196,6 +196,34 @@ test('session insights validate and persist alongside older performance samples'
   assert.deepEqual(stored.map(r => [r.event_type, JSON.parse(r.properties)]), [['performance_sample', sample], ...insights])
 })
 
+test('Debug signals and later gameplay persist independently of test mode alongside v5 events', async t => {
+  const { db, env } = collector(t, 60)
+  const headers = { origin: website, 'CF-Connecting-IP': '192.0.2.1' }
+  const post = batch => archive.fetch(new Request(endpoint, { method: 'POST', headers, body: JSON.stringify(batch) }), env)
+  const legacy = {
+    schema_version: 5, collection_mode: 'explicit', occurred_at: Date.now(), is_test: false,
+    player_id: crypto.randomUUID(), session_id: crypto.randomUUID(), campaign_id: crypto.randomUUID(),
+    platform: 'website', game_version: 'abc123456789', device: 'desktop', source: 'direct',
+    event_type: 'army_drawn', properties: {}, event_id: crypto.randomUUID(), event_seq: 1,
+  }
+  const session_id = crypto.randomUUID()
+  const actions = ['game_resumed', 'debug_opened', 'debug_collapsed', 'debug_expanded', 'debug_closed', 'army_drawn']
+  const batch = actions.map((event_type, i) => ({
+    ...legacy, schema_version: 6, session_id, event_id: crypto.randomUUID(), event_seq: i + 1, event_type, is_debug: i > 0,
+  }))
+  for (const invalid of [
+    { ...legacy, event_type: 'debug_opened' }, { ...legacy, is_debug: false },
+    { ...legacy, schema_version: 6 }, { ...batch[0], schema_version: 7 },
+    { ...batch[1], is_debug: 1 }, { ...batch[1], properties: { key: 'D' } },
+  ]) assert.equal((await post([legacy, invalid])).status, 400)
+  assert.equal(db.prepare('SELECT count(*) AS n FROM events').get().n, 0)
+  assert.equal((await post([legacy, ...batch])).status, 204)
+  const rows = db.prepare('SELECT event_type, is_test, is_debug FROM events ORDER BY schema_version, event_seq').all()
+  assert.deepEqual(rows.map(row => [row.event_type, row.is_test, row.is_debug]),
+    [['army_drawn', 0, 0], ...actions.map((action, i) => [action, 0, Number(i > 0)])])
+  assert.deepEqual(db.prepare('SELECT event_id FROM player_events').all().map(row => row.event_id), [legacy.event_id])
+})
+
 test('only legacy events expire while deduplication and daily quotas apply to all versions', t => {
   const db = database(t)
   assert.equal(db.prepare('SELECT daily_limit FROM analytics_control').get().daily_limit, 100000)

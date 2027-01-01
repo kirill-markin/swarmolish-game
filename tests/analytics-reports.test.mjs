@@ -8,7 +8,7 @@ function analytics(t) {
   const insert = db.prepare(`INSERT INTO events
     (event_id, occurred_at, received_at, schema_version, player_id, session_id, campaign_id,
      platform, game_version, device, source, event_type, properties, collection_mode, event_seq)
-    VALUES (?, ?, ?, 5, ?, ?, 'campaign', 'website', 'source', 'desktop', 'demo', ?, ?, 'automatic', ?)`)
+    VALUES (?, ?, ?, 6, ?, ?, 'campaign', 'website', 'source', 'desktop', 'demo', ?, ?, 'automatic', ?)`)
   const day = 86400000
   const today = Math.floor(Date.now() / day) * day
   let id = 0
@@ -190,7 +190,7 @@ test('the SQL reader only executes a single subquery', t => {
 
 test('test traffic stays queryable but never creates a first visit, cohort or report row', t => {
   const { db, visit, report } = analytics(t)
-  for (const days of [10, 9]) {
+  for (const days of [10, 9, 8]) {
     const play = visit('a', days, fresh)
     play('play_time', { activeMs: 800 })
     play('lesson_completed', { lesson: 'draw' })
@@ -198,11 +198,17 @@ test('test traffic stays queryable but never creates a first visit, cohort or re
     play('combat_totals', { counts: { 'fallen:Imp': 1 } })
     play('settlement_attempt_started', { site: 0, kind: 'Farmstead', difficulty: 1 })
     play('session_snapshot', { screen: 'battle', lesson: 'none', owned: 0, points: 0, questTracked: false })
+    if (days === 10) db.exec("UPDATE events SET schema_version = 2, event_seq = NULL, collection_mode = 'unknown', source = 'kirill_test'")
+    if (days === 9) db.exec("UPDATE events SET is_test = 1 WHERE source = 'demo'")
+    if (days === 8) {
+      play('debug_opened', {})
+      play('play_time', { activeMs: 200 })
+    }
   }
-  db.exec(`UPDATE events SET is_test = 1 WHERE occurred_at = (SELECT MAX(occurred_at) FROM events);
-    UPDATE events SET schema_version = 2, event_seq = NULL, collection_mode = 'unknown', source = 'kirill_test' WHERE is_test = 0`)
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM events').get().n, 14)
-  for (const name of ['sessions', 'gameplay', 'combat', 'health', 'attempts', 'delivery', 'retention', 'lessons', 'last-state']) {
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM events').get().n, 23)
+  assert.deepEqual(db.prepare('SELECT is_test, is_kirill_test, is_debug FROM test_sessions ORDER BY 1, 2').all()
+    .map(row => Object.values(row)), [[0, 0, 1], [0, 1, 0], [1, 0, 0]])
+  for (const name of ['sessions', 'gameplay', 'combat', 'health', 'attempts', 'delivery', 'retention', 'lessons', 'last-state', 'onboarding']) {
     assert.deepEqual(report(name), [], name)
   }
   const play = visit('a', 2, fresh)
@@ -211,6 +217,26 @@ test('test traffic stays queryable but never creates a first visit, cohort or re
   assert.equal(report('onboarding')[0].opened, 1)
   assert.deepEqual(report('lessons').map(r => r.lesson), ['erase'])
   assert.equal(report('retention').length, 1)
+})
+
+test('a late Debug marker excludes only its own session, even if the opening action was lost', t => {
+  const { db, visit, report } = analytics(t)
+  const play = visit('a', 5, fresh)
+  play('play_time', { activeMs: 100 })
+  visit('b', 5, fresh)('play_time', { activeMs: 200 })
+  db.exec("UPDATE events SET session_id = (SELECT session_id FROM events WHERE player_id = 'a') WHERE player_id = 'b'")
+  assert.equal(report('sessions')[0].opens, 2)
+  play('debug_closed', {})
+  play('game_error', { kind: 'runtime' })
+  assert.equal(report('sessions')[0].opens, 1)
+  assert.equal(db.prepare('SELECT player_id FROM player_openings').get().player_id, 'b')
+  assert.deepEqual(report('health'), [])
+
+  db.exec("UPDATE events SET is_debug = 1 WHERE player_id = 'b' AND event_type = 'play_time'")
+  assert.deepEqual(report('sessions'), [])
+  db.exec("UPDATE events SET is_test = 1, source = 'kirill_test' WHERE player_id = 'b'")
+  const flags = db.prepare("SELECT is_test, is_kirill_test, is_debug FROM test_sessions WHERE player_id = 'b'").get()
+  assert.deepEqual(Object.values(flags), [1, 1, 1])
 })
 
 test('attempts pair across reloads, count retries and keep unfinished sites separate', t => {

@@ -41,9 +41,15 @@ const v4Envelope = {
   event_seq: positive,
 }
 
-const envelope = {
+const v5Envelope = {
   ...v4Envelope,
   schema_version: (v: unknown): v is 5 => v === 5,
+}
+
+const envelope = {
+  ...v5Envelope,
+  schema_version: (v: unknown): v is 6 => v === 6,
+  is_debug: flag,
 }
 
 const legacyLessons = ['draw', 'erase', 'capture', 'upgrade', 'selectFireball', 'castFireball',
@@ -101,7 +107,7 @@ const v4Events = {
   settlement_attempt_ended: { site: integer, outcome: oneOf('victory', 'retreat') },
 }
 
-const events = {
+const v5Events = {
   ...v4Events,
   performance_sample: { ...v4Events.performance_sample, slowFrames: integer, maxFrameMs: integer },
   session_foregrounded: {},
@@ -111,6 +117,14 @@ const events = {
   lesson_timing: { lesson, focusedMs: integer, otherScreenMs: integer, idleMs: integer },
   session_snapshot: { screen, lesson: oneOf(...lessons, 'none'), owned: integer, points: integer, questTracked: flag },
   settlement_progress: { site: integer, buildingsLeft: integer, buildingsTotal: integer, defendersLeft: integer },
+}
+
+const events = {
+  ...v5Events,
+  debug_opened: {},
+  debug_closed: {},
+  debug_collapsed: {},
+  debug_expanded: {},
 }
 
 type Properties<T extends Fields> = keyof T extends never ? Record<string, never> : Values<T>
@@ -125,8 +139,18 @@ export type TrackArgs = { [K in EventName]: [K, Properties<typeof events[K]>] }[
 export type EventContext = Omit<Values<typeof envelope>, 'event_id' | 'occurred_at' | 'event_seq'>
 export type AnalyticsEvent =
   | (Values<typeof envelope> & Payload<typeof events>)
+  | (Values<typeof v5Envelope> & Payload<typeof v5Events>)
   | (Values<typeof v4Envelope> & Payload<typeof v4Events>)
   | ((Values<typeof v3Envelope> | Values<typeof legacyEnvelope>) & Payload<typeof legacyEvents>)
+
+const schemas: Record<number, { fields: Fields, catalog: Record<string, Fields> }> = {
+  1: { fields: legacyEnvelope, catalog: legacyEvents },
+  2: { fields: legacyEnvelope, catalog: legacyEvents },
+  3: { fields: v3Envelope, catalog: legacyEvents },
+  4: { fields: v4Envelope, catalog: v4Events },
+  5: { fields: v5Envelope, catalog: v5Events },
+  6: { fields: envelope, catalog: events },
+}
 
 function validFields(value: Record<string, unknown>, fields: Fields, extra: number) {
   return Object.keys(value).length === Object.keys(fields).length + extra
@@ -137,10 +161,10 @@ export function parseBatch(value: unknown): AnalyticsEvent[] {
   const now = Date.now()
   if (!Array.isArray(value) || !value.length || value.length > 20) throw new Error('Invalid batch size')
   for (const item of value) {
-    if (!object(item)) throw new Error('Invalid game event')
-    const version = item.schema_version
-    const fields = version === 5 ? envelope : version === 4 ? v4Envelope : version === 3 ? v3Envelope : legacyEnvelope
-    const catalog: Record<string, Fields> = version === 5 ? events : version === 4 ? v4Events : legacyEvents
+    if (!object(item) || !positive(item.schema_version) || !Object.hasOwn(schemas, item.schema_version)) {
+      throw new Error('Invalid game event')
+    }
+    const { fields, catalog } = schemas[item.schema_version]
     if (!validFields(item, fields, 2)
       || typeof item.occurred_at !== 'number' || item.occurred_at < now - 86_400_000 || item.occurred_at > now + 60_000
       || typeof item.event_type !== 'string' || !Object.hasOwn(catalog, item.event_type)

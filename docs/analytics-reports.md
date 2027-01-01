@@ -23,9 +23,16 @@ The default window is the last 24 hours. Supply a UTC date (`YYYY-MM-DD`) for on
 
 Give the [SQL reader](../scripts/analytics-query.ts) a dedicated [Cloudflare token with D1 Read](https://developers.cloudflare.com/api/d1/methods/query/) for the target account. Inject it as `SWARMOLISH_D1_READ_TOKEN` alongside `CLOUDFLARE_ACCOUNT_ID` in the process environment. The database defaults to the `ANALYTICS` binding in [wrangler.jsonc](../wrangler.jsonc). Set `SWARMOLISH_D1_DATABASE_ID` to target a different database.
 
-Use [`player_events` and `player_openings`](../migrations/0004_playtest_telemetry.sql) for player questions. All standard reports exclude test traffic before computing first visits or retention. They pool collection modes. Add `AND collection_mode = 'explicit'` for explicit opt-ins only. A player can appear in more than one group.
+Use [`player_events`](../migrations/0006_debug_sessions.sql) and [`player_openings`](../migrations/0004_playtest_telemetry.sql) for player questions. All standard reports exclude entire [test sessions](analytics.md#test-traffic) before computing first visits or retention. A late Debug marker can change earlier totals for the same session. Other sessions from the same browser remain eligible. Reports pool collection modes. Add `AND collection_mode = 'explicit'` for explicit opt-ins only. A player can appear in more than one group.
 
-For QA only, the raw `events` table and `openings` view include tests. Select test events with `WHERE (is_test = 1 OR source = 'kirill_test')` to include earlier tagged visits. The flag applies to events, so the same browser can also have ordinary sessions. Cloudflare traffic includes test requests.
+For QA only, `events` and `openings` include tests. Join `test_sessions` to include activity before Debug opened. Its three independent flags record persistent test mode, legacy source `kirill_test` and Debug use. Remove the `WHERE` line to count all test traffic. Cloudflare HTTP totals include test requests.
+
+```sql
+SELECT t.is_test, t.is_kirill_test, t.is_debug, COUNT(*) AS events
+FROM events AS e JOIN test_sessions AS t USING (platform, player_id, session_id)
+WHERE t.is_debug = 1
+GROUP BY t.is_test, t.is_kirill_test, t.is_debug
+```
 
 ```sh
 node --env-file="$(git rev-parse --path-format=absolute --git-common-dir)/../.env.analytics" scripts/analytics-query.ts sessions

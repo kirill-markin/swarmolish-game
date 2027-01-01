@@ -8,6 +8,7 @@ export const requestOptions = { credentials: 'omit', referrerPolicy: 'strict-ori
 export function delivery() {
   const queue: AnalyticsEvent[] = []
   let stopped = false
+  let debugMarked = false
   let timer: ReturnType<typeof setTimeout> | undefined
   let pending = 0
 
@@ -50,7 +51,14 @@ export function delivery() {
 
   return {
     add(event: AnalyticsEvent) {
-      if (stopped || queue.length >= 64) return
+      if (stopped) return
+      // Prioritize the first session marker even when the ordinary queue is full.
+      if (!debugMarked && event.schema_version === 6 && event.is_debug) {
+        debugMarked = true
+        void send([...queue.splice(0, 9), event], 1)
+        return
+      }
+      if (queue.length >= 64) return
       queue.push(event)
       schedule()
     },

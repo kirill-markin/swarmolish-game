@@ -5,6 +5,7 @@ import { fireballScatter } from '../fireball.ts'
 import type { Spell } from '../progression.ts'
 import { engagementRadius } from './engagement.ts'
 import { marchAngle } from './march.ts'
+import { jamTicks, squeeze } from './congestion.ts'
 import { inWizardRange, magicRange, wizardMaxHp } from '../wizard.ts'
 import type { WizardLife } from './wizard-passives.ts'
 import { baseDamage, canAttack, faction, soldierRadius } from '../content/battle-rules.ts'
@@ -1607,6 +1608,17 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     return false
   }
 
+  function troopPassage(x: number, y: number, end: Point, size: number): boolean {
+    return nav.clear(x, y, end, size) && !crossesBarrier(x, y, end.x, end.y, size)
+      && !obstruction(level, end.x, end.y, size) && (!guardState || (routes!.clearSites(x, y, end, size)
+        && guardState.clearGuards(end.x, end.y, size, null, undefined)
+        && !guardState.occupiedByNeighbor(neighbors, end, size)))
+  }
+
+  function guardPassage(from: Point, x: number, y: number, size: number): boolean {
+    return !magic?.blocked(x, y, size) && guardActions.clearMarch(from.x, from.y, { x, y }, size)
+  }
+
   const guardActions: GuardActions = {
     timers: conditions.timers,
     get neighbors() { return border?.rivals ?? [] },
@@ -1616,10 +1628,10 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     clearMarch: (x, y, goal, size) => nav.clear(x, y, goal, size) && barriers!.guardPath(x, y, goal, size)
       && routes!.clearSites(x, y, goal, size),
     ground,
+    clearPassage: guardPassage,
     clear: (x, y, size, self, layer) => layer === 'air'
       ? flightStep(x, y, size) && clearObjectives(x, y, size, self, 'air')
-      : !magic?.blocked(x, y, size) && nav.clear(self.x, self.y, { x, y }, size) && (!barriers || barriers.guardPath(self.x, self.y, { x, y }, size))
-        && clearObjectives(x, y, size, self),
+      : guardPassage(self, x, y, size) && guardState!.clearGuards(x, y, size, self, undefined),
     land: (x, y, size, self) => ground(x, y, size) && clearObjectives(x, y, size, self),
     troopOffset: target => tracked.get(target)!,
     gallop: (index, x, y) => specialists!.gallop(buildings.length + index, x, y),
@@ -1968,7 +1980,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       if (cleared) return
     }
     // Resolve support after damage so demolition on a deployment or repair tick wins.
-    if (alarm?.advance(tick, units, friendly ? 0 : count) === 'victory' && !friendly) settle()
+    if (alarm?.advance(tick, units, friendly ? 0 : count, guardActions, neighbors) === 'victory' && !friendly) settle()
     if (defenses && tick % repairInterval === 0) {
       repairs = defenses.repairBuildings(level, buildings, hp, repairBudget, tick)
       heals = defenses.healGuards(level, hp, guards, restoreDefender, tick)
@@ -2223,7 +2235,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       const checkPass = check && !flying && (attack.shape === 'single'
         || (attack.shape === 'arrow' && gap > range && gap < range + 2 * radius + speed))
       const side = turn || (index % 2 ? 1 : -1)
-      let lastBlocker = -1, contactSquared = 0
+      let lastBlocker = -1, contactSquared = 0, blockedAhead = false
       for (const [cos, sin] of coincidentRetreat ? coincidentRetreatTurns : turns) {
         let nx = Math.fround(x + dx * cos - dy * sin * side)
         let ny = Math.fround(y + dy * cos + dx * sin * side)
@@ -2254,6 +2266,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
           }
           // A flier can switch occupancy layers between candidate steps.
           if (!flying) {
+            if (!sin) blockedAhead = true
             lastBlocker = blocker
             contactSquared = (radius + targetSpec(blocker).body.radius) ** 2
           }
@@ -2293,8 +2306,14 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       }
       if (mixed && landing && airborne.has(i) && blockedLanding(mixed.landingSearch, previousLanding?.point, landing,
         Math.hypot(landing.x - units[i], landing.y - units[i + 1]), tick)) landings.delete(i)
-      if (units[i + 3] >= 0 && units[i + 4] === -1 && units[i] === x && units[i + 1] === y) {
-        units[i + 3] = -tick
+      if (units[i + 4] === -1 && units[i] === x && units[i + 1] === y) {
+        if (units[i + 3] >= 0) units[i + 3] = -tick
+        else if (blockedAhead && !backing && tick + units[i + 3] >= jamTicks && (index + tick) % 36 === 0) {
+          const exit = squeeze(x, y, dx, dy, radius, distance, tick + units[i + 3],
+            (nx, ny) => troopPassage(x, y, { x: nx, y: ny }, radius),
+            (nx, ny) => grid.blocker(units, nx, ny, i, radius) < 0)
+          if (exit) crossRanks(i, exit.x, exit.y, exit.x - x, exit.y - y, Math.hypot(exit.x - x, exit.y - y))
+        }
       }
     }
   }

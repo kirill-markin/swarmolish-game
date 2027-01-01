@@ -5,6 +5,7 @@ import { settlementUnit } from '../src/content/creatures.ts'
 import { materialId } from '../src/content/materials.ts'
 import { armySlot, unit, unitCatalogs } from '../src/content/units.ts'
 import { enclose, protectedGround } from '../src/fort.ts'
+import { stepMs } from '../src/world-core.ts'
 import { createBattleHorde, extendField } from '../src/simulation/battle-horde.ts'
 import * as defenses from '../src/simulation/defenses.ts'
 import { createArmyHorde, createHorde, resolveCatalogBattle } from '../src/simulation/horde.ts'
@@ -70,6 +71,37 @@ test('a guard crosses closed keep and city gates to defend an outlying hut, then
   const { count, guards: [guard] } = battle.snapshot()
   assert.equal(count, 0)
   assert.ok(protectedGround(level, guard.x, guard.y, 0))
+})
+
+test('peace returns stranded survivors to free posts and resumes patrols for either owner', () => {
+  const patrol = [center, { x: 80, y: 0 }]
+  const guards = [guard, { ...guard, x: -170 }, { ...guard, ...center, patrol }, { ...guard, x: 250 }]
+  for (const town of [undefined, { id: 8, race: 'humans', level: 32 }]) {
+    const field = { ...level, guards, town }
+    const battle = createHorde(field, 1)
+    battle.military.alert()
+    const saved = battle.save()
+    saved.tick = Math.round(120_000 / stepMs) - 2
+    const { slots, patrolEnds, active } = saved.guards
+    Object.assign(slots[0], { x: -500, hp: 7 })
+    slots[1].x = guard.x
+    slots[2].y = 280
+    patrolEnds[2] = 1
+    slots[3].hp = 0
+    active.pop()
+    const resumed = createHorde(field, 2)
+    resumed.restore(saved)
+    assert.ok(advance(resumed, 1).guards[0].x < -450)
+    const peace = advance(resumed, 1)
+    assert.equal(peace.wartime, false)
+    const [survivor, neighbor, walker, dead] = peace.guards
+    assert.equal(survivor.hp, 7)
+    assert.equal(dead.hp, 0)
+    assert.ok(Math.hypot(survivor.x - guard.x, survivor.y - guard.y) <= 15)
+    assert.ok(Math.hypot(survivor.x - neighbor.x, survivor.y - neighbor.y) >= 2 * guard.creature.body.radius)
+    assert.deepEqual([walker.x, walker.y], [80, 0])
+    assert.ok(advance(resumed, 25).guards[2].x < 80)
+  }
 })
 
 test('a siege saved with guard-relative wall IDs resumes the same gate strike', () => {

@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { citySections, insideCity } from '../src/city-wall.ts'
+import { settlementUnit } from '../src/content/creatures.ts'
 import { materialId } from '../src/content/materials.ts'
-import { unitCatalogs } from '../src/content/units.ts'
-import { createHorde } from '../src/simulation/horde.ts'
+import { unit, unitCatalogs } from '../src/content/units.ts'
+import { createBattleHorde } from '../src/simulation/battle-horde.ts'
+import * as defenses from '../src/simulation/defenses.ts'
+import { createHorde, resolveCatalogBattle } from '../src/simulation/horde.ts'
 import { stride } from '../src/world.ts'
 
 test('a stalled Imp queue advances through a fresh breach', () => {
@@ -34,9 +37,37 @@ test('a stalled Imp queue advances through a fresh breach', () => {
   }
   assert.ok(queued.size > 0)
   battle.barriers.damage(gate.index, gateHp, undefined, assert.fail)
-  for (let tick = 0; tick < 240; tick++) battle.advance()
+  let crossed = false
+  for (let tick = 0; tick < 240; tick++) {
+    battle.advance()
+    if (!crossed) crossed = battle.snapshot().data.some((v, i) => i % stride === 4 && v < -1)
+  }
+  assert.ok(crossed)
   const after = battle.snapshot()
   assert.ok(after.troopIds.some((id, k) => queued.has(id)
     && insideCity(cityWall, after.data[k * stride], after.data[k * stride + 1], 0)))
   assert.ok(after.hp[0] < hut.maxHp)
+})
+
+test('Knights and Shieldbearers can leave and return through a crowded gate before peace', () => {
+  const cityWall = { center: { x: 0, y: 0 }, profile: 3, columns: 13, rows: 13, gates: [19, 45], posts: [],
+    material: materialId.stone, maxHp: 500, gateMaxHp: 500 }
+  const guards = Array.from({ length: 36 }, (_, i) => ({
+    x: (i % 6 - 2.5) * 19, y: (Math.floor(i / 6) - 2.5) * 19,
+    creature: settlementUnit('humans', i % 4 ? unit.infantry : unit.fast),
+  }))
+  const field = { seed: 54, width: 960, height: 768, race: 'humans', number: 12, cityWall, guards,
+    buildings: [{ x: 310, y: 210, kind: 'hut', maxHp: 10000 }], towers: [] }
+  const input = resolveCatalogBattle(field, unitCatalogs.demons, [unit.worker])
+  const summons = { tick: 0, changes: new Map(), ready: {}, reserved: {}, castAt: {}, deployed: {},
+    wizard: { x: 270, y: 200 }, wizardLife: { hp: 100000, vulnerable: true, recoverAt: 0 } }
+  const battle = createBattleHorde(input, 1, defenses, summons)
+  const inside = g => insideCity(cityWall, g.x, g.y, 0)
+  for (let i = 0; i < 900; i++) battle.advance()
+  assert.ok(!battle.snapshot().guards.some(inside))
+  summons.wizard.x = 1400
+  for (let i = 0; i < 900; i++) battle.advance()
+  const frame = battle.snapshot()
+  assert.ok(frame.wartime && !frame.cityWall.open[19])
+  assert.ok(frame.guards.every(inside))
 })

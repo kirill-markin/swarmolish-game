@@ -211,7 +211,12 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     },
   }
   const perimeters: ReturnType<typeof Defenses.createPerimeter>[] = []
-  let formations = defenses?.createFormations(level, grid, point, sizeOf)
+  function troopFormations() {
+    return defenses?.createFormations(level, grid, {
+      get units() { return units }, get targets() { return targets }, get movement() { return movement },
+    }, { point, sizeOf, get clear() { return routes!.clear } })
+  }
+  let formations = troopFormations()
   const erasures: Erasure[] = []
   const summonedAt = new Map<number, number>()
   const effects: CombatEffect[] = []
@@ -378,6 +383,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     barriers ??= attach(module)
     routes ??= module.createDefenseRoutes(level, hp, barriers, nav)
     mixedApproach = routes.mixedApproach
+    formations ??= troopFormations()
     guardState = module.createGuards(level, hp, grid, clearOfEnemies, releaseTarget, garrison)
     guards = guardState.guards
   }
@@ -435,7 +441,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     level = { ...level, starter, roster, unitRanks, bonuses, spells, abilities, upgrades,
       unitSpecs: { player: next.unitSpecs.player, settlement: settlementSpecs } }
     if (formations && !switched) formations.equip(level)
-    else formations = defenses?.createFormations(level, grid, point, sizeOf)
+    else formations = troopFormations()
     sessionId = session
     selected = next.starter
     if (level.spells?.size && defenses) magic ??= spellbook(defenses)
@@ -1606,6 +1612,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     get attackerCount() { return friendly ? 0 : count },
     get wizardOffset() { return wizardOffset },
     get clearSites() { return routes!.clearSites },
+    clearMarch: (x, y, goal, size) => nav.clear(x, y, goal, size) && barriers!.guardPath(x, y, goal, size)
+      && routes!.clearSites(x, y, goal, size),
     ground,
     clear: (x, y, size, self, layer) => layer === 'air'
       ? flightStep(x, y, size) && clearObjectives(x, y, size, self, 'air')
@@ -1951,7 +1959,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       const perimeter = perimeters[k] ??= defenses!.createPerimeter(sizes[k] + radius + legacyInfantry.trigger)
       perimeter.update(grid, units, objectives[k].x, objectives[k].y)
     }
-    formations?.advance(units, targets, movement, count, tick, routes!)
+    formations?.advance(count, tick)
     for (let i = 0; i < count * stride; i += stride) {
       advanceSoldier(i)
       if (cleared) return
@@ -2159,7 +2167,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
           aim = (routes ?? nav).approach(x, y, goal, radius, legacyMelee ? undefined : band)
           if (aim === goal) aim = undefined
         }
-        if (!backing && (!aim || wall)) aim = formations?.spread(spec, units, i, aim ?? goal, routes!) ?? aim
+        if (!backing && (!aim || wall)) aim = formations?.spread(index, aim ?? goal) ?? aim
       }
       if (aim && aim !== goal) {
         tx = aim.x - x
@@ -2325,7 +2333,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     const identities = new Int32Array(storage, units.byteLength, troopIds.length)
     const rests = idlePosts.size ? new Uint8Array(storage, units.byteLength + troopIds.byteLength, count) : undefined
     data.set(units)
-    if (!cleared) formations?.march(data, targets, movement, tick)
+    if (!cleared) formations?.march(data, tick)
     for (let k = 0; k < count; k++) {
       const i = k * stride
       if (rests) {
@@ -2362,7 +2370,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       colossi: cleared ? undefined : colossi?.snapshot(),
       unitSpecs: level.unitSpecs, airborne: [...airborne], unitHeals: unitHeals.slice(),
       siteEffects: tactics?.snapshot(),
-      damage: damageEvents.slice(), deflections: deflections.slice(), effects: effects.slice(), erasures: erasures.slice(), guards: guardState?.snapshot() ?? [],
+      damage: damageEvents.slice(), deflections: deflections.slice(), effects: effects.slice(), erasures: erasures.slice(), guards: guardState?.snapshot(tick) ?? [],
       deaths: deaths.slice(0, deathLength), deathUnits: deathUnits.slice(0, deathLength / deathStride),
       deathPoses: deathPoses.slice(0, deathLength / deathStride * deathPoseStride), casualties, rosterRevision,
     }

@@ -1,8 +1,5 @@
-import type { BattleUnit } from '../content/creatures.ts'
 import type { Point } from '../world.ts'
-import { stride } from '../world-core.ts'
-import type { Squad } from './formations.ts'
-import type { createGrid } from './grid.ts'
+import type { FormationArmy, Squad } from './formations.ts'
 import type { createDefenseRoutes } from './siege.ts'
 import { combatRole, role } from './tactics.ts'
 
@@ -12,19 +9,22 @@ export const looseSpacing: Partial<Record<number, number>> = {
 
 // Keep the individual route and target. Only nudge a moving unit sideways
 // when there is space along its next leg.
-export function spreadSupport(grid: ReturnType<typeof createGrid>) {
-  return (spec: BattleUnit, units: Float32Array, i: number, aim: Point, routes: ReturnType<typeof createDefenseRoutes>) => {
+export function spreadSupport(army: FormationArmy) {
+  return (i: number, aim: Point, clear: ReturnType<typeof createDefenseRoutes>['clear']) => {
+    const spec = army.spec(i)
     const spacing = looseSpacing[combatRole(spec)]
-    if (!spacing || units[i + 3] < 0) return
-    const x = units[i], y = units[i + 1]
+    if (!spacing) return
+    const x = army.x(i), y = army.y(i)
     const dx = aim.x - x, dy = aim.y - y
     const length = Math.hypot(dx, dy)
     if (length < spec.body.radius) return
     const ux = dx / length, uy = dy / length
     let push = 0
-    for (const j of grid.within(units, x, y, spacing)) {
-      if (j === i || units[j + 5] !== spec.id) continue
-      const rx = x - units[j], ry = y - units[j + 1]
+    for (const offset of army.within(x, y, spacing)) {
+      const j = offset / army.stride
+      const other = army.spec(j)
+      if (j === i || other.id !== spec.id || other.race !== spec.race) continue
+      const rx = x - army.x(j), ry = y - army.y(j)
       const side = ry * ux - rx * uy
       push += Math.sign(side || i - j) * (spacing - Math.hypot(rx, ry))
     }
@@ -34,8 +34,8 @@ export function spreadSupport(grid: ReturnType<typeof createGrid>) {
     const next = { x: x + ux * lead - uy * slide, y: y + uy * lead + ux * slide }
     // Let the queue straighten before the first unit reaches the choke point.
     const look = Math.min(2 * spacing, length)
-    if (!routes.clear(x, y, { x: x + ux * look, y: y + uy * look }, spacing / 2)) return
-    if (routes.clear(x, y, next, spec.body.radius)) return next
+    if (!clear(x, y, { x: x + ux * look, y: y + uy * look }, spacing / 2)) return
+    if (clear(x, y, next, spec.body.radius)) return next
   }
 }
 

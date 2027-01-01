@@ -90,7 +90,7 @@ export function saveBattle(state: LiveBattle, counters: Counters) {
     timers: structuredClone(timers), flights: structuredClone(state.flights), local: local && structuredClone(local),
     magic: state.magic?.save(),
     ...(state.barriers?.sections.length && { wallBase }),
-    barriers: state.barriers?.save(), guards: state.guards?.save(), alarm: state.alarm?.save(),
+    barriers: state.barriers?.save(), guards: state.guards?.save(counters.tick), alarm: state.alarm?.save(),
     civilians: state.civilians?.save(), tactics: state.tactics?.save(), archery: state.archery?.save(), battery: state.battery?.save(),
   }
 }
@@ -194,7 +194,7 @@ export function resumeBattle(state: LiveBattle, saved: SavedHorde) {
   }
   if (saved.magic) state.magic!.restore(saved.magic)
   if (saved.barriers) state.barriers!.restore(saved.barriers)
-  if (saved.guards) state.guards!.restore(saved.guards)
+  if (saved.guards) state.guards!.restore(saved.guards, saved.tick)
   if (saved.alarm) state.alarm!.restore(saved.alarm)
   if (saved.civilians) state.civilians!.restore(saved.civilians)
   if (saved.tactics) state.tactics!.restore(saved.tactics)
@@ -216,5 +216,5 @@ export function resumeBattle(state: LiveBattle, saved: SavedHorde) {
     }
     if (formations) formations = { ...formations, groups: formations.groups.map(g => ({ ...g, target: migrate(g.target) })) }
   }
-  if (formations) state.formations?.restore(formations, state.units, count, saved.tick)
+  if (formations) state.formations?.restore(formations, count, saved.tick)
 }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { settlementUnit } from '../src/content/creatures.ts'
 import { ground } from '../src/content/ground.ts'
 import { armySlot, unit, unitCatalogs } from '../src/content/units.ts'
 import { createArmyHorde, createHorde } from '../src/simulation/horde.ts'
@@ -81,6 +82,38 @@ test('Shieldbearers from two strokes catch up and march in two ranks in a mixed 
   while (frame.tick < 290) frame = step()
   assert.ok(hut.x - frame.data[0] < 80)
   assertRanks(frame, 5, 32)
+})
+
+test('friendly and enemy garrisons keep Shieldbearer ranks across a reload while Crushers swarm', () => {
+  const arena = field(Array(64 * 32).fill(ground.grass))
+  const rival = createArmyHorde({ ...arena, guards: [{ x: -180, y: 0, creature: settlementUnit('demons', unit.worker) }] }, 1)
+  const neighbors = [{ military: rival.military, x: 330, y: 0 }]
+  for (const race of ['humans', 'demons']) for (const friendly of [true, false]) {
+    const creature = settlementUnit(race, unit.infantry)
+    const guards = [-24, -8, 8, 24].map(y => ({ x: -250, y, creature }))
+    const level = { ...arena, race, guards, town: friendly ? { id: 1, race, level: 2 } : undefined }
+    const battle = createArmyHorde(level, 1)
+    if (friendly) battle.connectNeighbors(neighbors)
+    else assert.ok(battle.spawn({ x: 150, y: 0 }))
+    battle.military.alert()
+    for (let tick = 0; tick < 49; tick++) battle.advance()
+    const saved = structuredClone(battle.save())
+    assert.equal(saved.guards.formations?.groups.length ?? 0, race === 'humans' ? 1 : 0)
+    const resumed = createArmyHorde(level, 2)
+    resumed.restore(saved)
+    if (friendly) resumed.connectNeighbors(neighbors)
+    for (let tick = 0; tick < 50; tick++) {
+      battle.advance()
+      resumed.advance()
+    }
+    const row = resumed.snapshot().guards
+    assert.deepEqual(row, battle.snapshot().guards)
+    assert.ok(row.every(g => g.x > -150))
+    const ys = row.map(g => g.y).sort((a, b) => a - b)
+    if (race === 'humans') {
+      for (let i = 1; i < ys.length; i++) assert.ok(Math.abs(ys[i] - ys[i - 1] - 32) < 2)
+    } else assert.ok(ys.at(-1) - ys[0] < 48)
+  }
 })
 
 test('Peasants keep a loose stagger as they spread out', () => {

@@ -91,7 +91,7 @@
     radial-gradient(ellipse var(--spell-glow) at var(--cx) calc(var(--cy) - .29 * var(--size)), #508bc934, transparent),
     radial-gradient(ellipse var(--spell-glow) at calc(var(--cx) + .18 * var(--size)) var(--spells-y), #f9bb2f26, transparent),
     radial-gradient(ellipse var(--army-glow) at calc(var(--cx) - .27 * var(--size)) var(--armies-y), #db365532, transparent),
-    radial-gradient(ellipse var(--army-glow) at calc(var(--cx) + .27 * var(--size)) var(--armies-y), #dfab3b27, transparent);
+    radial-gradient(ellipse var(--army-glow) at calc(var(--cx) + .27 * var(--size)) var(--armies-y), #8faed02e, transparent);
   --spell-glow: calc(.2 * var(--size)) calc(.27 * var(--size));
   --army-glow: calc(.23 * var(--size)) calc(.22 * var(--size));
   --spells-y: calc(var(--cy) - .22 * var(--size));
@@ -99,7 +99,7 @@
 }
 [data-sector=army] { --line: #edbeff; --shade: #613b87; }
 [data-sector=demons] { --line: #ff8291; --shade: #853644; }
-[data-sector=humans] { --line: #f5c779; --shade: #845338; }
+[data-sector=humans] { --line: #d4dfeb; --shade: #495c75; }
 [data-sector=destruction] { --line: #ff975c; --shade: #9f3f39; }
 [data-sector=support] { --line: #76dbfa; --shade: #225990; }
 [data-sector=kingdom] { --line: #ffe282; --shade: #836027; }

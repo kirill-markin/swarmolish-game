@@ -38,6 +38,7 @@ export type CampaignProgress = Readonly<{
   battleArena?: BattleArena
   lineDrawn: boolean
   onboardings?: SavedOnboardings
+  trackedQuest?: 'village'
   hotbar?: Bindings
   wizard?: { x: number, y: number }
   wizardHp?: number
@@ -185,12 +186,17 @@ function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
     if (flags !== undefined) {
       if (!object(flags)) invalidSave('The saved campaign has invalid onboarding settings.')
       onboardings = {}
+      if (typeof flags.village === 'boolean') onboardings.openJournal = flags.village
       for (const key of lessons) {
         if (key === 'draw' || !Object.hasOwn(flags, key)) continue
         const enabled = flags[key]
         if (typeof enabled !== 'boolean') invalidSave('The saved campaign has an invalid onboarding flag.')
         onboardings[key] = enabled
       }
+    }
+    const trackedQuest = value.trackedQuest
+    if (trackedQuest !== undefined && (trackedQuest !== 'village' || !gameModes[mode].starterVillage)) {
+      invalidSave('The saved campaign has an invalid tracked quest.')
     }
     const owned = Array.from(value.owned, settlement)
     const key = ({ col, row }: Settlement) => `${col},${row}`
@@ -242,6 +248,7 @@ function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
         runId, revision, mode, seed, layout, points, race, playerColor: playerColor as PlayerColor,
         openingMilestone: unlocked as OpeningMilestone, owned, lastVictory, battle, lineDrawn, rewards,
         ...(onboardings && { onboardings }),
+        ...(trackedQuest && { trackedQuest }),
         ...(wizard && { wizard }),
         ...(phoenixUsed !== undefined && { phoenixUsed }),
         ...(scars && { scars }),
@@ -268,6 +275,7 @@ function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
       ...(campaign.scars && { scars: campaign.scars }),
       ...(campaign.wizardHp !== undefined && { wizardHp: campaign.wizardHp }),
       ...(campaign.hotbar && { hotbar: campaign.hotbar }),
+      ...(campaign.trackedQuest && { trackedQuest: campaign.trackedQuest }),
       ...(campaign.onboardings && { onboardings: campaign.onboardings }),
       owned, lastVictory, battle, lineDrawn, ...(battleArena !== undefined && { battleArena }),
       race: race ? races[race].contentId : null,

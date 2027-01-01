@@ -41,8 +41,10 @@ const envelope = {
   event_seq: positive,
 }
 
-const lesson = oneOf('draw', 'erase', 'capture', 'upgrade', 'selectFireball', 'castFireball',
-  'pan', 'zoom', 'home', 'wizard', 'village')
+const legacyLessons = ['draw', 'erase', 'capture', 'upgrade', 'selectFireball', 'castFireball',
+  'pan', 'zoom', 'home', 'wizard', 'village'] as const
+const lesson = oneOf(...legacyLessons, 'closeUpgrades', 'openJournal', 'starQuest', 'closeJournal')
+const quest = oneOf('village')
 const settlement = {
   site: integer, kind: matches(/^(Farmstead|Village|Town|City|Castle|Stronghold|Fortress|Citadel|Metropolis|Outpost)$/),
   difficulty: integer,
@@ -54,7 +56,7 @@ const legacyEvents = {
   game_ready: { loadMs: integer },
   army_drawn: {},
   building_destroyed: {},
-  lesson_completed: { lesson },
+  lesson_completed: { lesson: oneOf(...legacyLessons) },
   settlement_captured: { ...settlement, points: integer, balance: integer },
   upgrade_purchased: { kind: oneOf('unit', 'ability', 'training', 'spell'), reward: matches(/^[A-Za-z0-9.-]{1,72}$/), cost: integer },
   spell_cast: { spell: matches(/^[a-zA-Z]{1,32}$/) },
@@ -77,7 +79,12 @@ const events = {
   campaign_reset: { reason: oneOf('settings', 'defeat') },
   lesson_started: { lesson },
   lesson_skipped: { lesson },
-  menu_opened: { menu: oneOf('settings', 'kingdom', 'upgrades', 'handbook', 'army') },
+  lesson_completed: { lesson },
+  menu_opened: { menu: oneOf('settings', 'kingdom', 'upgrades', 'handbook', 'army', 'journal') },
+  journal_tab_selected: { tab: oneOf('quests', 'bestiary') },
+  bestiary_category_selected: { category: oneOf('creatures', 'spells', 'buildings', 'settlements', 'materials', 'basics') },
+  quest_tracking_changed: { quest, starred: flag },
+  quest_completed: { quest },
   troops_erased: { count: positive },
   session_backgrounded: {},
   camera_activity: { pans: integer, zooms: integer, overviewEntries: integer },

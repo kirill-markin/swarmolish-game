@@ -161,6 +161,8 @@ const owned = new Map(progress.owned.map(coordinates => {
 let lastVictory = progress.lastVictory && restoreSite(progress.lastVictory)
 let site = progress.battle ? restoreSite(progress.battle) : lastVictory ?? kingdom.capital
 let pending = restoreOnboardings(progress)
+let trackedQuest = owned.has(westernVillageId) ? undefined : progress.trackedQuest
+let journal: ReturnType<typeof import('./journal-controls.ts').bindJournal> | undefined
 const start = openingWizard(innerWidth, innerHeight, storage?.arena?.version ?? worldVersion)
 let wizard = live?.simulation.wizard ?? (pending.wizard && pending.capture && !owned.size ? start : progress.wizard ?? start)
 let wizardHp = live?.simulation.wizardLife?.hp ?? progress.wizardHp ?? wizardMaxHp
@@ -238,7 +240,7 @@ const gear = document.querySelector<HTMLButtonElement>('#gear')!
 let map: WorldMap | undefined
 let field: ReturnType<WorldMap['createBattlefield']> | undefined
 const mapScreen = lazy(text.mapResource, async () => {
-  const { bindCampaign, battleAutosave, switchDebugFaction } = await import('./campaign.ts')
+  const { bindCampaign, battleAutosave, switchDebugFaction, bindJournal } = await import('./campaign.ts')
   map = bindCampaign(kingdom.capital, layout, owned, progress.playerColor, () => level, moveCamera, () => stop(), report, completeLesson, send, stats, syncBattlePause, togglePause,
     { start, pose: wizardPose, order() {
       resumeForCommand()
@@ -266,6 +268,13 @@ const mapScreen = lazy(text.mapResource, async () => {
     })
     if (current) autosave.observe(current)
   }
+  journal = bindJournal(journalDialog, map, gameModes[progress.mode].starterVillage,
+    () => army, () => owned.has(westernVillageId), () => {
+      syncBattlePause()
+      return simulation.drain()
+    }, resumeView, completeLesson, changeStar, report)
+  journal.showQuest(trackedQuest)
+  journal.showStep(controls.step, pending.wizard)
   map.setControls(controls)
   guideHome()
   refreshDebug = setupDebug(map, switchDebugFaction)
@@ -372,7 +381,7 @@ let gameMenu: ReturnType<typeof bindGameMenu> | undefined
 const menuScreen = lazy(text.gameResource, async () => {
   const { bindGameMenu } = await import('./game-menu.ts')
   return gameMenu = bindGameMenu(menuBody, confirmation, audio, eraseProgress,
-    () => ({ pending, fireballOwned: army?.spells.has('fireball') ?? false, villageOwned: owned.has(westernVillageId) }),
+    () => ({ pending, fireballOwned: army?.spells.has('fireball') ?? false, questUnavailable: !!trackedQuest || owned.has(westernVillageId) }),
     gameModes[progress.mode].onboarding ? setLesson : undefined, storage && {
       storage, stats,
       async hold() {
@@ -394,13 +403,13 @@ const menuScreen = lazy(text.gameResource, async () => {
       },
     })
 })
+const journalDialog = document.querySelector<HTMLDialogElement>('#journal')!
 const training = document.querySelector<HTMLDialogElement>('#training')!
 const picker = document.querySelector<HTMLDialogElement>('#army-picker')!
 const handbook = document.querySelector<HTMLDialogElement>('#handbook')!
 const handbookStatus = document.querySelector<HTMLElement>('#handbook-status')!
 const handbookEntry = document.querySelector<HTMLElement>('#handbook-entry')!
 const hint = document.querySelector<HTMLElement>('#hint')!
-const zoomProgress = document.querySelector<HTMLProgressElement>('#zoom-progress')!
 document.querySelector('#demo')!.insertAdjacentHTML('beforeend', recallSkills.eraser.icon)
 const action = document.querySelector<HTMLElement>('#action')!
 const objective = document.querySelector('#objective')!
@@ -563,7 +572,7 @@ function finishStep(key: Lesson) {
   if (pending[key]) track('lesson_completed', { lesson: key })
   pending = { ...pending, [key]: false }
   refreshDebug?.()
-  if (controls.step !== key || transition) return updateOnboarding()
+  if (controls.step !== key || transition || journalDialog.open || training.open) return updateOnboarding()
   const { attack } = lessonControls()
   if (controls.attack !== attack) {
     stop()
@@ -577,6 +586,7 @@ function finishStep(key: Lesson) {
 function clearLessonGuides() {
   hotbar.guide(undefined)
   upgrades.removeAttribute('data-guide')
+  journal?.showStep(undefined, controls.step === 'wizard' || pending.wizard)
 }
 
 function advanceLesson(time: number) {
@@ -615,6 +625,7 @@ function updateOnboarding() {
   const next = lessonControls()
   if (controls.attack !== next.attack) stop()
   applyControls(next)
+  journal?.showStep(controls.step, pending.wizard)
   upgrades.disabled = !controls.upgrade
   if (upgrades.disabled && training.open) training.close()
   guideHome()
@@ -772,7 +783,8 @@ function away() {
 
 function gamePaused() {
   return !sessionId || wizardHp === 0 || away()
-    || welcoming || phoneNotice.open || kingdomDialog.open || menu.open || confirmation.open || training.open || handbook.open
+    || welcoming || phoneNotice.open || kingdomDialog.open || menu.open || confirmation.open
+    || training.open || journalDialog.open || handbook.open
 }
 
 function worldPaused() {
@@ -806,7 +818,7 @@ function pauseBattle(request: number | undefined, troop?: number, district?: num
   if (!workerPaused) {
     workerPaused = true
     if (current) metrics?.playing(false, away() ? 'background' : !wizardHp ? 'defeat' : welcoming ? 'welcome'
-      : menu.open || training.open || picker.open || handbook.open || kingdomDialog.open || openingUpgrades ? 'menu'
+      : menu.open || training.open || journalDialog.open || picker.open || handbook.open || kingdomDialog.open || openingUpgrades ? 'menu'
       : resumeRequired ? 'manual' : !playing ? 'overview' : changing ? 'transition' : 'other')
     field?.cancel()
     stop()
@@ -1013,7 +1025,7 @@ const background = lazy(text.backgroundResource, async () => {
       }
     },
     laterArt: () => loadSheet('demons'),
-    extras: [async calm => audio.player?.prepare(calm), menuScreen],
+    extras: [async calm => audio.player?.prepare(calm), menuScreen, () => journal!.prepare()],
   }, warnInAdvance)
 })
 
@@ -1115,10 +1127,10 @@ function showLesson() {
   metrics?.showLesson(step)
   hotbar.guide(transition ? undefined : guideBack ? army.roster[0]
     : step === 'erase' && selected !== 'eraser' ? 'eraser' : tip.demo === 'selectFireball' ? 'fireball' : undefined)
-  const needsUpgrade = step === 'upgrade'
-  upgrades.toggleAttribute('data-guide', !transition && needsUpgrade && upgradePoints > 0)
+  const needsUpgrade = step === 'upgrade' && upgradePoints > 0 || step === 'closeUpgrades'
+  upgrades.toggleAttribute('data-guide', !transition && needsUpgrade)
   hint.dataset.demo = tip.demo ?? step
-  if (step === 'zoom') zoomProgress.value = map?.zoomProgress ?? 0
+  if (step === 'zoom') map?.showZoomProgress()
   action.textContent = tip.action
   objective.textContent = tip.detail
   if (tip.progress) {
@@ -1276,7 +1288,7 @@ function saveProgress(battle: Location | null, snapshot?: LiveBattle) {
   const arena = checkpoint?.recorded ?? checkpoint?.arena
   const saved = storage.save({
     mode: progress.mode, seed: kingdom.seed, layout, wizard, wizardHp, phoenixUsed, points: upgradePoints, rewards, race,
-    playerColor: progress.playerColor, openingMilestone, hotbar: hotbar.bindings, ...saveOnboardings(pending),
+    playerColor: progress.playerColor, openingMilestone, trackedQuest, hotbar: hotbar.bindings, ...saveOnboardings(pending),
     owned: Array.from(owned.values(), coordinates), lastVictory: lastVictory && coordinates(lastVictory),
     battle: battle && coordinates(battle), scars,
   }, arena, snapshot).then(() => {
@@ -1324,7 +1336,7 @@ function moveCamera(near: Location | undefined, active: boolean, sites: Location
     resizePending = true
     return
   }
-  if (controls.step === 'zoom' && !transition) zoomProgress.value = map!.zoomProgress
+  if (controls.step === 'zoom' && !transition) map!.showZoomProgress()
   if (field && active && !changing && !queuedStroke && (field.connected || !controls.confined && controls.attack)) {
     field.move(controls.attack ? sites : [], sessionId, army)
     if (!battleUi) void laterBattleUi().then(ui => { battleUi = ui }, warnInAdvance)
@@ -1401,9 +1413,9 @@ async function train() {
   try {
     openingUpgrades = true
     await pauseForArmy()
-    if (!wizardHp || faction !== race || !controls.upgrade || kingdomDialog.open || menu.open || training.open || picker.open || handbook.open) return
+    if (!wizardHp || faction !== race || !controls.upgrade || kingdomDialog.open || menu.open || training.open || journalDialog.open || picker.open || handbook.open) return
     training.classList.toggle('teaching', pending.upgrade && upgradePoints > 0 && !army.spells.has('fireball'))
-    showTree(race, rewards, upgradePoints, openingMilestone, portraits, starter, notices.add, applyUpgrades)
+    showTree(race, rewards, upgradePoints, openingMilestone, portraits, starter, notices.add, applyUpgrades, () => controls.step === 'closeUpgrades')
   } finally {
     openingUpgrades = false
     finishArmyChange()
@@ -1422,7 +1434,15 @@ function claim(site: Location) {
   track('settlement_captured', { site: site.id, kind: site.kind, difficulty: site.difficulty, points, balance: upgradePoints })
   eraserReady = false
   finishStep('capture')
-  if (site.id === westernVillageId && pending.village) finishStep('village')
+  if (site.id === westernVillageId && gameModes[progress.mode].starterVillage) {
+    track('quest_completed', { quest: 'village' })
+    trackedQuest = undefined
+    journal?.showQuest(undefined)
+    if (pending.starQuest) {
+      pending = { ...pending, starQuest: false, closeJournal: pending.closeJournal && pending.openJournal }
+      updateOnboarding()
+    }
+  }
   if (recruit) {
     rewards = [...rewards, recruit]
     if (openingMilestone === openingMilestones.factionLocked) openingMilestone = openingMilestones.expeditionAvailable
@@ -1491,6 +1511,16 @@ async function castLegendary(spell: import('./content/spells.ts').Spell, target:
   audio.player?.move()
 }
 
+function changeStar(next: typeof trackedQuest) {
+  const quest = next ?? trackedQuest
+  if (!quest || trackedQuest === next) return
+  trackedQuest = next
+  journal!.showQuest(next)
+  track('quest_tracking_changed', { quest, starred: !!next })
+  if (next && pending.starQuest) finishStep('starQuest')
+  saveProgress(checkpointSite)
+}
+
 function openMenu() {
   menuStatus.textContent = gameMenu ? '' : text.loadingMenu
   if (!menu.open) {
@@ -1522,7 +1552,11 @@ function resumeView() {
   syncBattlePause()
   if (!worldPaused() && !picker.open) map?.refresh()
 }
-kingdomDialog.onclose = menu.onclose = confirmation.onclose = training.onclose = picker.onclose = resumeView
+kingdomDialog.onclose = menu.onclose = confirmation.onclose = picker.onclose = resumeView
+training.onclose = () => {
+  if (!training.open) completeLesson('closeUpgrades')
+  resumeView()
+}
 
 function isPhone(userAgent: string): boolean {
   return !/iPad|Tablet/i.test(userAgent) && /iPhone|iPod|Android.*\bMobile\b/i.test(userAgent)
@@ -1535,9 +1569,9 @@ if (storage?.firstVisit && isPhone(navigator.userAgent)) {
 const actions = gear.parentElement!
 const advanced = document.querySelector<HTMLDialogElement>('#advanced')!
 function placeOverlays() {
-  const panel = [handbook, picker, training].find(dialog => dialog.open)
+  const panel = [handbook, picker, training, journalDialog].find(dialog => dialog.open)
   const host = panel ?? actions
-  if (panel === training) gear.remove()
+  if (panel === training || panel === journalDialog) gear.remove()
   else if (gear.parentElement !== host) host.append(gear)
   const top = [confirmation, advanced, menu, kingdomDialog].find(dialog => dialog.open) ?? panel ?? document.body
   if (notification.parentElement !== top) top.append(notification)
@@ -1557,9 +1591,12 @@ function control(command: ControlCommand) {
   if (command === 'pause') return togglePause()
   if (command === 'menu') return openMenu()
   if (confirmation.open || handbook.open || menu.open) return
+  if (command === 'journal' && journalDialog.open) return journalDialog.close()
   if (command === 'army' && picker.open) return picker.close()
   if (worldPaused()) return
-  if (command === 'army') {
+  if (command === 'journal') {
+    if (!picker.open) journal?.open()
+  } else if (command === 'army') {
     if (!playing) return
     hotbar.openPicker()
     syncBattlePause()

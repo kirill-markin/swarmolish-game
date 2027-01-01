@@ -58,6 +58,7 @@ training.addEventListener('close', () => {
   if (training.open) return
   tree.replaceChildren()
   selection.replaceChildren()
+  close.removeAttribute('data-guide')
   buy.removeAttribute('data-guide')
   buy.onclick = null
 })
@@ -123,6 +124,7 @@ export function showTree(
   portraits: Record<Race, Portraits>, starter: ImageBitmap,
   notify: (message: string, dialog: HTMLDialogElement) => void,
   savePurchase: (purchased: Rewards, balance: number, milestone: OpeningMilestone) => void,
+  guideClose: () => boolean,
 ) {
   tree.replaceChildren(seal(race, starter))
   rimLabels()
@@ -295,7 +297,7 @@ export function showTree(
         const id = reward.kind === 'unit' ? 'unit-' + armyUnitFor(race, reward.troop).contentId : reward.id
         track('upgrade_purchased', { kind: reward.kind, reward: id, cost })
       }
-      if (teaching) return training.close()
+      if (teaching && !guideClose()) return training.close()
       openingMilestone = army.openingMilestone
       purchased = army.draft
       unspent = army.remaining
@@ -303,7 +305,8 @@ export function showTree(
       render()
       close.focus({ preventScroll: true })
     }
-    prompt.textContent = teaching ? text.buyFireball : army.complete ? text.mastered
+    close.toggleAttribute('data-guide', guideClose())
+    prompt.textContent = guideClose() ? text.close : teaching ? text.buyFireball : army.complete ? text.mastered
       : cost ? text.confirm : text.selectUpgrade
   }
   render()

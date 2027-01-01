@@ -39,7 +39,7 @@ const menuMarkup = `
 export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogElement,
   audio: ReturnType<typeof startAudio>,
   eraseProgress: (() => Promise<void>) | undefined,
-  onboarding: () => { pending: Onboardings, villageOwned: boolean, fireballOwned: boolean },
+  onboarding: () => { pending: Onboardings, questUnavailable: boolean, fireballOwned: boolean },
   setLesson: ((lesson: Lesson, enabled: boolean) => void) | undefined, files: SaveAccess | undefined) {
   const template = document.createElement('template')
   template.innerHTML = menuMarkup
@@ -109,10 +109,10 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
   const openAdvanced = body.querySelector<HTMLButtonElement>('#open-advanced')!
   openAdvanced.hidden = !setLesson
   openAdvanced.onclick = () => {
-    const { pending, villageOwned, fireballOwned } = onboarding()
+    const { pending, questUnavailable, fireballOwned } = onboarding()
     for (const { key, input } of settings) {
       input.checked = pending[key]
-      input.disabled = key === 'village' && villageOwned || key === 'upgrade' && fireballOwned
+      input.disabled = key === 'starQuest' && questUnavailable || key === 'upgrade' && fireballOwned
     }
     advanced.showModal()
   }

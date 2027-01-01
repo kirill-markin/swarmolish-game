@@ -24,14 +24,32 @@
 body:has(#campaign:not([hidden])) header {
   z-index: 3;
   inset: var(--map-edge) var(--map-edge) auto;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: flex-start;
   gap: 10px;
   font-size: clamp(20px, 2vw, 28px);
   line-height: 1;
 }
 body:has(#campaign:not([hidden])) header > h1 { display: none; }
-body:has(#campaign:not([hidden])) header :is(.kingdom, #upgrades) { display: flex; }
-body:has(#campaign:not([hidden])) .game-actions { margin-left: auto; }
+body:has(#campaign:not([hidden])) header :is(.kingdom, #open-journal, #upgrades) { display: flex; }
+.game-actions { grid-column: 3; gap: 10px; white-space: nowrap; }
+#journal {
+  width: min(940px, 100vw - 24px);
+  height: min(620px, 100dvh - 24px);
+  max-height: none;
+}
+#tracked-quest {
+  position: absolute;
+  top: calc(100% + 14px);
+  left: 0;
+  max-width: min(16em, 100% - 88px);
+  color: #fff3ce;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 3px #201d2b;
+  text-shadow: 0 2px #201d2b, 0 3px 4px #151725;
+  opacity: .88;
+}
 body:has(#campaign:not([hidden])) #save-status {
   top: auto;
   bottom: calc(var(--bar-bottom) + var(--rows) + 54px);
@@ -54,12 +72,6 @@ body {
 }
 #pause-game svg { width: 64%; filter: drop-shadow(0 2px #181925); }
 #pause-banner {
-  position: fixed;
-  z-index: 3;
-  pointer-events: none;
-  top: var(--map-edge);
-  left: 50%;
-  translate: -50% 0;
   height: var(--gear-size);
   padding: 0 20px;
   color: #ffcd55;
@@ -81,20 +93,34 @@ body:has(#pause-banner:not([hidden])) > #notification { --notice-top: calc(var(-
   body { --pause-right: min(var(--home-bottom), 50vw - 2.5 * var(--slot) - 3 * var(--slot-gap) - var(--map-button)); }
   #pause-game { bottom: var(--bar-bottom); }
 }
-@media (max-width: 500px) {
+@media (max-width: 540px) {
   #pause-banner {
-    left: clamp(102px, 100vw - 240px, 50%);
     padding-inline: 6px;
     font-size: 22px;
   }
+  #open-journal { width: var(--gear-size); }
+  #open-journal span { display: none; }
+}
+@media (max-width: 420px) {
+  #pause-banner { position: absolute; right: 0; top: calc(100% + 12px); }
+  .game-actions { grid-column: 2 / 4; }
 }
 @media (max-width: 460px) {
   body:has(#pause-game:not([hidden])) #saving { bottom: calc(var(--bar-bottom) + var(--rows) + 48px); }
 }
 .kingdom { gap: 12px; padding: 0 16px; margin-right: auto; }
 .kingdom svg { width: 1.4em; }
-#upgrades { padding: 0 14px; gap: 9px; }
-#upgrades svg { width: 1em; }
+#open-journal, #upgrades { padding: 0 14px; gap: 9px; }
+.game-actions button:focus-visible { outline: 2px solid #ffda75; outline-offset: 3px; }
+#open-journal::before, #upgrades::before, #button-demo {
+  content: '';
+  width: 1em;
+  height: 1em;
+  flex: none;
+  background: center / contain no-repeat;
+}
+#open-journal::before, [data-demo=openJournal] #button-demo { background-image: url('./input/journal.svg'); }
+#upgrades::before, [data-demo=upgrade] #button-demo { background-image: url('./input/upgrades.svg'); }
 #points {
   min-width: 1.1em;
   border-radius: 3px;
@@ -104,18 +130,28 @@ body:has(#pause-banner:not([hidden])) > #notification { --notice-top: calc(var(-
 }
 @media (max-width: 850px) {
   .kingdom { gap: 6px; padding: 0 9px; }
-  #upgrades { gap: 6px; padding: 0 8px; }
+  #open-journal, #upgrades { gap: 6px; padding: 0 8px; }
+}
+@media (max-width: 360px) {
+  #upgrades { padding-inline: 4px; }
 }
 
-@media (max-width: 700px) {
+@media (max-width: 1250px) {
   body:has(#campaign:not([hidden])) > #notification {
     --notice-top: calc(var(--map-edge) + var(--gear-size) + 26px);
   }
 }
+@media (min-width: 1251px) {
+  body > #notification { max-width: min(460px, 100vw - 1000px); }
+}
+@media (max-width: 950px) {
+  body:has(#tracked-quest:not([hidden])) > #notification { --notice-top: calc(var(--map-edge) + var(--gear-size) + 80px); }
+}
 body:has(#campaign:not([hidden], .drawing)) :is(#brushes, #game) { display: none; }
+body:has(:is(#journal, #training)[open]) #hint { visibility: hidden; }
 body:has(#campaign:not([hidden])) #hint { max-width: calc(100vw - 140px); }
 body:has(#campaign:not([hidden], .drawing)) #hint { bottom: 86px; }
-:is(#home, #closer, #farther, #upgrades):disabled {
+:is(#home, #closer, #farther, #open-journal, #upgrades):disabled {
   opacity: .48;
   cursor: default;
 }
@@ -134,12 +170,11 @@ body:has(#campaign:not([hidden], .drawing)) #hint { bottom: 86px; }
   }
 }
 
-body:has(#campaign.drawing) header .game-actions { margin-left: 0; }
 body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
 
 @media (max-width: 700px), (max-height: 480px) {
   header .kingdom { width: var(--gear-size); flex: none; }
-  .kingdom span, #upgrades svg { display: none; }
+  .kingdom span, #upgrades::before { display: none; }
 }
 
 @media (pointer: coarse) {
@@ -361,7 +396,7 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
   border: 1px solid #fff4ad;
 }
 .reachable strong { background: #75383a; }
-.reachable::before {
+.reachable:not([aria-describedby=tracked-quest])::before {
   content: '';
   position: absolute;
   bottom: calc(12px + var(--icon-size));
@@ -383,6 +418,21 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
 .overview .location strong { min-width: 15px; }
 .regional #settlements .location { will-change: transform; }
 .regional .location > span, .regional .location::before { display: none; }
+#quest-marker {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -100%;
+  z-index: 2;
+  width: 26px;
+  height: 34px;
+  pointer-events: none;
+  fill: #ffcd55;
+  stroke: #302734;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px #21162b);
+}
 #atlas.dragging, #atlas.dragging .location { cursor: grabbing; }
 #campaign > :is(.panel, .map-tools) { position: absolute; }
 #scout {
@@ -713,9 +763,9 @@ body:has(:is(#wizard-fall, #defeat)[open]) :is(#wizard-range, #wizard-target) { 
 }
 .drawing #wizard:enabled svg { top: -46px; }
 
-:is([data-demo=upgrade], [data-demo=selectFireball], [data-demo=castFireball]) #demo { width: 2em; }
-[data-demo=upgrade] #buy-demo { display: block; width: 1.3em; }
-:is([data-demo=upgrade], [data-demo=selectFireball], [data-demo=castFireball]) #demo img {
+:is([data-demo=upgrade], [data-demo=openJournal], [data-demo=selectFireball], [data-demo=castFireball]) #demo { width: 2em; }
+:is([data-demo=upgrade], [data-demo=openJournal]) #button-demo { display: block; width: 1.3em; height: 1.3em; }
+:is([data-demo=upgrade], [data-demo=openJournal], [data-demo=selectFireball], [data-demo=castFireball]) #demo img {
   display: block;
   position: absolute;
   z-index: 1;
@@ -740,8 +790,8 @@ body:has(:is(#wizard-fall, #defeat)[open]) :is(#wizard-range, #wizard-target) { 
 }
 [data-demo=zoom] #zoom-progress { display: block; }
 @media (prefers-reduced-motion: no-preference) {
-  :is([data-demo=upgrade], [data-demo=selectFireball], [data-demo=castFireball]) #demo img { animation: tap 1.8s infinite; }
-  #buy-demo, #fireball-demo, [data-demo=castFireball] #demo::before { animation: stamp 1.8s .45s infinite; }
+  :is([data-demo=upgrade], [data-demo=openJournal], [data-demo=selectFireball], [data-demo=castFireball]) #demo img { animation: tap 1.8s infinite; }
+  #button-demo, #fireball-demo, [data-demo=castFireball] #demo::before { animation: stamp 1.8s .45s infinite; }
 }
 @keyframes tap { 0%, 80%, 100% { translate: .4em .2em; } 30%, 43% { translate: -.2em -.16em; } }
 :is([data-demo=zoom], [data-demo=closer]) #zoom-controls {

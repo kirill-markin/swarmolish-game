@@ -37,16 +37,6 @@
       <button class="kingdom panel" aria-label="{{kingdom}}" aria-haspopup="dialog" aria-controls="kingdom"></button>
       <div class="game-actions">
         <button id="upgrades" class="panel" aria-haspopup="dialog" aria-controls="training">
-          <svg viewBox="0 0 20 20" aria-hidden="true">
-            <g id="upgrade-icon">
-              <path fill="#ac6237" d="M9 4h2v4h7v7h-3v-4h-4v5H9v-5H5v4H2V8h7z"/>
-              <path fill="#ffe698" d="M9 5h1v3h7v1H4v4H3V8h6z"/>
-              <path fill="#e18c36" d="M10 0l5 4-5 5-5-5zM0 12h7v7H0zm13 0h7v7h-7z"/>
-              <path fill="#ffe698" d="M10 0l3 3-3 3-3-3zM0 12h6v2H2v3H0zm13 0h6v2h-4v3h-2z"/>
-              <path fill="#147a80" d="M10 11l4 5-4 4-4-4z"/>
-              <path fill="#80ffdb" d="M10 12l2 3-2 2-2-2z"/>
-            </g>
-          </svg>
           {{upgrades}} <span id="points"></span>
         </button>
         <button id="gear" class="panel" data-tooltip="{{menu}}" aria-keyshortcuts="Escape" aria-label="{{menu}}" aria-haspopup="dialog" aria-controls="menu">
@@ -137,6 +127,9 @@
       <p id="army-status" role="status"></p>
       <div id="army-list"></div>
     </dialog>
+    <dialog id="journal" class="panel" aria-labelledby="journal-title" closedby="any">
+      <div id="journal-body"></div>
+    </dialog>
     <dialog id="handbook" aria-labelledby="handbook-title" closedby="closerequest">
       <div class="menu-heading">
         <h2 id="handbook-title">{{handbook}}</h2>
@@ -160,27 +153,14 @@
           <path fill="#d99c57" d="M2 1h2v16h3v2H0v-2h2z"/>
           <path fill="currentColor" d="M4 2h10v2h-2v2h-2v2h2v2h2v1H4z"/>
         </svg>
-        <div id="zoom-controls" aria-hidden="true">
-          <span id="zoom-key"></span>
-          <svg viewBox="0 0 24 16" fill="#ffcd55">
-            <path fill="currentColor" d="M3 0h6v1h2v2h1v10h-1v2H9v1H3v-1H1v-2H0V3h1V1h2z"/>
-            <path fill="#211b2b" d="M4 0h4v7h4v1H0V7h4z"/>
-            <path d="M5 1h2v5H5z"/>
-            <path id="wheel-arrow" d="M18 2h2v7h4l-5 5-5-5h4z"/>
-          </svg>
-        </div>
-        <div id="move-keys" aria-hidden="true"><span>W</span><span>A</span><span>S</span><span>D</span></div>
-        <div id="fingers"></div>
-        <svg id="buy-demo" aria-hidden="true" viewBox="0 0 20 20"><use href="#upgrade-icon"/></svg>
         <div id="fireball-demo" aria-hidden="true"></div>
-        <progress id="zoom-progress" aria-label="{{zoomOut}}" value="0"></progress>
       </div>
     </div>
     <section id="campaign" aria-label="{{map}}" hidden></section>
     <script>
       document.addEventListener('contextmenu', event => event.preventDefault(), true)
       document.addEventListener('keydown', event => {
-        if (event.ctrlKey || event.metaKey || event.altKey || event.target.closest?.('.notice, #error, #save-status, #training')) return
+        if (event.ctrlKey || event.metaKey || event.altKey || event.target.closest?.('.notice, #error, #save-status, #training, #journal')) return
         if (event.key === 'Tab' && !document.querySelector('#error:not([hidden]), #reload-campaign:not([hidden])')) event.preventDefault()
         if (event.target instanceof HTMLButtonElement && (event.key === 'Enter' || event.key === ' ')) event.preventDefault()
       })

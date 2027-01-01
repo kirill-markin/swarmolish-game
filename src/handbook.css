@@ -1,4 +1,4 @@
-#handbook-entry h3 {
+.handbook-card h3 {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -8,21 +8,21 @@
   font-weight: normal;
   line-height: 1;
 }
-#handbook-entry svg { width: 1em; flex: none; }
-#handbook-entry .unit-figure {
+.handbook-card svg { width: 1em; flex: none; }
+.handbook-card .unit-figure {
   flex: 0 0 112px;
   height: 112px;
   image-rendering: pixelated;
   background-repeat: no-repeat;
 }
-#handbook-entry p { margin: 10px 0 14px; }
-#handbook-entry dl { margin: 0; }
-#handbook-entry dl div {
+.handbook-card p { margin: 10px 0 14px; }
+.handbook-card dl { margin: 0; }
+.handbook-card dl div {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   gap: 10px;
   padding: 6px 0;
   border-top: 1px solid #624449;
 }
-#handbook-entry dt { color: #e7bd82; }
-#handbook-entry dd { margin: 0; }
+.handbook-card dt { color: #e7bd82; }
+.handbook-card dd { margin: 0; }

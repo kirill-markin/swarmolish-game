@@ -3,7 +3,7 @@ import { buildingName, raceName, spellText, unitName } from './locale/en/content
 import { citySections, outside, outwork } from './city-wall.ts'
 import { deployed } from './battle-counts.ts'
 import { unitJob } from './content/unit-jobs.ts'
-import { reserveTrainingTicks } from './content/buildings.ts'
+import { reserveTrainingTicks, type Garrison } from './content/buildings.ts'
 import { materialFor } from './content/materials.ts'
 import type { BattleUnit } from './content/creatures.ts'
 import { bodyClass } from './content/matchups.ts'
@@ -33,7 +33,7 @@ type HandbookContext = Readonly<{
   army: ReturnType<typeof armyFor>
   snapshot: GameSnapshot
 }>
-type Card = Readonly<{
+export type Card = Readonly<{
   name: string
   category: string
   description: string
@@ -162,6 +162,17 @@ function spellCard(spell: Spell, { army, snapshot }: HandbookContext): Card {
   return { name, category: text.spell, description: effect, icon: emblem(spell), rows }
 }
 
+export function siteDescription(spec: ReturnType<typeof siteSpec>, garrison: Garrison | undefined): string {
+  const support = 'support' in spec ? spec.support : undefined
+  const job = 'bombard' in spec && spec.bombard ? text.battery
+    : support?.kind === 'heal' ? text.healingSite
+    : support?.kind === 'repair' ? text.repair
+    : spec.recruit ? text.reserve
+    : garrison && !spec.tactic ? text.volley
+    : spec.tactic ? '' : text.civilian
+  return [job, spec.tactic && text.tacticJobs[spec.tactic]].filter(Boolean).join(' ')
+}
+
 function siteCard(index: number, { level, snapshot, army }: HandbookContext): Card {
   const towerIndex = index - level.buildings.length
   const tower = level.towers[towerIndex]
@@ -171,13 +182,7 @@ function siteCard(index: number, { level, snapshot, army }: HandbookContext): Ca
   const support = 'support' in spec ? spec.support : undefined
   const battery = 'bombard' in spec ? spec.bombard : undefined
   const garrison = site.buildingId !== undefined && !('garrison' in site) ? spec.garrison : site.garrison
-  const job = battery ? text.battery
-    : support?.kind === 'heal' ? text.healingSite
-    : support?.kind === 'repair' ? text.repair
-    : spec.recruit ? text.reserve
-    : garrison && !spec.tactic ? text.volley
-    : spec.tactic ? '' : text.civilian
-  const description = [job, spec.tactic && text.tacticJobs[spec.tactic]].filter(Boolean).join(' ')
+  const description = siteDescription(spec, garrison)
   const rows: Row[] = [
     [text.hp, text.durability(snapshot.hp[index], site.maxHp)],
     [text.material, text.materialNames[material.art]],
@@ -318,5 +323,6 @@ export function renderCard(container: HTMLElement, card: Card): void {
     row.append(term, definition)
     details.append(row)
   }
+  container.classList.add('handbook-card')
   container.replaceChildren(category, title, description, details)
 }

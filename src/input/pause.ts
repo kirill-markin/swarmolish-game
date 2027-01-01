@@ -7,7 +7,8 @@ export function bindPause(toggle: () => void) {
         <path d="M3 2h4v12H3zm6 0h4v12H9z"/>
         <path d="M4 2h2v1h2v1h2v2h2v1h2v2h-2v1h-2v2H8v1H6v1H4z"/>
       </svg>
-    </button>
+    </button>`)
+  document.querySelector('.game-actions')!.insertAdjacentHTML('beforebegin', `
     <div id="pause-banner" class="panel" role="status" hidden>${pausedBanner}</div>`)
   const button = document.querySelector<HTMLButtonElement>('#pause-game')!
   const banner = document.querySelector<HTMLElement>('#pause-banner')!

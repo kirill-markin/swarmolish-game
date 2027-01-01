@@ -119,6 +119,25 @@ test('reports distinguish imports and first visits and sum incremental time, com
   assert.equal(error.error_kind, 'load')
 })
 
+test('Journal milestones count fresh visits once and distinguish tracking from completion', t => {
+  const { visit, report } = analytics(t)
+  const play = visit('a', 1, fresh)
+  play('menu_opened', { menu: 'journal' })
+  play('journal_tab_selected', { tab: 'bestiary' })
+  play('bestiary_category_selected', { category: 'materials' })
+  for (const starred of [true, false, true]) play('quest_tracking_changed', { quest: 'village', starred })
+  visit('b', 1, fresh)('quest_completed', { quest: 'village' })
+  visit('a', 0, restored)('quest_completed', { quest: 'village' })
+  const [first] = report('onboarding')
+  assert.deepEqual([first.opened_journal, first.starred_quest, first.completed_quest], [1, 1, 1])
+  const rows = report('gameplay')
+  assert.deepEqual(rows.filter(r => r.event_type === 'quest_tracking_changed').map(r => [r.starred, r.actions]),
+    [[1, 2], [0, 1]])
+  assert.equal(rows.find(r => r.event_type === 'quest_completed').actions, 2)
+  assert.equal(rows.find(r => r.event_type === 'journal_tab_selected').kind, 'bestiary')
+  assert.equal(rows.find(r => r.event_type === 'bestiary_category_selected').kind, 'materials')
+})
+
 test('the SQL reader only executes a single subquery', t => {
   const { db } = analytics(t)
   const run = input => db.prepare(readQuery(input)).get()

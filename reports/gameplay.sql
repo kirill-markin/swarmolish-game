@@ -1,6 +1,8 @@
 SELECT platform, imported, game_version, event_type,
        COALESCE(properties ->> '$.lesson', properties ->> '$.spell', properties ->> '$.kind',
-                properties ->> '$.reason', properties ->> '$.menu') AS kind,
+                properties ->> '$.reason', properties ->> '$.menu', properties ->> '$.tab',
+                properties ->> '$.category', properties ->> '$.quest') AS kind,
+       properties ->> '$.starred' AS starred,
        properties ->> '$.difficulty' AS difficulty, properties ->> '$.reward' AS reward,
        ROUND(AVG(properties ->> '$.percent'), 1) AS avg_volume_after_change,
        COUNT(DISTINCT player_id) AS players, COUNT(*) AS actions,
@@ -14,6 +16,7 @@ FROM player_events JOIN player_openings USING (platform, player_id, session_id)
 WHERE event_type IN ('settlement_captured', 'upgrade_purchased', 'spell_cast', 'wizard_died',
                      'lesson_started', 'lesson_completed', 'lesson_skipped', 'game_paused', 'session_backgrounded',
                      'menu_opened', 'campaign_reset', 'troops_erased', 'camera_activity',
+                     'journal_tab_selected', 'bestiary_category_selected', 'quest_tracking_changed', 'quest_completed',
                      'audio_changed', 'music_regenerated', 'save_imported', 'save_exported')
-GROUP BY platform, imported, game_version, event_type, kind, difficulty, reward
+GROUP BY platform, imported, game_version, event_type, kind, starred, difficulty, reward
 ORDER BY actions DESC;

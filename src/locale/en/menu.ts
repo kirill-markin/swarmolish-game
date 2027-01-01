@@ -22,9 +22,12 @@ export const lessonNames: Record<Lesson, string> = {
   zoom: 'Zoom all the way out',
   home: 'Return home',
   wizard: 'Move your wizard',
-  village: 'Capture the village',
+  openJournal: 'Open the Journal',
+  starQuest: 'Star a quest',
+  closeJournal: 'Close the Journal',
   pan: 'Move the map',
   upgrade: 'Buy Fireball',
+  closeUpgrades: 'Close Upgrades',
   selectFireball: 'Select Fireball',
   castFireball: 'Cast Fireball',
 }

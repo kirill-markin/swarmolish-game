@@ -41,29 +41,34 @@ export function renderImpact(kind: Impact | ActionSound, variant: number) {
     }
   }
 
-  function sweep(start: number, span: number, from: number, to: number, gain: number) {
-    const offset = Math.round(start * sampleRate / 1000)
+  // Filtered air swells towards the impact on Recall and trails it on summon.
+  function rush(span: number, crest: number, brightness: number, gain: number) {
     const length = Math.round(span * sampleRate / 1000)
-    const step = 2 * Math.PI * size / sampleRate
-    let phase = 0
+    let air = 0, body = 0, bass = 0
     for (let i = 0; i < length; i++) {
       const t = i / length
-      phase += step * (from + (to - from) * t)
-      samples[offset + i] += Math.sin(phase) * gain * 4 * t * (1 - t)
+      const envelope = Math.min(t / crest, (1 - t) / (1 - crest))
+      air += brightness * size * (rand(2000) / 1000 - 1 - air)
+      body += .17 * (air - body)
+      bass += .026 * (body - bass)
+      samples[i] += (body - bass) * gain * envelope
+    }
+    for (let i = 0; i < 4; i++) {
+      layer(rand(span), 2 + rand(4), 340 + rand(480), .035, .19, .34)
     }
   }
 
   if (kind === 'summon') {
-    sweep(0, 46, 155, 415, .68)
-    sweep(40 + rand(30), 51, 260, 575 + rand(190), .34)
-    layer(0, 25, 115, .26, .72, .12)
+    rush(168, .23, .125, 1.5)
+    layer(0, 33, 108 * size, .53, 1.25, .055)
+    layer(4, 17, 234 * size, .24, .48, .11)
   } else if (kind === 'recall') {
-    sweep(0, 105, 555, 155, .32)
-    sweep(41, 128, 410, 88, .22)
-    layer(116, 22, 185, .3, 1.1, .14)
+    rush(186, .79, .18, 1.5)
+    layer(0, 48, 147 * size, .21, .55, .07)
+    layer(151, 15, 82 * size, .55, 1, .075)
   } else if (kind === 'spell') {
-    sweep(0, 175, 115, 690, .2)
-    sweep(35, 155, 166, 970, .12)
+    rush(207, .67, .21, 1.9)
+    layer(0, 66, 131 * size, .32, 1, .06)
     layer(149, 49, 92 * size, .65, 1.9, .14)
     debris(12, 340)
   } else if (kind === 'capture') {
@@ -73,8 +78,8 @@ export function renderImpact(kind: Impact | ActionSound, variant: number) {
     layer(125, 35, 123 * size, .73, 1.4, .11)
     layer(129, 22, 440 * size, .3, .64, .22)
   } else if (kind === 'order') {
-    layer(0, 14, 510 * size, .53, .88, .38)
-    layer(27, 16, 320 * size, .33, .57, .17)
+    layer(0, 18, 192 * size, .49, 1.1, .16)
+    layer(3, 9, 430 * size, .23, .73, .3)
   } else if (kind === 'collapse' || kind === 'breach') {
     const scale = kind === 'collapse' ? 1 : .55
     layer(0, 105 * scale, 68 * size / scale, .26, 3.8, .055)

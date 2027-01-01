@@ -8,6 +8,6 @@ SELECT platform, imported, game_version, event_type,
        ROUND(AVG(properties ->> '$.owned'), 1) AS avg_settlements_at_death
 FROM events JOIN openings USING (platform, player_id, session_id)
 WHERE event_type IN ('settlement_captured', 'upgrade_purchased', 'spell_cast', 'wizard_died',
-                     'lesson_completed', 'audio_changed', 'save_imported', 'save_exported')
+                     'lesson_completed', 'audio_changed', 'music_regenerated', 'save_imported', 'save_exported')
 GROUP BY platform, imported, game_version, event_type, kind, difficulty, reward
 ORDER BY actions DESC;

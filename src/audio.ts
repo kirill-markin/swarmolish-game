@@ -12,7 +12,7 @@ const volume: Record<Impact, number> = {
   slam: .19, blast: .22, breach: .2, collapse: .26,
 }
 const actionVolume = { summon: .08, recall: .085, spell: .17, capture: .18, order: .095 }
-const interval = { summon: .16, recall: .19, spell: .25, capture: .35, order: .11 }
+const interval = { summon: .2, recall: .23, spell: .25, capture: .35, order: .11 }
 const kinds = Object.keys(volume) as Impact[]
 const heavy = (kind: Impact) => kind === 'breach' || kind === 'blast' || kind === 'slam'
 

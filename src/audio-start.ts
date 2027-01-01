@@ -8,6 +8,7 @@ export function startAudio(source: AudioSource) {
   const load = lazy(audioResource, () => import('./battle-audio.ts'))
   let player: ReturnType<typeof bindBattleAudio> | undefined
   let context: AudioContext | undefined
+  let ready: Promise<void> | undefined
   let failed = false
   let collecting = false
 
@@ -38,12 +39,12 @@ export function startAudio(source: AudioSource) {
         if (!(error instanceof DOMException)) throw error
         return unavailable(error)
       }
-      void load().then(({ bindBattleAudio }) => {
+      ready = load().then(({ bindBattleAudio }) => {
         player = bindBattleAudio(context!, source, unavailable)
         collect()
         player.sync()
       }).catch(unavailable)
-    } else if (context.state !== 'running' && !source.paused()) {
+    } else if (context.state !== 'running' && !source.away() && (preferences.music || !source.paused())) {
       void context.resume().catch(unavailable)
     }
   }
@@ -59,6 +60,11 @@ export function startAudio(source: AudioSource) {
       player?.changed()
       collect()
       unlock(event)
+    },
+    async regenerate(event: Event) {
+      unlock(event)
+      await ready
+      return player?.regenerate()
     },
     async preload() {
       if (preferences.volume || preferences.music) await load()

@@ -28,7 +28,9 @@ export function createMusic(context: AudioContext, output: AudioNode) {
   const bass = instrument([1, .33, .09, .12], .028, .14)
   const bell = instrument([1, .36, 0, .08, .21, 0, .06], .009, .04)
   const drum = instrument([1, .21, .08], .004, .012)
-  const active = new Set<OscillatorNode>()
+  const active = new Map<OscillatorNode, { start: number, end: number }>()
+  const fader = context.createGain()
+  fader.connect(output)
 
   function note(voice: typeof lute, at: number, hz: number, length: number, volume: number) {
     const source = context.createOscillator(), envelope = context.createGain()
@@ -51,8 +53,8 @@ export function createMusic(context: AudioContext, output: AudioNode) {
     envelope.gain.linearRampToValueAtTime(peak, at + voice.attack)
     envelope.gain.exponentialRampToValueAtTime(peak * voice.sustain, at + length * .82)
     envelope.gain.linearRampToValueAtTime(0, at + length)
-    source.connect(envelope).connect(output)
-    active.add(source)
+    source.connect(envelope).connect(fader)
+    active.set(source, { start: at, end: at + length })
     source.onended = () => active.delete(source)
     source.start(at)
     source.stop(at + length)
@@ -64,6 +66,7 @@ export function createMusic(context: AudioContext, output: AudioNode) {
   let bar = 0, step = 0, pulse = .25, next = context.currentTime + .06
   let timer: number | undefined
   let celebrationEnds = 0
+  let fadeEnd = 0, tempo = 1
 
   function pitch(degree: number) {
     const semitones = scale[(degree + 7) % 7] + 12 * Math.floor(degree / 7)
@@ -71,17 +74,19 @@ export function createMusic(context: AudioContext, output: AudioNode) {
   }
 
   function startBar() {
-    if (!bar && scene.battle < .5) tonic = vary([130.81, 146.83, 164.81, 174.61], tonic)
+    const fresh = next < fadeEnd
+    if (!bar && (fresh || scene.battle < .5)) tonic = vary([130.81, 146.83, 164.81, 174.61], tonic)
     if (bar % 8 === 0) progression = vary(changes, progression)
     if (bar % 4 === 0) {
       scale = scene.inferno > .35 ? minor : scene.town > .35 ? major : dorian
       call = vary(calls, call)
-      lead = scene.overview || scene.mountain + scene.water > .55 ? bell
+      lead = fresh ? vary([lute, flute, bell], lead)
+        : scene.overview || scene.mountain + scene.water > .55 ? bell
         : scene.forest > .35 ? flute : pick([lute, flute])
     }
     if (bar % 2 === 0) reply = vary(replies, reply)
-    const target = scene.overview ? .36 : .265 - scene.battle * .075 - scene.town * .025
-    pulse += (target - pulse) * .35
+    const target = (scene.overview ? .36 : .265 - scene.battle * .075 - scene.town * .025) * tempo
+    pulse = fresh ? target : pulse + (target - pulse) * .35
   }
 
   function playStep() {
@@ -136,15 +141,37 @@ export function createMusic(context: AudioContext, output: AudioNode) {
     if (timer === undefined) schedule()
   }
 
+  function regenerate(): boolean {
+    const now = context.currentTime
+    if (timer === undefined || now < fadeEnd) return false
+    window.clearTimeout(timer)
+    next = now + .1
+    fadeEnd = next + .06
+    fader.gain.setValueAtTime(1, now)
+    fader.gain.linearRampToValueAtTime(0, next)
+    fader.gain.linearRampToValueAtTime(1, fadeEnd)
+    // Cancel queued notes immediately. Let shorter notes finish inside the fade.
+    for (const [source, { start, end }] of active) {
+      if (start > now) source.stop(now)
+      else if (end > next) source.stop(next)
+    }
+    celebrationEnds = next
+    bar = step = 0
+    tempo = vary([.9, 1, 1.14], tempo)
+    schedule()
+    return true
+  }
+
   function stop() {
     window.clearTimeout(timer)
     timer = undefined
-    for (const source of active) {
+    fader.disconnect()
+    for (const source of active.keys()) {
       source.onended = null
       source.stop()
     }
     active.clear()
   }
 
-  return { update, celebrate, stop }
+  return { update, celebrate, regenerate, stop }
 }

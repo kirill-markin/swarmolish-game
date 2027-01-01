@@ -4,6 +4,7 @@ import { preferences, savePreferences } from './preferences.ts'
 import { bindSaveMenu, type SaveAccess } from './save-menu.ts'
 import * as text from './locale/en/menu.ts'
 import { track } from './analytics.ts'
+import type { startAudio } from './audio-start.ts'
 import { legalLinks } from './legal.ts'
 import './game-menu.css'
 
@@ -12,6 +13,7 @@ const menuMarkup = `
     <legend>${text.sound}</legend>
     <label><span>${text.volume}</span><input type="range" id="volume" min="0" max="100"><output for="volume"></output></label>
     <label><span>${text.music}</span><input type="range" id="music" min="0" max="100"><output for="music"></output></label>
+    <button id="regenerate-music" type="button" class="panel">${text.regenerateMusic}</button>
   </fieldset>
   <fieldset>
     <legend>${text.graphics}</legend>
@@ -33,7 +35,7 @@ const menuMarkup = `
 `
 
 export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogElement,
-  audio: { changed(event: Event): void, unavailable: boolean },
+  audio: ReturnType<typeof startAudio>,
   eraseProgress: (() => Promise<void>) | undefined,
   onboarding: () => { pending: Onboardings, villageOwned: boolean, fireballOwned: boolean },
   setLesson: ((lesson: Lesson, enabled: boolean) => void) | undefined, files: SaveAccess | undefined) {
@@ -41,6 +43,14 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
   template.innerHTML = menuMarkup
   const body = template.content
   if (import.meta.env.VITE_SWARM_ANALYTICS === 'true') body.querySelector('#analytics-settings')!.after(legalLinks())
+  const regenerate = body.querySelector<HTMLButtonElement>('#regenerate-music')!
+  function updateMusicButton() {
+    regenerate.disabled = audio.unavailable || !preferences.music
+  }
+  regenerate.onclick = async event => {
+    if (await audio.regenerate(event)) track('music_regenerated', {})
+    updateMusicButton()
+  }
   for (const key of ['volume', 'music'] as const) {
     const slider = body.querySelector<HTMLInputElement>('#' + key)!
     const output = body.querySelector<HTMLOutputElement>(`output[for="${key}"]`)!
@@ -50,6 +60,7 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
       preferences[key] = slider.valueAsNumber
       output.value = text.volumeLevel(preferences[key])
       audio.changed(event)
+      updateMusicButton()
     }
     slider.onchange = () => track('audio_changed', { kind: key === 'music' ? 'music' : 'effects', percent: preferences[key] })
   }
@@ -146,6 +157,7 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
   content.append(body)
 
   function show(ready: boolean) {
+    updateMusicButton()
     if (audio.unavailable) for (const slider of content.querySelectorAll<HTMLInputElement>('input[type=range]')) {
       slider.disabled = true
       slider.title = text.audioUnavailable

@@ -50,7 +50,7 @@ For custom questions, pipe one `SELECT` or `WITH` query without internal semicol
 | [retention](../reports/retention.sql) | Each player joins a platform cohort on their first observed day of active play. A return requires active play on the exact UTC day. Excludes imported sessions and return days still in progress. Deleting earlier activity can move players to a later cohort. |
 | [onboarding](../reports/onboarding.sql) | Independent milestones in the first observed session when that session started a fresh campaign. Times measure wall time from opening among those reaching each milestone. |
 | [lessons](../reports/lessons.sql) | First completions, wall time between them and last observed lesson per new session. A last lesson can reflect finishing, skipping, an open tab or lost data. |
-| [gameplay](../reports/gameplay.sql) | Lesson completions, captures by difficulty, points earned and spent, balances, upgrades, spells, deaths, save transfers and average volume after slider changes by channel. |
+| [gameplay](../reports/gameplay.sql) | Lesson completions, captures by difficulty, points earned and spent, balances, upgrades, spells, deaths, save transfers, music regenerations and average volume after slider changes by channel. |
 | [combat](../reports/combat.sql) | Sums incremental counters by action and unit or building. |
 | [health](../reports/health.sql) | Errors and time-weighted FPS across all play, including errors without an opening event. |
 

@@ -3,13 +3,12 @@ import type { Location } from '../../generation/campaign-base.ts'
 import { raceName } from './content.ts'
 import { formatNumber } from './format.ts'
 
-export const atlasControls = 'Use WASD, arrow keys or a middle mouse drag to pan. On a touchscreen or trackpad, slide two fingers to pan. Pinch or use the mouse wheel to zoom. Home shows all captured settlements or the capital before your first capture.'
+export const atlasControls = 'Use WASD, arrow keys or a middle mouse drag to pan. On a touchscreen or trackpad, slide two fingers to pan. Pinch or use the mouse wheel to zoom. Once free zoom unlocks, Home centers the map on your wizard. Zoom in a little to see troops.'
 export const needFireball = 'Buy Fireball before drawing soldiers near enemy settlements.'
 export const homeLabel = 'Return home'
 export const zoomOutLabel = 'Zoom out'
 export const zoomInLabel = 'Zoom in'
-export const showKingdom = 'Show your kingdom'
-export const returnTo = (capital: string) => 'Return to ' + capital
+export const showWizard = 'Center on your wizard'
 
 export function mapLevel(level: number, capacity?: number) {
   return capacity === undefined ? formatNumber(level) : formatNumber(level) + '/' + formatNumber(capacity)

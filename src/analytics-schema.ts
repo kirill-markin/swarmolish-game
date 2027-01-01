@@ -73,9 +73,14 @@ const v9Envelope = {
   schema_version: (v: unknown): v is 9 => v === 9,
 }
 
-const envelope = {
+const v10Envelope = {
   ...v9Envelope,
   schema_version: (v: unknown): v is 10 => v === 10,
+}
+
+const envelope = {
+  ...v10Envelope,
+  schema_version: (v: unknown): v is 11 => v === 11,
 }
 
 const legacyLessons = ['draw', 'erase', 'capture', 'upgrade', 'selectFireball', 'castFireball',
@@ -209,12 +214,36 @@ const v9Events = {
   session_snapshot: { ...v8Events.session_snapshot, screen: oneOf(...screens, 'victory'), lastAction: isLastAction },
 }
 
-const events = {
+const v10Events = {
   ...v9Events,
   quest_tracking_changed: { quest: isQuestId, starred: flag },
   quest_completed: { quest: isQuestId, points: integer, balance: integer },
   quest_target_focused: { quest: isQuestId },
 }
+
+export const isException = oneOf('Error', 'TypeError', 'RangeError', 'ReferenceError', 'SyntaxError',
+  'URIError', 'AggregateError', 'EvalError', 'AbortError', 'QuotaExceededError', 'InvalidStateError',
+  'SecurityError', 'DataCloneError', 'NetworkError', 'NotSupportedError', 'Other')
+export type GameErrorKind = Values<typeof legacyEvents.game_error>['kind']
+export type Frame = { file: string, line: number, column: number }
+export function isFrame(value: unknown): value is Frame {
+  return object(value) && Object.keys(value).length === 3 && typeof value.file === 'string'
+    && /^[a-zA-Z0-9][\w.-]{0,62}-[\w-]{8}\.js$/.test(value.file)
+    && positive(value.line) && positive(value.column)
+}
+const events = {
+  ...v10Events,
+  game_error: {
+    ...legacyEvents.game_error,
+    exception: isException,
+    stage: oneOf('entry', 'startup', 'play'),
+    browser: oneOf('Chrome', 'Edge', 'Firefox', 'Safari', 'Other'),
+    os: oneOf('Windows', 'macOS', 'iOS', 'Android', 'Linux', 'Other'),
+    frames: (v: unknown): v is Frame[] => Array.isArray(v) && v.length <= 5 && v.every(isFrame),
+    lastAction: isLastAction,
+  },
+}
+export type Diagnostic = Values<typeof events.game_error>
 
 type Properties<T extends Fields> = keyof T extends never ? Record<string, never> : Values<T>
 type Payload<T extends Record<string, Fields>> = {
@@ -228,6 +257,7 @@ export type TrackArgs = { [K in EventName]: [K, Properties<typeof events[K]>] }[
 export type EventContext = Omit<Values<typeof envelope>, 'event_id' | 'occurred_at' | 'event_seq'>
 export type AnalyticsEvent =
   | (Values<typeof envelope> & Payload<typeof events>)
+  | (Values<typeof v10Envelope> & Payload<typeof v10Events>)
   | (Values<typeof v9Envelope> & Payload<typeof v9Events>)
   | (Values<typeof v8Envelope> & Payload<typeof v8Events>)
   | (Values<typeof v7Envelope> & Payload<typeof v7Events>)
@@ -246,7 +276,8 @@ const schemas: Record<number, { fields: Fields, catalog: Record<string, Fields> 
   7: { fields: v7Envelope, catalog: v7Events },
   8: { fields: v8Envelope, catalog: v8Events },
   9: { fields: v9Envelope, catalog: v9Events },
-  10: { fields: envelope, catalog: events },
+  10: { fields: v10Envelope, catalog: v10Events },
+  11: { fields: envelope, catalog: events },
 }
 
 function validFields(value: Record<string, unknown>, fields: Fields, extra: number) {

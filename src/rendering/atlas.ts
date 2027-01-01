@@ -164,7 +164,7 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     started.onerror = event => {
       event.preventDefault()
       fail(new LoadError('Cannot paint the world map: '
-        + (event.message || 'the painter failed to load. Check your connection and reload the page.')))
+        + (event.message || 'the painter failed to load. Check your connection and reload the page.'), { cause: event }))
     }
     started.onmessage = ({ data }: MessageEvent<TileResult | Sketch | 'cancelled'>) => {
       if (data === 'cancelled' || !('step' in data) && invalidated.has(started)) {

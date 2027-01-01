@@ -1,4 +1,4 @@
-import { track } from './analytics.ts'
+import { track, trackFailure } from './analytics.ts'
 import { CampaignConflict } from './campaign-save.ts'
 import * as text from './locale/en/menu.ts'
 import { lazy } from './lazy.ts'
@@ -84,7 +84,7 @@ async function showFileDialog(access: SaveAccess, file?: File) {
   dialog.showModal()
 
   function fail(error: unknown) {
-    track('game_error', { kind: file ? 'import' : 'export' })
+    trackFailure(file ? 'import' : 'export', error)
     console.error('Cannot transfer game progress.', { error })
     preview.textContent = error instanceof CampaignConflict ? text.transferConflict
       : error instanceof DOMException && error.name === 'QuotaExceededError' ? text.storageFull

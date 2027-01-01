@@ -10,7 +10,7 @@ Choose the [read-only tool](analytics-reports.md) by question.
 1. Decide which observable actions, outcomes, errors and resource changes matter. Emit each fact once where the game accepts or commits it. For example, count a cast when the simulation accepts it. Keep analysis in SQL so a later report can define its own funnel.
 2. Add the event and bounded fields to the [shared TypeScript schema](../src/analytics-schema.ts). Call `track('spell_cast', { spell })` from game code. Use stable content keys and integer units. Pass accepted worker actions with the existing snapshots. Aggregate frequent changes in [game metrics](../src/game-metrics.ts). Never send per-frame, pointer or individual soldier events.
 3. Keep old website tabs and distributed ZIPs working. Deploy readers and validators before producers. Preserve prior shapes and use a new event name or a supported schema version for incompatible changes. Never repurpose a field. Keep future experiment assignments or replay references separate and join on session and time.
-4. Update affected [reports](../reports/), describe any new semantics here, and test the accepted action, rejected action and stored result. Check [startup cost](startup.md) and [portal builds](art-deployment.md). Never send save contents, free text, raw URLs, user agents, error messages or stacks.
+4. Update affected [reports](../reports/), describe any new semantics here, and test the accepted action, rejected action and stored result. Check [startup cost](startup.md) and [portal builds](art-deployment.md). Never send save contents, free text, raw URLs, user agents, error messages or raw stacks. Only the [diagnostic sanitizer](../src/analytics-errors.ts) may extract script positions.
 
 ## What one row means
 
@@ -90,9 +90,16 @@ See the [shared schema](../src/analytics-schema.ts) for allowed properties and v
 | `game_resumed` | The simulation resumes after a pause. |
 | `session_backgrounded` | Best-effort signal once per transition to hidden or page hide. The player can return within the same session. |
 | `session_foregrounded` | A hidden page becomes visible again, even if the simulation stays paused. Window focus alone does not count. |
-| `game_error` | A categorized failure during load, save, rendering, worker execution, runtime, import or export. |
+| `game_error` | Load, save, rendering, worker, runtime, import or export failure. From v11, [diagnostics](#error-diagnostics) add a bounded exception category, stage, browser and OS family, last action and script positions. |
 | `save_imported` | The replacement transaction succeeds, recorded in the source session before reload. |
 | `save_exported` | The game requests a download. Completion is unknown. |
+
+## Error diagnostics
+
+Call `trackFailure(kind, cause)` at the failure source. Keep the original exception or worker error event as the cause of any player-facing wrapper. Never send text from an exception. Only up to five generated script basenames with one-based line and column from the game's asset directory are eligible. Browser and OS families are estimates. Missing frames or an unknown exception are valid.
+
+- `entry` covers the first uncaught error, rejection or failed module before startup analytics takes over. The [entry hook](../scripts/analytics-entry.ts) needs the collector and its imports to load independently. It sends a standalone error only if sharing already applies, without a prompt or a guessed opening. Include sessions without openings in error reports.
+- `startup` lasts until `game_ready`, then `play` includes menus and pauses. The [client](../src/analytics-client.ts) sends each distinct kind, exception, stage and first position immediately, once per session, up to ten groups. Counts measure affected sessions, not every recurrence. The normal sharing and test rules apply.
 
 ## Collection and operations
 

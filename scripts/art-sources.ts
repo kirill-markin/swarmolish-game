@@ -20,7 +20,7 @@ export function release() {
   return lock
 }
 
-export function bucket(name: 'swarmolish-sources' | 'swarmolish-assets') {
+export function bucket(name: 'swarmolish-sources' | 'swarmolish-assets' | 'swarmolish-maps') {
   const account = process.env.CLOUDFLARE_ACCOUNT_ID
   const token = process.env.CLOUDFLARE_API_TOKEN
   if (account !== '8043583fc46aba57766e5d8224067c1e' || !token) throw new Error('Missing Swarmolish credentials in .env')

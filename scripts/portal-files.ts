@@ -6,7 +6,7 @@ const base = new URL('https://portal.invalid/games/swarmolish/')
 
 // Follow the references in the emitted files. Vite resolves worker imports and preload
 // lists relative to their JS chunk, even when the host serves index.html in a subfolder.
-export async function checkPortalFiles(dist: string, files: string[], { analytics }: { analytics: boolean }) {
+export async function checkPortalFiles(dist: string, files: string[], { analytics, feedback }: { analytics: boolean, feedback: boolean }) {
   const available = new Set(files)
   const linked = new Set(['index.html'])
   const blocked = ['analytics-client', '/analytics/', 'swarmolish.player', 'swarmolish.analytics']
@@ -15,6 +15,9 @@ export async function checkPortalFiles(dist: string, files: string[], { analytic
     if (!/\.(html|svg|css|js)$/.test(file)) continue
     const code = await readFile(dist + '/' + file, 'utf8')
     if (!analytics && blocked.some(token => code.includes(token))) throw new Error('Unexpected analytics in ' + file)
+    if (!feedback && /feedback-dialog|error-feedback|\/feedback|feedback-message/.test(code)) {
+      throw new Error('Unexpected feedback in ' + file)
+    }
     const telemetry = analytics && file.startsWith('assets/analytics-client-')
     for (const [url] of code.matchAll(/(?:(?:https?|wss?):|(?<=["'`]))\/\/[^\s"'`<>\\]+/gi)) {
       if (url === 'http://www.w3.org/2000/svg' || telemetry && (url === endpoint || analyticsPlatform(url))) continue

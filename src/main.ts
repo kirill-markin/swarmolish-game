@@ -7,7 +7,7 @@ import type { DisasterView } from './rendering/disaster-frame.ts'
 import { wizardFrame } from './rendering/wizard-frame.ts'
 import { openingWizard, inWizardRange, wizardMaxHp, wizardHealth } from './wizard.ts'
 import { createKingdomStats } from './kingdom-stats.ts'
-import { startAnalytics, setPlaying, track } from './analytics.ts'
+import { startAnalytics, setPlaying, track, trackFailure } from './analytics.ts'
 import { createGameMetrics } from './game-metrics.ts'
 import { preferences, restorePreferences } from './preferences.ts'
 import type { Town } from './kingdom.ts'
@@ -52,8 +52,11 @@ const error = document.querySelector<HTMLElement>('#error')!
 // Another attempt can clear a failed load. Any other error stays until the page reloads.
 let failedLoad = false
 function report(reason: Error | string, retry?: () => void) {
+  trackFailure(reason instanceof LoadError ? 'load' : 'runtime', reason)
+  showFailure(reason, retry)
+}
+function showFailure(reason: Error | string, retry?: () => void) {
   const retryable = reason instanceof LoadError
-  if (retryable) track('game_error', { kind: 'load' })
   if (retryable && !error.hidden && !failedLoad) return
   failedLoad = retryable
   error.querySelector('#error-message')!.textContent = reason instanceof Error ? reason.message : reason
@@ -73,8 +76,8 @@ function newSeed() {
   return crypto.getRandomValues(new Uint32Array(1))[0]
 }
 
-window.addEventListener('error', event => report(event.message))
-window.addEventListener('unhandledrejection', ({ reason }) => report(reason instanceof Error ? reason : String(reason)))
+window.addEventListener('error', event => showFailure(event.message))
+window.addEventListener('unhandledrejection', ({ reason }) => showFailure(reason instanceof Error ? reason : String(reason)))
 
 let pageAway = false
 let resumeRequired = false
@@ -105,8 +108,8 @@ const notices = bindNotifications(notification)
 const quill = document.querySelector<HTMLElement>('#saving')!
 const saveIndicator = bindSaveIndicator(quill)
 
-function showSaveError(message: string) {
-  if (message) track('game_error', { kind: 'save' })
+function showSaveError(message: string, cause: unknown) {
+  if (message) trackFailure('save', cause)
   for (const notice of document.querySelectorAll<HTMLElement>('[data-save-status]')) {
     notice.textContent = message
   }
@@ -116,16 +119,17 @@ const seed = newSeed()
 const campaignStore = await openCampaign(seed).catch(error => {
   console.error('Cannot open campaign progress.', { error })
   showSaveError(error instanceof UnsupportedCampaignSave
-    ? error.message : text.temporaryCampaign)
+    ? error.message : text.temporaryCampaign, error)
   document.querySelector<HTMLButtonElement>('#reload-campaign')!.hidden = false
 })
 if (campaignStore?.status === 'invalid') {
   console.error('Cannot read campaign progress.', { error: campaignStore.error })
-  showSaveError(text.unreadableCampaign)
+  showSaveError(text.unreadableCampaign, campaignStore.error)
 }
 const storage = campaignStore?.status === 'ready' ? campaignStore : undefined
 const metrics = import.meta.env.VITE_SWARM_ANALYTICS === 'true' ? createGameMetrics(track, setPlaying) : undefined
 let welcoming = false
+let feedbackOpen = false
 let victory = false
 startAnalytics(storage?.runId, !!storage && !storage.firstVisit, storage?.imported === true, open => {
   welcoming = open
@@ -249,8 +253,8 @@ function startSimulation() {
   const worker = new Worker(new URL('./simulation/worker.ts', import.meta.url), { type: 'module' })
   return simulation = bindSimulation(worker, receive, (event, failure) => {
     event.preventDefault()
-    track('game_error', { kind: 'worker' })
-    report(failure)
+    trackFailure('worker', event)
+    showFailure(failure)
   })
 }
 // A failure here is repeated, and shown, when the player needs the result.
@@ -301,7 +305,7 @@ const mapScreen = lazy(text.mapResource, async () => {
       if (error instanceof CampaignConflict) autosave?.stop()
       console.error('Cannot save live battles.', { error })
       showSaveError(error instanceof CampaignConflict ? text.changedCampaign
-        : text.battleSaveError)
+        : text.battleSaveError, error)
     })
     if (current) autosave.observe(current)
   }
@@ -393,7 +397,7 @@ const recruitJobs = lazy(text.recruitResource, () => import('./content/unit-jobs
 
 const canvas = document.querySelector<HTMLElement>('#game')!
 const actors = document.querySelector<HTMLCanvasElement>('#actors')!
-if (metrics) actors.addEventListener('webglcontextlost', () => track('game_error', { kind: 'render' }))
+if (metrics) actors.addEventListener('webglcontextlost', () => trackFailure('render', undefined))
 const groundCanvas = document.querySelector<HTMLCanvasElement>('#ground')!
 let scene: ReturnType<typeof createScene>
 const audio = startAudio({
@@ -456,7 +460,7 @@ function showDefeat() {
     } catch (error) {
       console.error('Cannot restart the campaign.', { error })
       showSaveError(error instanceof CampaignConflict ? text.changedBeforeReset
-        : text.restartFailed)
+        : text.restartFailed, error)
       restart.disabled = false
     }
   }
@@ -875,7 +879,7 @@ function away() {
 
 function gamePaused() {
   return !sessionId || wizardHp === 0 || away()
-    || welcoming || victory || phoneNotice.open || menu.open || confirmation.open
+    || feedbackOpen || welcoming || victory || phoneNotice.open || menu.open || confirmation.open
     || journalDialog.open || handbook.open
 }
 
@@ -910,7 +914,7 @@ function pauseBattle(request: number | undefined, troop?: number, district?: num
   if (!workerPaused) {
     workerPaused = true
     if (current) metrics?.playing(false, away() ? 'background' : !wizardHp ? 'defeat' : victory ? 'victory' : welcoming ? 'welcome'
-      : menu.open || journalDialog.open || picker.open || handbook.open ? 'menu'
+      : feedbackOpen || menu.open || journalDialog.open || picker.open || handbook.open ? 'menu'
       : resumeRequired ? 'manual' : !playing ? 'overview' : changing ? 'transition' : 'other')
     field?.cancel()
     stop()
@@ -1385,7 +1389,7 @@ function saveProgress(battle: Location | null, snapshot?: LiveBattle) {
   if (needsSnapshot && !snapshot && wizardHp) return
   wizardDirty = false
   const saving = ++latestSave
-  showSaveError('')
+  showSaveError('', undefined)
   saveIndicator.start()
   const coordinates = ({ col, row }: Location) => ({ col, row })
   const checkpoint = battle && activeBattle?.siteId === battle.id ? activeBattle : undefined
@@ -1409,7 +1413,7 @@ function saveProgress(battle: Location | null, snapshot?: LiveBattle) {
     showSaveError(error instanceof CampaignConflict
       ? text.campaignConflict
       : error instanceof UnsupportedCampaignSave ? error.message
-        : text.campaignSaveError)
+        : text.campaignSaveError, error)
     return false
   })
   if (!requestedPersistence && navigator.userActivation?.isActive && navigator.storage?.persist) {
@@ -1993,6 +1997,7 @@ function drawBattle(time: number, pose?: WizardPose) {
     if (!drawn) {
       drawn = true
       performance.mark('battle-drawn')
+      if (import.meta.env.VITE_SWARM_FEEDBACK === 'true') void import('./feedback.ts').catch(warnInAdvance)
       audio.player?.sync()
       if (current.awaitingRaid && !raidReady) requestAnimationFrame(prepareRaid)
       if (campaign.hidden) requestAnimationFrame(openWorld)
@@ -2022,6 +2027,12 @@ function openWorld() {
   }).catch(reason => report(reason, openWorld))
 }
 
+if (import.meta.env.VITE_SWARM_FEEDBACK === 'true') {
+  window.addEventListener('feedback-toggle', () => {
+    feedbackOpen = !!document.querySelector('#feedback-dialog[open]')
+    resumeView()
+  })
+}
 if (!wizardHp) showDefeat()
 else {
   showPoints()

@@ -28,6 +28,8 @@ test('a nested portal build requires local lazy modules, workers and their asset
   }
   const lazy = join(dist, files.find(file => file.startsWith('assets/battle-')))
   const code = await readFile(lazy, 'utf8')
+  await writeFile(lazy, code + ';fetch("/feedback")')
+  await assert.rejects(checkPortalFiles(dist, files, platforms.itch), /Unexpected feedback/)
   await writeFile(lazy, code + ';fetch("/settings")')
   await assert.rejects(audit(files), /nonportable reference/)
   await writeFile(lazy, code + ';fetch("https://remote.invalid/settings")')

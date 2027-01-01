@@ -75,7 +75,7 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
   worker.onerror = event => {
     event.preventDefault()
     worker.terminate()
-    failure = new LoadError(event.message || 'The world planner could not start.')
+    failure = new LoadError(event.message || 'The world planner could not start.', { cause: event })
     ready.reject(failure)
     rebuilding?.reject(failure)
     for (const request of pending.values()) request.reject(failure)

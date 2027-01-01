@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { diagnostic, errorFilter } from '../src/analytics-errors.ts'
 import archive from '../worker/archive.ts'
 import { deleteExpired, insertEvents } from '../worker/analytics.ts'
 import { reportQuery } from '../scripts/analytics-query.ts'
@@ -219,7 +220,7 @@ test('Debug signals and later gameplay persist independently of test mode alongs
   }))
   for (const invalid of [
     { ...legacy, event_type: 'debug_opened' }, { ...legacy, is_debug: false },
-    { ...legacy, schema_version: 6 }, { ...batch[0], schema_version: 11 },
+    { ...legacy, schema_version: 6 }, { ...batch[0], schema_version: 12 },
     { ...batch[1], is_debug: 1 }, { ...batch[1], properties: { key: 'D' } },
   ]) assert.equal((await post([legacy, invalid])).status, 400)
   assert.equal(db.prepare('SELECT count(*) AS n FROM events').get().n, 0)
@@ -409,4 +410,44 @@ test('v10 tracks chapter and optional missions by known ID while v9 only accepts
   const quests = db.prepare(reportQuery(['gameplay']).sql).all().filter(r => r.event_type === 'quest_completed')
   assert.deepEqual(quests.map(r => [r.kind, r.points_earned, r.avg_balance_after_quest]).sort(),
     [['castle', 1, 12], ['domination', 0, 12]])
+})
+
+test('v11 groups diagnostics and stores only validated script positions from the game build', async t => {
+  const { db, env } = collector(t, 12)
+  const headers = { origin: website, 'CF-Connecting-IP': '192.0.2.1' }
+  const base = {
+    schema_version: 11, collection_mode: 'explicit', occurred_at: Date.now(), is_test: false, is_debug: false,
+    player_id: crypto.randomUUID(), session_id: crypto.randomUUID(), campaign_id: crypto.randomUUID(),
+    platform: 'website', game_version: 'abc123456789', device: 'desktop', source: 'direct',
+    event_type: 'game_error', event_id: crypto.randomUUID(), event_seq: 1,
+  }
+  const assets = website + '/assets/'
+  const cause = new TypeError('private user input')
+  cause.stack = [
+    'TypeError: private user input',
+    '    at mount (' + assets + 'index-Az34_n01.js:43:20)',
+    'start@' + assets + 'battle-runtime-x2DDj1_4.js:2:134',
+    '    at https://other.example/assets/index-Az34_n01.js:12:34',
+    '    at ' + assets + 'index-Az34_n01.js?private=1:4:5',
+    '    at ' + assets + 'private/file-ABCD1234.js:1:2',
+  ].join('\n')
+  const error = new Error('private load failure', { cause })
+  const properties = diagnostic('load', 'startup', error, assets, 'Android Chrome/145.0')
+  const frames = [{ file: 'index-Az34_n01.js', line: 43, column: 20 }, { file: 'battle-runtime-x2DDj1_4.js', line: 2, column: 134 }]
+  assert.deepEqual(properties, {
+    kind: 'load', stage: 'startup', exception: 'TypeError', browser: 'Chrome', os: 'Android', lastAction: 'none', frames,
+  })
+  const first = errorFilter()
+  assert.equal(first(properties), true)
+  assert.equal(first({ ...properties, frames: frames.slice(0, 1) }), false)
+  assert.equal(first({ ...properties, stage: 'play' }), true)
+  const post = event => archive.fetch(new Request(endpoint, { method: 'POST', headers, body: JSON.stringify([event]) }), env)
+  for (const change of [{ message: 'private' }, { exception: 'Email' }, { browser: 'Chrome/145.0' },
+    { frames: Array(6).fill(frames[0]) }, { frames: [{ ...frames[0], file: assets + frames[0].file }] },
+    { frames: [{ ...frames[0], line: -1 }] }, { frames: [{ ...frames[0], stack: 'private' }] }]) {
+    assert.equal((await post({ ...base, properties: { ...properties, ...change } })).status, 400)
+  }
+  assert.equal((await post({ ...base, schema_version: 10, properties })).status, 400)
+  assert.equal((await post({ ...base, properties })).status, 204)
+  assert.deepEqual(JSON.parse(db.prepare('SELECT properties FROM player_events').get().properties), properties)
 })

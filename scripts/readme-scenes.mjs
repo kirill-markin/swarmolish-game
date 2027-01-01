@@ -22,12 +22,17 @@ const server = await createServer({
       return replaceOnce(unsaved, 'restorePreferences()', `Object.assign(preferences, { mute: true, numbers: false })`) + `
         import { preferences } from './preferences.ts'
         import { unit } from './content/units.ts'
-        import { saveBindings } from './input/hotbar-layout.ts'
+        import { saveBindings, shortcuts } from './input/hotbar-layout.ts'
 
         const pointer = new Image(76, 76)
         pointer.src = '/src/input/wand.svg'
+        function selectBrush(key: string) {
+          const slot = shortcuts.indexOf(key)
+          if (slot < 0) throw new Error('Unknown capture shortcut ' + key)
+          hotbar.activateSlot(slot)
+        }
         function stroke(key: string, points: [number, number][]) {
-          hotbar.activate(key)
+          selectBrush(key)
           points.forEach(([x, y], i) => brushCommand({ type: i ? 'move' : 'down', x, y }))
           brushCommand({ type: 'end' })
         }
@@ -94,7 +99,7 @@ const server = await createServer({
           },
           async city() {
             pointer.remove()
-            hotbar.activate('2')
+            selectBrush('2')
             const city = (await loadKingdom()).plan.sites.find(p => p.id === 6)
             if (city?.name !== 'Greenhold') throw new Error('Check the metropolis on seed 417')
             map.camera.jump({ x: city.x - 35, y: city.y * projection - 50, zoom: .61 })

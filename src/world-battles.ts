@@ -49,6 +49,8 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
   const layers = new Map<number, ReturnType<Scene['district']>>()
   let wanted: Location[] = []
   let active: Battle[] = []
+  let guardians: { site: Location, contains: (x: number, y: number) => boolean }[] = []
+  let occupied: number[] | undefined
   let visible = 0
   let watching = false
   let activity: ReturnType<typeof districtActivity> | undefined
@@ -214,11 +216,25 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
 
   function regionEntry(site: Location, level: Level, ground: Level, army: ReturnType<typeof armyFor>): Region['add'][number] {
     const input = resolveBattleInput({ ...level, ...army }, army.roster)
+    const guardianTerritory = owned.has(site.id) ? undefined : world.guardianParcel(site)?.edges
     const { width, height, terrain } = ground
     const movement = terrain && { ...terrain, streets: level.terrain?.streets, world: undefined }
     return { id: site.id, captured: owned.has(site.id) && !level.town,
-      level: { ...input, roaming: true, terrain: ground === level ? movement : undefined },
+      level: { ...input, guardianTerritory, roaming: true, terrain: ground === level ? movement : undefined },
       field: ground !== level ? { width, height, terrain: movement } : undefined }
+  }
+
+  // Open-country troops stay on the page until the worker accepts their transfer.
+  function observeGuardians() {
+    const previous = occupied
+    if (!guardians.length && !previous?.length) return
+    const sites: number[] = []
+    for (const { site, contains } of guardians) {
+      if (!owned.has(site.id) && strays.occupies(site, contains)) sites.push(site.id)
+    }
+    if (previous?.length === sites.length && sites.every(id => previous.includes(id))) return
+    occupied = sites
+    send({ type: 'guardian-occupancy', sites })
   }
 
   function sync(immediate = false) {
@@ -259,6 +275,11 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
     const sites = ready.map(({ site: { id, x, y } }) => ({ id, x, y }))
     if (add.length) checkIdleAt = 0
     send({ type: 'region', sites, add, sessionId: session, revision, visible })
+    guardians = ready.flatMap(({ site }) => {
+      const parcel = owned.has(site.id) ? undefined : world.guardianParcel(site)
+      return parcel ? [{ site, contains: parcel.contains }] : []
+    })
+    observeGuardians()
     connected = true
     changed()
     flush()
@@ -400,6 +421,8 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
   function disconnect() {
     suspend()
     active = []
+    guardians = []
+    occupied = undefined
     visible = 0
     inFlight.clear()
     connected = false
@@ -464,6 +487,7 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
     if (data.fighting) fighting = data.fighting
     if (data.reserves) reserves = data.reserves
     if (!watching) return
+    observeGuardians()
     if (data.fighting || data.reserves) aroundFights = activity!.combat(fighting, reserves)
     let expired = false
     for (const [site, until] of recent) {

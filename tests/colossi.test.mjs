@@ -7,7 +7,11 @@ import { armySlot, unit, unitFor } from '../src/content/units.ts'
 import { enclose } from '../src/fort.ts'
 import { drawMagic } from '../src/rendering/magic.ts'
 import { sigilX } from '../src/rendering/magic-tiles.ts'
+import { createBattleHorde } from '../src/simulation/battle-horde.ts'
+import { resolveBattleInput } from '../src/simulation/battle-input.ts'
+import * as defenses from '../src/simulation/defenses.ts'
 import { createArmyHorde } from '../src/simulation/horde.ts'
+import { stepMs } from '../src/world-core.ts'
 
 function arena(faction, upgrades) {
   const hut = { kind: 'hut', maxHp: 1200, y: 0 }
@@ -108,6 +112,87 @@ test('city guardians cross the keep for a distant wall attack and return to patr
     assert.ok(Math.abs(returned.x) <= 54, race)
     assert.equal(!!returned.airborne, race === 'humans')
   }
+})
+
+const archerSlot = armySlot('humans', unit.archer)
+
+function guardianBattle(race, wizard) {
+  const creature = settlementUnit(race, unit.legendary)
+  const roster = [armySlot('humans', unit.worker), archerSlot]
+  const level = resolveBattleInput({ ...arena('humans', {}), race, roster, width: 3000,
+    buildings: [{ x: -230, y: -145, kind: 'hut', maxHp: 1200 }], guards: [{ x: 0, y: 0, creature }],
+    abilities: new Set(['magicalPresenceII']) }, roster)
+  level.guardianTerritory = Int32Array.of(650, -200, 2400, -200, 2400, -200, 2400, 200,
+    2400, 200, 650, 200, 650, 200, 650, -200)
+  // Keep the same archer alive through repeated sweeps.
+  const archer = level.unitSpecs.player[archerSlot]
+  archer.body = { ...archer.body, maxHp: 10000 }
+  const summons = { tick: 0, changes: new Map(), ready: {}, reserved: {}, deployed: {}, castAt: {},
+    wizard, wizardLife: { hp: 16, vulnerable: true, recoverAt: 0 } }
+  const battle = createBattleHorde(level, 1, defenses, summons, { x: 1000, y: 0 })
+  return { battle, summons, creature }
+}
+
+test('one soldier sustains a cross-border hunt until recall, then wizard re-entry restarts it', () => {
+  for (const race of ['humans', 'demons']) {
+    const { battle, summons, creature } = guardianBattle(race, { x: 350, y: 0 })
+    assert.ok(battle.spawn({ x: -180, y: -145 }))
+    const travel = Math.ceil(370 / creature.body.speed) + 20
+    assert.ok(advance(battle, travel).guards[0].x < -350, race)
+    battle.recallAll()
+    assert.ok(Math.abs(advance(battle, travel + 50).guards[0].x) < 1, race)
+    assert.ok(summons.wizardLife.hp > 0, race)
+    summons.wizard.x = 710
+    advance(battle, 300)
+    assert.equal(summons.wizardLife.hp, 0, race)
+  }
+})
+
+test('a summon in an overlapping district keeps a distant guardian active offscreen without mobilizing the city', () => {
+  const { battle, summons } = guardianBattle('humans', { x: -900, y: 0 })
+  const encounters = new Map([[1, battle]])
+  const region = defenses.battleRegion(encounters, ({ level }, origin) => createBattleHorde(level, 1, defenses, summons, origin), summons)
+  const sites = [{ id: 1, x: 1000, y: 0 }, { id: 2, x: 1500, y: 0 }]
+  const { roster } = battle.military.bounds
+  const level = resolveBattleInput({ ...arena('humans', {}), roster, abilities: new Set(['magicalPresenceII']),
+    buildings: [{ x: 0, y: 40, kind: 'hut', maxHp: 3000 }] }, roster)
+  region.update({ sites, sessionId: 1, visible: 0, add: [{ id: 2, level }] })
+  assert.ok(encounters.get(2).spawn({ x: 0, y: 90 }))
+  for (let i = 0; i < 950; i++) region.advance()
+  const frame = region.background()
+  region.frame(frame, [], [])
+  assert.equal(frame.roamingGuardians[0].id, 1)
+  assert.ok(frame.roamingGuardians[0].x < -500)
+  assert.equal(battle.wartime, false)
+  encounters.get(2).recallAll()
+  for (let i = 0; i < 980; i++) region.advance()
+  assert.ok(Math.abs(battle.snapshot().guards[0].x) < 1)
+})
+
+test('20 seconds of retaliation give way to 20 seconds of pursuit before a fresh arrow can distract again', () => {
+  const wizard = { x: 2300, y: 0 }
+  const { battle, creature } = guardianBattle('demons', wizard)
+  const duration = Math.round(20000 / stepMs)
+  const before = advance(battle, 35).guards[0]
+  assert.ok(before.x > 0 && before.hp === creature.body.maxHp)
+  battle.select(archerSlot)
+  assert.ok(battle.spawn({ x: before.x - 60, y: 0 }))
+  const fighting = advance(battle, duration).guards[0]
+  assert.ok(fighting.hp < before.hp && fighting.attackTick >= 0)
+  const { battle: resumed } = guardianBattle('demons', wizard)
+  resumed.restore(structuredClone(battle.save()))
+  const pursuing = advance(resumed, duration - 120).guards[0]
+  assert.ok(pursuing.x > fighting.x + 300)
+  resumed.select(archerSlot)
+  assert.ok(resumed.spawn({ x: pursuing.x - 60, y: 0 }))
+  const chasing = advance(resumed, 120).guards[0]
+  assert.ok(chasing.hp < pursuing.hp && chasing.x > pursuing.x + 100)
+  resumed.recallAll()
+  const focused = advance(resumed, 60).guards[0]
+  assert.ok(focused.x > chasing.x + 50)
+  assert.ok(resumed.spawn({ x: focused.x - 60, y: 0 }))
+  const distracted = advance(resumed, 110).guards[0]
+  assert.ok(distracted.hp < focused.hp && distracted.attackTick >= 0)
 })
 
 test('summoned colossi cross an intact city wall and mountains without blocking allies or losing their combat layer', () => {

@@ -1,4 +1,5 @@
 import type { BuildingCondition, GameSnapshot, Point, Tool } from '../world.ts'
+import type { SimulationFrame } from './worker.ts'
 import type { UnitSlot } from '../content/units.ts'
 import { closestOpenPoint } from '../town-relocation.ts'
 import { engagementRadius, type createBattleHorde, type Summons } from './battle-horde.ts'
@@ -209,7 +210,12 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
       stroke ??= createStroke(point => {
         const { x, y } = point
         const local = nearestSite(x, y)
-        const destination = local?.battle.town ? local : closest(x, y, Infinity) ?? local
+        let destination = local?.battle.town ? local : closest(x, y, Infinity) ?? local
+        // A far-ranging guardian can be closest even when its city's terrain cannot accept the stroke.
+        if (destination?.battle.hunt && destination !== local) {
+          const { width, height } = destination.battle.military.bounds
+          if (Math.abs(x - destination.x) > width / 2 || Math.abs(y - destination.y) > height / 2) destination = local
+        }
         if (!destination) return
         const { battle, id } = destination
         if (battle.spawn({ ...point, x: x - destination.x, y: y - destination.y })) checkpoint = id
@@ -314,8 +320,18 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
     }
   }
 
-  function frame(snapshot: GameSnapshot, buffers: ArrayBuffer[], transfer: ArrayBuffer[]) {
+  function frame(snapshot: SimulationFrame, buffers: ArrayBuffer[], transfer: ArrayBuffer[]) {
     snapshot.regionRevision = regionRevision
+    for (const { id, battle, x, y } of active) {
+      if (!battle.hunt?.active) continue
+      const level = battle.military.bounds
+      const { width, height } = level.district ?? level
+      for (const guard of battle.hunt.guardians) {
+        if (guard.hp && (Math.abs(guard.x) > width / 2 || Math.abs(guard.y) > height / 2)) {
+          (snapshot.roamingGuardians ??= []).push({ id, x: x + guard.x, y: y + guard.y })
+        }
+      }
+    }
     if (visible !== 0) snapshot.district = active[0]?.id
     snapshot.neighbors = active.slice(1, visible).map(({ battle, id }) => {
       const next = battle.snapshot(buffers.pop())

@@ -11,7 +11,10 @@ import { createStroke } from './stroke.ts'
 // The Vite worker build supplies the hashed module path.
 declare const __SWARMOLISH_DEFENSE_CHUNK__: string
 type Defenses = typeof import('./defenses.ts')
-export type SimulationFrame = GameSnapshot & { output?: Summons['output'], casts?: Spell[], attempts?: Attempt[], brushErasures?: number }
+export type SimulationFrame = GameSnapshot & {
+  roamingGuardians?: (Point & { id: number })[]
+  output?: Summons['output'], casts?: Spell[], attempts?: Attempt[], brushErasures?: number
+}
 let defenses: Defenses | undefined
 let saves: ReturnType<Defenses['battleSaves']> | undefined
 let preparing = false
@@ -235,6 +238,7 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
       stroke?.stop()
       region?.disconnect()
       region = undefined
+      for (const battle of encounters.values()) if (battle.hunt) battle.hunt.strays = false
       horde?.clearErasures()
       site = data.site
       const saved = site === undefined ? undefined : encounters.get(site)
@@ -332,6 +336,11 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
       break
     case 'leave-country':
       leaveCountry(data.id)
+      break
+    case 'guardian-occupancy':
+      for (const [id, battle] of encounters) {
+        if (battle.hunt) battle.hunt.strays = data.sites.includes(id)
+      }
       break
     case 'join':
       joined = paused || !region ? [] : region.join(data.troops)

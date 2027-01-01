@@ -1422,9 +1422,11 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
   if (sessionId === 1 && presence?.active) send({ type: 'presence', field: presence.field })
   syncWizard(sessionId === 1 ? wizardHp : undefined, army.abilities)
   const approach = sessionId === 1 ? approaches.get(site.id) : undefined
-  send({ type, sessionId, sounds: audio.enabled, origin: { x: site.x, y: site.y }, level: { ...input, roaming: true }, paused: workerPaused,
+  const parcel = owned.has(site.id) ? undefined : plannedWorld?.guardianParcel(site)
+  send({ type, sessionId, sounds: audio.enabled, origin: { x: site.x, y: site.y }, level: { ...input, guardianTerritory: parcel?.edges, roaming: true }, paused: workerPaused,
     field: approach && { width: approach.width, height: approach.height, terrain: approach.terrain },
     site: site.id, captured: owned.has(site.id) && !input.town })
+  if (parcel && map?.strays.occupies(site, parcel.contains)) send({ type: 'guardian-occupancy', sites: [site.id] })
   if (previous) simulation.recycle(previous)
   if (current) simulation.recycle(current)
   previous = current = undefined

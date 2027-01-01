@@ -1225,6 +1225,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       const index = k - buildings.length
       const g = guards[index]
       g.hp -= loss
+      if (g.hp && attacker !== undefined && g.guardianHunt) guardState?.hunt?.retaliate(g, tick)
       g.hurtUntil = g.hp ? tick + healthBarTicks : undefined
       if (!g.hp) {
         const spec = settlementSpecs[index]
@@ -1839,9 +1840,11 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     const life = summons?.wizardLife, wizard = summons?.wizard
     if (!life?.vulnerable || !life.hp || !wizard || awaitingRaid) return
     const x = Math.fround(wizard.x - home.x), y = Math.fround(wizard.y - home.y)
+    const hunt = guardState?.hunt
+    const hunting = hunt?.update(wizard, home, military, neighbors)
     if (alarm) {
       if (alarm.arrive(tick, x, y, radius)) life.recoverAt = summons.tick + recoveryDelay
-      if (!alarm.wartime) return
+      if (!alarm.wartime && !hunting) return
     }
     wizardOffset = freeOffset()
     tracked.set(wizardHandle, wizardOffset)
@@ -2418,7 +2421,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   }
 
   return { save, restore, get saveRevision() { return [tick, rosterRevision, count, cleared, awaitingRaid, level.starter, magic?.revision].join(':') },
-    military, advanceMilitary, phoenix, deploy, advanceCivilians, connectNeighbors, strikeAllies, strikeDefenders, get barriers() { return barriers },
+    military, get hunt() { return guardState?.hunt }, advanceMilitary, phoenix, deploy, advanceCivilians, connectNeighbors, strikeAllies, strikeDefenders, get barriers() { return barriers },
     get magic() { return magic },
     get loadout() { return { spells: level.spells, abilities: level.abilities, upgrades: level.upgrades } },
     canSummon, spawn, erase, recallAll, raid, select, cast, advance, inspect, condition, snapshot, setSounds, equip, expand, settle, arrive, regroup, targetGap, targetBounds, dismissDistant,
@@ -2428,7 +2431,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     get town() { return level.town },
     get wartime() { return alarm?.wartime ?? false },
     get warChangedAt() { return alarm?.changedAt },
-    get touched() { return magic?.active || alarm?.wartime || count > 0 || casualties > 0 || hits > 0 || (!awaitingRaid && isClearing(level)) },
+    get touched() { return magic?.active || guardState?.hunt?.active || alarm?.wartime || count > 0 || casualties > 0 || hits > 0 || (!awaitingRaid && isClearing(level)) },
     clearErasures() { erasures.length = 0 },
     get cleared() { return cleared },
   }

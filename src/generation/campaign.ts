@@ -3,9 +3,9 @@ import { pursuitRadius } from '../world-core.ts'
 import type { CampaignProgress } from '../campaign-codec.ts'
 import type { Ability } from '../progression.ts'
 import type { Town } from '../kingdom.ts'
-import { townPresence } from '../town-presence.ts'
+import { indexLand, townPresence } from '../town-presence.ts'
 import { LoadError } from '../lazy.ts'
-import type { Territory } from '../rendering/territory.ts'
+import { parcelRadius, territoryPath, type Territory } from '../rendering/territory.ts'
 import type { Level, Point } from '../world.ts'
 import { identity, type Location } from './campaign-base.ts'
 import { districtBounds } from './settlement-size.ts'
@@ -27,6 +27,18 @@ function rebuildRadius(before: Size, after: Size) {
 export function campaignSites(plan: Plan, holdings?: () => Territory | undefined) {
   const { sites, capital } = plan
   const restored = new Map(sites.map(site => [site.id, site]))
+  const guardians = new Map<number, { edges: Int32Array, contains: ReturnType<typeof indexLand> }>()
+  function guardianParcel(site: Location) {
+    if (site.kind !== 'Metropolis' || site.town) return
+    const saved = guardians.get(site.id)
+    if (saved) return saved
+    const local = sites.filter(s => (s.x - site.x) ** 2 + (s.y - site.y) ** 2 <= (2 * parcelRadius) ** 2)
+    const { edges } = territoryPath(local, new Set([site.id]))
+    if (!edges) throw new RangeError(`Missing territory for Metropolis ${site.id}`)
+    const parcel = { edges, contains: indexLand(edges) }
+    guardians.set(site.id, parcel)
+    return parcel
+  }
   const adjacent = new Map(sites.map(site => [site.id, new Set<WorldSite>()]))
   for (const { a, b } of [...plan.roads, ...plan.crossings]) {
     adjacent.get(a.id)!.add(b)
@@ -47,7 +59,7 @@ export function campaignSites(plan: Plan, holdings?: () => Territory | undefined
     // Owned sites include both ruins and rebuilt towns. Disconnected islands count too.
     isLastEnemy: (owned: ReadonlyMap<number, Location>, id: number) =>
       owned.size + 1 === restored.size && restored.has(id) && !owned.has(id),
-    frontier,
+    frontier, guardianParcel,
   }
 }
 

@@ -60,9 +60,16 @@ let joined: number[] | undefined
 let catastrophe: GameSnapshot['catastrophe']
 let dirty = false
 let paused = false
+let sounds = true
 let pause: Extract<GameCommand, { type: 'pause' }> | undefined
 let draining = false
 let saving = false
+
+function setSounds(enabled: boolean) {
+  if (sounds !== enabled) for (const battle of encounters.values()) battle.setSounds(enabled)
+  sounds = enabled
+  horde?.setSounds(enabled)
+}
 
 function framePending(): boolean {
   return !!(initial || dirty || pause)
@@ -182,12 +189,16 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
     case 'prepare-defenses':
       prepareDefenses()
       break
+    case 'sounds':
+      setSounds(data.enabled)
+      break
     case 'region': {
       if (data.add.length) abilities = data.add[0].level.abilities
       if (!defenses) throw new Error('Prepare defenses before entering the world.')
       const { sessionId } = data
       region ??= defenses.battleRegion(encounters, ({ id, level, field }, origin) => {
         const battle = createBattleHorde(field ? extendField(level, field) : level, sessionId, defenses, summons, origin)
+        battle.setSounds(sounds)
         saves!.resume(id, battle)
         return battle
       }, summons, horde?.cleared ? site : undefined, horde?.loadout)
@@ -229,6 +240,7 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
         horde.magic?.project(summons.worldMagic ?? [], origin ?? { x: 0, y: 0 }, site)
       }
       standaloneSession = data.captured || horde.cleared ? undefined : data.sessionId
+      setSounds(data.sounds ?? sounds)
       paused = data.paused || summons.wizardLife?.hp === 0
       pause = undefined
       stroke = createStroke(horde.spawn, horde.brushWidth)

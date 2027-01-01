@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Canvas } from '@napi-rs/canvas'
 import { ground } from '../src/content/ground.ts'
+import { soundscape } from '../src/generation/soundscape.ts'
 import { hitBy, validScars } from '../src/generation/scars.ts'
 import { wizardRefuge } from '../src/generation/wizard-route.ts'
 import { atlasPlan, materializeWorld, planWorld } from '../src/generation/world-network.ts'
@@ -30,7 +31,10 @@ test('Moonfall cuts roads, submerges three sites and persists at every zoom with
   const before = approachGround(world, neighbor, district)
   const submerged = p => Math.hypot(p.x + neighbor.x, p.y + neighbor.y) < 1500
   assert.ok(before.terrain.trail.some(submerged))
+  const listeningArea = { x: 0, y: 0, width: 400, height: 300 }
+  assert.ok(soundscape(world, listeningArea).forest > .5)
   world.impacts.add(cast)
+  assert.equal(soundscape(world, listeningArea).water, 1)
   assert.equal(world.impacts.lost.size, 3)
   assert.ok(!world.impacts.lost.has(neighbor.id))
   assert.ok(walkable(wizardGround(world, undefined)(refuge.x, refuge.y)))
@@ -65,6 +69,7 @@ test('Moonfall cuts roads, submerges three sites and persists at every zoom with
   const crater = { spell: 'cataclysm', x: 0, y: 0, radius: 850 }
   atlas.scar(crater)
   restored.impacts.add(crater)
+  assert.equal(soundscape(restored, listeningArea).inferno, 1)
   assert.equal(blue(atlas.tile(0, 0, 256, 1).canvas, worldTileApron, worldTileApron), false)
   assert.ok(openCountryGround(restored, undefined)(0, 0, 5))
   assert.equal(wizardGround(restored, undefined)(0, 0), ground.ash)

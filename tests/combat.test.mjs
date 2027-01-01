@@ -7,6 +7,7 @@ import { on, once } from 'node:events'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
 import { Worker } from 'node:worker_threads'
+import { soundView, activity } from '../src/sound-scene.ts'
 import { createMix, listener } from '../src/audio.ts'
 import { brushAction } from '../src/input/brush.ts'
 import { districtView } from '../src/input/atlas.ts'
@@ -344,7 +345,7 @@ test('a lone Imp attacks straight ahead and reinforcements spread around the hut
   const first = battle.snapshot()
   assert.ok(first.hp[0] < hut.maxHp)
   assert.equal(first.data[1], 0)
-  assert.deepEqual(first.impacts.bladeStone, [first.damage[0].x, first.damage[0].y])
+  assert.deepEqual(first.impacts.clawWood, [first.damage[0].x, first.damage[0].y])
   assert.equal(battle.snapshot().impacts, undefined)
 
   for (let i = 0; i < 24; i++) battle.spawn({ x: 60 + i * 8, y: 0 })
@@ -360,6 +361,10 @@ test('battle sounds follow the projected camera and only audible impacts compete
   const camera = (zoom, origin) => listener({
     site, width: 1000, view: districtView(site, { ...origin, zoom }, 1000, 600),
   })
+  const view = soundView({ site, width: 1000, view: districtView(site, { ...center, zoom: 2 }, 1000, 600) })
+  const frame = { count: 3, data: Float32Array.of(30, 25, 0, 0, -1, 0, 40, 35, 0, 0, 3, 0, 800, 0, 0, 0, 1, 0) }
+  assert.deepEqual(activity(frame, east, view, true), { moving: 1, fighting: 1 })
+  assert.deepEqual(activity(frame, east, view, false), { moving: 0, fighting: 1 })
   const close = camera(2, center)
   assert.equal(close(-1070, 1525), 1)
   const edge = close(-820, 1525)
@@ -1377,6 +1382,7 @@ test('arrows show zero on a hut before any separate fire damage', () => {
     const { tick, arrows: [shot] } = battle.snapshot()
     for (let i = tick; i < shot.impact; i++) battle.advance()
     const hit = battle.snapshot()
+    assert.deepEqual(hit.impacts.arrowWood, [shot.toX, shot.toY])
     assert.deepEqual(hit.damage.map(d => [d.kind, d.amount, d.tick]), [['arrow', 0, shot.impact]])
     assert.equal(hit.hp[0], hut.maxHp)
     assert.equal(hit.hits, 0)
@@ -2799,6 +2805,7 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   send({ type: 'prepare-defenses' })
   assert.equal((await next()).type, 'defenses-ready')
   send({ type: 'wizard', point: west, vulnerable: false })
+  send({ type: 'sounds', enabled: false })
   await frame(region)
   send({ type: 'select', tool: unit.legendary })
   const first = await frame({ type: 'down', x: west.x + 95, y: west.y })
@@ -2844,6 +2851,8 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   assert.equal(fight.neighbors[0].frame.tick, paused.neighbors[0].frame.tick + 1)
   while (!fight.captures && fight.tick < 150) fight = await tick()
   assert.deepEqual(fight.captures, [west.id])
+  assert.equal(fight.impacts, undefined)
+  assert.equal(fight.neighbors[0].frame.impacts, undefined)
   assert.ok(fight.hp[0] < 5000)
   assert.equal(fight.neighbors[0].frame.hp[0], 0)
   assert.equal(fight.neighbors[0].frame.wartime, false)
@@ -2859,6 +2868,7 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
 
   const a = { ...west, id: 10 }, b = { ...east, id: 11 }
   await frame({ ...region, sites: [a, b], add: [entry(a, 1), entry(b, 1)] })
+  send({ type: 'sounds', enabled: true })
   for (const site of [a, b]) {
     const point = { x: site.x + 55, y: site.y }
     await frame({ type: 'down', ...point })

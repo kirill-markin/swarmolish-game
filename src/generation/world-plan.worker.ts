@@ -4,6 +4,7 @@ import type { GameMode } from '../game-mode.ts'
 import type { Point } from '../world.ts'
 import { territoryPath } from '../rendering/territory.ts'
 import { atlasPlan, materializeWorld, planWorld } from './world-network.ts'
+import { soundscape, type ListeningArea } from './soundscape.ts'
 import { wizardLessonRoute, wizardRefuge, wizardRoute } from './wizard-route.ts'
 import { approachGround, districtDifficulty, openCountryGround, worldDistrict, type BattleGround, type RecordedDistrict } from './world-settlements.ts'
 
@@ -19,6 +20,7 @@ self.onmessage = ({ data }: MessageEvent<{ seed: number, layout: WorldLayout, mo
   let latestWalk = 0
   const sites = new Map(plan.sites.map(site => [site.id, site]))
   self.onmessage = ({ data }: MessageEvent<number | MessagePort | { scar: Scar } | { recorded: RecordedDistrict } | { border: number, owned: number[] }
+    | { listen: number, area: ListeningArea }
     | { rate: true, id: number } | { walk: number, from: Point, to: Point | { lessonStart: Point } | { refuge: Scar } }
     | { approach: number, id: number, arena: BattleGround } | { probe: number, point: Point, radius: number }>) => {
     if (data instanceof MessagePort) {
@@ -61,6 +63,10 @@ self.onmessage = ({ data }: MessageEvent<{ seed: number, layout: WorldLayout, mo
         setTimeout(advance, 0)
       }
       advance()
+      return
+    }
+    if (typeof data !== 'number' && 'listen' in data) {
+      self.postMessage({ listen: data.listen, scene: soundscape(world, data.area) })
       return
     }
     if (typeof data !== 'number' && 'probe' in data) {

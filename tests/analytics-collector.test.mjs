@@ -74,7 +74,7 @@ test('config chooses the analytics default from edge location without exposing i
 })
 
 test('production requests validate the full batch before writing and respect privacy signals', async t => {
-  const { db, env } = collector(t, 5)
+  const { db, env } = collector(t, 6)
   const headers = { origin: website, 'CF-Connecting-IP': '192.0.2.1' }
   const gpc = { ...headers, 'Sec-GPC': '1' }
   const config = async request => (await archive.fetch(request, env)).json()
@@ -90,16 +90,20 @@ test('production requests validate the full batch before writing and respect pri
     device: 'desktop', source: 'direct', event_type: 'game_opened', properties: { returning: false, imported: false },
   }
   const draw = { ...event, schema_version: 2, event_id: crypto.randomUUID(), event_type: 'army_drawn', properties: {} }
+  const sound = { ...draw, event_id: crypto.randomUUID(), event_type: 'audio_changed', properties: { kind: 'music', percent: 0 } }
   const post = async (headers, batch) => {
     const request = new Request(endpoint, { method: 'POST', headers, body: JSON.stringify(batch) })
     return (await archive.fetch(request, env)).status
   }
   assert.equal(await post(gpc, [event]), 403)
+  assert.equal(await post(headers, [{ ...sound, properties: { kind: 'effects', percent: 101 } }]), 400)
   assert.equal(await post(headers, [event, { ...draw, properties: { note: 'unexpected' } }]), 400)
   assert.equal(await post({ ...headers, origin: 'https://html.itch.zone' }, [event]), 403)
   assert.equal(db.prepare('SELECT count(*) AS n FROM events').get().n, 0)
-  assert.equal(await post(headers, [event, draw]), 204)
-  assert.equal(db.prepare('SELECT count(*) AS n FROM events').get().n, 2)
+  assert.equal(await post(headers, [event, draw, sound]), 204)
+  assert.equal(db.prepare("SELECT properties FROM events WHERE event_type = 'audio_changed'").get().properties,
+    JSON.stringify(sound.properties))
+  assert.equal(db.prepare('SELECT count(*) AS n FROM events').get().n, 3)
   assert.equal(await post(headers, [event]), 429)
 })
 

@@ -1,21 +1,31 @@
-import { preferences } from './preferences.ts'
-import { renderImpact, sampleRate, variants } from './impacts.ts'
+import { renderImpact, sampleRate, variants, type ActionSound } from './impacts.ts'
 import type { Calm } from './warm-up.ts'
 import type { Impact, Impacts, Point, View } from './world.ts'
 import { projection } from './world-core.ts'
 
-const volume = {
-  bladeStone: .14, bladeArmor: .105, arrowStone: .095, arrowArmor: .08,
+export type { ActionSound }
+
+const volume: Record<Impact, number> = {
+  bladeStone: .14, bladeArmor: .105, bladeWood: .125,
+  arrowStone: .095, arrowArmor: .08, arrowWood: .09,
+  clawStone: .12, clawArmor: .105, clawWood: .11,
   slam: .19, blast: .22, breach: .2, collapse: .26,
 }
+const actionVolume = { summon: .08, recall: .085, spell: .17, capture: .18, order: .095 }
+const interval = { summon: .16, recall: .19, spell: .25, capture: .35, order: .11 }
 const kinds = Object.keys(volume) as Impact[]
 const heavy = (kind: Impact) => kind === 'breach' || kind === 'blast' || kind === 'slam'
 
 export type BattleSounds = { origin: Point, impacts: Impacts }
 export type Camera = { site: Point, view: View, width: number }
 
-export function listener({ site, view, width }: Camera) {
-  const x = site.x + view.w / 2 - view.cx
+function centerX({ site, view }: Camera) {
+  return site.x + view.w / 2 - view.cx
+}
+
+export function listener(camera: Camera) {
+  const { site, view, width } = camera
+  const x = centerX(camera)
   const y = site.y * projection + view.h / 2 - view.cy
   const scaleX = 1.25 / view.w, scaleY = 1.25 / view.h
   const zoomGain = Math.min(1, width / view.w / 2) ** 2
@@ -41,8 +51,20 @@ function shuffleBag() {
   }
 }
 
+function variations() {
+  const bags = new Map<Impact | ActionSound, () => number>()
+  return (kind: Impact | ActionSound) => {
+    let draw = bags.get(kind)
+    if (!draw) {
+      draw = shuffleBag()
+      bags.set(kind, draw)
+    }
+    return draw()
+  }
+}
+
 export function createMix() {
-  const bags = new Map<Impact, () => number>()
+  const variant = variations()
   let nextHit = 0, nextHeavy = 0, nextCollapse = 0
   let lastHit: Impact | undefined
   let lastTime = -Infinity
@@ -95,30 +117,51 @@ export function createMix() {
       lastHit = kind
     }
     lastTime = time
-    let draw = bags.get(kind)
-    if (!draw) {
-      draw = shuffleBag()
-      bags.set(kind, draw)
-    }
     return {
-      kind, x, y, variant: draw(), rate: .94 + Math.random() * .12,
+      kind, x, y, variant: variant(kind), rate: .94 + Math.random() * .12,
       gain: volume[kind] * gain * (.82 + Math.random() * .18),
     }
   }
 }
 
+type Spatial = { point: Point, gain: number, level: GainNode, pan: StereoPannerNode, filter: BiquadFilterNode }
+
+function position(voice: Spatial, camera: Camera, hear: ReturnType<typeof listener>, smoothing: number) {
+  const { point, level, gain, pan, filter } = voice
+  const time = level.context.currentTime
+  const amplitude = hear(point.x, point.y)
+  const balance = (point.x - centerX(camera)) / camera.view.w
+  level.gain.setTargetAtTime(gain * amplitude, time, smoothing)
+  pan.pan.setTargetAtTime(Math.max(-.8, Math.min(.8, balance * 1.4)), time, smoothing)
+  filter.frequency.setTargetAtTime(650 + 9200 * Math.sqrt(amplitude), time, smoothing)
+}
+
 export function createBattleSounds(camera: () => Camera) {
-  const active = new Map<AudioBufferSourceNode, Point & { level: GainNode, gain: number }>()
+  const active = new Map<AudioBufferSourceNode, Spatial | undefined>()
   const buffers = new Map<string, AudioBuffer>()
+  const next = new Map<ActionSound, number>()
+  const variant = variations()
+  let generation = 0
   let mix = createMix()
 
-  function stop() {
-    for (const source of active.keys()) source.stop()
+  function pause() {
+    generation++
+    for (const source of active.keys()) {
+      source.onended = null
+      source.stop()
+      source.disconnect()
+    }
     active.clear()
+    next.clear()
     mix = createMix()
   }
 
-  function sound(kind: Impact, variant: number): AudioBuffer {
+  function stop() {
+    pause()
+    buffers.clear()
+  }
+
+  function sound(kind: Impact | ActionSound, variant: number): AudioBuffer {
     const key = kind + variant
     let buffer = buffers.get(key)
     if (!buffer) {
@@ -130,12 +173,13 @@ export function createBattleSounds(camera: () => Camera) {
     return buffer
   }
 
-  // Renders one sound per calm frame.
   async function prepare(calm: Calm): Promise<void> {
-    for (const kind of kinds) {
-      for (let variant = 0; variant < variants; variant++) {
+    const pass = ++generation
+    for (let variant = 0; variant < variants; variant++) {
+      for (const kind of kinds) {
         if (buffers.has(kind + variant)) continue
         await calm()
+        if (pass !== generation) return
         sound(kind, variant)
       }
     }
@@ -143,28 +187,49 @@ export function createBattleSounds(camera: () => Camera) {
 
   function move() {
     if (!active.size) return
-    const hear = listener(camera())
-    for (const { x, y, gain, level } of active.values()) {
-      level.gain.setTargetAtTime(gain * hear(x, y), level.context.currentTime, .01)
-    }
+    const view = camera()
+    const hear = listener(view)
+    for (const voice of active.values()) if (voice) position(voice, view, hear, .01)
   }
 
-  function damage(context: AudioContext, battles: readonly BattleSounds[]) {
-    const hear = listener(camera())
-    const cue = mix(battles, hear, context.currentTime)
-    if (!cue) return
-    const { kind, x, y, variant, rate } = cue
-    const gain = cue.gain * preferences.volume / 100
+  function play(context: AudioContext, output: AudioNode, kind: Impact | ActionSound, variant: number,
+    rate: number, gain: number, point?: Point) {
+    // Reserve room for a collapse and the capture that may follow it.
+    if (active.size >= (kind === 'capture' ? 6 : kind === 'collapse' ? 5 : 4)) return
     const source = context.createBufferSource()
     source.buffer = sound(kind, variant)
     source.playbackRate.value = rate
     const level = context.createGain()
-    level.gain.value = gain * hear(x, y)
-    source.connect(level).connect(context.destination)
+    source.connect(level)
+    let voice: Spatial | undefined
+    if (point) {
+      const view = camera()
+      const pan = context.createStereoPanner()
+      const filter = context.createBiquadFilter()
+      filter.Q.value = -3
+      voice = { point, level, gain, pan, filter }
+      position(voice, view, listener(view), 0)
+      level.connect(filter).connect(pan).connect(output)
+    } else {
+      level.gain.value = gain
+      level.connect(output)
+    }
     source.onended = () => active.delete(source)
-    active.set(source, { x, y, level, gain })
+    active.set(source, voice)
     source.start()
   }
 
-  return { damage, move, stop, prepare }
+  function damage(context: AudioContext, output: AudioNode, battles: readonly BattleSounds[]) {
+    const cue = mix(battles, listener(camera()), context.currentTime)
+    if (cue) play(context, output, cue.kind, cue.variant, cue.rate, cue.gain, cue)
+  }
+
+  function action(context: AudioContext, output: AudioNode, kind: ActionSound) {
+    const time = context.currentTime
+    if (time < (next.get(kind) ?? 0)) return
+    next.set(kind, time + interval[kind] * (1 + .35 * Math.random()))
+    play(context, output, kind, variant(kind), .91 + .18 * Math.random(), actionVolume[kind])
+  }
+
+  return { damage, action, move, pause, stop, prepare }
 }

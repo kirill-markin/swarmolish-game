@@ -26,9 +26,10 @@ export type GameCommand = Region | StrokeSample | { type: 'cast', spell: Spell, 
   | { type: 'restore-country', troops: Pick<IdleTroop, 'id' | 'slot'>[] }
   | { type: 'leave-country', id: number }
   | { type: 'pause', request?: number, troop?: number, district?: number }
+  | { type: 'sounds', enabled: boolean }
   | { type: 'recycle', buffer: ArrayBuffer, others?: ArrayBuffer[] }
   | { type: 'expand', field: BattleGround }
-  | { type: 'load' | 'restart', sessionId: number, level: BattleInput, paused: boolean, site?: number, origin?: Point, captured?: boolean }
+  | { type: 'load' | 'restart', sessionId: number, level: BattleInput, paused: boolean, sounds?: boolean, site?: number, origin?: Point, captured?: boolean }
 
 export type DefenseReply = { type: 'defenses-ready' } | { type: 'defenses-failed', message: string }
 export type WorkerReply = GameSnapshot | DefenseReply | { type: 'drained' }

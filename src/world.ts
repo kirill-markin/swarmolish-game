@@ -197,8 +197,8 @@ export type Bolt = Readonly<Point & { height: number, toX: number, toY: number, 
 export type Repair = Readonly<{ workshop: number, target: number, tick: number }>
 export type Heal = Readonly<{ hospital: number, guard: number, tick: number }>
 
-export type Impact = 'bladeStone' | 'bladeArmor' | 'arrowStone' | 'arrowArmor' | 'slam' | 'blast' | 'breach' | 'collapse'
-// Local x,y pairs since the last snapshot, including coalesced ticks.
+export type Impact = `${'blade' | 'arrow' | 'claw'}${'Wood' | 'Stone' | 'Armor'}` | 'slam' | 'blast' | 'breach' | 'collapse'
+// Representative local x,y pairs since the last snapshot, including coalesced ticks.
 export type Impacts = Partial<Record<Impact, number[]>>
 
 export type Tool = UnitSlot | 'eraser'

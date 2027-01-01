@@ -3,10 +3,11 @@ import test from 'node:test'
 import { citySections, insideCity } from '../src/city-wall.ts'
 import { settlementUnit } from '../src/content/creatures.ts'
 import { materialId } from '../src/content/materials.ts'
-import { unit, unitCatalogs } from '../src/content/units.ts'
+import { ground } from '../src/content/ground.ts'
+import { armySlot, unit, unitCatalogs } from '../src/content/units.ts'
 import { createBattleHorde } from '../src/simulation/battle-horde.ts'
 import * as defenses from '../src/simulation/defenses.ts'
-import { createHorde, resolveCatalogBattle } from '../src/simulation/horde.ts'
+import { createArmyHorde, createHorde, resolveCatalogBattle } from '../src/simulation/horde.ts'
 import { stride } from '../src/world.ts'
 
 test('a stalled Imp queue advances through a fresh breach', () => {
@@ -70,4 +71,55 @@ test('Knights and Shieldbearers can leave and return through a crowded gate befo
   const frame = battle.snapshot()
   assert.ok(frame.wartime && !frame.cityWall.open[19])
   assert.ok(frame.guards.every(inside))
+})
+
+for (const [count, mixed] of [[3, false], [7, false], [10, true]]) {
+  test(`two opposing queues of ${count} ${mixed ? 'Knights and Shieldbearers' : 'Knights'} pass through their closed gate`, () => {
+    const cityWall = { center: { x: 0, y: 0 }, profile: 3, columns: 13, rows: 13, gates: [19, 45], posts: [],
+      material: materialId.stone, maxHp: 500, gateMaxHp: 500 }
+    const gate = citySections(cityWall)[cityWall.gates[0]]
+    function position(i, distance) {
+      const offset = (i % 2 ? 1 : -1) * (distance + 20 * Math.floor(i / 2)) / Math.SQRT2
+      return { x: gate.x + offset, y: gate.y + offset }
+    }
+    const guards = Array.from({ length: 2 * count }, (_, i) => ({
+      ...position(i, 65), creature: settlementUnit('humans', mixed && !(i % 2) ? unit.infantry : unit.fast),
+    }))
+    const field = { seed: 54, width: 1200, height: 960, race: 'humans', number: 12, cityWall, guards,
+      buildings: [{ x: -120, y: 80, kind: 'hut', maxHp: 10000 }], towers: [] }
+    const battle = createHorde(field, 1)
+    battle.military.alert()
+    const saved = battle.save()
+    saved.guards.slots.forEach((g, i) => Object.assign(g, position(i ^ 1, 18)))
+    const resumed = createHorde(field, 2)
+    resumed.restore(saved)
+    for (let i = 0; i < 900; i++) resumed.advance()
+    const frame = resumed.snapshot()
+    assert.ok(frame.wartime && !frame.cityWall.open[gate.index])
+    const inside = g => insideCity(cityWall, g.x, g.y, 0)
+    assert.deepEqual(frame.guards.map(inside), guards.map(inside))
+  })
+}
+
+test('allied archers and medics pass each other on a narrow bridge to attack and heal', () => {
+  const catapult = armySlot('humans', unit.flier)
+  const medic = armySlot('humans', unit.medic)
+  const bow = armySlot('demons', unit.archer)
+  const cells = Array.from({ length: 64 * 33 }, (_, i) =>
+    Math.abs(i % 64 - 31.5) < 5 && Math.floor(i / 64) !== 16 ? ground.water : ground.grass)
+  const battle = createArmyHorde({
+    seed: 42, version: 30, number: 8, width: 768, height: 396, race: 'humans',
+    roster: [unit.worker, catapult, medic, bow], terrain: { cells, trail: [] },
+    buildings: [{ x: 150, y: 0, kind: 'hut', maxHp: 100000 }], towers: [], guards: [], roaming: true,
+  }, 1)
+  battle.arrive(-96, 0, { slot: catapult, damage: 10, flying: false })
+  for (let k = 0; k < 4; k++) {
+    battle.arrive(-8 - k * 11, 0, { slot: bow, flying: false })
+    battle.arrive(8 + k * 11, 0, { slot: medic, flying: false })
+  }
+  const wounded = battle.save().health[0]
+  for (let i = 0; i < 600; i++) battle.advance()
+  assert.ok(battle.save().health[0] > wounded)
+  const { data } = battle.snapshot()
+  for (let k = 1; k < 9; k += 2) assert.ok(data[k * stride] > 0)
 })

@@ -1,43 +1,35 @@
-import type { SoundScene } from './sound-scene.ts'
-
-// Six eighths per bar. Each pair of bars asks and answers a short question
-// in scale degrees relative to the current chord.
-const calls = [
-  [2, null, 4, 5, 4, null], [4, 3, 2, null, 0, null], [0, null, 2, 4, null, 3],
-  [null, 2, 3, 4, null, 6], [4, null, null, 2, 1, 2], [2, 4, null, 7, null, 6],
-]
-const replies = [
-  [4, null, 2, 0, null, null], [2, 1, 0, null, null, 1],
-  [4, 5, 4, 2, null, null], [0, null, null, null, 1, 2],
-]
-const changes = [
-  [0, -2, -3, -1, 0, 2, -3, 0], [0, 2, 1, -3, 0, -2, -1, 0],
-  [0, -3, 2, -2, 1, -3, -1, 0], [0, -1, -2, 0, 2, 1, -3, 0],
-]
-const dorian = [0, 2, 3, 5, 7, 9, 10], minor = [0, 2, 3, 5, 7, 8, 10], major = [0, 2, 4, 5, 7, 9, 11]
-const pick = <T>(items: readonly T[]): T => items[Math.floor(Math.random() * items.length)]
-const vary = <T>(items: readonly T[], last: T): T => pick(items.filter(item => item !== last))
+import { createComposer } from './music-score.ts'
+import { musicSpace } from './music-space.ts'
+import { random } from './random.ts'
 
 export function createMusic(context: AudioContext, output: AudioNode) {
   function instrument(harmonics: number[], attack: number, sustain: number) {
     const wave = context.createPeriodicWave(new Float32Array(harmonics.length + 1), [0, ...harmonics])
     return { wave, attack, sustain }
   }
-  const lute = instrument([1, .52, .23, .08, .11, .04], .006, .018)
-  const flute = instrument([1, .12, .07, .015], .066, .51)
-  const bass = instrument([1, .33, .09, .12], .028, .14)
-  const bell = instrument([1, .36, 0, .08, .21, 0, .06], .009, .04)
-  const drum = instrument([1, .21, .08], .004, .012)
+  const lute = instrument([1, .41, .18, .07, .09, .04], .009, .018)
+  const flute = instrument([1, .15, .09, .015, 0, .04], .066, .51)
+  const bass = instrument([1, .45, .26, .12, .09], .14, .49)
+  // Sound the fourth harmonic as the fundamental so metal and skin can ring off the harmonic series.
+  const bell = instrument([0, .24, 0, 1, 0, .17, 0, .3, 0, 0, .28, 0, .09, 0, 0, 0, .15], .012, .075)
+  const drum = instrument([0, 0, 0, 1, 0, .49, .24, 0, .31, .12, .23, .15, .12, 0, .1, .09], .004, .018)
+  const strings = instrument([1, .8, .45, .32, .35, .29, .16, .21, .09, .1], .1, .67)
+  const veil = instrument([1, .04, .38, 0, .07, .02, .12], .138, .66)
+  const drone = instrument([1, .45, .19, .09, .17], .72, .76)
+  const leads = { flute, bell, strings, veil }
   const active = new Map<OscillatorNode, { start: number, end: number }>()
   const fader = context.createGain()
   fader.connect(output)
+  const space = musicSpace(context, fader)
+  const expression = random(Math.random() * 2 ** 32)
 
-  function note(voice: typeof lute, at: number, hz: number, length: number, volume: number) {
+  function note(voice: typeof lute, at: number, pitch: number, length: number, volume: number) {
     const source = context.createOscillator(), envelope = context.createGain()
     source.setPeriodicWave(voice.wave)
+    const hz = voice === bell || voice === drum ? pitch / 4 : pitch
     if (voice === drum) {
-      source.frequency.setValueAtTime(hz * 2.8, at)
-      source.frequency.exponentialRampToValueAtTime(hz, at + .055)
+      source.frequency.setValueAtTime(hz * 1.65, at)
+      source.frequency.exponentialRampToValueAtTime(hz, at + .026)
     } else {
       source.frequency.setValueAtTime(voice === flute ? hz * .982 : hz, at)
       if (voice === flute) {
@@ -47,74 +39,56 @@ export function createMusic(context: AudioContext, output: AudioNode) {
           source.frequency.linearRampToValueAtTime(hz * .996, at + t)
         }
       }
+      source.detune.value = expression(601) / 100 - 3
     }
-    const peak = volume * (.86 + Math.random() * .14)
+    const peak = volume * (.86 + expression(15) / 100)
     envelope.gain.setValueAtTime(0, at)
     envelope.gain.linearRampToValueAtTime(peak, at + voice.attack)
     envelope.gain.exponentialRampToValueAtTime(peak * voice.sustain, at + length * .82)
     envelope.gain.linearRampToValueAtTime(0, at + length)
-    source.connect(envelope).connect(fader)
+    source.connect(envelope).connect(space.input)
     active.set(source, { start: at, end: at + length })
     source.onended = () => active.delete(source)
     source.start(at)
     source.stop(at + length)
   }
 
-  let scene: SoundScene
-  let tonic = 146.83, scale = dorian, progression = pick(changes)
-  let call = pick(calls), reply = pick(replies), lead = flute
-  let bar = 0, step = 0, pulse = .25, next = context.currentTime + .06
-  let timer: number | undefined
-  let celebrationEnds = 0
-  let fadeEnd = 0, tempo = 1
-
-  function pitch(degree: number) {
-    const semitones = scale[(degree + 7) % 7] + 12 * Math.floor(degree / 7)
-    return tonic * 2 ** (semitones / 12)
-  }
-
-  function startBar() {
-    const fresh = next < fadeEnd
-    if (!bar && (fresh || scene.battle < .5)) tonic = vary([130.81, 146.83, 164.81, 174.61], tonic)
-    if (bar % 8 === 0) progression = vary(changes, progression)
-    if (bar % 4 === 0) {
-      scale = scene.inferno > .35 ? minor : scene.town > .35 ? major : dorian
-      call = vary(calls, call)
-      lead = fresh ? vary([lute, flute, bell], lead)
-        : scene.overview || scene.mountain + scene.sea + scene.water > .55 ? bell
-        : scene.forest > .35 ? flute : pick([lute, flute])
-    }
-    if (bar % 2 === 0) reply = vary(replies, reply)
-    const target = (scene.overview ? .36 : .265 - scene.battle * .075 - scene.town * .025) * tempo
-    pulse = fresh ? target : pulse + (target - pulse) * .35
-  }
+  const compose = createComposer(expression(2 ** 32))
+  let piece = compose(), bar = piece.nextBar()
+  let step = 0, next = context.currentTime + .06
+  let timer: number
+  let celebrationEnds = 0, fadeEnd = 0
 
   function playStep() {
-    if (!step) startBar()
-    const root = progression[bar % 8]
-    const cadence = bar % 8 === 7
-    if (!step) note(bass, next, pitch(root) / 2, pulse * 5.9, .092)
-    if (!scene.overview && !cadence && (step === 1 || step === 3 || (step === 5 && Math.random() < .5))) {
+    const { pulse, pitch, style } = piece
+    const { root, melody } = bar
+    if (!step) {
+      space.shape(next, bar.cutoff, style.wet)
+      note(bass, next, pitch(root) / 2, pulse * 6.6, .059)
+      if (bar.drone) note(drone, next, pitch(0) * .501, pulse * 24, .04)
+    }
+    if (bar.plucks.includes(step)) {
       note(lute, next + .012, pitch(root + (step === 3 ? 2 : 4)), pulse * 1.8, .048)
     }
-    const accent = step === 3 || (step === 5 && scene.battle > .65 && bar % 2 === 1)
-    if (!scene.overview && scene.battle > .1 && (!step || (!cadence && accent))) {
-      note(drum, next, step ? 105 : 73, .155, (step ? .08 : .13) * scene.battle)
+    if (bar.drums.includes(step)) {
+      note(drum, next, step ? 87 : 58, step ? .29 : .51, step ? .093 : .16)
     }
-    const motif = bar % 2 ? reply : call
-    const degree = cadence ? (step ? null : 0) : motif[step]
-    if (degree !== null && (!scene.overview || step % 3 === 0) && next >= celebrationEnds) {
-      let end = cadence ? 4 : step + 1
-      while (!cadence && end < 6 && motif[end] === null) end++
-      note(lead, next, pitch(root + degree) * 2, pulse * (end - step - .08), lead === lute ? .079 : .047)
+    const degree = melody[step]
+    if (degree !== null && next >= celebrationEnds) {
+      let end = step + 1
+      while (end < 6 && melody[end] === null) end++
+      const lead = leads[bar.lead]
+      const hz = pitch(root + degree) * (lead === strings ? 1 : 2)
+      const length = pulse * (end - step - .08)
+      note(lead, next, hz, length, lead === bell ? .073 : .047)
+      if (lead === strings) note(strings, next + .035, hz * 1.005, length, .032)
+      if (lead === veil) note(veil, next + .025, hz * .993, length, .023)
     }
     next += pulse
     if (++step === 6) {
       step = 0
-      if (++bar === 16) {
-        bar = 0
-        next += scene.battle < .5 ? 2 + Math.random() * 5 : pulse * 2
-      }
+      next += bar.rest * pulse
+      bar = piece.nextBar()
     }
   }
 
@@ -131,19 +105,14 @@ export function createMusic(context: AudioContext, output: AudioNode) {
     const start = context.currentTime + .015
     if (start < celebrationEnds) return
     for (const [i, degree] of [0, 2, 4, 7].entries()) {
-      note(bell, start + i * .11, pitch(degree) * 2, i === 3 ? .78 : .105, .094)
+      note(bell, start + i * .11, piece.pitch(degree) * 2, i === 3 ? .78 : .105, .094)
     }
     celebrationEnds = start + 1.11
   }
 
-  function update(view: SoundScene) {
-    scene = view
-    if (timer === undefined) schedule()
-  }
-
   function regenerate(): boolean {
     const now = context.currentTime
-    if (timer === undefined || now < fadeEnd) return false
+    if (now < fadeEnd) return false
     window.clearTimeout(timer)
     next = now + .1
     fadeEnd = next + .06
@@ -156,16 +125,17 @@ export function createMusic(context: AudioContext, output: AudioNode) {
       else if (end > next) source.stop(next)
     }
     celebrationEnds = next
-    bar = step = 0
-    tempo = vary([.9, 1, 1.14], tempo)
+    step = 0
+    piece = compose()
+    bar = piece.nextBar()
     schedule()
     return true
   }
 
   function stop() {
     window.clearTimeout(timer)
-    timer = undefined
     fader.disconnect()
+    space.stop()
     for (const source of active.keys()) {
       source.onended = null
       source.stop()
@@ -173,5 +143,6 @@ export function createMusic(context: AudioContext, output: AudioNode) {
     active.clear()
   }
 
-  return { update, celebrate, regenerate, stop }
+  schedule()
+  return { celebrate, regenerate, stop }
 }

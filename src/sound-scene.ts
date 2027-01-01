@@ -13,7 +13,7 @@ export function soundView({ site, view, width }: Camera) {
 }
 
 // Sample the packed run phases without tracking individual soldiers.
-export function activity(frame: GameSnapshot, origin: Point, view: ReturnType<typeof soundView>, footsteps: boolean) {
+export function activity(frame: GameSnapshot, origin: Point, view: ReturnType<typeof soundView>) {
   const { data, count } = frame
   const step = Math.max(1, Math.ceil(count / 24))
   let moving = 0, fighting = 0
@@ -21,7 +21,7 @@ export function activity(frame: GameSnapshot, origin: Point, view: ReturnType<ty
     if (Math.abs(origin.x + data[i] - view.x) > view.width * .55 ||
       Math.abs(origin.y + data[i + 1] - view.y) > view.height * .55) continue
     if (data[i + 4] >= 0) fighting += step
-    else if (footsteps && data[i + 3] >= 0) moving += step
+    else if (data[i + 3] >= 0) moving += step
   }
   return { moving, fighting }
 }

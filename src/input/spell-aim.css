@@ -15,7 +15,7 @@
 #spell-aim {
   position: fixed;
   z-index: 4;
-  inset: calc(var(--map-edge) + var(--gear-size) + 10px) auto auto 50%;
+  inset: calc(var(--hud-bottom) + 10px) auto auto 50%;
   translate: -50% 0;
   width: min(390px, 100vw - 24px);
   gap: 8px;
@@ -43,13 +43,13 @@
 body:has(#campaign:not([hidden], .drawing)):not(:has(#spell-aim, #defeat[open], #wizard-fall[open])) #map-spells { display: flex; }
 #map-spells button {
   position: relative;
-  width: var(--map-button);
-  height: var(--map-button);
+  width: var(--slot);
+  height: var(--slot);
 }
 #map-spells small { position: absolute; bottom: 1px; background: #201d2b; color: #ffda75; }
 #map-spells .cooling svg { opacity: .48; }
 body:has(#spell-aim.legendary) #pause-game { visibility: hidden; }
 @media (max-width: 480px) {
   #spell-aim svg { display: none; }
-  #map-spells button { width: min(11vw, var(--map-button)); }
+  #map-spells button { width: min(11vw, var(--slot)); }
 }

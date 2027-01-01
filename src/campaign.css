@@ -24,16 +24,13 @@
 body:has(#campaign:not([hidden])) header {
   z-index: 3;
   inset: var(--map-edge) var(--map-edge) auto;
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
   align-items: flex-start;
-  gap: 10px;
   font-size: clamp(20px, 2vw, 28px);
   line-height: 1;
 }
 body:has(#campaign:not([hidden])) header > h1 { display: none; }
 body:has(#campaign:not([hidden])) header :is(#open-journal, #upgrades:not([hidden])) { display: flex; }
-.game-actions { grid-column: 3; gap: 10px; white-space: nowrap; }
+.game-actions { gap: 10px; white-space: nowrap; }
 #journal {
   width: min(1680px, 100vw - 32px);
   height: calc(100dvh - 32px);
@@ -55,7 +52,7 @@ body:has(#campaign:not([hidden])) header :is(#open-journal, #upgrades:not([hidde
   background: transparent;
   color: inherit;
   height: auto;
-  min-height: 44px;
+  min-height: var(--hud-size);
   transform: none;
 }
 #tracked-quest {
@@ -77,7 +74,7 @@ body:has(#campaign:not([hidden])) header :is(#open-journal, #upgrades:not([hidde
   font-size: .85em;
 }
 #tracked-quest .checked { color: #73ffbb; }
-#untrack-quest { flex: 0 0 44px; display: grid; place-items: center; }
+#untrack-quest { flex: 0 0 var(--hud-size); display: grid; place-items: center; }
 #untrack-quest svg {
   fill: #ffcd55;
   stroke: #302734;
@@ -93,16 +90,24 @@ body:has(#campaign:not([hidden])) #save-status {
   top: auto;
   bottom: calc(var(--bar-bottom) + var(--rows) + 54px);
 }
-body { --map-button: 48px; }
+body {
+  --hud-bottom: calc(var(--map-edge) + var(--hud-size));
+  --pause-gap: 12px;
+  --pause-top: max(20dvh - var(--hud-size) / 2, var(--map-edge) + var(--hud-size) + var(--pause-gap));
+}
+body:has(#pause-banner:not([hidden])) { --hud-bottom: calc(var(--pause-top) + var(--hud-size)); }
 .map-tools button {
-  width: var(--map-button);
-  height: var(--map-button);
+  width: var(--slot);
+  height: var(--slot);
   font-size: 34px;
 }
 #pause-game svg { width: 64%; filter: drop-shadow(0 2px #181925); }
 #pause-banner {
-  grid-column: 2;
-  height: var(--gear-size);
+  position: fixed;
+  top: var(--pause-top);
+  left: 50%;
+  translate: -50% 0;
+  height: var(--hud-size);
   padding: 0 20px;
   color: #ffcd55;
   font-size: clamp(28px, 2.5vw, 36px);
@@ -111,18 +116,13 @@ body { --map-button: 48px; }
 #pause-game[hidden], #pause-banner[hidden],
 #pause-game[data-paused=true] path:first-child, #pause-game:not([data-paused=true]) path:last-child { display: none; }
 body:has(:is(#wizard-fall, #defeat)[open]) #pause-banner { visibility: hidden; }
-body:has(#pause-banner:not([hidden])) > #notification { --notice-top: calc(var(--map-edge) + var(--gear-size) + 26px); }
 @media (max-width: 540px) {
   #pause-banner {
     padding-inline: 6px;
     font-size: 22px;
   }
-  #open-journal { width: var(--gear-size); }
+  #open-journal { width: var(--hud-size); }
   #open-journal span { display: none; }
-}
-@media (max-width: 420px) {
-  #pause-banner { grid-column: auto; position: absolute; right: 0; top: calc(100% + 12px); }
-  .game-actions { grid-column: 2 / 4; }
 }
 #open-journal { padding: 0 14px; gap: 9px; }
 .game-actions button:focus-visible { outline: 2px solid #ffda75; outline-offset: 3px; }
@@ -165,7 +165,7 @@ body:has(#pause-banner:not([hidden])) > #notification { --notice-top: calc(var(-
 
 @media (max-width: 1250px) {
   body:has(#campaign:not([hidden])) > #notification {
-    --notice-top: calc(var(--map-edge) + var(--gear-size) + 26px);
+    --notice-top: calc(var(--hud-bottom) + 26px);
   }
 }
 @media (min-width: 1251px) {
@@ -173,8 +173,10 @@ body:has(#pause-banner:not([hidden])) > #notification { --notice-top: calc(var(-
 }
 @media (max-width: 950px) {
   #quest-tracker:not([hidden]) { top: calc(100% + 6px); max-width: min(18em, 100% - 88px); }
-  body:has(#quest-tracker:not([hidden])) > #notification { --notice-top: calc(var(--map-edge) + var(--gear-size) + 80px); }
+  body:has(#quest-tracker:not([hidden])) { --pause-gap: 80px; }
+  body:has(#quest-tracker:not([hidden])) > #notification { --notice-top: calc(var(--map-edge) + var(--hud-size) + var(--pause-gap)); }
 }
+body:has(#pause-banner:not([hidden])) > #notification { --notice-top: calc(var(--hud-bottom) + 26px); }
 body:has(#campaign:not([hidden], .drawing)) :is(#brushes, #game) { display: none; }
 body:has(#journal[open]) #hint { visibility: hidden; }
 body:has(#campaign:not([hidden])) #hint { max-width: calc(100vw - 140px); }
@@ -432,7 +434,7 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
 #atlas.dragging, #atlas.dragging .location { cursor: grabbing; }
 #campaign > :is(.panel, .map-tools) { position: absolute; }
 #scout {
-  --tool-space: calc(var(--edge) + var(--map-button) + 12px);
+  --tool-space: calc(var(--edge) + var(--slot) + 12px);
   padding: 10px 18px;
   width: max-content;
   max-width: calc(100vw - 2 * var(--tool-space));
@@ -455,7 +457,7 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
   --tool-gap: 10px;
   --home-bottom: calc(var(--bar-bottom) + var(--rows) + 60px);
   right: var(--edge);
-  bottom: calc(var(--home-bottom) - var(--map-button) - var(--tool-gap));
+  bottom: calc(var(--home-bottom) - var(--slot) - var(--tool-gap));
   display: flex;
   flex-direction: column-reverse;
   gap: var(--tool-gap);
@@ -581,11 +583,7 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
   from { opacity: .9; scale: .98; }
   75%, to { opacity: 0; scale: 1.42; }
 }
-@media (max-width: 850px) {
-  body { --map-button: 44px; }
-}
 @media (max-height: 480px) {
-  body { --map-button: 34px; }
   .map-tools { --tool-gap: 4px; --home-bottom: 30vh; }
 }
 @media (max-width: 500px) and (min-height: 400px) {
@@ -618,7 +616,7 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
 
 #upgrade-notice:not([hidden]) {
   position: fixed;
-  inset: max(25vh, calc(var(--map-edge) + var(--gear-size) + 58px)) auto auto 50%;
+  inset: max(25vh, calc(var(--hud-bottom) + 58px)) auto auto 50%;
   translate: -50% 0;
   pointer-events: none;
   width: max-content;
@@ -678,7 +676,7 @@ button[data-guide]:not([data-slot], #home), :where(#training:not(.teaching)) #bu
   body:has(#campaign:not([hidden])) #hint:is([data-demo="home"], [data-demo="wizard"]),
   body:has(#campaign.drawing) #hint:is([data-demo="erase"], [data-demo="capture"]),
   body:has(#campaign.drawing):not(:has(#spell-aim)) #hint[data-demo=selectFireball] {
-    top: calc(var(--map-edge) + var(--gear-size) + 12px);
+    top: calc(var(--hud-bottom) + 12px);
     bottom: auto;
     margin-left: 0;
   }

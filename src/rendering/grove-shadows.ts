@@ -112,12 +112,16 @@ export function terrainShadows(image: ImageData) {
     mask ??= new Uint8Array(width * height)
     for (let p = 0; p < runs.length; p += 4) {
       const row = y + Math.round(runs[p] * scale)
-      if (row < 0 || row >= height || scale < 1 && row === y + Math.round((runs[p] + 1) * scale)) continue
+      const bottom = Math.min(height, scale === 1 ? row + 1 : y + Math.round((runs[p] + 1) * scale))
+      if (row >= bottom || bottom <= 0) continue
       const end = Math.min(width, x + Math.round(runs[p + 2] * scale))
       const strength = runs[p + 3] === 2 ? 3 : 1
-      for (let i = Math.max(0, x + Math.round(runs[p + 1] * scale)); i < end; i++) {
-        const k = row * width + i
-        mask[k] = Math.max(mask[k], strength)
+      const start = Math.max(0, x + Math.round(runs[p + 1] * scale))
+      for (let j = Math.max(0, row); j < bottom; j++) {
+        for (let i = start; i < end; i++) {
+          const k = j * width + i
+          mask[k] = Math.max(mask[k], strength)
+        }
       }
     }
   }

@@ -206,6 +206,13 @@ function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
     const owned = Array.from(value.owned, settlement)
     const key = ({ col, row }: Settlement) => identity(col, row)
     const captured = new Set(owned.map(key))
+    const destroyed = new Set<number>()
+    for (const scar of scars ?? []) {
+      for (const id of scar.destroyed ?? []) {
+        if (!captured.has(id) || destroyed.has(id)) invalidSave('The saved impact has inconsistent settlements.')
+        destroyed.add(id)
+      }
+    }
     const lastVictory = value.lastVictory === null ? null : settlement(value.lastVictory)
     const battle = value.battle === null ? null : settlement(value.battle)
     if (!gameModes[mode].raid && !captured.has(0)) invalidSave('A peaceful start requires an owned capital.')
@@ -271,6 +278,9 @@ function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
       }
     }
     const towns = value.towns === undefined ? undefined : readTowns(value.towns, captured, battle, purchases, unlocked)
+    if (towns?.some(town => destroyed.has(town.id)) || battle && destroyed.has(key(battle))) {
+      invalidSave('A destroyed settlement cannot have a town or an active checkpoint.')
+    }
     const conquestRace = typeof value.conquestRace === 'number' ? raceById.get(value.conquestRace) : undefined
     if (value.conquestRace !== undefined && (!conquestRace || !purchases.has(abilityIds.divineConquest) || !unlocked.has(conquestRace))) {
       invalidSave('Invalid saved auto-founding faction.')

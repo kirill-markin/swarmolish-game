@@ -1,4 +1,6 @@
 import type { Scar } from './scars.ts'
+import { hitsSettlement, surveyImpacts } from './impact-sites.ts'
+import { affectedRidges, cliffRidge } from './world-scenery.ts'
 import type { WorldLayout } from './campaign-base.ts'
 import type { GameMode } from '../game-mode.ts'
 import type { Town } from '../kingdom.ts'
@@ -32,13 +34,18 @@ self.onmessage = ({ data }: MessageEvent<{ seed: number, layout: WorldLayout, mo
   let latestWalk = 0
   let revision = 0
   self.onmessage = ({ data }: MessageEvent<number | MessagePort | { scars: readonly Scar[] } | { recorded: RecordedDistrict } | { border: number, owned: number[] }
-    | { town: Town }
+    | { town: Town } | { survey: number, impacts: readonly Scar[] }
     | { listen: number, area: ListeningArea }
     | { rate: true, id: number } | { walk: number, from: Point, to: Point | { lessonStart: Point } | { refuge: Scar } | { landing: Point } }
     | { approach: number, id: number, arena: BattleGround } | { probe: number, point: Point, radius: number }>) => {
     if (data instanceof MessagePort) {
       data.postMessage({ ...atlas, recorded, scars })
       data.close()
+      return
+    }
+    if (typeof data !== 'number' && 'survey' in data) {
+      const impacts = surveyImpacts(world, recorded, data.impacts)
+      self.postMessage({ survey: data.survey, impacts, ridges: affectedRidges(world.ridges, impacts) })
       return
     }
     if (typeof data !== 'number' && 'scars' in data) {
@@ -80,6 +87,16 @@ self.onmessage = ({ data }: MessageEvent<{ seed: number, layout: WorldLayout, mo
       try {
         applyTown(world, site, town.level === 0 ? undefined : town)
         const level = worldDistrict(world, site, true, next)
+        if (town.level && scars.length) {
+          const dx = level.width / 2, dy = level.height / 2
+          const areas = world.impacts.crop(site.x - dx, site.y - dy, site.x + dx, site.y + dy)
+          if (level.cityWall?.cliff && !cliffRidge(world.ridges, site)
+            || areas.some(area => area.destroyed && hitsSettlement(area, site, level))) {
+            applyTown(world, site, previous)
+            self.postMessage({ town, blocked: true })
+            return
+          }
+        }
         recorded = next
         openGround = undefined
         latestWalk = 0

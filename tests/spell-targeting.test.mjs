@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { Canvas, Path2D } from '@napi-rs/canvas'
+import { hitByAny } from '../src/generation/scars.ts'
+import { meteorShower } from '../src/meteor-shower.ts'
 import { unit, unitCatalogs } from '../src/content/units.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { firstBattle } from '../src/generation/opening-level.ts'
-import { spellEnd, spellInReach, spellPoint } from '../src/input/spell-geometry.ts'
+import { impactPath, spellEnd, spellInReach, spellPoint } from '../src/input/spell-geometry.ts'
 import { overviewSpell, spellStatus } from '../src/input/spells.ts'
 import { createBattleHorde } from '../src/simulation/battle-horde.ts'
 import { resolveCatalogBattle } from '../src/simulation/horde.ts'
@@ -29,6 +32,19 @@ test('spell preview uses the projected map, trained length and the full tornado 
   assert.deepEqual(path, { x: 1360, y: 680 })
   assert.equal(spellInReach(start, 100, start, path), true)
   assert.equal(spellInReach(start, 99, start, path), false)
+})
+
+test('legendary outlines match the area hit at the chosen world point, including gaps between meteors', () => {
+  const ctx = new Canvas(1, 1).getContext('2d')
+  for (const [spell, radius] of [['armageddon', 270], ['blackHole', 600], ['cataclysm', 850], ['moonfall', 2500]]) {
+    const target = { x: 1031.5, y: -4099, spell, radius, destroyed: [] }
+    const impacts = spell === 'armageddon' ? meteorShower(target, radius) : [target]
+    const path = new Path2D(impactPath(target))
+    for (let i = -10; i <= 10; i++) for (let j = -10; j <= 10; j++) {
+      const x = radius * i / 10, y = radius * j / 10
+      assert.equal(ctx.isPointInPath(path, x, y), hitByAny(impacts, target.x + x, target.y + y))
+    }
+  }
 })
 
 test('one world stroke covers adjoining districts, spends one charge and draws one wall', () => {

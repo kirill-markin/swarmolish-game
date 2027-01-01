@@ -10,7 +10,7 @@ export function meteorShower(center: Point, radius: number): Scar[] {
     const angle = index * Math.PI * (3 - Math.sqrt(5))
     const distance = radius * .77 * Math.sqrt(index / (count - 1))
     return {
-      spell: 'armageddon', front: true, radius: radius * (i % 4 ? .205 : .23),
+      spell: 'armageddon', front: true, destroyed: [], radius: radius * (i % 4 ? .205 : .23),
       x: center.x + Math.cos(angle) * distance, y: center.y + Math.sin(angle) * distance,
     }
   })

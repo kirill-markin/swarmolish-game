@@ -26,7 +26,11 @@ export function bindWizard(surface: HTMLElement, { pose, order, route, moved, no
   const magic = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   magic.id = 'magic'
   magic.setAttribute('aria-hidden', 'true')
-  magic.innerHTML = `<path id="wizard-target-arrow" display="none" d="M-12 -20H-5V-36H5V-20H12L0 -6Z"/>
+  magic.innerHTML = `<defs><path id="wizard-arrow" d="M-12 -20H-5V-36H5V-20H12L0 -6Z"/></defs>
+    <g id="wizard-arrows" display="none">
+      <use id="wizard-target-arrow" href="#wizard-arrow"/>
+      <use id="wizard-player-arrow" href="#wizard-arrow"/>
+    </g>
     <g id="journey"><polyline id="trail"/><use href="#trail"/><g/></g>
     <g id="destination" data-tooltip="${wizardDestination}">
       <ellipse rx="20" ry="32" stroke="none" pointer-events="all"/>
@@ -34,7 +38,9 @@ export function bindWizard(surface: HTMLElement, { pose, order, route, moved, no
       <use href="#arcs"/><use href="#arcs"/>
     </g>`
   surface.append(magic)
-  const arrow = magic.querySelector<SVGPathElement>('#wizard-target-arrow')!
+  const arrows = magic.querySelector<SVGGElement>('#wizard-arrows')!
+  const targetArrow = arrows.querySelector<SVGUseElement>('#wizard-target-arrow')!
+  const playerArrow = arrows.querySelector<SVGUseElement>('#wizard-player-arrow')!
   const journey = magic.querySelector<SVGGElement>('#journey')!
   const trail = magic.querySelector('polyline')!
   const stops = journey.querySelector('g')!
@@ -105,7 +111,10 @@ export function bindWizard(surface: HTMLElement, { pose, order, route, moved, no
     if (target) {
       const tx = innerWidth / 2 + (target.x - x) * zoom
       const ty = innerHeight / 2 + ((target.y - wizardTargetRadius) * projection - y) * zoom
-      arrow.setAttribute('transform', `translate(${tx} ${ty})`)
+      // Clear the health bar in battle and the top of the icon on the overview.
+      const wizardY = battle ? top - 82 * zoom - 16 : top - height * .8
+      targetArrow.setAttribute('transform', `translate(${tx} ${ty})`)
+      playerArrow.setAttribute('transform', `translate(${left} ${wizardY})`)
     }
     if (zooming) {
       journey.style.setProperty('--pin', String(1 / zoom))
@@ -217,7 +226,8 @@ export function bindWizard(surface: HTMLElement, { pose, order, route, moved, no
     atTarget: () => !!target && inside(target, point),
     guide(area: Point | undefined) {
       target = area
-      arrow.style.display = area ? 'inline' : 'none'
+      arrows.style.display = area ? 'inline' : 'none'
+      handle.classList.toggle('guided', !!area)
       if (view) position(view, detailed)
     },
     setMovable(allowed: boolean) {

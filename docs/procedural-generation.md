@@ -129,6 +129,8 @@ Keep building definitions used by recorded arenas addressable by ID when removin
 
 Debug follows the settlement nearest the center of the camera at any zoom. Enter an available difficulty or step by 1, 5 or 10 to center the nearest uncaptured settlement of that difficulty. Steps skip gaps in the chosen direction. If all are captured, the closest one is shown. Jumping while the tutorial limits travel or attacks lifts those limits until Debug closes. Copy the world seed and include the settlement name when reporting a layout.
 
+**Show ranges** marks firing, healing and repair distances at battle zoom. Collapse Debug to keep the overlay or close it to clear the overlay.
+
 **Force win** claims the displayed settlement and awards its normal rewards. **Restart** resets only that unfinished battle and makes it the reload checkpoint. Both controls are disabled for captured settlements. Captures and adjustments to unspent upgrade points are saved.
 
 **Skip all onboardings** turns off all remaining [lessons](game-design.md#battle-guidance) and saves the change. It is disabled when no lessons remain.

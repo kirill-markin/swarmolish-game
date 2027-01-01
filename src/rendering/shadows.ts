@@ -21,7 +21,6 @@ export const shade = {
   arrows: Array.from({ length: directions }, (_, i) => tile((directions + i) * arrowSize, arrowY, arrowSize, arrowSize, 8, 8)),
 }
 
-// The strip beside the bombard range holds one shadow per intact defense drawing.
 // Damage preserves the same footing. Slots follow the wall sheet through the straight gate.
 export const defenseShadows = Object.fromEntries(materialRecipes.map((material, tier) => {
   const tiles = Array.from({ length: 31 }, (_, slot) => {

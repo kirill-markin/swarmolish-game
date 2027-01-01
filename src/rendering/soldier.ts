@@ -2,7 +2,6 @@ import type { MaterialRecipe } from '../content/materials.ts'
 import { powerImpactTicks } from '../world.ts'
 import { paintNumbers, unitBar } from './numbers.ts'
 import { paintShadows } from './shadows.ts'
-import { paintRange } from './bombard.ts'
 import { paintSummon } from './summon.ts'
 import { paintVanish } from './vanish.ts'
 import { paintRings } from './effects.ts'
@@ -41,7 +40,6 @@ export function atlas(): OffscreenCanvas {
   const { canvas, box } = brush
   paintRings(brush)
   paintLandmarks(brush, landscapeY)
-  paintRange(brush)
   paintOutpostEffects(brush)
   paintShadows(brush)
   paintNumbers(brush)

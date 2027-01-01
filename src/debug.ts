@@ -101,7 +101,7 @@ function createWindow(visible: boolean, {
   panel.setAttribute('aria-label', 'Debug')
   panel.innerHTML = `
     <div class="debug-title">
-      <div id="debug-handle" title="Drag to move">
+      <div id="debug-handle" data-tooltip="Drag to move">
         <svg viewBox="0 0 16 16" aria-hidden="true">
           <path fill="#fff1ce" d="M9 1h3v2h-2v3h3V4h2v4h-2v2H9l-5 5H1v-3l5-5V4h1V2h2z"/>
           <path fill="#b98653" d="M1 14h3l5-5h4V8h2v1h-1v1H9l-5 5H1z"/>
@@ -268,7 +268,7 @@ function createWindow(visible: boolean, {
       }
       if (!scores.length) return
       maximum = scores.at(-1)!
-      input.title = 'Difficulty 1–' + maximum
+      input.ariaDescription = input.dataset.tooltip = 'Difficulty 1–' + maximum
       battle.disabled = false
     }
     const next = nearest(all, center())

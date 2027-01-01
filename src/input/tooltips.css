@@ -1,0 +1,30 @@
+#tooltip {
+  position: fixed;
+  z-index: 9;
+  pointer-events: none;
+  display: grid;
+  gap: 5px;
+  width: max-content;
+  max-width: min(320px, 100vw - 20px);
+  max-height: calc(100dvh - 20px);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  padding: 9px 13px 11px;
+  font-size: clamp(18px, 2.5vh, 22px);
+  line-height: 1.05;
+  text-align: left;
+}
+#tooltip > :first-child { display: flex; align-items: center; gap: 12px; font-size: 1.15em; }
+#tooltip kbd {
+  margin-left: auto;
+  padding: 0 6px 2px;
+  font: inherit;
+  font-size: .86em;
+  color: #302734;
+  text-shadow: none;
+  background: #ffda75;
+  box-shadow: inset 0 -2px #c38a50;
+  border-radius: 2px;
+}
+#tooltip > :last-child { border-top: 2px solid #624449; padding-top: 4px; color: #e7bd82; font-size: .9em; }
+#tooltip :empty { display: none; }

@@ -6,6 +6,7 @@ import { formatNumber } from './locale/en/format.ts'
 import type { Scar } from './generation/scars.ts'
 import { restoreCamera, saveCamera } from './input/camera-save.ts'
 import { bindWizard, type WizardControls } from './input/wizard.ts'
+import { bindTooltips } from './input/tooltips.ts'
 import { bindPause } from './input/pause.ts'
 import { paintWizardRange, paintWizardTarget } from './rendering/wizard-range.ts'
 import { bindKingdomDialog } from './kingdom-dialog.ts'
@@ -115,6 +116,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   const targetCanvas = campaign.querySelector<HTMLCanvasElement>('#wizard-target')!
   const wizard = bindWizard(surface, wizardOptions, stop, report, drawRange)
   const showPause = bindPause(togglePause)
+  bindTooltips()
   let world: Kingdom | undefined
   const grid = worldGrid(capital.seed, layout)
   const tiles = landscape(terrain, capital.seed, layout, detail)
@@ -461,7 +463,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     targets = new Set(world ? [...world.frontier(owned)].map(s => s.id) : [capital.id])
     settlements.replaceChildren()
     buttons.clear()
-    home.title = home.ariaLabel = owned.size ? showKingdom : returnTo(capital.name)
+    home.dataset.tooltip = home.ariaLabel = owned.size ? showKingdom : returnTo(capital.name)
     if (!campaign.hidden) draw(view)
   }
 

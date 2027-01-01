@@ -11,7 +11,7 @@ import { createStroke } from './stroke.ts'
 // The Vite worker build supplies the hashed module path.
 declare const __SWARMOLISH_DEFENSE_CHUNK__: string
 type Defenses = typeof import('./defenses.ts')
-export type SimulationFrame = GameSnapshot & { casts?: Spell[], attempts?: Attempt[], brushErasures?: number }
+export type SimulationFrame = GameSnapshot & { output?: Summons['output'], casts?: Spell[], attempts?: Attempt[], brushErasures?: number }
 let defenses: Defenses | undefined
 let saves: ReturnType<Defenses['battleSaves']> | undefined
 let preparing = false
@@ -23,7 +23,10 @@ let origin: Point | undefined
 const encounters = new Map<number, ReturnType<typeof createBattleHorde>>()
 let countryHits: GameSnapshot['countryHits']
 let casts: Spell[] | undefined
+const emptyBrush = () => ({ summoned: 0, range: false, cap: false, cooldown: false })
 const summons: Summons = {
+  brush: import.meta.env?.VITE_SWARM_ANALYTICS !== 'false' ? emptyBrush() : undefined,
+  output: import.meta.env?.VITE_SWARM_ANALYTICS === 'true' ? new Map() : undefined,
   tick: 0, ready: {}, reserved: {}, deployed: {}, castAt: {}, changes: new Map(),
   onHeal({ x, y }, radius, amount) {
     (countryHits ??= []).push({ kind: 'healing', x, y, radius, amount })
@@ -137,6 +140,7 @@ function flush(): void {
     transfer.push(catastrophe.survivors.buffer)
     catastrophe = undefined
   }
+  if (summons.output?.size) snapshot.output = summons.output
   if (summons.changes.size) snapshot.changes = summons.changes
   if (summons.brushErasures) {
     snapshot.brushErasures = summons.brushErasures
@@ -144,6 +148,7 @@ function flush(): void {
   }
   if (saves?.attempts.length) snapshot.attempts = saves.attempts.splice(0)
   postMessage(snapshot, { transfer })
+  summons.output?.clear()
   summons.changes.clear()
   pending++
   if (draining) drain()
@@ -318,14 +323,20 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
       }
       break
     }
+    case 'brush-result':
+      data.reply.postMessage(summons.brush)
+      data.reply.close()
+      summons.brush = emptyBrush()
+      break
     case 'summon': {
       const { slot, request, reply } = data
-      const ready = !paused && !!horde?.canSummon(slot)
+      const reason: { cap?: boolean, cooldown?: boolean } = {}
+      const ready = !paused && !!horde?.canSummon(slot, reason)
       if (ready) {
         reservations.add(request)
         summons.reserved[slot] = (summons.reserved[slot] ?? 0) + 1
       }
-      reply.postMessage(ready)
+      reply.postMessage(data.detail && !ready ? reason : ready)
       reply.close()
       break
     }
@@ -368,7 +379,7 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
     case 'pause':
       paused = true
       stroke?.stop()
-      if (data.request !== undefined || summons.changes.size || summons.brushErasures || saves?.attempts.length) {
+      if (data.request !== undefined || summons.output?.size || summons.changes.size || summons.brushErasures || saves?.attempts.length) {
         pause = data
         flush()
       }

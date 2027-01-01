@@ -56,6 +56,8 @@ function hitSound(kind: number | undefined, arrow: boolean, surface: DamageTarge
 type Slots = Partial<Record<UnitSlot, number>>
 export type Summons = {
   changes: Counts, tick: number, ready: Slots, reserved: Slots, deployed: Slots, castAt: Partial<Record<Spell, number>>
+  output?: Counts
+  brush?: import('../brush-metrics.ts').PlacementCounts
   brushErasures?: number
   wizard?: Point
   wizardLife?: WizardLife
@@ -259,11 +261,11 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     return occupants ? occupants.grid.within(occupants.units, p.x, p.y, range, 'body').map(i => buildings.length + i / 2) : []
   }
 
-  function combatHit(k: number, damage: number, from: Point, kind: HitKind) {
+  function combatHit(k: number, damage: number, from: Point, kind: HitKind, attacker: number | undefined) {
     const p = point(k)
     if (!p) return
     if (k < 0) hurt(tracked.get(k)!, damage)
-    else strike(k, damage, kind, p.x, p.y, from.x, from.y)
+    else strike(k, damage, kind, p.x, p.y, from.x, from.y, undefined, undefined, attacker)
   }
 
   let colossi: ReturnType<typeof Defenses.createColossi> | undefined
@@ -684,22 +686,32 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     }
   }
 
-  function canSummon(slot: UnitSlot) {
+  function canSummon(slot: UnitSlot, refusals?: { cap?: boolean, cooldown?: boolean }) {
     const spec = level.unitSpecs.player[slot]
     if (!spec) return false
     const pending = summons?.reserved[slot] ?? 0
-    if (spec.summonLimit && (deployed[slot] ?? 0) + pending >= spec.summonLimit) return false
-    return !spec.spawnCooldownTicks || (!pending && (summons?.tick ?? tick) >= (spawnReadyAt[slot] ?? 0))
+    if (spec.summonLimit && (deployed[slot] ?? 0) + pending >= spec.summonLimit) {
+      if (refusals) refusals.cap = true
+      return false
+    }
+    if (spec.spawnCooldownTicks && (pending || (summons?.tick ?? tick) < (spawnReadyAt[slot] ?? 0))) {
+      if (refusals) refusals.cooldown = true
+      return false
+    }
+    return true
   }
 
   function spawn(sample: SpawnPoint) {
     if (cleared || selected === undefined) return
     const spec = level.unitSpecs.player[selected]!
     const cooldown = spec.spawnCooldownTicks
-    if (!canSummon(selected)) return
+    if (!canSummon(selected, summons?.brush)) return
     const x = Math.fround(sample.x)
     const y = Math.fround(sample.y)
-    if (!inRange(x, y)) return
+    if (!inRange(x, y)) {
+      if (summons?.brush) summons.brush.range = true
+      return
+    }
     const size = spec.body.radius
     if (barriers?.protectedArea(x, y, size) && !magic?.portal(x, y)) return
     if (!clearOfEnemies(x, y, size, null)) return
@@ -711,6 +723,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     const i = enlist(selected, x, y)
     summonedAt.set(troopIds[i / stride], tick)
     record('summoned', spec.contentId)
+    if (summons?.brush) summons.brush.summoned++
     if (summons) addCount(summons.changes, 'army', 1)
     if (sample.automatic === 'flank') effects.push({ kind: 'wideBrush', x, y, tick })
     if (cooldown) spawnReadyAt[selected] = (summons?.tick ?? tick) + cooldown
@@ -1087,7 +1100,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   }
 
   function strike(k: number, damage: number, kind: Exclude<Damage['kind'], 'incoming' | 'sappers'>,
-    x: number, y: number, sourceX: number, sourceY: number, flash?: Faction, scatter?: Point,
+    x: number, y: number, sourceX: number, sourceY: number, flash?: Faction, scatter?: Point, attacker?: number,
   ): void {
     const life = enemyHp(k)
     if (k >= buildings.length && k < objectives.length && colossi?.shielded(k, objectives[k].x, objectives[k].y)) damage = Math.ceil(damage / 2)
@@ -1096,6 +1109,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     engage()
     hits++
     record('hits', kind)
+    if (summons?.output) addCount(summons.output, 'damage:' + (attacker ?? 0), loss)
     damageNumber(kind, x, y, loss, elevationOf(k), flash)
     if (k >= objectives.length) {
       barriers!.damage(k - objectives.length, loss, level.abilities, ({ x, y }, amount) => {
@@ -1124,6 +1138,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
         colossi?.death(k, g.x, g.y)
         if (magic && spec.art !== 'legendary') magic.rememberEnemy(g, spec)
         record('killed', spec.contentId)
+        if (summons?.output) addCount(summons.output, 'kills:' + (attacker ?? 0), 1)
         if (level.abilities?.has('soulHarvest')) harvestedKills++
         const blast = combatRole(spec) === role.demolition
         if (blast) specialists!.death(k, role.demolition, g.x, g.y, spec.powers[0])
@@ -1318,7 +1333,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     } else if (kind === role.ram && target >= objectives.length) {
       damage = Math.round(damage * (1 + trained('humans.engineer.breachDamage') * .15))
     }
-    if (damage) strike(target, damage, arrow ? 'arrow' : 'melee', x, y, sourceX, sourceY, attack.shape === 'single' ? faction.player : undefined)
+    if (damage) strike(target, damage, arrow ? 'arrow' : 'melee', x, y, sourceX, sourceY,
+      attack.shape === 'single' ? faction.player : undefined, undefined, kind)
     else if (shot?.flaming) damageNumber('arrow', x, y, 0, elevationOf(target))
     else deflect(arrow ? 'arrow' : 'melee', x, y, shot, elevationOf(target))
     if (shot?.flaming && target < buildings.length) ignite(target, sourceX, sourceY)

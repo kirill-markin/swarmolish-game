@@ -30,3 +30,19 @@ function convert(entries: Iterable<[string, number]>, field: 'name' | 'contentId
 
 export const readTotals = (entries: Iterable<[string, number]>) => convert(entries, 'contentId')
 export const legacyTotals = (entries: Iterable<[string, number]>) => convert(entries, 'name')
+
+// Projectiles and delayed attacks keep their combat role even after the attacker dies.
+export function analyticsTotals(entries: Iterable<[string, number]>): Counts {
+  const resolved: [string, number][] = []
+  for (const [key, count] of entries) {
+    const match = /^(damage|kills):(\d+)$/.exec(key)
+    if (!match) {
+      resolved.push([key, count])
+      continue
+    }
+    const role = Number(match[2])
+    const attackers = Object.values(unitCatalogs).flatMap(catalog => catalog.order.filter(unit => unit.combatRole === role))
+    resolved.push([match[1] + ':' + (attackers.length === 1 ? attackers[0].name : 'other'), count])
+  }
+  return legacyTotals(resolved)
+}

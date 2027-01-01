@@ -1,4 +1,4 @@
-import { role } from '../content/combat-roles.ts'
+import { role, type CombatRole } from '../content/combat-roles.ts'
 import type { Body, Power } from '../content/units.ts'
 import { guardStrike } from '../world-core.ts'
 import type { GameSnapshot, Point } from '../world.ts'
@@ -18,7 +18,7 @@ type Field = {
   stoneWall: (target: number) => boolean
   visible: (from: Point, x: number, y: number) => boolean
   nearby: (player: boolean, source: Point, range: number) => number[]
-  hit: (target: number, amount: number, from: Point, kind: 'melee' | 'blast' | 'arrow') => void
+  hit: (target: number, amount: number, from: Point, kind: 'melee' | 'blast' | 'arrow', attacker: CombatRole | undefined) => void
   shoot: (owner: number, power: Bow, from: Point, target: number, goal: Point) => void
   ignite: (target: number, sourceX: number, sourceY: number) => void
   heal: (target: number, amount: number) => void
@@ -58,7 +58,7 @@ export function createSpecialists(field: Field) {
         if (!p || other === target || field.airborne(other) || !visible(from, p.x, p.y)) continue
         const ox = p.x - from.x, oy = p.y - from.y
         if (dx * ox + dy * oy > 0 && Math.abs(dx * oy - dy * ox) <= 5 + sizeOf(other)) {
-          field.hit(other, Math.ceil(damage / 2), from, 'melee')
+          field.hit(other, Math.ceil(damage / 2), from, 'melee', role.knight)
         }
       }
     }
@@ -102,7 +102,7 @@ export function createSpecialists(field: Field) {
       if (target === field.wizard || field.airborne(target) || sizeOf(target) > 6) continue
       const p = point(target)
       if (!p || !visible(from, p.x, p.y)) continue
-      field.hit(target, 2 * field.health(target), from, 'melee')
+      field.hit(target, 2 * field.health(target), from, 'melee', role.maw)
       if (field.health(target)) continue
       cue('disrupt', p.x, p.y)
       belly.count++
@@ -124,7 +124,7 @@ export function createSpecialists(field: Field) {
     if (kind === role.knight) return charge(owner, target, from, facing, power)
     if (kind === role.demolition) {
       detonating.set(owner, target)
-      field.hit(owner, 2 * field.health(owner), from, 'blast')
+      field.hit(owner, 2 * field.health(owner), from, 'blast', undefined)
       detonating.delete(owner)
       return
     }
@@ -141,7 +141,7 @@ export function createSpecialists(field: Field) {
     if (kind === role.crusher && trained('demons.infantry.sweep')) {
       for (const other of nearby(false, point(target)!, 12)) {
         const p = point(other)
-        if (other !== target && p && !field.airborne(other) && visible(from, p.x, p.y)) field.hit(other, Math.round(power.damage / 2), from, 'melee')
+        if (other !== target && p && !field.airborne(other) && visible(from, p.x, p.y)) field.hit(other, Math.round(power.damage / 2), from, 'melee', role.crusher)
       }
     }
     return power
@@ -161,7 +161,7 @@ export function createSpecialists(field: Field) {
     if (!fragments && !burning) return
     for (const [k, site] of field.buildings.entries()) {
       if ((site.x - impact.x) ** 2 + (site.y - impact.y) ** 2 > (46 + sizeOf(k)) ** 2 || !field.health(k)) continue
-      if (fragments && k !== direct) field.hit(k, Math.ceil(damage * .35), impact, 'blast')
+      if (fragments && k !== direct) field.hit(k, Math.ceil(damage * .35), impact, 'blast', role.catapult)
       if (burning) field.ignite(k, impact.x, impact.y)
     }
   }
@@ -175,18 +175,18 @@ export function createSpecialists(field: Field) {
       if (player) {
         if (target !== undefined && field.health(target)) {
           const direct = field.stoneWall(target) && trained('demons.engineer.stone') ? damage * 2 : damage
-          field.hit(target, direct, burst, 'blast')
+          field.hit(target, direct, burst, 'blast', role.demolition)
         }
         for (const [k, site] of field.buildings.entries()) {
           if (!field.health(k) || (site.x - x) ** 2 + (site.y - y) ** 2 > (radius + sizeOf(k)) ** 2) continue
-          if (target !== k) field.hit(k, Math.ceil(damage * (target === undefined ? .12 : .5)), burst, 'blast')
+          if (target !== k) field.hit(k, Math.ceil(damage * (target === undefined ? .12 : .5)), burst, 'blast', role.demolition)
           if (trained('demons.engineer.ignite')) field.ignite(k, x, y)
         }
       }
       for (const other of nearby(!player, burst, radius)) {
         const p = point(other)
         if (!p || field.airborne(other) || !visible(burst, p.x, p.y)) continue
-        field.hit(other, Math.round(damage * (target === undefined ? .1 : target === other ? 1 : .35)), burst, 'blast')
+        field.hit(other, Math.round(damage * (target === undefined ? .1 : target === other ? 1 : .35)), burst, 'blast', role.demolition)
       }
     }
     explosions.length = 0
@@ -196,13 +196,13 @@ export function createSpecialists(field: Field) {
     const tick = field.tick
     for (const [target, until] of timers.poisoned) {
       if (tick >= until) timers.poisoned.delete(target)
-      if (tick % 12 === 0 && point(target)) field.hit(target, 2, point(target)!, 'arrow')
+      if (tick % 12 === 0 && point(target)) field.hit(target, 2, point(target)!, 'arrow', role.spinecaster)
     }
     for (const [target, until] of timers.lifted) {
       if (tick < until) continue
       timers.lifted.delete(target)
       const goal = point(target)
-      if (goal) field.hit(target, 18, goal, 'melee')
+      if (goal) field.hit(target, 18, goal, 'melee', role.harpy)
     }
     for (const [target, belly] of timers.meals) {
       if (!belly.ready || tick < belly.ready) continue

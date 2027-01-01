@@ -1,5 +1,8 @@
 import { analyticsPlatform, type AnalyticsPlatform } from './platforms.ts'
-import { legacyTotals } from './stat-content.ts'
+import { isLastAction } from './analytics-schema.ts'
+import type { Race } from './content/races.ts'
+import { noteAction, startActions, stopActions, takeActions } from './play-metrics.ts'
+import { analyticsTotals } from './stat-content.ts'
 import type { Fact, Sink } from './analytics.ts'
 import type { AnalyticsEvent, EventContext, MenuName, PauseReason, TrackArgs } from './analytics-schema.ts'
 import { automaticKey, choiceKey, permission, playerKey, sharingChoice, testMode } from './analytics-consent.ts'
@@ -14,6 +17,15 @@ import './analytics.css'
 
 const campaignKey = 'swarmolish.analyticsCampaign'
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/
+
+function attribution() {
+  const params = new URLSearchParams(location.search)
+  function tag(name: string) {
+    const value = params.get('utm_' + name)?.toLowerCase()
+    return value && /^[a-z0-9_-]{1,40}$/.test(value) ? value : ''
+  }
+  return { medium: tag('medium'), campaign: tag('campaign'), content: tag('content') }
+}
 
 function source(platform: string) {
   const tag = new URLSearchParams(location.search).get('utm_source')?.toLowerCase()
@@ -35,7 +47,7 @@ const dialogs = new Map<string, MenuName>([
 ])
 
 function session(platform: AnalyticsPlatform, collection_mode: EventContext['collection_mode'], is_test: boolean,
-  run: string | undefined, returning: boolean, imported: boolean, read: ReadState): Sink {
+  run: string | undefined, returning: boolean, imported: boolean, faction: Race, read: ReadState): Sink {
   const stored = localStorage.getItem(playerKey)
   const player_id = stored && uuid.test(stored) ? stored : crypto.randomUUID()
   if (stored !== player_id) localStorage.setItem(playerKey, player_id)
@@ -45,7 +57,7 @@ function session(platform: AnalyticsPlatform, collection_mode: EventContext['col
     ? id : crypto.randomUUID()
   if (run && id !== campaign_id) localStorage.setItem(campaignKey, run + ':' + campaign_id)
   const context: EventContext = {
-    player_id, platform, campaign_id, session_id: crypto.randomUUID(), schema_version: 6, collection_mode, is_test,
+    player_id, platform, campaign_id, session_id: crypto.randomUUID(), schema_version: 7, collection_mode, is_test,
     is_debug: document.getElementById('debug')?.hidden === false,
     game_version: import.meta.env.VITE_SWARM_VERSION, source: source(platform), device: device(),
   }
@@ -55,19 +67,23 @@ function session(platform: AnalyticsPlatform, collection_mode: EventContext['col
     // Keep the marker on later batches even if the opening request is lost.
     if (fact.event_type.startsWith('debug_')) context.is_debug = true
     const properties = fact.event_type === 'combat_totals' && 'counts' in fact.properties
-      ? { counts: Object.fromEntries(legacyTotals(Object.entries(fact.properties.counts))) }
+      ? { counts: Object.fromEntries(analyticsTotals(Object.entries(fact.properties.counts))) }
       : fact.properties
     out.add({ ...context, ...fact, properties, event_id: crypto.randomUUID(), event_seq: ++sequence } as AnalyticsEvent)
   }
   function record(...[event_type, properties]: TrackArgs) {
     enqueue({ event_type, properties, occurred_at: Date.now() })
   }
-  function flushCamera() {
+  function flushActions() {
+    const counts = takeActions()
+    if (counts) record('action_totals', { counts })
     const activity = takeCameraMetrics()
     if (activity) record('camera_activity', activity)
   }
 
-  enqueue({ event_type: 'game_opened', properties: { returning, imported }, occurred_at: Math.round(performance.timeOrigin) })
+  startActions()
+  enqueue({ event_type: 'game_opened', properties: { returning, imported, faction, ...attribution() },
+    occurred_at: Math.round(performance.timeOrigin) })
   let since: number | undefined
   let playing: boolean | undefined
   let backgrounded = document.hidden
@@ -91,7 +107,7 @@ function session(platform: AnalyticsPlatform, collection_mode: EventContext['col
     sampleState(read, activity.screen(), !!playing || interrupted, record)
   }
   function heartbeat() {
-    flushCamera()
+    flushActions()
     if (since === undefined) return
     const now = performance.now()
     const activeMs = Math.round(now - since)
@@ -123,8 +139,15 @@ function session(platform: AnalyticsPlatform, collection_mode: EventContext['col
     if (active) interrupted = false
     else checkpoint()
   }
-  function input() {
+  const methods = new Set<string>()
+  function input(event: Event) {
     activity.input(performance.now())
+    const method = event.type === 'keydown' ? 'keyboard'
+      : event.type === 'pointerdown' ? (event as PointerEvent).pointerType : undefined
+    if ((method === 'mouse' || method === 'touch' || method === 'keyboard' || method === 'pen') && !methods.has(method)) {
+      methods.add(method)
+      record('control_used', { method })
+    }
   }
   function close(event: Event) {
     if (!(event.target instanceof HTMLDialogElement) || event.target.open) return
@@ -145,6 +168,9 @@ function session(platform: AnalyticsPlatform, collection_mode: EventContext['col
   document.addEventListener('visibilitychange', visibility)
   return {
     accept(fact) {
+      if (isLastAction(fact.event_type) &&
+          !(fact.event_type === 'wizard_order' && 'outcome' in fact.properties &&
+            (fact.properties.outcome === 'reached' || fact.properties.outcome === 'cancelled'))) noteAction(fact.event_type)
       const reloading = fact.event_type === 'save_imported' || fact.event_type === 'campaign_reset'
       if (reloading) checkpoint()
       const bufferedMenu = fact.occurred_at < connectedAt &&
@@ -171,6 +197,7 @@ function session(platform: AnalyticsPlatform, collection_mode: EventContext['col
     stop() {
       out.stop()
       stopCameraMetrics()
+      stopActions()
       clearInterval(interval)
       for (const name of inputs) window.removeEventListener(name, input, true)
       document.removeEventListener('close', close, true)
@@ -183,7 +210,7 @@ function session(platform: AnalyticsPlatform, collection_mode: EventContext['col
   }
 }
 
-export async function connect(run: string | undefined, returning: boolean, imported: boolean,
+export async function connect(run: string | undefined, returning: boolean, imported: boolean, faction: Race,
   pause: (open: boolean) => void, resetMetrics: (() => void) | undefined, read: ReadState): Promise<Sink | undefined> {
   const params = new URLSearchParams(location.search)
   if (params.get('welcome') === 'preview') {
@@ -239,7 +266,7 @@ export async function connect(run: string | undefined, returning: boolean, impor
     if (choice === 'off') return
     if (choice === 'explicit' || choice === 'automatic') {
       if (choice === 'automatic') localStorage.setItem(automaticKey, 'v2')
-      client = session(platform, choice, isTest, run, returning, imported, read)
+      client = session(platform, choice, isTest, run, returning, imported, faction, read)
       if (ready) client.accept(ready)
       if (playing !== undefined) {
         resetMetrics?.()

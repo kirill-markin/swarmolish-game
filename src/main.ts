@@ -2,6 +2,7 @@ import * as text from './locale/en/game.ts'
 import type { battleAutosave } from './battle-autosave.ts'
 import type { LiveBattle } from './live-save.ts'
 import { createWand, type WizardPose } from './input/wand.ts'
+import { countAction } from './play-metrics.ts'
 import { wizardFrame } from './rendering/wizard-frame.ts'
 import { openingWizard, inWizardRange, wizardMaxHp, wizardHealth } from './wizard.ts'
 import { createKingdomStats } from './kingdom-stats.ts'
@@ -31,6 +32,7 @@ import { recallSkills } from './recall.ts'
 import { capitalSite, type Location } from './generation/campaign-base.ts'
 import { firstBattle, openingSize, worldVersion } from './generation/opening-level.ts'
 import { obstruction } from './terrain.ts'
+import { measureBrush } from './brush-metrics.ts'
 import { bindBrush, brushAction, type BrushCommand, type BrushPreview, type SiteInspection } from './input/brush.ts'
 import { startAudio } from './audio-start.ts'
 import { groundCenter, obstacleRow } from './rendering/landscape-layout.ts'
@@ -39,8 +41,8 @@ import { createScene } from './rendering/scene.ts'
 import { loadSheet, loadUnits } from './rendering/sheets.ts'
 import { resolveBattleInput, type BattleInput } from './simulation/battle-input.ts'
 import { bindSimulation, openingAssets } from './simulation/worker-client.ts'
-import { isClearing, needsDefenses, type GameCommand } from './simulation/worker-protocol.ts'
-import type { SimulationCommand } from './simulation/worker-save.ts'
+import { isClearing, needsDefenses } from './simulation/worker-protocol.ts'
+import type { GameCommand, SimulationCommand } from './simulation/worker-save.ts'
 import type { SimulationFrame } from './simulation/worker.ts'
 import { isVictory, levelViewport, projection, pursuitRadius, radius, stepMs, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
 
@@ -122,7 +124,7 @@ if (campaignStore?.status === 'invalid') {
 const storage = campaignStore?.status === 'ready' ? campaignStore : undefined
 const metrics = import.meta.env.VITE_SWARM_ANALYTICS === 'true' ? createGameMetrics(track, setPlaying) : undefined
 let welcoming = false
-startAnalytics(storage?.runId, !!storage && !storage.firstVisit, storage?.imported === true, open => {
+startAnalytics(storage?.runId, !!storage && !storage.firstVisit, storage?.imported === true, storage?.progress.race ?? 'demons', open => {
   welcoming = open
   syncBattlePause()
 }, metrics?.reset, () => workerPaused === undefined ? undefined : {
@@ -423,12 +425,18 @@ const lessonBar = document.createElement('progress')
 lessonBar.setAttribute('aria-labelledby', 'action')
 const approaches = new Map<number, Level>()
 let queuedStroke: GameCommand[] | undefined
+function discardQueuedStroke() {
+  if (queuedStroke) for (const cmd of queuedStroke) if (cmd.type === 'brush-result') simulation.send(cmd)
+  if (queuedStroke) queuedStroke.length = 0
+}
+
 function send(cmd: SimulationCommand) {
   if (queuedStroke) {
     if (cmd.type === 'load' || cmd.type === 'restart' || cmd.type === 'pause') {
+      discardQueuedStroke()
       queuedStroke = undefined
       if (selected !== undefined) simulation.send({ type: 'select', tool: selected })
-    } else if (cmd.type === 'down' || cmd.type === 'move' || cmd.type === 'up' || cmd.type === 'stop' || cmd.type === 'select') {
+    } else if (cmd.type === 'brush-result' || cmd.type === 'down' || cmd.type === 'move' || cmd.type === 'up' || cmd.type === 'stop' || cmd.type === 'select') {
       queuedStroke.push(cmd)
       return
     }
@@ -469,7 +477,7 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
     field?.cancel()
     if (queuedStroke) {
       // Keep terrain preparation running, but discard samples drawn before the recall.
-      queuedStroke.length = 0
+      discardQueuedStroke()
       if (selected !== undefined) simulation.send({ type: 'select', tool: selected })
     }
     autosave?.changed()
@@ -481,12 +489,14 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
   }
   const atlas = map
   if (!atlas || campaign.hidden || !battleUi || !current) {
+    countAction('spell:loading', 1)
     notices.add(text.waitMap)
     return false
   }
   const ui = battleUi
   const legendary = ui.isLegendary(spell)
   if (!controls.attack || legendary && controls.zoomLimited) {
+    countAction('spell:locked', 1)
     notices.add(text.learnMap)
     return false
   }
@@ -499,17 +509,20 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
       if (!cast && controls.step === 'castFireball') showLesson()
     },
     commit(target, end, radius) {
-      if (worldPaused() || picker.open || pendingCatastrophe || !current ||
-        !army.spells.has(spell) || ui.spellStatus(spell, current, army).seconds) return false
+      if (worldPaused() || picker.open || pendingCatastrophe || !current || !army.spells.has(spell)) return false
+      if (ui.spellStatus(spell, current, army).seconds) {
+        countAction('spell:cooldown', 1)
+        return false
+      }
+      if (legendary === playing) {
+        countAction('spell:zoom', 1)
+        if (legendary) notices.add(text.zoomToCast)
+        return false
+      }
       if (legendary) {
-        if (playing) {
-          notices.add(text.zoomToCast)
-          return false
-        }
         resumeForCommand()
         void castLegendary(spell, target, radius).catch(report)
       } else {
-        if (!playing) return false
         resumeForCommand()
         if (workerPaused) return false
         wand.cast(target, performance.now())
@@ -525,7 +538,7 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
     if (controls.step === 'castFireball') showLesson()
   }
   return true
-}, control)
+}, command => control(command, 'hotbar'))
 
 // A quick selection or cast can arrive while the previous checkmark is still animating.
 function spellLesson(key: 'selectFireball' | 'castFireball') {
@@ -740,7 +753,10 @@ function extendBattle() {
     map?.refresh()
     refresh()
   }).catch(reason => {
-    if (queuedStroke === queue) queuedStroke = undefined
+    if (queuedStroke === queue) {
+      discardQueuedStroke()
+      queuedStroke = undefined
+    }
     report(reason, current?.awaitingRaid ? prepareRaid : undefined)
   })
 }
@@ -885,7 +901,19 @@ canvas.oncontextmenu = async event => {
 }
 
 let strokeArea: 'battle' | 'country' | 'blocked' | undefined
+let measurement: ReturnType<typeof measureBrush> | undefined
 function brushCommand(cmd: BrushCommand) {
+  if (cmd.type === 'down' && metrics && typeof selected === 'number') measurement ??= measureBrush(metrics)
+  routeBrush(cmd)
+  if (measurement && (cmd.type === 'up' || cmd.type === 'stop' || cmd.type === 'end')) {
+    const reply = measurement.end()
+    measurement = undefined
+    if (field?.connected) field.afterBrush(reply)
+    else send({ type: 'brush-result', reply })
+  }
+}
+
+function routeBrush(cmd: BrushCommand) {
   if (cmd.type === 'down') resumeForCommand()
   if ((cmd.type === 'up' || cmd.type === 'end') && strokeArea && strokeArea !== 'blocked') autosave?.changed()
   if (cmd.type === 'select') return field?.connected ? field.select(cmd.tool) : send(cmd)
@@ -900,9 +928,10 @@ function brushCommand(cmd: BrushCommand) {
   const world = { x: cmd.x + site.x, y: cmd.y + site.y }
   if (cmd.type === 'down' || cmd.type === 'move') wand.cast(world, performance.now())
   if (!inWizardRange(wizard, world, army.abilities)) {
+    if (measurement) measurement.result.range = true
     if (strokeArea !== 'blocked') {
       notices.add(text.rangeError)
-      brushCommand({ type: 'end' })
+      routeBrush({ type: 'end' })
     }
     strokeArea = cmd.type === 'up' ? undefined : 'blocked'
     return
@@ -931,7 +960,7 @@ function brushCommand(cmd: BrushCommand) {
     else send(point)
   }
   if (!inside || selected === 'eraser') {
-    const erased = map?.strays.sample({ type: point.type, ...world }, selected)
+    const erased = map?.strays.sample({ type: point.type, ...world }, selected, measurement)
     if (erased) {
       metrics?.erase(erased)
       countErased(erased)
@@ -1573,7 +1602,7 @@ if (!('closedBy' in HTMLDialogElement.prototype)) {
   for (const dialog of document.querySelectorAll<HTMLDialogElement>('dialog[closedby="any"]')) bindBackdropDismiss(dialog)
 }
 
-function control(command: ControlCommand) {
+function control(command: ControlCommand, via: 'hotbar' | 'keyboard') {
   if (command === 'pause') return togglePause()
   if (command === 'menu') return openMenu()
   if (confirmation.open || handbook.open || menu.open) return
@@ -1586,11 +1615,11 @@ function control(command: ControlCommand) {
     if (!playing) return
     hotbar.openPicker()
     syncBattlePause()
-  } else if (playing) hotbar.activateSlot(command.slot)
-  else hotbar.activateMap(command.slot)
+  } else if (playing) hotbar.activateSlot(command.slot, via)
+  else hotbar.activateMap(command.slot, via)
 }
 
-bindGameKeys(control)
+bindGameKeys(command => control(command, 'keyboard'))
 window.addEventListener('focus', resumeView)
 
 function receive(data: SimulationFrame) {
@@ -1616,8 +1645,9 @@ function receive(data: SimulationFrame) {
     }
     autosave?.changed()
   }
+  if (data.output) for (const [key, count] of data.output) metrics?.observe(key, count)
   if (data.changes) stats.receive(data.changes)
-  if (data.changes || data.countryHits || data.brushErasures) {
+  if (data.changes || data.output || data.countryHits || data.brushErasures) {
     if (document.hidden || pageAway) stats.flush()
     if (workerPaused) metrics?.flush()
   }

@@ -14,7 +14,7 @@ test('last state counts live targets in active battles without reporting peacefu
   }
   sampleState(() => state, 'bestiary', false, emit)
   assert.deepEqual(events, [
-    ['session_snapshot', { screen: 'bestiary', lesson: 'starQuest', owned: 1, points: 2, questTracked: true }],
+    ['session_snapshot', { screen: 'bestiary', lesson: 'starQuest', owned: 1, points: 2, questTracked: true, lastAction: 'none' }],
     ['settlement_progress', { site: 1, buildingsLeft: 2, buildingsTotal: 3, defendersLeft: 1 }],
     ['settlement_progress', { site: 4, buildingsLeft: 2, buildingsTotal: 3, defendersLeft: 1 }],
   ])

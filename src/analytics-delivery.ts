@@ -53,7 +53,7 @@ export function delivery() {
     add(event: AnalyticsEvent) {
       if (stopped) return
       // Prioritize the first session marker even when the ordinary queue is full.
-      if (!debugMarked && event.schema_version === 6 && event.is_debug) {
+      if (!debugMarked && 'is_debug' in event && event.is_debug) {
         debugMarked = true
         void send([...queue.splice(0, 9), event], 1)
         return

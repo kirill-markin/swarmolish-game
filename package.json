@@ -16,6 +16,7 @@
     "build:standalone": "node scripts/build-portal.ts standalone",
     "analytics:traffic": "node scripts/analytics-traffic.ts",
     "analytics:query": "node scripts/analytics-query.ts",
+    "analytics:audit": "node scripts/analytics-query.ts audit",
     "bundle": "tsc --noEmit && vite build && node scripts/budget.ts",
     "startup": "node scripts/startup.ts"
   },

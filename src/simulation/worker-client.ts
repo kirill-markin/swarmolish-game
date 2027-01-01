@@ -13,7 +13,7 @@ export function openingAssets(level: Level, saved: SavedHorde | undefined) {
 
 export function bindSimulation(worker: Worker, receive: (snapshot: GameSnapshot) => void, fail: (event: ErrorEvent, failure: Error) => void) {
   let finishPreparation: ((reply: DefenseReply) => void) | undefined
-  const send = (command: SimulationCommand) => worker.postMessage(command, command.type === 'summon' ? [command.reply] : [])
+  const send = (command: SimulationCommand) => worker.postMessage(command, 'reply' in command ? [command.reply] : [])
   const prepareDefenses = lazy(defensesResource, () => new Promise<void>((resolve, reject) => {
     send({ type: 'prepare-defenses' })
     finishPreparation = reply => {

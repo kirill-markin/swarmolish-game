@@ -11,6 +11,7 @@ export type { Upgrade, Ranks }
 export const abilityIds = {
   wideBrush: 82001, magicalPresence: 82002, vitality: 82003, regeneration: 82004, sappers: 6360,
   magicReserve: 82006, soulHarvest: 82007, bloodSacrifice: 82008, spellEcho: 82009, phoenix: 82010,
+  magicalPresenceII: 82011,
 } as const
 export type Ability = keyof typeof abilityIds
 

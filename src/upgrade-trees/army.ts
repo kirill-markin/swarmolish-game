@@ -3,13 +3,13 @@ import type { Ability, Spell } from '../progression.ts'
 import { training, type Site, type UpgradeTree } from './definition.ts'
 
 const costs = {
-  wideBrush: 1, magicalPresence: 3, vitality: 2, regeneration: 3, sappers: 2,
+  wideBrush: 1, magicalPresence: 10, magicalPresenceII: 50, vitality: 2, regeneration: 3, sappers: 2,
   magicReserve: 5, soulHarvest: 8, bloodSacrifice: 5, spellEcho: 10, phoenix: 50,
 } as const satisfies Record<Ability, number>
 
 export const army: UpgradeTree = {
   sites: (Object.keys(costs) as Ability[]).map(id => ({
-    id, from: [], reward: { kind: 'ability', id }, cost: costs[id],
+    id, from: id === 'magicalPresenceII' ? ['magicalPresence'] : [], reward: { kind: 'ability', id }, cost: costs[id],
   })),
 }
 

@@ -2,7 +2,8 @@ import type { Ability } from '../../progression.ts'
 
 export const abilityLabels = {
   wideBrush: { name: 'Wide Brush', effect: 'Draw three rows of troops in one stroke.' },
-  magicalPresence: { name: 'Magical Presence', effect: 'Extend summoning and army range by 50%.' },
+  magicalPresence: { name: 'Magical Presence I', effect: 'Cast spells, summon troops and sustain your army twice as far from the wizard.' },
+  magicalPresenceII: { name: 'Magical Presence II', effect: 'Double your casting and summoning range again. Troops can now roam 4× as far.' },
   vitality: { name: 'Vitality', effect: 'Double the wizard’s maximum health.' },
   regeneration: { name: 'Regeneration', effect: 'The wizard recovers twice as fast outside combat.' },
   sappers: { name: 'Sappers', effect: 'Breaking a wall brings down adjacent sections on the same straight run.' },

@@ -22,7 +22,8 @@ export function wizardHealth(abilities: ReadonlySet<Ability> | undefined): numbe
 }
 
 export function magicRange(abilities: ReadonlySet<Ability> | undefined): number {
-  return abilities?.has('magicalPresence') ? wizardRadius * 1.5 : wizardRadius
+  if (abilities?.has('magicalPresenceII')) return wizardRadius * 4
+  return abilities?.has('magicalPresence') ? wizardRadius * 2 : wizardRadius
 }
 
 export function inWizardRange(wizard: Point, point: Point, abilities?: ReadonlySet<Ability>): boolean {

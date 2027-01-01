@@ -1,6 +1,6 @@
 import type { Biome } from '../src/content/biomes.ts'
 import { bark } from '../src/rendering/foliage.ts'
-import { obstacleRow, ridgeX, treeTile } from '../src/rendering/landscape-layout.ts'
+import { obstacleRow, treeWidth, treeTile } from '../src/rendering/landscape-layout.ts'
 import { digitSheet } from '../src/rendering/numbers.ts'
 import { shade } from '../src/rendering/shadows.ts'
 import { atlasWidth, landscapeY } from '../src/rendering/sheet.ts'
@@ -14,7 +14,7 @@ type Region = Readonly<{ u: number, v: number, width: number, height: number }>
 const strip = (u: number, v: number, size: number, frames: number): Region => ({ u, v, width: size * frames, height: size })
 
 function obstacleStrip(biome: Biome): Region {
-  return { u: 0, v: landscapeY + obstacleRow(biome), width: ridgeX, height: treeTile.height }
+  return { u: 0, v: landscapeY + obstacleRow(biome), width: treeWidth, height: treeTile.height }
 }
 
 // The opening palette collapses the bark into a single brown. Keep only the original trunk pixels.

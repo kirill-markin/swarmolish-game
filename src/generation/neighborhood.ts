@@ -1,3 +1,4 @@
+import { ornament, ornamentStyles, type Ornament } from '../content/ornaments.ts'
 import { settlementMoat } from '../city-moat.ts'
 import { wardClearance, cityClearance, cityGeometry, citySections } from '../city-wall.ts'
 import { overlapsWater, protectedGround } from '../fort.ts'
@@ -13,7 +14,6 @@ import type { WorldBattle } from './world-settlements.ts'
 export const propRadius = { lamp: 5, sign: 8, well: 10, stall: 14, fence: 12, cart: 13, yard: 8, crate: 9, bench: 11, planter: 10 }
 export type Prop = Point & { kind: keyof typeof propRadius, variant?: number }
 export type PropBlock = { left: number, top: number, right: number, bottom: number, props: Prop[] }
-export type StreetTree = Point & { pine: boolean, variant: number }
 
 const directions = Array.from({ length: 64 }, (_, i) => ({
   x: Math.cos(i * Math.PI / 32), y: Math.sin(i * Math.PI / 32),
@@ -71,8 +71,8 @@ export function neighborhood(level: District, streets: readonly Street[], plots:
   // Use the finished local samples for setbacks, including frontage paths on reload.
   const paths = segmentIndex([...streets, ...(terrain.paths ?? []).map(a => ({ a, b: a, radius: pathWidth }))], 24, 48)
   const props: Prop[] = []
-  function fits(p: Point, kind: Prop['kind'] | 'tree') {
-    const size = kind === 'tree' ? 10 : propRadius[kind]
+  function fits(p: Point, kind: Prop['kind'] | 'ornament') {
+    const size = kind === 'ornament' ? 10 : propRadius[kind]
     const { x, y } = p
     if (tooClose(p, paths(x, y), size + 5.25)) return false
     const px = x + world.origin.x, py = y + world.origin.y
@@ -159,10 +159,10 @@ export function neighborhood(level: District, streets: readonly Street[], plots:
     }
   }
 
-  // Street trees are ornamental. Keep their roots out of the movement grid.
-  const streetTrees: StreetTree[] = []
-  function canPlant(p: Point) {
-    return !streetTrees.some(q => (p.x - q.x) ** 2 + (p.y - q.y) ** 2 < 34 ** 2) && fits(p, 'tree')
+  const style = ornamentStyles[level.race]
+  const ornaments: Ornament[] = []
+  function canPlace(p: Point) {
+    return !ornaments.some(q => (p.x - q.x) ** 2 + (p.y - q.y) ** 2 < 34 ** 2) && fits(p, 'ornament')
   }
   function inTown({ x, y }: Point) {
     if (cityWall && cityClearance(cityWall, x, y) >= 0) return true
@@ -174,22 +174,22 @@ export function neighborhood(level: District, streets: readonly Street[], plots:
   }
   if (cityWall) {
     for (const { x, y, kind } of courtyards(seed, cityWall, walls, streets, sites, fits)) {
-      if (kind === 'tree') streetTrees.push({ x, y, pine: false, variant: 14 + mix(seed ^ x ^ y) % 8 })
+      if (kind === 'ornament') ornaments.push(ornament({ x, y }, style.court, 14 + mix(seed ^ x ^ y) % 8))
       else props.push({ x, y, kind })
     }
   }
-  // Plant complete diamonds in open yards, aligned with the two axes of the walls.
-  const gardens = streetTrees.length + Math.ceil(sites.length / 6) * 4
+  // Place complete diamonds in open yards, aligned with the two axes of the walls.
+  const gardens = ornaments.length + Math.ceil(sites.length / 6) * 4
   for (const site of sites) {
-    if (streetTrees.length >= gardens) break
+    if (ornaments.length >= gardens) break
     for (let i = 0; i < directions.length; i += 4) {
       const { x: dx, y: dy } = directions[i]
       const x = Math.round(site.x + dx * (site.radius + 88))
       const y = Math.round(site.y + dy * (site.radius + 88))
       if (cityWall ? cityClearance(cityWall, x, y) < 40 : !inTown({ x, y })) continue
       const group = [{ x: x - 40, y }, { x, y: y - 40 }, { x: x + 40, y }, { x, y: y + 40 }]
-      if (!group.every(canPlant)) continue
-      for (const p of group) streetTrees.push({ ...p, pine: false, variant: 16 })
+      if (!group.every(canPlace)) continue
+      for (const p of group) ornaments.push(ornament(p, style.park, 16))
       break
     }
   }
@@ -200,7 +200,7 @@ export function neighborhood(level: District, streets: readonly Street[], plots:
     const length = Math.hypot(a.x - b.x, a.y - b.y)
     const spacing = 38 + row % 11
     const count = Math.min(9, Math.floor(length / spacing))
-    const pine = !!(row & 64)
+    const motif = row & 64 ? style.tall : style.avenue
     for (const side of [-1, 1]) {
       if (kind === 'lane' && side === (row & 32 ? 1 : -1)) continue
       for (let j = 0; j < count; j++) {
@@ -208,8 +208,8 @@ export function neighborhood(level: District, streets: readonly Street[], plots:
         const p = squarePoint(street, t, side * (radius + 17))
         const x = Math.round(p.x), y = Math.round(p.y)
         if ((cityWall || kind === 'lane') && !inTown({ x, y })) continue
-        if (canPlant({ x, y })) {
-          streetTrees.push({ x, y, pine, variant: 12 + mix(row ^ j) % 12 })
+        if (canPlace({ x, y })) {
+          ornaments.push(ornament({ x, y }, motif, 12 + mix(row ^ j) % 12))
         }
       }
     }
@@ -238,5 +238,5 @@ export function neighborhood(level: District, streets: readonly Street[], plots:
     if (!blocks.has(key)) blocks.set(key, { left, top, right: left + 128, bottom: top + 128, props: [] })
     blocks.get(key)!.props.push(prop)
   }
-  return { props: [...blocks.values()], streetTrees }
+  return { props: [...blocks.values()], ornaments }
 }

@@ -5,16 +5,16 @@ import type { TerrainShadows } from './grove-shadows.ts'
 import { mix } from '../generation/campaign-base.ts'
 import { paint, type Grain } from './contour.ts'
 import { districtStep } from './atlas-tiles.ts'
-import type { treeFrame } from './landscape.ts'
+import type { GroveKind, treeFrame } from './landscape.ts'
 
 export const treeShadows: Record<string, number[]> = baked
 
-export type Tree = ReturnType<typeof treeFrame> & { x: number, y: number, inferno: boolean, pine: boolean, variant: number, growth: number }
+export type Tree = ReturnType<typeof treeFrame> & { x: number, y: number, species: GroveKind, variant: number, growth: number }
 
 const profiles: Record<string, number[]> = basalt
 const rims = new Map<string, Float32Array>()
 
-function basaltRimDepth(tree: Tree) {
+function stoneRimDepth(tree: Tree) {
   const key = tree.v + ',' + tree.u
   const cached = rims.get(key)
   if (cached) return cached
@@ -41,7 +41,7 @@ export function paintTrees(image: ImageData, trees: Tree[], sheet: ImageData | u
   const source = new Uint32Array(sheet.data.buffer, sheet.data.byteOffset, sheet.data.length / 4)
   const target = new Uint32Array(data.buffer, data.byteOffset, data.length / 4)
   for (const tree of trees.sort((a, b) => a.y - b.y)) {
-    const rim = tree.inferno ? basaltRimDepth(tree) : undefined
+    const rim = tree.species === 'basalt' || tree.species === 'sculpture' ? stoneRimDepth(tree) : undefined
     const x = Math.round((tree.x - left) / step), y = Math.round((tree.y - top) / step)
     const w = Math.round(tree.width * factor), h = Math.round(tree.height * factor)
     const l = x - Math.round(w / 2), t = y - Math.round(tree.top * factor)

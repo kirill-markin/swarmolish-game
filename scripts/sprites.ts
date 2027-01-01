@@ -16,11 +16,12 @@ import { wizardAtlas, wizardFallAtlas } from './wizard-atlas.ts'
 import { packClose } from './pack-close.ts'
 import { buildArchitecture } from './architecture-atlas.ts'
 import { battleArt } from './battle-art.ts'
-import { brushes } from '../src/rendering/pixels.ts'
+import { brushes, pixels } from '../src/rendering/pixels.ts'
 import { buildEffects } from './effect-atlas.ts'
 import { artwork } from './art.ts'
 import { openingBark, openingScenery } from './opening-scenery.ts'
-import { canopyWidth, landscapeHeight } from '../src/rendering/landscape.ts'
+import { sculptureCount, sculptureTile } from '../src/rendering/landscape-layout.ts'
+import { canopyWidth, landscapeHeight, paintSculptures } from '../src/rendering/landscape.ts'
 import { landscapeY } from '../src/rendering/sheet.ts'
 import { unitBar } from '../src/rendering/numbers.ts'
 import { atlas } from '../src/rendering/soldier.ts'
@@ -96,6 +97,11 @@ for (const { race } of Object.values(unitCatalogs)) validateOpening(race)
 export async function renderSprites(output: URL) {
   Object.assign(globalThis, { OffscreenCanvas: Canvas })
   const save = writeSheet.bind(null, output)
+  for (const scale of [2, 4]) {
+    const sheet = pixels(sculptureCount * sculptureTile.width * scale, sculptureTile.height * scale)
+    paintSculptures(sheet, 0, 0, scale)
+    await save('terrain-sculpture-0-' + scale, sheet.canvas)
+  }
   await save('emblems', await emblemAtlas())
   await save('recall', await recallAtlas())
   await save('settlements', await settlementAtlas())

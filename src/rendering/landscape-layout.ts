@@ -1,3 +1,4 @@
+import { sculptures, sculptureVariants } from '../content/ornaments.ts'
 import { biomeFor, type Biome } from '../content/biomes.ts'
 import { projection, type Level } from '../world.ts'
 
@@ -7,7 +8,10 @@ export const ridgeHeight = 192
 export const canopyTile = { width: 100, top: 116, height: 120 }
 export const landscapeHeight = ridgeHeight + canopyTile.height
 export const treeVariants = 3
-export const ridgeX = 10 * treeVariants * treeTile.width
+export const treeWidth = 10 * treeVariants * treeTile.width
+export const sculptureTile = { width: 32, top: 32, height: 38 }
+export const sculptureCount = sculptures.length * sculptureVariants
+export const ridgeX = treeWidth + sculptureCount * sculptureTile.width
 
 const obstacleRows = { oak: 0, needle: treeTile.height }
 

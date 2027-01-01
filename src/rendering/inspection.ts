@@ -1,5 +1,6 @@
 import { mix } from '../generation/campaign-base.ts'
 import type { Ridge } from '../generation/world-scenery.ts'
+import { sculptureCount } from './landscape-layout.ts'
 import { worldTileApron } from './atlas-tiles.ts'
 import { groveShadow, terrainShadows } from './grove-shadows.ts'
 import { rockFaces } from './rock-sprites.ts'
@@ -10,8 +11,7 @@ export type Pages = ReadonlyMap<string, ImageData>
 export type Inspection = { trees: Tree[], ridges: Ridge[], pages: Pages }
 
 export function groveKey(tree: Tree, scale: number) {
-  const species = tree.inferno ? 'basalt' : tree.pine ? 'pine' : 'oak'
-  return species + '-' + tree.growth + '-' + scale
+  return tree.species + '-' + tree.growth + '-' + scale
 }
 
 type Projection = { runs: number[], rim?: Float32Array }
@@ -35,8 +35,9 @@ export function paintInspection(canvas: OffscreenCanvas, detail: Inspection, lef
     const sheet = pages.get(groveKey(tree, scale))!
     const { data: pixels, width: stride } = sheet
     const source = new Uint32Array(pixels.buffer, pixels.byteOffset, stride * sheet.height)
-    const columns = tree.growth ? 3 : 6
-    const w = stride / columns, h = sheet.height / (tree.growth ? 1 : 5)
+    const sculpture = tree.species === 'sculpture'
+    const columns = sculpture ? sculptureCount : tree.growth ? 3 : 6
+    const w = stride / columns, h = sheet.height / (sculpture || tree.growth ? 1 : 5)
     const anchor = h - (tree.height - tree.top) * scale
     const x = Math.round((tree.x - left) * scale), y = Math.round((tree.y - top) * scale)
     const index = tree.growth ? tree.variant % 3 : tree.variant
@@ -45,8 +46,10 @@ export function paintInspection(canvas: OffscreenCanvas, detail: Inspection, lef
     if (!shadows) projections.set(sheet, shadows = new Map())
     let shadow = shadows.get(origin)
     if (!shadow) {
-      const { runs, feet } = groveShadow(sheet, origin, w, h, anchor, scale, tree.inferno ? 'rock' : 'trunk')
-      const rim = tree.inferno ? Float32Array.from(feet, row => (row - 1 - anchor) / scale) : undefined
+      const stone = sculpture || tree.species === 'basalt'
+      const { runs, feet } = groveShadow(sheet, origin, w, h, anchor, scale, stone ? 'rock' : 'trunk')
+      // Wings and horns beyond the plinth share its ground depth.
+      const rim = stone ? Float32Array.from(feet, row => sculpture && !row ? 0 : (row - 1 - anchor) / scale) : undefined
       shadows.set(origin, shadow = { runs, rim })
     }
     shade.stamp(x, y, shadow.runs, 1)

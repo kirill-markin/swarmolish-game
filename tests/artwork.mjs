@@ -7,7 +7,7 @@ import { cdn, download } from '../scripts/art-cdn.ts'
 const cache = new Map()
 export async function sheetImage(name) {
   const page = new URL('../src/generated/' + name + '.webp', import.meta.url)
-  const local = name.startsWith('terrain-')
+  const local = !existsSync(page) && name.startsWith('terrain-')
     ? new URL('../art/environment/' + name.slice(8) + '.webp', import.meta.url) : page
   if (existsSync(local)) return loadImage(await readFile(local))
   const { default: url } = await import(page.href + '.ts')

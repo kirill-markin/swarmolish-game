@@ -6,7 +6,8 @@ import { unitCatalogs } from '../content/units.ts'
 import { biomeFor } from '../content/biomes.ts'
 import { overlapsWater, protectedGround } from '../fort.ts'
 import { citySections, cityZones, north, outside, south } from '../city-wall.ts'
-import { neighborhood, type PropBlock, type StreetTree } from './neighborhood.ts'
+import type { Ornament } from '../content/ornaments.ts'
+import { neighborhood, type PropBlock } from './neighborhood.ts'
 import { identity } from './campaign-base.ts'
 import { campaignDefenses } from './level.ts'
 import { settlementEdge, settlementPlan, settlementRoutes } from './settlement-plan.ts'
@@ -38,7 +39,7 @@ export type WorldBattle = {
   paths: readonly Segment[]
   networks?: readonly StreetNetwork[]
   props?: readonly PropBlock[]
-  streetTrees?: readonly StreetTree[]
+  ornaments?: readonly Ornament[]
 }
 
 export type StreetNetwork = {

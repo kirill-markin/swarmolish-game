@@ -6,14 +6,14 @@ import { mix } from './campaign-base.ts'
 import type { Prop } from './neighborhood.ts'
 import { squareKind, squarePoint } from './settlement-squares.ts'
 
-type Feature = Prop['kind'] | 'tree'
+type Feature = Prop['kind'] | 'ornament'
 const courts = {
   market: ['stall', 'cart', 'stall', 'crate', 'sign'],
   garrison: ['fence', 'yard', 'cart', 'lamp'],
   workshop: ['cart', 'crate', 'yard', 'fence'],
   plaza: ['well', 'planter', 'bench', 'lamp'],
-  garden: ['tree', 'bench', 'tree', 'planter'],
-  farm: ['cart', 'fence', 'tree', 'yard'],
+  garden: ['ornament', 'bench', 'ornament', 'planter'],
+  farm: ['cart', 'fence', 'ornament', 'yard'],
 } as const satisfies Record<string, readonly Feature[]>
 const styles = Object.values(courts)
 

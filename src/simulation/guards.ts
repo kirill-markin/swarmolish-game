@@ -63,7 +63,7 @@ type GuardState = { -readonly [Key in keyof GuardSnapshot]: GuardSnapshot[Key] }
 const raidTarget = foreignPost - 1
 const outward = { ne: -Math.PI / 4, se: Math.PI / 4, sw: 3 * Math.PI / 4, nw: -3 * Math.PI / 4 }
 
-function postFacings({ cityWall, fort, buildings, terrain, guards }: BattleInput): (number | undefined)[] {
+function postFacings({ cityWall, fort, buildings, terrain, guards }: BattleInput) {
   const yards = outworks(cityWall)
   const entrances = cityWall?.bastion ? citySections(cityWall).filter(w => w.gate)
     : cityWall?.gates.map(index => citySectionAt(cityWall, index)) ?? []
@@ -77,8 +77,17 @@ function postFacings({ cityWall, fort, buildings, terrain, guards }: BattleInput
     gates.push({ ...fort.gate, facing })
   }
   const drillGrounds = terrain?.streets?.filter(s => squareKind(s) === 'parade')
-  return guards.map(home => {
+  const drillMedics: number[] = []
+  const postFacing = guards.map((home, index) => {
     if (home.reserveFor !== undefined || home.patrol) return
+    const square = drillGrounds?.find(s => distanceToSegmentSquared(home, s.a, s.b) <= s.radius ** 2)
+    if (square) {
+      if (home.creature.powers[0].shape === 'heal') drillMedics.push(index)
+      const { a, b } = square
+      const dx = b.x - a.x, dy = b.y - a.y
+      const side = dx * (home.y - a.y) > dy * (home.x - a.x) ? 1 : -1
+      return Math.atan2(-side * dx, side * dy)
+    }
     let nearest = 84 ** 2
     let facing: number | undefined
     for (const gate of gates) {
@@ -89,17 +98,11 @@ function postFacings({ cityWall, fort, buildings, terrain, guards }: BattleInput
       }
     }
     if (facing !== undefined) return facing
-    const square = drillGrounds?.find(s => distanceToSegmentSquared(home, s.a, s.b) <= s.radius ** 2)
-    if (square) {
-      const { a, b } = square
-      const dx = b.x - a.x, dy = b.y - a.y
-      const side = dx * (home.y - a.y) > dy * (home.x - a.x) ? 1 : -1
-      return Math.atan2(-side * dx, side * dy)
-    }
     for (const yard of yards) {
       if (insideCity(yard, home.x, home.y, 0)) return Math.atan2(yard.center.y - home.y, yard.center.x - home.x)
     }
   })
+  return { postFacing, drillMedics }
 }
 
 function idleFacing(seed: number, index: number, tick: number): number {
@@ -127,7 +130,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     healingBudget: number[], objectives: Point[], sizes: number[],
   }) {
   const detours = new WeakMap<GuardSnapshot, { goal: Point, step?: Point, until: number }>()
-  const postFacing = postFacings(level)
+  const { postFacing, drillMedics } = postFacings(level)
   const raidOpening = isClearing(level)
   const guards = level.guards.map((home, index) => {
     const guard = guardState(home, 0)
@@ -559,7 +562,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
   }
 
   return {
-    guards, hunt, detours, opponents, landings, mixedPowers, activities, sentries, postFacing, blockedExit, recruitPosts, prepareSlots, equip,
+    guards, hunt, detours, opponents, landings, mixedPowers, activities, sentries, postFacing, drillMedics, blockedExit, recruitPosts, prepareSlots, equip,
     get locked() { return buffers.locked }, get backing() { return buffers.backing }, get patrolEnds() { return buffers.patrolEnds },
     get restUntil() { return buffers.restUntil }, get marchFacing() { return buffers.marchFacing }, get turnTicks() { return buffers.turnTicks },
     producer: (tower: number) => reserves.get(tower)!,
@@ -1071,8 +1074,9 @@ export function advanceGuards(
     if (colossal && state.hunt) target = guardianTarget(k, power)
     else if (mixed) target = locked[k]
     else if (power.shape === 'heal') {
-      // Recruited medics hold their posts instead of trailing healthy allies back into the exit.
-      target = ally(k, g.x, g.y, recruit && (!attackers || exit) ? (_x, _y, _size, hurt) => hurt : undefined)
+      // Following a healthy ally would block a recruit exit or break the drill ranks.
+      const hold = recruit ? !attackers || exit : !wartime && state.drillMedics.includes(k)
+      target = ally(k, g.x, g.y, hold ? (_x, _y, _size, hurt) => hurt : undefined)
     } else {
       target = nearestEnemy(k, power, wartime ? g : home)
       if (target === noTarget) target = invader(k, power)

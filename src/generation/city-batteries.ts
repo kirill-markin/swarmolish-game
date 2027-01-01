@@ -90,7 +90,7 @@ export function defendSuburbs(site: WorldSite, occupied: SettlementLot[], choice
     || landmark && (site.x + p.x - landmark.x) ** 2 + (site.y + p.y - landmark.y) ** 2 < (landmark.radius + 320) ** 2
   for (const [i, lot] of occupied.entries()) {
     // Keep the few large town lots available for producers.
-    if (lot.trade || lot.battery || town && lot.radius > 25) continue
+    if (lot.trade || lot.battery || lot.drill || town && lot.radius > 25) continue
     if ((town || !lot.suburb) && !lot.shoreline && !shore(lot)) continue
     if (batteries.some(tower => squared(tower, lot) < 315 ** 2)) continue
     const battery = town ? allowance.pop() : batteries.length % 3 ? 'watchtower' : 'bombard'

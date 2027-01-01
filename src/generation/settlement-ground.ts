@@ -97,13 +97,13 @@ export function productionPlots(level: Lands): Plot[] {
   return plots
 }
 
-export function assignPatrols(level: Lands): readonly GuardHome[] {
+export function assignPatrols(level: Lands, regiments: boolean): readonly GuardHome[] {
   const { buildings, towers, fort, terrain } = level
   const guards = level.guards
   const active = guards.filter(g => g.reserveFor === undefined)
   const limit = level.number < 5 ? 0 : Math.floor(active.length / 2)
   if (!limit) return guards
-  if (terrain.streets) return streetGarrison(level, terrain.streets)
+  if (terrain.streets) return streetGarrison(level, terrain.streets, regiments)
   const sections = level.cityWall ? citySections(level.cityWall) : []
   const moat = fort && settlementMoat(fort, buildings[fort.keep], level.cityWall)
   const sites = [...buildings, ...towers]

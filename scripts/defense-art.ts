@@ -3,7 +3,7 @@ import { defenseShadows } from '../src/rendering/shadows.ts'
 import { defenseShadow } from './structure-shadows.ts'
 import type { artwork } from './art.ts'
 import { materialRecipes } from '../src/content/materials.ts'
-import { cityTile, gatePanel, parapetTile } from '../src/rendering/city-art.ts'
+import { cityGate, cityTile, gatePanel, parapetTile } from '../src/rendering/city-art.ts'
 import { crack, fragment, rubbleContact } from '../src/rendering/damage.ts'
 import { fortPoses } from '../src/rendering/fort-art.ts'
 import type { Brush } from '../src/rendering/masonry.ts'
@@ -51,8 +51,8 @@ export function* defenseArt({ race, walls, guards }: Awaited<ReturnType<typeof a
     }
     const tile = (slot: number) => {
       const brush = sourceTile(slot, tier)
-      if (slot < 4 || (slot >= 11 && slot < 19)) {
-        registerSpan(brush.canvas, race, material, slot < 4 ? slot : (slot - 11) % 4)
+      if (slot < 4 || (slot >= 11 && slot < 15)) {
+        registerSpan(brush.canvas, race, material, slot < 4 ? slot : slot - 11)
       }
       return brush
     }
@@ -82,24 +82,39 @@ export function* defenseArt({ race, walls, guards }: Awaited<ReturnType<typeof a
       if (guard) placeGuard(brush.ctx, slot - 4, guard)
       return brush.canvas
     }
+    // The upper post in either keep gate is the full, unobscured round tower.
+    function tower(facing: number, stage: number) {
+      const brush = pixels(cell, cell)
+      const gate = tile(9 + facing)
+      const center = facing ? 184 : 72
+      brush.ctx.drawImage(gate.canvas, center - 48, 0, 96, 176, cell / 2 - 48, 30, 96, 176)
+      if (stage) crack(brush, 30, 28, 1)
+      if (stage === 2) crack(brush, 34, 36, -1)
+      return brush.canvas
+    }
     const fort: ArchitectureFrame[] = []
     const city: ArchitectureFrame[] = []
     const straight: ArchitectureFrame[] = []
-    for (let kind = 0; kind < 12; kind++) {
+    for (let kind = 0; kind < layout.city.length; kind++) {
+      const slope = kind % 2 ? -1 : 1
+      const post = kind >= 4 && kind < cityGate
+      const open = kind === cityGate || kind === cityGate + 1
+      for (let stage = 0; stage < 3; stage++) {
+        const canvas = post ? tower(kind - 4, stage) : standing(kind < 4 ? 11 + kind : 19 + kind - cityGate, stage, slope)
+        city.push({ ...cityTile(material, kind, stage), canvas })
+        if (!stage) shadows.push(defenseShadow(layout.city[kind], canvas, open ? 'posts' : 'span', post ? 0 : slope))
+      }
+    }
+    for (let kind = 0; kind < layout.fort.length; kind++) {
       const slope = kind % 2 ? -1 : 1
       const poses = fortPoses(material, kind)
-      for (let stage = 0; stage < 3; stage++) {
-        const cityArt = standing(11 + kind, stage, slope)
-        city.push({ ...cityTile(material, kind, stage), canvas: cityArt })
-        if (!stage) shadows.push(defenseShadow(layout.city[kind], cityArt, kind === 8 || kind === 9 ? 'posts' : 'span', slope))
-        if (kind < 9 || (kind < 11 && stage === 0)) {
-          const face = kind === 8 ? 0 : kind >= 9 ? -slope : slope
-          const canvas = standing(kind, stage, kind === 8 ? 0 : slope)
-          fort.push({ ...poses[stage], canvas })
-          if (!stage) {
-            shadows.push(defenseShadow(layout.fort[kind], canvas, kind === 8 ? 'corner' : kind >= 9 ? 'posts' : 'span', face))
-            if (kind >= 9) shadows.push(defenseShadow(layout.doors[kind - 9], closed(canvas, face), 'span', face))
-          }
+      for (let stage = 0; stage < (kind < 9 ? 3 : 1); stage++) {
+        const face = kind === 8 ? 0 : kind >= 9 ? -slope : slope
+        const canvas = standing(kind, stage, kind === 8 ? 0 : slope)
+        fort.push({ ...poses[stage], canvas })
+        if (!stage) {
+          shadows.push(defenseShadow(layout.fort[kind], canvas, kind === 8 ? 'corner' : kind >= 9 ? 'posts' : 'span', face))
+          if (kind >= 9) shadows.push(defenseShadow(layout.doors[kind - 9], closed(canvas, face), 'span', face))
         }
       }
     }

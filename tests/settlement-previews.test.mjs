@@ -5,8 +5,9 @@ import { sheetImage } from './artwork.mjs'
 import { Canvas, Path2D } from '@napi-rs/canvas'
 import { buildingShadow } from '../scripts/structure-shadows.ts'
 import { enclose, originalFortProfile } from '../src/fort.ts'
-import { citySections } from '../src/city-wall.ts'
+import { citySections, districtAt, outside } from '../src/city-wall.ts'
 import { createDefenses } from '../src/rendering/defenses.ts'
+import { cityGate, cityTile } from '../src/rendering/city-art.ts'
 import { fortPoses, fortTile } from '../src/rendering/fort-art.ts'
 import { closeScale } from '../src/rendering/unit-sheet.ts'
 import { createHorde } from '../src/simulation/horde.ts'
@@ -154,6 +155,20 @@ test('diagonal sentries leave the near parapet intact and stand in front of the 
   }
 })
 
+test('all eight wall faces place the tower outside and keep its section as the target', () => {
+  const cityWall = { profile: 3, center: { x: 0, y: 0 }, columns: 9, rows: 9, cuts: [3, 3, 3, 3],
+    gates: [], posts: [1, 4, 7, 10, 14, 17, 20, 23], material: materialId.stone, maxHp: 10, gateMaxHp: 6 }
+  const defenses = createDefenses({ race: 'humans', cityWall })
+  const frames = [4, 5].map(kind => cityTile('stone', kind, 0))
+  const towers = []
+  defenses.draw(undefined, undefined, 0, true, () => {}, (index, x, y, u, v, w) => {
+    if (!frames.some(frame => frame.u === u && frame.v === v)) return
+    assert.equal(districtAt(cityWall, x + w / 2, (y + 48) / projection), outside)
+    towers.push(index)
+  })
+  assert.deepEqual(towers, cityWall.posts)
+})
+
 test('a straight wall archer stands between the deck and parapet until the section falls', () => {
   const cityWall = { profile: 3, bastion: true, center: { x: 0, y: 0 }, columns: 56, rows: 50, cuts: [6, 5, 6, 5],
     gates: [], posts: [], material: materialId.stone, maxHp: 10, gateMaxHp: 6,
@@ -172,8 +187,11 @@ test('a straight wall archer stands between the deck and parapet until the secti
     })
     defenses.drawSentries(view, now, (x, depth) => guards.push(depth))
     assert.equal(guards.length, life ? 1 : 0)
-    assert.equal(layers.length, life ? 2 : 0)
-    if (life) assert.ok(layers[0] < guards[0] && guards[0] < layers[1])
+    assert.equal(layers.length, life ? 3 : 0)
+    if (life) {
+      const [tower, deck, parapet] = layers
+      assert.ok(deck < guards[0] && guards[0] < parapet && parapet < tower)
+    }
   }
 })
 
@@ -330,7 +348,7 @@ test('street furniture touches its dark ground strip and gate openings stay clea
         for (let k = 3; k < data.length; k += 4) darkest = Math.max(darkest, data[k])
         assert.ok(darkest >= 100 && darkest < 180, race + ' missing or contaminated shadow at ' + [u, v])
       }
-      for (const { u, v, left, height } of [gate, fort[9], fort[10], city[8], city[9]]) {
+      for (const { u, v, left, height } of [gate, fort[9], fort[10], city[cityGate], city[cityGate + 1]]) {
         ctx.clearRect(0, 0, 64, 64)
         ctx.drawImage(sheet, u + left - 4, v, 8, height, 0, 0, 8, height)
         const { data } = ctx.getImageData(0, 0, 8, height)

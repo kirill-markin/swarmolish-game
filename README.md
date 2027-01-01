@@ -6,7 +6,7 @@ Swarmolish is a real-time strategy game you play with a brush. Drag across open 
 
 **[Play Swarmolish in your browser](https://swarmolish.com/)** · No download or account needed
 
-[![A wand draws a curved line of Imps while Hellhounds and Spinecasters attack the gate of South Stonefall.](https://assets.swarmolish.com/v1-3f139ff5a645ceea7451d2e50998600d0bb5feec2d9e0d0f44923115bfd0680b.png)](https://swarmolish.com/)
+[![A wand draws a curved line of Imps while Hellhounds and Spinecasters attack South Stonefall’s gate beside the market stalls.](https://assets.swarmolish.com/v1-aaad5ad33389a0e606e356b3ee5c4a2a4d35bae6102aa2c422ae795404f9953e.png)](https://swarmolish.com/)
 
 ## Draw your first army
 
@@ -22,11 +22,11 @@ Select the glowing **Recall** brush and sweep over 20 soldiers at your own pace.
 
 With the tutorial off, you can capture any settlement first. Each badge shows the difficulty. A dashed border marks your territory. Tap a settlement to fly closer or pan anywhere and zoom in to draw within the wizard’s reach. You can draw one line through several settlements and watch all the fights at once. Survivors pursue nearby enemies across borders. Pan far away to pause a battle and return to resume it.
 
-![Greenhold from above, with a winged guardian, tree-lined avenues and a moat inside its snowy walls.](https://assets.swarmolish.com/v1-78e394baa88885a178315630a8052023bee994f76d56678fe53d6cb66d9e9d76.png)
+![A winged guardian watches over snowy Greenhold, its markets, avenues and turquoise moat.](https://assets.swarmolish.com/v1-7572c2874c3ce43ef68e1cf679bd39f0b6b71d70e64815742a72e80bd42343e9.png)
 
 When buildings turn into settlement icons, troops and brushes hide and the game pauses. You can still explore, aim legendary spells and set a route for the wizard. Zoom back in to resume, or press **Play** to zoom in at the center of the map view. Even idle troops stay where you left them as long as they remain inside the wizard’s circle.
 
-![The full world map shows Human and Demon settlements across grasslands, snowy peaks, volcanic regions and islands.](https://assets.swarmolish.com/v1-a6607ce3298917f32f38ce32ead48ea98af5fe2c6c30cfdcd4f9a2e57bbbac8c.png)
+![The whole campaign map, with Human and Demon settlements on two landmasses linked by a narrow isthmus.](https://assets.swarmolish.com/v1-f597c4174650004fda30967cdcbf01c94fc0a7375b4b6b95dbe38593f43c1ee3.png)
 
 After you pause or switch away, you can look around, choose a tool and aim while the battle stays paused. Draw troops, recall them, cast a spell or send the wizard somewhere to resume with that first command. You can also press **Play** or `Space`. On the overview, movement and combat wait until you zoom in.
 

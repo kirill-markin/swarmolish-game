@@ -5,12 +5,15 @@ import { projection } from '../world.ts'
 import { atlasWidth, damageY } from './sheet.ts'
 
 export const propWidth = 32, propHeight = 36, propTop = 28
-export const propKinds = ['lamp', 'sign', 'well', 'stall', 'fence', 'cart', 'yard'] as const
+export const paintedProps = ['lamp', 'sign', 'well', 'stall', 'fence', 'cart', 'yard'] as const
+export type PaintedProp = typeof paintedProps[number]
+export const propKinds = [...paintedProps, 'crate', 'bench', 'planter'] as const
 const propX = atlasWidth - propKinds.length * propWidth
 
 // Measured from the painted ground anchor. Skip raised cloth, shafts and rails.
 export function propSupport(kind: Prop['kind'], race: Race, x: number, y: number) {
   switch (kind) {
+    case 'bench': return Math.abs(x) > 3 && y + x / 2 >= 0
     case 'stall':
       if (race === 'demons') return y >= 0
       return y >= 1 && (x < -7.5 || x > 7 || y >= 5.25)
@@ -26,19 +29,19 @@ export function propSupport(kind: Prop['kind'], race: Race, x: number, y: number
   }
 }
 
-export function propFrame({ x, y, kind }: Prop) {
+export function propFrame({ x, y, kind, variant }: Prop) {
   const feet = y * projection
   const u = propX + propKinds.indexOf(kind) * propWidth
-  return { x: Math.round(x) - propWidth / 2, y: Math.round(feet) - propTop, u, v: damageY, feet }
+  return { x: Math.round(x) - propWidth / 2, y: Math.round(feet) - propTop, u, v: damageY + (variant ?? 0) * propHeight, feet }
 }
 
 export function visibleProps(blocks: readonly PropBlock[], { cx, cy, w, h, uncropped }: StagingView,
-  profile: (kind: Prop['kind']) => number) {
+  profile: (prop: Prop) => number) {
   const frames = []
   for (const block of blocks) {
     if (!uncropped && (cx + block.left >= w + propWidth / 2 || cx + block.right <= -propWidth / 2
       || cy + block.top >= h + propTop || cy + block.bottom <= propTop - propHeight)) continue
-    for (const prop of block.props) frames.push({ ...propFrame(prop), profile: profile(prop.kind) })
+    for (const prop of block.props) frames.push({ ...propFrame(prop), profile: profile(prop) })
   }
   return frames
 }

@@ -552,7 +552,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       if (profile === undefined) landmarks.push(tree)
       else rocks.push({ ...tree, profile })
     }
-    props = visibleProps(level.terrain?.world?.props ?? [], view, kind => ui.propProfile(level.race, kind))
+    props = visibleProps(level.terrain?.world?.props ?? [], view, prop => ui.propProfile(level.race, prop))
     sites = level.buildings.length || level.towers.length ? drawing().projectSites(level, view) : []
     if (sites.length || props.length || rocks.length) shared.prepareFoundations(ui)
     towers = sites.slice(level.buildings.length)
@@ -969,7 +969,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       const lift = (shot.elevation ?? 0) - sourceElevation
       const height = 9 + sourceElevation + lift * t + arc * t * (1 - t)
       cast(Math.round(x) + castX(height), Math.round(groundY) + castY(height),
-        stone ? shade.shell : shade.arrows[shotDirection(dx, dy)], Math.round(groundY))
+        stone ? (shot.flaming ? shade.shell : shade.rock) : shade.arrows[shotDirection(dx, dy)], Math.round(groundY))
       const dir = shotDirection(dx, dy - lift + arc * (2 * t - 1))
       if (stone) {
         actor(Math.round(x) - 10, Math.round(groundY - height) - 10, shot.flaming ? shellX : boulderX,

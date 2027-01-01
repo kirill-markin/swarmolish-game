@@ -70,10 +70,12 @@ export async function buildArchitecture(race: Race, art: Awaited<ReturnType<type
       contacts[name] = Array.from(supportRows(native, 0, 0, propWidth, propHeight))
       const rows = bottomRows(frame.canvas)
       contacts[name + closeScale] = Array.from(rows)
-      profiles[name] = contactProfile(Array.from({ length: propWidth }, (_, i) => {
+      const supports = Array.from({ length: propWidth }, (_, i) => {
         const y = rows[i * closeScale + closeScale / 2] / closeScale - propTop
         return propSupport(prop, race, i + .5 - propWidth / 2, y) ? y : NaN
-      }))
+      })
+      profiles[name] = contactProfile(supports)
+      profiles[name + '-reverse'] = contactProfile(supports.toReversed())
     }
     await save(race + '-' + name + '-architecture', canvas, { shadow: profile ? table.slice(-6) : undefined })
   }

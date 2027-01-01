@@ -1,5 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
+import { shadowInk } from '../src/rendering/lighting.ts'
+import { projection } from '../src/world-core.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 import { closeScale } from '../src/rendering/unit-sheet.ts'
 import { wizardFall, wizardFrame, wizardSourceView } from '../src/rendering/wizard-frame.ts'
@@ -59,9 +61,21 @@ export async function wizardFallAtlas(): Promise<OffscreenCanvas> {
     for (let a = 3; a < data.length; a += 4) data[a] = data[a] < 100 ? 0 : 255
     image.data.set(data)
     const origin = i * w + wizardFall.left * scale
-    page.oval(origin + Math.max(0, i - 1) * 14, wizardFrame.feet * scale - 12, 57 + i * 13, 22, '#100b2190')
     cell.ctx.putImageData(image, 0, 0)
-    page.ctx.drawImage(cell.canvas, origin - Math.round((x - left) * .6), wizardFrame.feet * scale - Math.round(feet * .6))
+    const dx = origin - Math.round((x - left) * .6), anchor = Math.round(feet * .6)
+    const ground = wizardFrame.feet * scale
+    const mask = pixels(w, h)
+    mask.ctx.translate(wizardFall.left * scale, ground)
+    // The projected height collapses as the wizard lands. Keep the final silhouette under his cloak.
+    const lift = [1, .84, .64, .4, .18, 0][i]
+    mask.ctx.transform(1, 0, -.32 * lift, .26 - .42 * lift, 2 * scale, scale)
+    mask.ctx.drawImage(cell.canvas, dx - origin, -anchor)
+    mask.ctx.resetTransform()
+    mask.ctx.globalCompositeOperation = 'source-in'
+    mask.ctx.fillStyle = shadowInk + '85'
+    mask.ctx.fillRect(0, 0, w, h)
+    page.ctx.drawImage(mask.canvas, i * w, 0)
+    page.ctx.drawImage(cell.canvas, dx, ground - anchor)
   }
   return page.canvas
 }

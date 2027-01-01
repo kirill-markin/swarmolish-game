@@ -64,7 +64,6 @@ export async function buildEffects(output: URL, save: (name: string, canvas: Off
   }
   await bake('ground', [
     { tiles: row(reach.u, towerY, reach.size, 1), paint: paintRange },
-    { tiles: [shade.shell], paint: paintShadows },
     { tiles: shade.vanish, paint: paintShadows },
     { tiles: shade.arrows, paint: paintShadows },
   ])

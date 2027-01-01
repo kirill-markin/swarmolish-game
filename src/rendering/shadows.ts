@@ -16,6 +16,7 @@ export type Shadow = ReturnType<typeof tile>
 const row = castleY + 30
 export const shade = {
   shell: tile(464, row, 14, 8, 7, 4),
+  rock: tile(478, row, 14, 8, 7, 4),
   vanish: squash.map((_, i) => tile(104 + i * 20, gateY + 36, 20, 12, 6, 3)),
   arrows: Array.from({ length: directions }, (_, i) => tile((directions + i) * arrowSize, arrowY, arrowSize, arrowSize, 8, 8)),
 }
@@ -69,7 +70,6 @@ export function paintShadows({ ctx, scale }: ReturnType<typeof pixels>) {
       }
     })
   }
-  stamp(shade.shell, .32, ({ oval }) => oval(0, 0, 6, 6 * projection, shadowInk))
   for (const [i, arrow] of shade.arrows.entries()) {
     const angle = shotAngle(i)
     const dx = Math.cos(angle), dy = Math.sin(angle)

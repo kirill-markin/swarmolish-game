@@ -133,7 +133,7 @@ export function field(level: Level, approachRadius?: number) {
   const w = 2 * cx, h = 2 * cy
   const view = { cx, cy, w, h }
   const brush = pixels(w, h)
-  const { canvas, ctx, box, oval, line } = brush
+  const { canvas, ctx, box, line } = brush
   const { fort, seed } = level
   const rand = random(seed)
   const groundHeight = 2 * Math.ceil(cy / projection)
@@ -183,7 +183,7 @@ export function field(level: Level, approachRadius?: number) {
     if (trail[y * w + x] < 22) continue
     if (cinderField) {
       const r = 1 + rand(3)
-      oval(x, y, r, 1, '#432534')
+      box(x - r + 1, y, r, 1, '#432534')
       box(x - r, y - 1, r, 1, rand(9) ? '#b76550' : '#ffba42')
       continue
     }

@@ -1,6 +1,9 @@
 import { fileURLToPath } from 'node:url'
 import { loadImage } from '@napi-rs/canvas'
 import sharp from 'sharp'
+import { pixels } from '../src/rendering/pixels.ts'
+import { shadowInk } from '../src/rendering/lighting.ts'
+import { shade, type Shadow } from '../src/rendering/shadows.ts'
 import { projection } from '../src/world-core.ts'
 import { blast, fireArrow, fireTile, pulse, pulseTile } from '../src/rendering/abilities.ts'
 import { boulderX, spineX, spineSize } from '../src/rendering/magic-tiles.ts'
@@ -45,6 +48,20 @@ function strip(size: number, frames: Frame[]) {
     }
   }
   return { tiles, paint }
+}
+
+function projectileShadow(tile: Shadow, image: Picture, scale: number) {
+  const { ctx, canvas } = pixels(tile.width * scale, tile.height * scale)
+  ctx.drawImage(image as unknown as CanvasImageSource, 0, 0, canvas.width, canvas.width * projection)
+  ctx.globalCompositeOperation = 'source-in'
+  ctx.fillStyle = shadowInk
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  return { tiles: [tile], paint({ ctx }: Brush) {
+    ctx.save()
+    ctx.globalAlpha = .32
+    ctx.drawImage(canvas, tile.u, tile.v, tile.width, tile.height)
+    ctx.restore()
+  } }
 }
 
 export async function battleArt(scale: number) {
@@ -92,6 +109,8 @@ export async function battleArt(scale: number) {
       return flight(image, d, u, abilityY + v)
     }))),
     strip(spineSize, bearings.map(d => flight(spine, d, spineX + d * spineSize, abilityY))),
+    projectileShadow(shade.rock, rock, scale),
+    projectileShadow(shade.shell, shell, scale),
     strip(20, [flight(shell, 0, shellX, towerY), flight(rock, 0, boulderX, abilityY)]),
     { tiles: explosion.tiles, paint: paintExplosion },
     strip(pulse.size, (['shieldWall', 'shields'] as const).flatMap(kind =>

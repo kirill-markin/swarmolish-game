@@ -4,6 +4,7 @@ import { registerHooks } from 'node:module'
 import { setImmediate } from 'node:timers/promises'
 import { armyFor, plans } from '../src/progression.ts'
 import { basaltRow, canopyWidth, landscapeHeight, paintLandmarks, pineRow, treeFrame } from '../src/rendering/landscape.ts'
+import { paintedProps } from '../src/rendering/prop-layout.ts'
 import { propRadius } from '../src/generation/neighborhood.ts'
 import { districtRoads, roadColor } from '../src/rendering/road-surface.ts'
 import { paintWorldBridges } from '../src/rendering/world-bridges.ts'
@@ -1208,6 +1209,29 @@ test('a split citadel keeps its irregular perimeter and protects each district u
   assert.equal(barriers.protectedArea(0, 0, 3), false)
 })
 
+test('a walled town keeps its defenses and market on reload across layout versions', () => {
+  for (const layout of [7, 8]) {
+    const region = materializeWorld(planWorld(417, layout))
+    const town = region.sites.find(s => s.id === 123572)
+    const level = worldDistrict(region, town)
+    const sites = [...level.buildings, ...level.towers]
+    const inside = sites.filter(p => insideCity(level.cityWall, p.x, p.y, 0))
+    assert.equal(sites.length, 20)
+    assert.equal(inside.length, layout === 7 ? 8 : 12)
+    if (layout === 8) {
+      const { bends } = settlementPlan(region, town)
+      const towers = sites.filter((_, i) => siteSpec(level, i).art === 'watchtower')
+      assert.equal(towers.length, 2)
+      for (const p of towers) assert.ok(bends.some(b => Math.hypot(p.x - b.x, p.y - b.y) <= 100))
+      const stalls = level.terrain.world.props.flatMap(b => b.props).filter(p => p.kind === 'stall')
+      assert.ok(new Set(stalls.map(p => p.variant)).size > 1)
+    }
+    const arena = recordBattleArena({ seed: region.seed, layout, battle: town }, level)
+    const restored = worldDistrict(region, town, false, { id: town.id, ...restoreBattleArena(arena) })
+    assert.deepEqual(restored.terrain.world.props, level.terrain.world.props)
+  }
+})
+
 test('street furniture leaves gates, plots, frontages, crossing lanes and recruit aisles clear after reload', () => {
   const district = cacheDistricts(world)
   for (const id of [175876, 127488, 195284]) {
@@ -1221,7 +1245,7 @@ test('street furniture leaves gates, plots, frontages, crossing lanes and recrui
     const props = terrain.world.props.flatMap(b => b.props)
     assert.ok(terrain.plots.length && props.some(p => p.kind === 'fence'))
     if (cityWall) {
-      assert.deepEqual(new Set(props.map(p => p.kind)), new Set(Object.keys(propRadius)))
+      for (const kind of paintedProps) assert.ok(props.some(p => p.kind === kind), kind)
       for (const gate of citySections(cityWall).filter(w => w.gate)) {
         assert.ok(props.some(p => p.kind === 'lamp' && Math.hypot(p.x - gate.x, p.y - gate.y) <= 65))
       }

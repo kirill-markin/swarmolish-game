@@ -262,8 +262,8 @@ test('street furniture touches its dark ground strip and gate openings stay clea
   for (const race of ['humans', 'demons']) {
     const sheet = await sheetImage(race)
     const feet = race === 'humans' ? { stall: 3, fence: 3 } : { fence: 2, cart: 1, yard: 3 }
-    for (const kind of propKinds) {
-      const prop = { x: 0, y: 0, kind }
+    for (const kind of propKinds) for (const variant of [0, 1, 2, 3]) {
+      const prop = { x: 0, y: 0, kind, variant }
       const { u, v } = propFrame(prop)
       const block = { left: 0, top: 0, right: 0, bottom: 0, props: [prop] }
       const level = { race, terrain: { world: { origin: { x: 32, y: 64 }, props: [block] } } }
@@ -289,7 +289,7 @@ test('street furniture touches its dark ground strip and gate openings stay clea
       for (let k = 3; k < shadow.length; k += 4) {
         if (shadow[k] >= 120 && shadow[k] < 180) dark[(k >> 2) % 256] = 1
       }
-      assert.equal(dark.filter((v, i) => v && !dark[i - 1]).length, feet[kind] ?? 1, race + ' ' + kind)
+      assert.equal(dark.filter((v, i) => v && !dark[i - 1]).length, kind === 'bench' ? 2 : feet[kind] ?? 1, race + ' ' + kind)
     }
     for (const layout of Object.values(defenseShadows)) {
       const { fort, city, gate } = layout

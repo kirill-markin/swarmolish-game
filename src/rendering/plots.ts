@@ -47,10 +47,16 @@ function furrow({ box }: Brush, a: number, b: number, side: number, half: number
   }
 }
 
-function crop({ box, oval }: Brush, x: number, y: number, scale: number, ash: boolean, ripe: boolean,
+function crop({ box }: Brush, x: number, y: number, scale: number, ash: boolean, ripe: boolean,
   bright: boolean, variant: number) {
   const lean = variant % 3 - 1
-  oval(x + scale / 2, y, scale, scale / 2, ash ? '#432b3a' : '#543c28')
+  const reach = ash ? scale : (variant % 2 ? 3 : 3.5) * scale
+  const shade = ash ? '#432b3a' : '#543c28'
+  for (let j = 0; j < reach; j++) {
+    const dx = Math.round(j * .4) + (ash ? 0 : Math.round(lean * j / 4))
+    const width = ash ? 2 * scale : j < reach - scale * 1.5 ? scale / 2 : scale
+    box(x + dx - (ash ? scale : 0), y + Math.round(j * .2), width, 1, shade)
+  }
   if (ash) {
     const top = y - scale - (variant % 2) * scale / 2
     box(x - scale, y - scale, 2 * scale, scale, '#6d3338')
@@ -63,7 +69,7 @@ function crop({ box, oval }: Brush, x: number, y: number, scale: number, ash: bo
   const stem = ripe ? '#c48a39' : '#7b993a'
   const light = ripe ? '#ffe792' : '#cee876'
   const head = ripe ? bright ? '#ffda64' : '#eeb33e' : '#b5c848'
-  const h = (variant % 2 ? 3 : 3.5) * scale
+  const h = reach
   for (let j = 0; j < h; j++) {
     const u = x + Math.round(lean * j / 4)
     box(u, y - j, scale / 2, 1, stem)
@@ -81,7 +87,7 @@ function crop({ box, oval }: Brush, x: number, y: number, scale: number, ash: bo
 export function paintPlots(
   brush: Brush, { cx, cy }: View, plots: readonly Plot[], race: Race, roll: ReturnType<typeof random>, density?: number,
 ): void {
-  const { box, line, oval, canvas } = brush
+  const { box, line, canvas } = brush
   const ash = race === 'demons'
   const scale = density ?? 1
   for (const plot of plots) {
@@ -108,7 +114,7 @@ export function paintPlots(
           const variant = mix(plot.x ^ plot.y << 8 ^ i << 16 ^ j << 24)
           crop(brush, px * scale, (y + 1 + (i - j) / 2) * scale, scale, ash, ripe, bright, variant)
         } else if (ash) {
-          oval(px, py, 2, 1, '#432b3a')
+          box(px, py, 2, 1, '#432b3a')
           box(px - 1, py - 1, 2, 1, bright ? '#ffae45' : '#c75736')
         } else {
           line(px, py, px + 1, py - 2, ripe ? '#c48a39' : '#7b993a', 1)

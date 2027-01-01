@@ -14,13 +14,14 @@ export type ReadState = () => {
   lesson: Lesson | undefined
   overview: boolean
   defeated: boolean
+  victory: boolean
 } | undefined
 
 export function sampleState(read: ReadState, menu: ScreenName | undefined, playing: boolean, emit: typeof track) {
   const state = read()
   if (!state) return
   const { frame, owned, lesson, points, questTracked } = state
-  const screen = menu ?? (state.defeated ? 'defeat' : !frame ? 'loading'
+  const screen = state.victory ? 'victory' : menu ?? (state.defeated ? 'defeat' : !frame ? 'loading'
     : state.overview ? 'overview' : playing ? 'battle' : 'paused')
   emit('session_snapshot', { screen, lesson: lesson ?? 'none', owned: owned.size, points, questTracked, lastAction })
   if (!frame) return

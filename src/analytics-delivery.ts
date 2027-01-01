@@ -52,9 +52,10 @@ export function delivery() {
   return {
     add(event: AnalyticsEvent) {
       if (stopped) return
-      // Prioritize the first session marker even when the ordinary queue is full.
-      if (!debugMarked && 'is_debug' in event && event.is_debug) {
-        debugMarked = true
+      // Capture bursts can fill the queue before the final victory or first Debug marker.
+      const firstDebug = !debugMarked && 'is_debug' in event && event.is_debug
+      if (firstDebug || event.event_type === 'campaign_completed') {
+        if (firstDebug) debugMarked = true
         void send([...queue.splice(0, 9), event], 1)
         return
       }

@@ -28,6 +28,8 @@ export function progression(rows: Record<string, string | number | null>[]) {
   const missions = milestones(campaignQuests(false).length).map(n => ({
     n, row: step('missions-' + n, n === 1 ? '1 mission completed' : n + ' missions completed'),
   }))
+  const victory = step('victory', 'Game completed')
+  const lastMilestone = missions.at(-1)?.n ?? 0
   for (const row of rows) {
     if (typeof row.edition !== 'string' || !Object.hasOwn(paths, row.edition)) throw new Error('Invalid progression edition')
     const path = paths[row.edition as keyof typeof paths]
@@ -35,6 +37,10 @@ export function progression(rows: Record<string, string | number | null>[]) {
     const depth = count(row.depth)
     const skipped = count(row.skipped)
     const completed = count(row.missions)
+    const beforeWin = row.missions_before_win === null ? null : count(row.missions_before_win)
+    if (row.eligible !== 0 && row.eligible !== 1 || beforeWin !== null && (!row.eligible || beforeWin > completed)) {
+      throw new Error('Invalid campaign victory counts')
+    }
     if (depth > path.length || skipped > 1) throw new Error('Invalid progression depth')
     opened.eligible += players
     opened.reached += players
@@ -59,6 +65,11 @@ export function progression(rows: Record<string, string | number | null>[]) {
       reached = finished && completed >= n
       if (reached) row.completed += players
     }
+    if (row.eligible) {
+      victory.eligible += players
+      if (reached) victory.reached += players
+      if (reached && beforeWin !== null && beforeWin >= lastMilestone) victory.completed += players
+    }
   }
-  return [opened, ...steps.values(), trained, ...missions.map(m => m.row)]
+  return [opened, ...steps.values(), trained, ...missions.map(m => m.row), victory]
 }

@@ -285,6 +285,8 @@ When retiring a unit, reserve its ID, update recruitment and prerequisites, remo
 
 Draw on the same map across neighboring settlements. Units choose targets, move and fight automatically. Troops can attack across settlement boundaries. Only a breach or a temporary Portal permits [drawing](brush.md) behind a closed enemy perimeter.
 
+Claiming the last enemy settlement wins the campaign. Count the whole map, including islands, ruins and rebuilt towns. Ordinary captures and legendary spells use the same rule. Pause for the [victory screen](../src/campaign-victory.ts) and campaign totals. Continue playing keeps the kingdom. New game requires reset confirmation. Restoring a completed map never awards another victory.
+
 ## War and peace
 
 - Ownership determines allies and enemies across all factions. Both sides share residents, patrols, alarms, recruitment and repairs. Friendly guards inherit the wizard’s training for their unit type. Garrisons act autonomously, skirmish with nearby opposing guards and return to their posts. They never join the brush army or use its summon limits.

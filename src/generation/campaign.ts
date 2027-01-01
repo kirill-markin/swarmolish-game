@@ -43,6 +43,9 @@ export function campaignSites(plan: Plan) {
     at: (col: number, row: number) => restored.get(identity(col, row)),
     byId: (id: number) => restored.get(id),
     townPresence: (towns: readonly Town[]) => townPresence(towns, restored),
+    // Owned sites include both ruins and rebuilt towns. Disconnected islands count too.
+    isLastEnemy: (owned: ReadonlyMap<number, Location>, id: number) =>
+      owned.size + 1 === restored.size && restored.has(id) && !owned.has(id),
     frontier,
   }
 }

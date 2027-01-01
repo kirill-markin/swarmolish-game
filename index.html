@@ -63,6 +63,7 @@
       <button id="start-over" class="panel" autofocus>{{restart}}</button>
       <p class="save-status" data-save-status role="status"></p>
     </dialog>
+    <dialog id="campaign-victory" class="panel" aria-labelledby="campaign-victory-title" aria-describedby="campaign-victory-description"></dialog>
     <dialog id="menu" class="panel" aria-labelledby="menu-title" closedby="any">
       <div class="menu-heading">
         <h2 id="menu-title" tabindex="-1" autofocus>{{settings}}</h2>
@@ -168,7 +169,7 @@
         if (event.ctrlKey) event.preventDefault()
       }, { capture: true, passive: false })
       document.addEventListener('keydown', event => {
-        if (event.ctrlKey || event.metaKey || event.altKey || event.target.closest?.('.notice, #error, #save-status, #journal')) return
+        if (event.ctrlKey || event.metaKey || event.altKey || event.target.closest?.('.notice, #error, #save-status, #journal, #campaign-victory, #reset-confirmation')) return
         if (event.key === 'Tab' && !document.querySelector('#error:not([hidden]), #reload-campaign:not([hidden])')) event.preventDefault()
         if (event.target instanceof HTMLButtonElement && (event.key === 'Enter' || event.key === ' ')) event.preventDefault()
       })

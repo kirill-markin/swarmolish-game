@@ -125,12 +125,13 @@ if (campaignStore?.status === 'invalid') {
 const storage = campaignStore?.status === 'ready' ? campaignStore : undefined
 const metrics = import.meta.env.VITE_SWARM_ANALYTICS === 'true' ? createGameMetrics(track, setPlaying) : undefined
 let welcoming = false
+let victory = false
 startAnalytics(storage?.runId, !!storage && !storage.firstVisit, storage?.imported === true, open => {
   welcoming = open
   syncBattlePause()
 }, metrics?.reset, () => workerPaused === undefined ? undefined : {
   frame: current, site: site.id, owned, points: upgradePoints, questTracked: !!trackedQuest,
-  lesson: controls.step, overview: !playing, defeated: !wizardHp,
+  lesson: controls.step, overview: !playing, defeated: !wizardHp, victory,
 })
 let autosave: ReturnType<typeof battleAutosave> | undefined
 const live = storage?.live
@@ -374,7 +375,7 @@ const eraseProgress = campaignStore ? async () => {
   const seed = newSeed()
   await campaignStore.reset(seed === kingdom.seed ? (seed + 1) >>> 0 : seed)
   autosave?.stop()
-  track('campaign_reset', { reason: defeat.open ? 'defeat' : 'settings' })
+  track('campaign_reset', { reason: defeat.open ? 'defeat' : victory ? 'victory' : 'settings' })
   stats.reset()
   location.reload()
 } : undefined
@@ -835,7 +836,7 @@ function away() {
 
 function gamePaused() {
   return !sessionId || wizardHp === 0 || away()
-    || welcoming || phoneNotice.open || menu.open || confirmation.open
+    || welcoming || victory || phoneNotice.open || menu.open || confirmation.open
     || journalDialog.open || handbook.open
 }
 
@@ -869,7 +870,7 @@ function togglePause() {
 function pauseBattle(request: number | undefined, troop?: number, district?: number) {
   if (!workerPaused) {
     workerPaused = true
-    if (current) metrics?.playing(false, away() ? 'background' : !wizardHp ? 'defeat' : welcoming ? 'welcome'
+    if (current) metrics?.playing(false, away() ? 'background' : !wizardHp ? 'defeat' : victory ? 'victory' : welcoming ? 'welcome'
       : menu.open || journalDialog.open || picker.open || handbook.open ? 'menu'
       : resumeRequired ? 'manual' : !playing ? 'overview' : changing ? 'transition' : 'other')
     field?.cancel()
@@ -1491,6 +1492,7 @@ async function prepareTree() {
 let celebrateCapture = false
 function claim(site: Location) {
   celebrateCapture = true
+  const final = progress.mode === 'campaign' && plannedWorld?.isLastEnemy(owned, site.id)
   const points = victoryPoints(site, owned, towns)
   owned.set(site.id, site)
   upgradePoints += points
@@ -1509,6 +1511,11 @@ function claim(site: Location) {
   }
   if (owned.size === bonusCapture && openingMilestone === openingMilestones.started) {
     openingMilestone = openingMilestones.expeditionAvailable
+  }
+  if (final) {
+    victory = true
+    track('campaign_completed', { settlements: owned.size })
+    syncBattlePause()
   }
   lastVictory = site
   if (checkpointSite?.id === site.id) {
@@ -1619,6 +1626,19 @@ function changeStar(next: typeof trackedQuest) {
   track('quest_tracking_changed', { quest, starred: !!next })
   if (next && pending.starQuest) finishStep('starQuest')
   saveProgress(checkpointSite)
+}
+
+function showVictory() {
+  hideFailedLoad()
+  void menuScreen().then(view => {
+    if (!wizardHp) return
+    stats.flush()
+    view.showVictory(stats, owned.size, () => {
+      victory = false
+      track('campaign_continued', {})
+      resumeView()
+    })
+  }, reason => report(reason, showVictory))
 }
 
 function openMenu() {
@@ -1822,6 +1842,7 @@ function render(time: number) {
   if (celebrateCapture && drawn && !changing) {
     celebrateCapture = false
     audio.player?.action('capture')
+    if (victory) showVictory()
   }
   advanceLesson(time)
   if (current && (pending.draw || pending.erase)) checkLessons(current)

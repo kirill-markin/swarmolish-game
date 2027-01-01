@@ -5,15 +5,15 @@ import { projection } from '../world.ts'
 import { atlasWidth, damageY } from './sheet.ts'
 
 export const propWidth = 32, propHeight = 36, propTop = 28
-export const paintedProps = ['lamp', 'sign', 'well', 'stall', 'fence', 'cart', 'yard'] as const
-export type PaintedProp = typeof paintedProps[number]
-export const propKinds = [...paintedProps, 'crate', 'bench', 'planter'] as const
+export const streetProps = ['lamp', 'sign', 'well', 'stall', 'fence', 'cart', 'yard'] as const
+export const propKinds = [...streetProps, 'crate', 'bench', 'planter'] as const
 const propX = atlasWidth - propKinds.length * propWidth
 
 // Measured from the painted ground anchor. Skip raised cloth, shafts and rails.
 export function propSupport(kind: Prop['kind'], race: Race, x: number, y: number) {
   switch (kind) {
-    case 'bench': return Math.abs(x) > 3 && y + x / 2 >= 0
+    case 'bench': return x <= -4 && y >= 2 || x >= 4 && y >= -4.5
+    case 'planter': return x <= -3 && y >= 2.5 || x >= 6 && y >= -2.5
     case 'stall':
       if (race === 'demons') return y >= 0
       return y >= 1 && (x < -7.5 || x > 7 || y >= 5.25)

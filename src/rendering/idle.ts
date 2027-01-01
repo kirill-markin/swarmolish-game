@@ -18,5 +18,7 @@ export function idlePose(x: number, y: number, ticks: number): number {
   const choice = mix(seed ^ Math.imul(1 + Math.floor(local / cycle), 0x9e3779b9))
   const elapsed = phase - earliest - choice % (2 * jitter + 1)
   if (elapsed < 0 || elapsed >= duration || elapsed > age) return 0
-  return 1 + (choice >>> 31)
+  // Shift weight briefly, pass through neutral, then settle on the other foot.
+  if (elapsed < 4) return 1 + (choice >>> 31)
+  return elapsed < 7 ? 0 : 2 - (choice >>> 31)
 }

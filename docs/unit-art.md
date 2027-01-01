@@ -8,7 +8,7 @@ Use the [2:1 camera and lighting](visual-style.md) for all figures, sketches and
 2. Use ImageGen with those references. Keep batches to three characters. Start with a square proof and review it at play size and enlarged. A useful prompt is below.
 3. Feed the approved proof back as the character reference for each additional sheet. Ask for the complementary front stride, rear passing step and rear strike in a second square. Use wide six-column sheets for the straight views, opposite steps, anticipation and fall. Keep one subject per cell, padding around every tip and identical camera height. Inspect handedness, feet, horns, bows and mounted riders across the row. Regenerate or correct individual bad poses before packing.
 4. Remove the matte and any painted shadow. Check the cutouts on a contrasting color, especially the greens in the Archer’s hat and cloak. Split connected silhouettes, remove loose effects and align the body mass and soles across poses. Match apparent body size before fitting long equipment. Keep transparent pixels around the silhouette. Use a shared limited palette without dithering. For north and south runs, keep the full drawing intact. See the [stride comparison](#optional-comparison-of-two-runs) for alternatives. Mirroring a cut at the boots can disconnect a knee. A single mixed-character generation for alternate feet also put boots on creatures with paws.
-5. Use 33 square cells per recruit. At 160 px per cell, center on x = 80, with soles at y = 128 and a typical standing height of 104. Use the same proportions for larger cells. Put the 40 px hotbar portrait at its [figure index](../src/rendering/portrait-size.ts) in the faction face strip.
+5. Use 33 square cells per recruit. At 160 px per cell, center on x = 80, with soles at y = 128 and a typical standing height of 104. Use the same proportions for larger cells. Put the 40 px hotbar portrait at its [figure index](../src/rendering/portrait-size.ts) in the faction face strip. Match it with a 320 px drawing in the same column of the [upgrade portrait strip](../scripts/portrait-atlas.ts).
 
 Put 24 action cells first, followed by nine idle cells. Choose the [cell size](#sizing-a-pose) for the largest pose. Use current field poses as references and split the largest figures into two 12-pose action studies and one nine-pose rest study so the generator has room for fine detail. Align each cutout to the corresponding reference bounds before applying the shared palette. Check the actual pixel dimensions of the generated poses.
 
@@ -23,6 +23,8 @@ Check troops, mounts and residents against a 2:1 ground diamond at the soles. A 
 | 7–12 | South ready and contact, north ready and contact, east stride and contact |
 | 13–18 | South and north steps, east passing and opposite step, southeast and northeast opposite steps |
 | 19–24 | Windup facing southeast, northeast, south, north and east, then fallen |
+
+For the ram and catapult, draw wheel rotation in the stride columns. Keep the chassis and wheel contacts fixed during the attack. Show the pullback, release and recoil in the windup, contact and standing columns (25–29 for recoil). Use the ready drawing while parked and leave recognizable wreckage in the fallen cell.
 
 ## Player wizard
 
@@ -62,4 +64,4 @@ A useful way to investigate flicker is to replay the same runner from two builds
 
 Use a separate trusted checkout with the baseline's matching [restored originals](art-deployment.md). Run `npm run sprites` there and in the current checkout. Pass the baseline directory to `node scripts/run-study.ts /path/to/baseline > /tmp/swarmolish-runs.html`. Open the resulting HTML locally.
 
-Check the feet, equipment, shadows and heading through both strides and the wrap back to the first passing pose. The [atlas builder](../scripts/unit-atlas.ts) reflects whole north and south strides for symmetric creatures and shifts armed figures to keep their weapon hand consistent. Keep both diagonal strides facing right. Check movement timing against the [simulation](../tests/combat.test.mjs).
+Check the feet, equipment, shadows and heading through both strides and the wrap back to the first passing pose. The [atlas builder](../scripts/unit-atlas.ts) reflects whole north and south strides for symmetric creatures and shifts armed figures to keep their weapon hand consistent. Keep both diagonal strides facing right. For the Harpy’s straight downstrokes, take the spread wings from her dive. Check movement timing against the [simulation](../tests/combat.test.mjs).

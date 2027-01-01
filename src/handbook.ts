@@ -10,6 +10,7 @@ import { bodyClass } from './content/matchups.ts'
 import type { Race } from './content/races.ts'
 import { armyUnit, unitFor, wallAttack, type UnitSlot } from './content/units.ts'
 import { emblem } from './emblems.ts'
+import type { HandbookArt } from './handbook-art.ts'
 import { buildingEffectivenessRow, garrisonDamageRows, type Row } from './handbook-damage.ts'
 import type { KingdomCast } from './input/hotbar-layout.ts'
 import { activation, kingdomActivation, sectorNames } from './locale/en/upgrades.ts'
@@ -42,6 +43,7 @@ export type Card = Readonly<{
   description: string
   icon?: string
   figure?: UnitEntry
+  illustration?: HandbookArt
   rows: readonly Row[]
 }>
 type UnitStats = Pick<BattleUnit, 'body' | 'movement' | 'powers'>
@@ -224,7 +226,9 @@ function siteCard(index: number, { level, snapshot }: HandbookContext): Card {
   }
   if (support) rows.push([text.supportRange, distance(support.range)])
 
-  return { name: buildingName(spec), category: text.category(raceName(level.race), text.building), description, rows }
+  const condition = { hp: snapshot.hp[index], maxHp: site.maxHp }
+  const illustration = { race: level.race, recipe: spec.art, material: material.art, condition }
+  return { name: buildingName(spec), category: text.category(raceName(level.race), text.building), description, illustration, rows }
 }
 
 function defenseInfo(index: number, { level, snapshot }: HandbookContext) {
@@ -268,7 +272,8 @@ function defenseCard(index: number, context: HandbookContext): Card {
     : stoneDoor ? text.stoneDefense
     : gate ? text.gateDefense
       : text.wallDefense
-  return { name, category: text.category(raceName(context.level.race), text.defense), description, rows }
+  const illustration = { level: context.level, state: context.snapshot, index }
+  return { name, category: text.category(raceName(context.level.race), text.defense), description, illustration, rows }
 }
 
 function cardFor(subject: HandbookSubject, context: HandbookContext, extraDamage: ContextualDamageRows | undefined): Card {
@@ -321,6 +326,15 @@ export function renderCard(container: HTMLElement, card: Card): void {
   title.textContent = card.name
   if (card.icon) title.insertAdjacentHTML('afterbegin', card.icon)
   if (card.figure) title.prepend(unitFigure(card.figure.race, card.figure.id))
+  const { illustration } = card
+  if (illustration) {
+    const figure = document.createElement('span')
+    figure.className = 'handbook-illustration'
+    figure.ariaHidden = 'true'
+    title.prepend(figure)
+    void import('./handbook-art.ts').then(({ illustrate }) => illustrate(figure, illustration))
+      .catch(reason => console.warn('Cannot load the handbook illustration.', { reason }))
+  }
   const description = document.createElement('p')
   description.textContent = card.description
   const details = document.createElement('dl')

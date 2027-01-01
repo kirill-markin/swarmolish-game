@@ -1,5 +1,4 @@
 import { track } from './analytics.ts'
-import type { WorldMap } from './campaign.ts'
 import { races, type Race } from './content/races.ts'
 import { bindBackdropDismiss } from './dialog-dismiss.ts'
 import { factionChoices } from './faction-icons.ts'
@@ -149,21 +148,16 @@ export function townChoice(spell: KingdomCast, state: KingdomState, site: Locati
   return show()
 }
 
-export function settlementLight(map: WorldMap, site: Location, race: Race) {
+export { kingdomEffect } from './rendering/kingdom-effect.ts'
+
+export function settlementLight(site: Location, race: Race) {
   if (!preferences.effects || matchMedia('(prefers-reduced-motion: reduce)').matches) return
   const light = document.createElement('div')
   light.className = 'settlement-light'
   light.dataset.race = race
-  document.body.append(light)
-  function project() {
-    if (!light.isConnected) return
-    const { x, y, zoom } = map.spellView
-    light.style.left = innerWidth / 2 + (site.x - x) * zoom + 'px'
-    light.style.top = innerHeight / 2 + (site.y * projection - y) * zoom + 'px'
-    light.style.width = Math.min(900, Math.max(144, zoom * 1050)) + 'px'
-    requestAnimationFrame(project)
-  }
-  project()
+  light.style.left = site.x + 'px'
+  light.style.top = site.y * projection + 'px'
+  document.querySelector('#plane')!.append(light)
   return () => {
     const flash = light.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 620, easing: 'ease-out' })
     flash.onfinish = flash.oncancel = () => light.remove()

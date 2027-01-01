@@ -8,9 +8,12 @@ import {
 } from './sheet.ts'
 
 // Chimney tops, relative to the ground point.
-export const chimneys: Record<Race, Partial<Record<SiteRecipe, readonly (readonly [number, number])[]>>> = {
-  humans: { hut: [[6, -57]], house: [[14, -52]], manor: [[26, -76]] },
-  demons: { hut: [[2, -54]], house: [[16, -54]] },
+export const chimneys: Record<Race, Partial<Record<SiteRecipe | 'keep', readonly (readonly [number, number])[]>>> = {
+  humans: {
+    hut: [[6, -57]], house: [[14, -52]], manor: [[27, -77]], inn: [[11, -48]],
+    bakery: [[13, -47]], smithy: [[13, -46]], lodge: [[16, -37]],
+  },
+  demons: { house: [[16, -54]], bakery: [[12, -48]], smithy: [[11, -50]], lodge: [[9, -43]] },
 }
 
 // Knock out part of the roofline, following the silhouette of the building.

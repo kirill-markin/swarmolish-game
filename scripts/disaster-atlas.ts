@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
-import { disasterCells } from '../src/rendering/disaster-animation.ts'
+import { disasterCells } from '../src/rendering/disaster-painter.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 import { projection } from '../src/world-core.ts'
 
@@ -48,10 +48,10 @@ export async function disasterAtlas(): Promise<OffscreenCanvas> {
   if (!meta.hasAlpha || meta.width !== 1280 || meta.height !== 2560) {
     throw new RangeError('Expected a transparent 1280 × 2560 disaster sheet')
   }
-  const width = 768, height = width * 2
+  const { width, height } = meta
   const { data, info } = await source.ensureAlpha().raw().toBuffer({ resolveWithObject: true })
   const projected = sharp(projectImpacts(data, info.width), { raw: info })
-  const indexed = await projected.resize(width, height).png({ palette: true, colours: 256, dither: 0 }).toBuffer()
+  const indexed = await projected.png({ palette: true, colours: 256, dither: 0 }).toBuffer()
   const { canvas, ctx } = pixels(width, height)
   const image = ctx.createImageData(width, height)
   image.data.set(await sharp(indexed).ensureAlpha().raw().toBuffer())

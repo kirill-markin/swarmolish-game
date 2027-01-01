@@ -17,3 +17,11 @@ export const magicCells = [
 export const sigils = [...indicators, ...magicCells.filter(kind => kind !== 'wideBrush' && kind !== 'sappers')]
 export type Sigil = typeof sigils[number]
 export const sigilX = Object.fromEntries(sigils.map((kind, i) => [kind, boulderX + 24 + i * sigilSize])) as Record<Sigil, number>
+
+// Large fields reuse the same 48px logical addresses at every zoom.
+export const greatSpellScale = 12
+export const greatSpells = ['protectiveDome', 'shockWave', 'earthquake', 'tornado'] as const
+export const moteSize = 16
+export const motes = ['ember', 'rock', 'shard', 'leaf', 'cross', 'jewel', 'glint', 'feather'] as const
+export type Mote = typeof motes[number]
+export const moteX = Object.fromEntries(motes.map((name, i) => [name, sigilX.fire + i * moteSize])) as Record<Mote, number>

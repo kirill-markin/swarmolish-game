@@ -6,6 +6,7 @@ import { townCapacity } from './generation/town.ts'
 import type { Army } from './input/hotbar-layout.ts'
 import { foundingLevel, updateTown, type Town } from './kingdom.ts'
 import { autoFound, secondLife } from './locale/en/game.ts'
+import { kingdomEffect } from './rendering/kingdom-effect.ts'
 import type { Level, Point } from './world.ts'
 
 type Context = {
@@ -41,6 +42,7 @@ export async function resolveKingdomEvents(capital: Town | undefined, captures: 
     map.rebuild(ruins)
     map.wizard.teleport(landing)
     map.jump(site)
+    kingdomEffect(map, landing, 'secondLife', capital.race)
     track('kingdom_action', { kind: 'secondLife', site: site.id, faction: capital.race, level: capital.level, cost: 0, balance })
     notice(secondLife(site.name))
   }
@@ -52,6 +54,7 @@ export async function resolveKingdomEvents(capital: Town | undefined, captures: 
     const district = await world.rebuild(town)
     await rebuild(town, district)
     map.rebuild(town)
+    kingdomEffect(map, site, 'autoFound', race)
     track('kingdom_action', { kind: 'autoFound', site: site.id, faction: race, level, cost: 0, balance })
     notice(autoFound(site.name, level))
   }

@@ -8,7 +8,7 @@ import { sentryTransform, unitTransforms } from '../src/rendering/unit-effects.t
 import { paintUnitShadows } from './unit-shadows.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 import { figureColumn } from '../src/rendering/portrait-size.ts'
-import { closeScale, poseHeight, sentryShot, sheetHeight, unitFrame, unitPageWidth, unitPageHeight, unitViews, unitFrames, unitBands, type UnitBand, type FieldArt } from '../src/rendering/unit-sheet.ts'
+import { closeScale, poseHeight, sentryShot, sheetHeight, siegeMachine, unitFrame, unitPageWidth, unitPageHeight, unitViews, unitFrames, unitBands, type UnitBand, type FieldArt } from '../src/rendering/unit-sheet.ts'
 
 const cell = 160
 const columns = 24
@@ -25,13 +25,11 @@ const views = [east, southeast, south, north, northeast]
 const facing = [0, 1, 2, 1, 0, 4, 3, 4] as const
 const facesWest = (view: number) => view >= 3 && view <= 5
 
-// Passing poses, attack, idle gestures and fall.
-const sequence = [
-  ['ready', 0, 0], ['stride', 0, 0], ['ready', 0, 0], ['opposite', 0, 0],
-  ['ready', 1, -1], ['windup', 0, 0], ['contact', 0, 0], ['contact', 1, 0],
-  ['stand', 0, 0], ['stand', 1, 1], ['stand', -1, -1], ['sit', 0, 0],
-  ['fallen', 0, 0], ['lie', 0, 0],
-] as const
+const run = ['ready', 'stride', 'ready', 'opposite'] as const
+const rest = ['sit', 'fallen', 'lie'] as const
+const sequence = [...run, 'ready', 'windup', 'contact', 'contact', 'stand', 'stand', 'stand', ...rest] as const
+// The machinery strips reserve the five standing views for loaded-arm recoil.
+const machines = [...run, 'ready', 'windup', 'contact', 'stand', 'ready', 'ready', 'ready', ...rest] as const
 
 function checkUnitDensity(race: UnitCatalog['race'], art: FieldArt, source: number, target: number): void {
   const maxScale = 1.2
@@ -79,13 +77,27 @@ export async function standingArchers(race: UnitCatalog['race']) {
   const { height: side } = await source.metadata()
   const size = Math.round(poseHeight[race].archer * cell / referenceHeight * closeScale * unitTransforms[sentryTransform][1] / 2) * 2
   const feet = Math.round(size * baseline / cell)
+  const shots = await strip(source.clone().extract({ left: 0, top: 0, width: columns * side, height: side }), size, columns)
   // Clockwise atlas views in wall slot order: southwest, southeast, northeast, northwest.
   return Promise.all([3, 1, 7, 5].map(async view => {
-    const column = columns + views[facing[view]].stand
+    const index = facing[view]
+    const column = columns + views[index].stand
     const pose = source.clone().extract({ left: column * side, top: 0, width: side, height: side })
-    const canvas = await strip(pose.flop(facesWest(view)), size, 1)
-    if (view >= 5) contactStrip(canvas.getContext('2d')!, bottomRows(canvas), 0, 0, { thickness: 5, ink: contactInk }, (_, row) => row >= feet - 7)
-    return { canvas, feet }
+    const stand = await strip(pose, size, 1)
+    const [canvas, ...firing] = [undefined, 0, 1].map(recoil => {
+      const { canvas, ctx } = pixels(size, size)
+      const contact = views[index].contact
+      const flip = facesWest(view) !== (recoil !== undefined && contact === southeast.contact)
+      ctx.save()
+      ctx.translate(size / 2, feet)
+      ctx.scale(flip ? -1 : 1, 1 - (recoil ?? 0) * closeScale / feet)
+      if (recoil === undefined) ctx.drawImage(stand, -size / 2, -feet)
+      else paintSentry(ctx, race, index, shots, contact, stand, feet)
+      ctx.restore()
+      if (view >= 5) contactStrip(ctx, bottomRows(canvas), 0, 0, { thickness: 5, ink: contactInk }, (_, row) => row >= feet - 7)
+      return canvas
+    })
+    return { canvas, feet, firing }
   }))
 }
 
@@ -118,9 +130,44 @@ function paintSentry(ctx: OffscreenCanvasRenderingContext2D, race: UnitCatalog['
   }
 }
 
+// Keep boots and hooves planted, moving the upper body as a single piece.
+// Only the belt flexes, so helmets, faces and the Judge's halo stay rigid.
+function shiftWeight(ctx: OffscreenCanvasRenderingContext2D, image: OffscreenCanvas, column: number, base: number,
+  side: number, drop: number) {
+  const size = image.height, left = column * size
+  const belt = Math.round(size * .5), hip = Math.round(size * .67)
+  ctx.drawImage(image, left, hip, size, size - hip, -size / 2, hip - base, size, size - hip)
+  ctx.drawImage(image, left, 0, size, belt, side - size / 2, drop - base, size, belt)
+  const span = hip - belt
+  ctx.translate(-size / 2, hip - base)
+  ctx.transform(1, 0, -side / span, 1 - drop / span, 0, 0)
+  ctx.drawImage(image, left, belt, size, span, 0, -span, size, span)
+}
+
+// Both straight strides have raised wings. Take the downstroke from the rear
+// dive, keeping the front horns, belly, tail and claws over the wing roots.
+function harpyDownstroke(ctx: OffscreenCanvasRenderingContext2D, image: OffscreenCanvas, base: number) {
+  const size = image.height
+  ctx.translate(-size / 2, -base)
+  ctx.scale(size / cell, size / cell)
+  function layer(column: number, outline: number[]) {
+    ctx.save()
+    ctx.beginPath()
+    for (let i = 0; i < outline.length; i += 2) ctx.lineTo(outline[i], outline[i + 1])
+    ctx.clip()
+    ctx.drawImage(image, column * size, 0, size, size, 0, 0, cell, cell)
+    ctx.restore()
+  }
+  layer(north.contact, [0, 45, 59, 45, 72, 55, 88, 55, 101, 45, 160, 45,
+    160, 123, 108, 123, 94, 74, 66, 74, 52, 123, 0, 123])
+  layer(south.ready, [65, 40, 95, 40, 94, 55, 89, 65, 89, 83, 106, 87,
+    106, 130, 45, 130, 45, 87, 71, 83, 71, 65, 66, 55])
+}
+
 function paint(ctx: OffscreenCanvasRenderingContext2D, race: UnitCatalog['race'], art: UnitArt, source: OffscreenCanvas, idle: readonly OffscreenCanvas[], scale: number, band: UnitBand) {
   const { width, height, feet } = unitFrame(art, 0, 0)
-  const fixed = race === 'humans' && (art === 'engineer' || art === 'flier' || art === 'legendary')
+  const machine = siegeMachine(art, race)
+  const fixed = machine || race === 'humans' && art === 'legendary'
   const asymmetric = race === 'humans' || art === 'archer'
   const step = Math.max(1, Math.round(poseHeight[race][art] / 24)) * scale
   for (let columnView = 0; columnView < band.views; columnView++) {
@@ -129,9 +176,10 @@ function paint(ctx: OffscreenCanvasRenderingContext2D, race: UnitCatalog['race']
     const poses = { ...views[index], sit: 5 + rear, lie: 7 + rear, fallen: 23 }
     for (const [row, frame] of band.poses.entries()) {
       const wall = frame >= sentryShot
-      const [key, crouch, lean] = sequence[wall ? 6 + frame - sentryShot : frame]
+      const key = (machine ? machines : sequence)[wall ? 6 + frame - sentryShot : frame]
       const resting = key === 'stand' || key === 'sit' || key === 'lie'
-      const column = poses[key]
+      const downstroke = art === 'flier' && race === 'demons' && key === 'opposite'
+      const column = downstroke && view === 6 ? north.contact : poses[key]
       const image = resting ? idle[column] : source
       const size = image.height
       const base = Math.round(size * baseline / cell)
@@ -139,17 +187,24 @@ function paint(ctx: OffscreenCanvasRenderingContext2D, race: UnitCatalog['race']
       // Shift asymmetric gear with the stride instead of swapping the weapon hand.
       const straight = poses.stride === poses.opposite && (key === 'stride' || key === 'opposite')
       const shift = straight && asymmetric && !fixed ? (key === 'stride' ? step : -step) : 0
-      const mirrorStep = straight && key === 'opposite' && !asymmetric
+      const mirrorStep = straight && key === 'opposite' && !asymmetric && !downstroke
       const flip = reverse !== (mirrorStep || (key === 'contact' && column === southeast.contact))
       const x = (columnView + .5) * width * scale
       const y = (row * height + feet) * scale
-      const lift = key === 'ready' && frame < 4 && art === 'legendary' ? scale : 0
+      // Stagger the passing steps. Move the whole drawing so straight runs
+      // preserve the same hand, connected knees and weapon tips.
+      const lift = frame === 2 && !machine ? step : frame === 0 && art === 'legendary' ? scale : 0
       ctx.save()
       ctx.translate(x + shift, y - lift)
       ctx.scale(flip ? -1 : 1, 1)
-      ctx.transform(1, 0, -lean * step / base, 1 - crouch * step / base, 0, 0)
-      if (wall) {
+      if (downstroke && view === 2) {
+        harpyDownstroke(ctx, image, base)
+      } else if (wall) {
+        if (frame === sentryShot + 1) ctx.scale(1, 1 - step / base)
         paintSentry(ctx, race, index, image, column, idle[poses.stand], base)
+      } else if (!machine && (frame === 4 || frame === 7 || frame === 9 || frame === 10)) {
+        const side = frame === 7 ? 0 : frame === 9 ? step : -step
+        shiftWeight(ctx, image, resting ? 0 : column, base, side, frame === 10 ? -step : step)
       } else {
         ctx.drawImage(image, resting ? 0 : column * size, 0, size, size, -size / 2, -base, size, size)
       }

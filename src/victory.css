@@ -231,6 +231,8 @@
 }
 .node > svg { width: 67%; }
 .node > canvas { width: 96%; }
+.unit .node > img { width: 96%; aspect-ratio: 1; object-fit: cover; }
+.overview .unit .node > img, #rewards:not(.overview) .unit .node > img + canvas { display: none; }
 .node:is(.learned, .selected)::after {
   content: '';
   position: absolute;

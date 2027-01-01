@@ -148,9 +148,10 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   }
   const overview = () => fitAtlas(bounds, frame(), .03)
   const buttons = new Map<number, ReturnType<typeof spot>>()
-  const showMagic = overviewMagic(plane)
+  const showMagic = overviewMagic(plane, report)
   const wizardPin = surface.querySelector<HTMLButtonElement>('#wizard')!
   let effects: GameSnapshot['worldMagic']
+  let spellClock = 0
   let wars = new Set<number>()
   let warnAfter = 0
   const struck = new Set<number>()
@@ -380,7 +381,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     const previous = detailed
     detailed = atDrawingScale(zoom)
     strays.setDetailed(detailed)
-    if (previous !== detailed) showMagic(detailed ? undefined : effects)
+    if (effects || previous !== detailed) showMagic(detailed ? undefined : effects, spellClock, view)
     campaign.classList.toggle('drawing', detailed)
     wizard.position(view, detailed)
     field.hidden = !detailed
@@ -537,7 +538,8 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       }
       if (effects || data.worldMagic) {
         effects = data.worldMagic
-        if (!detailed) showMagic(effects)
+        spellClock = data.summonTick ?? data.tick
+        if (!detailed) showMagic(effects, spellClock, view)
       }
       if (!data.wars) return
       const next = new Set(data.wars)

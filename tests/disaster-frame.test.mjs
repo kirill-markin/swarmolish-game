@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { disasterWindow } from '../src/rendering/disaster-window.ts'
+import { projection } from '../src/world-core.ts'
 import { createDisasterFrame } from '../src/rendering/disaster-frame.ts'
 import { createArmyHorde } from '../src/simulation/horde.ts'
 import { armySlot, unit } from '../src/content/units.ts'
@@ -43,4 +45,17 @@ test('the frozen battle projects a wave or vortex in world coordinates without c
   assert.equal(frame.data[0], -90)
   assert.ok(frame.guards[0].hp)
   assert.equal(troops[0].x, 540)
+})
+
+test('legendary art stays anchored inside a bounded crop while zooming through the impact', () => {
+  const scar = { x: 540.5, y: -899, radius: 2500, spell: 'moonfall' }
+  const x = scar.x + 940, y = scar.y * projection - 80
+  for (const zoom of [1 / 4096, .1, 1, 2.1, 5, 16, 1]) {
+    const { w, h, step, scale, x: left, y: top } = disasterWindow(scar, { x, y, zoom }, 5120, 2880)
+    assert.ok(w <= 2048 && h <= 1280)
+    assert.ok(left <= 940 / step && left + w >= 940 / step)
+    assert.ok(top <= -80 / step && top + h >= -80 / step)
+    assert.equal(Math.round(200 * scale * step * zoom), Math.round(Math.max(24, scar.radius * zoom)))
+  }
+  assert.equal(disasterWindow(scar, { x: 50_000, y, zoom: 4 }, 1280, 720), undefined)
 })

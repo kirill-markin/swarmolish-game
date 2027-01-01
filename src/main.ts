@@ -32,6 +32,7 @@ import { armyRaces, armyUnit, armyUnitFor } from './content/units.ts'
 import { armyPicker, bindHotbar } from './input/hotbar.ts'
 import { wizardActions } from './wizard-actions.ts'
 import { capitalSite, type Location } from './generation/campaign-base.ts'
+import { ground } from './content/ground.ts'
 import { firstBattle, openingSize, worldVersion } from './generation/opening-level.ts'
 import { obstruction } from './terrain.ts'
 import { measureBrush } from './brush-metrics.ts'
@@ -1200,6 +1201,7 @@ async function battleArt(next: Level, equipped: Rewards, calm: Calm) {
   const opening = openingArena && equipped.length === 1 ? openingAssets(next, live?.simulation.encounters.get(id)) : undefined
   const starter = opening?.starter ?? false
   const openingScenery = starter && next.race === defender && obstacleRow(next.biome) === obstacleRow(biome)
+    && !next.terrain?.cells.includes(ground.mountain)
   const scenery = loadSheet(openingScenery ? 'first' : next.race)
   // The drawing lesson needs only the starter. Prepare raiders after the first frame.
   const openingLesson = starter && !sessionId && !live && !owned.size && pending.draw && isClearing(next)
@@ -1721,15 +1723,15 @@ async function castLegendary(impacts: readonly import('./generation/scars.ts').S
   const { spell } = impacts[0]
   pendingCatastrophe = true
   try {
-    const [world, atlas, { resolveCatastrophe }, disasters] = await Promise.all([
-      loadKingdom(), worldMap(), import('./world-catastrophe.ts'), loadSheet('disasters'),
+    const [world, atlas, { resolveCatastrophe }, disasters, disasterDetail] = await Promise.all([
+      loadKingdom(), worldMap(), import('./world-catastrophe.ts'), loadSheet('disasters'), loadSheet('disaster-detail'),
       pauseForArmy(), simulation.prepareDefenses(),
     ])
     if (!wizardHp) return
     await autosave?.hold()
     const { sites, affected } = await resolveCatastrophe(impacts, {
       site, level, project: view => { disasterView = view },
-      world, atlas, field: field!, simulation, army, stats, disasters, sound: audio.player?.catastrophe, frame: () => current!,
+      world, atlas, field: field!, simulation, army, stats, disasters, disasterDetail, sound: audio.player?.catastrophe, frame: () => current!,
     })
     track('spell_cast', { spell })
     if (spell === 'armageddon') track('armageddon_cast', { impacts: impacts.length === 3 ? 3 : 1 })

@@ -1,14 +1,14 @@
 import type { Race } from '../content/races.ts'
 import { architectureIndex, type Structure } from './close-architecture.ts'
-import { closeScale, unitPageWidth } from './unit-sheet.ts'
+import { unitPageWidth } from './unit-sheet.ts'
 
 type Frame = { u: number, v: number, strip?: number }
-type Crop = { image: ImageBitmap, x: number, y: number }
+type Crop = { image: ImageBitmap, x: number, y: number, scale: number }
 export type PreviewDetail = (frame: Frame) => Crop | undefined
 
 // A preview can stay on screen while interactions are locked. Keep only the
 // visible frame crops, never entire sheets of animation or a 4× city bitmap.
-export async function previewDetail(race: Race, frames: Frame[], signal: AbortSignal, show: (detail: PreviewDetail) => void) {
+export async function previewDetail(race: Race | 'shared', frames: Frame[], signal: AbortSignal, show: (detail: PreviewDetail) => void) {
   signal.throwIfAborted()
   const { tiles: index, ready } = architectureIndex(race)
   await ready
@@ -40,9 +40,9 @@ export async function previewDetail(race: Race, frames: Frame[], signal: AbortSi
           signal.throwIfAborted()
           const { index: slot, left, top, right, bottom } = index.get(key)!
           const crop = await createImageBitmap(image, page.frames[slot * 6], page.frames[slot * 6 + 1],
-            (right - left) * closeScale, (bottom - top) * closeScale)
+            Math.round((right - left) * page.scale), Math.round((bottom - top) * page.scale))
           if (signal.aborted) crop.close()
-          else crops.set(key, { image: crop, x: left, y: top })
+          else crops.set(key, { image: crop, x: left, y: top, scale: page.scale })
         }
       } finally {
         image.close()

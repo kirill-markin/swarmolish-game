@@ -1,6 +1,7 @@
 import { writeFile } from 'node:fs/promises'
-import { magicStrip } from './magic-strip.ts'
+import { largeMagicStrip, magicStrip } from './magic-strip.ts'
 import { paintRings, ring } from '../src/rendering/effects.ts'
+import { greatSpellScale } from '../src/rendering/magic-tiles.ts'
 import type { Brush } from '../src/rendering/masonry.ts'
 import { paintOutpostEffects } from '../src/rendering/outposts.ts'
 import { pixels, scaledBrushes } from '../src/rendering/pixels.ts'
@@ -9,7 +10,7 @@ import { arrival, atlasWidth } from '../src/rendering/sheet.ts'
 import { impact, paintFlashes } from '../src/rendering/soldier.ts'
 import { materialize, paintSummon, summon } from '../src/rendering/summon.ts'
 import { directions, tile } from '../src/rendering/troop.ts'
-import { closeScale as scale, unitFrames, unitViews } from '../src/rendering/unit-sheet.ts'
+import { closeScale, unitFrames, unitViews } from '../src/rendering/unit-sheet.ts'
 import { paintVanish, vanishFrames, vanishRow } from '../src/rendering/vanish.ts'
 import { battleArt } from './battle-art.ts'
 import { packCells } from './pack-close.ts'
@@ -23,7 +24,7 @@ function row(u: number, v: number, size: number, count: number) {
 
 // Paint only the occupied strips of the native sheet. Retain the original UVs
 // as keys for every pass, including actors and shadows shared by both races.
-function page(name: string, strips: Strip[]) {
+function page(name: string, strips: Strip[], scale: number) {
   let width = 0, height = 0
   const bands = strips.map(({ tiles, paint }) => {
     const left = Math.min(...tiles.map(t => t.u)), top = Math.min(...tiles.map(t => t.v))
@@ -56,8 +57,8 @@ function page(name: string, strips: Strip[]) {
 
 export async function buildEffects(output: URL, save: (name: string, canvas: OffscreenCanvas) => Promise<void>) {
   const layout: Record<string, number[]> = {}
-  async function bake(name: string, strips: Strip[]) {
-    const { canvas, table } = page(name, strips)
+  async function bake(name: string, strips: Strip[], scale = closeScale) {
+    const { canvas, table } = page(name, strips, scale)
     layout[name] = table
     await save('shared-' + name + '-architecture', canvas)
   }
@@ -69,9 +70,10 @@ export async function buildEffects(output: URL, save: (name: string, canvas: Off
     u: i % 6 * ring.width, v: ring.v + Math.floor(i / 6) * ring.height, width: ring.width, height: ring.height,
   }))
   await bake('strikes', [{ tiles: rings, paint: paintRings }])
+  await bake('magic', [await magicStrip(closeScale)])
+  await bake('great-spells', [await largeMagicStrip(greatSpellScale)], greatSpellScale)
   await bake('combat', [
-    await magicStrip(scale),
-    ...await battleArt(scale),
+    ...await battleArt(closeScale),
     { tiles: row(impact.u, impact.v, impact.size, impact.frames), paint: paintFlashes },
     { tiles: row(arrival.u, arrival.v, arrival.size, arrival.frames), paint: paintOutpostEffects },
   ])

@@ -1,5 +1,6 @@
 import { reserveTrainingTicks, standingRecruitAt, type Garrison, type OutpostSpec, type SiteTactic } from '../content/buildings.ts'
-import { faction, infantry, type troop, type BattleUnit, type SettlementUnit } from '../content/creatures.ts'
+import { ember, faction, fiery, gilded, infantry, jade, type troop, type BattleUnit, type Equipment, type SettlementUnit } from '../content/creatures.ts'
+import type { unitTracks } from '../content/training-ids.ts'
 import { materialFor, type MaterialCombat } from '../content/materials.ts'
 import { armyUnitFor, unitFor, type UnitDefinition, type UnitContentId, type UnitSlot } from '../content/units.ts'
 import { isClearing } from './worker-protocol.ts'
@@ -15,6 +16,20 @@ type TowerRules = Pick<OutpostSpec, 'name' | 'support' | 'bombard'> & Readonly<{
 
 type Identified = Readonly<{ contentId: UnitContentId }>
 type Players = Partial<Record<UnitSlot, BattleUnit & Identified>>
+
+type Training = typeof unitTracks
+const equipmentTracks = {
+  humans: {
+    worker: ['woodDamage', ember], infantry: ['coverWidth', gilded], archer: ['fireArrows', ember],
+    medic: ['secondAlly', jade], fast: ['chargeDamage', fiery], engineer: ['roof', gilded],
+    flier: ['burningShots', ember], legendary: ['wings', jade],
+  },
+  demons: {
+    worker: ['backstab', fiery], archer: ['poison', jade], fast: ['leap', fiery],
+    infantry: ['sweep', fiery], flier: ['takeoff', fiery], engineer: ['ignite', ember],
+    medic: ['feast', fiery], legendary: ['hellfire', ember],
+  },
+} as const satisfies { [R in keyof Training]: { [A in keyof Training[R]]: readonly [keyof Training[R][A], Equipment] } }
 
 function identified(creature: SettlementUnit): creature is SettlementUnit & Identified {
   return 'contentId' in creature && typeof creature.contentId === 'number'
@@ -47,10 +62,9 @@ export function prepareBattle(level: Level, slots: readonly UnitSlot[], starter:
     return { ignition, resistance }
   }
 
-  function reinforced({ race, art }: Pick<BattleUnit, 'race' | 'art'>) {
-    return race === 'humans' && (
-      art === 'infantry' && rank(level.upgrades, 'humans.infantry.coverWidth') > 0 ||
-      art === 'engineer' && rank(level.upgrades, 'humans.engineer.roof') > 0)
+  function equipment({ race, art }: Pick<BattleUnit, 'race' | 'art'>) {
+    const [track, palette] = equipmentTracks[race][art]
+    return rank(level.upgrades, `${race}.${art}.${track}`) ? palette : undefined
   }
   const player: Players = {}
   for (const id of slots) {
@@ -58,7 +72,7 @@ export function prepareBattle(level: Level, slots: readonly UnitSlot[], starter:
     const { race } = spec
     const stats = trainUnit(spec, level.upgrades, level.bonuses)
     const limit = summonLimit(spec, level.unitRanks?.[id] ?? 1, level.bonuses)
-    player[id] = { ...stats, id, race, faction: faction.player, summonLimit: limit, reinforced: reinforced(spec) }
+    player[id] = { ...stats, id, race, faction: faction.player, summonLimit: limit, equipment: equipment(spec) }
   }
   if (level.roster?.some(id => !player[id])) throw new RangeError('The battle roster has an unresolved unit slot')
   const race = level.race ?? 'humans'
@@ -70,7 +84,7 @@ export function prepareBattle(level: Level, slots: readonly UnitSlot[], starter:
       const stats = tuning && trained?.health
         ? { ...trained, health: Math.round(tuning.maxHp * trained.health / body.maxHp) }
         : trained
-      return { ...trainUnit({ ...creature, trained: stats }, level.upgrades, level.bonuses), reinforced: reinforced(creature) }
+      return { ...trainUnit({ ...creature, trained: stats }, level.upgrades, level.bonuses), equipment: equipment(creature) }
     }
     return isClearing(level)
       ? { ...creature, behavior: { ...creature.behavior, aggro: 800, leash: 1200 } }

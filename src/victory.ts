@@ -4,7 +4,9 @@ import { spellText } from './locale/en/content.ts'
 import type { Race } from './content/races.ts'
 import { track } from './analytics.ts'
 import { countAction } from './play-metrics.ts'
-import { armyUnit, armyUnitFor, unitFor } from './content/units.ts'
+import { armyUnit, armyUnitFor, unitCatalogs, unitFor } from './content/units.ts'
+import humans from './generated/humans-portraits-detail.webp.ts'
+import demons from './generated/demons-portraits-detail.webp.ts'
 import { unitJob } from './content/unit-jobs.ts'
 import { emblem } from './emblems.ts'
 import { openPreview, openUpgrade, openWizardAction } from './upgrade-handbook.ts'
@@ -55,6 +57,7 @@ const tree = training.querySelector<HTMLElement>('#rewards')!
 const viewport = training.querySelector<HTMLElement>('#tree-scroll')!
 const callout = bindUpgradeCallout(viewport, tree)
 const camera = bindUpgradeCamera(viewport, tree, callout)
+const detailedPortraits = { humans, demons }
 dialog.addEventListener('close', () => {
   if (dialog.open) return
   tree.replaceChildren()
@@ -143,8 +146,19 @@ export function showTree(
 
   function addIcon(button: HTMLButtonElement, reward: Reward) {
     if (reward.kind === 'unit') {
-      const unit = armyUnit(reward.troop)
-      button.prepend(portrait(portraits[unit.race], unit.slot))
+      const { race, slot } = armyUnit(reward.troop)
+      button.prepend(portrait(portraits[race], slot))
+      if (!button.dataset.node) return
+      const { order } = unitCatalogs[race]
+      const index = order.indexOf(unitFor(race, slot))
+      const face = new Image()
+      face.alt = ''
+      face.draggable = false
+      face.decoding = 'async'
+      // object-fit crops a square from the strip. Keep the small face until it loads.
+      face.style.objectPosition = `${100 * index / (order.length - 1)}% 0`
+      face.onload = () => button.prepend(face)
+      face.src = detailedPortraits[race]
     } else button.insertAdjacentHTML('afterbegin', emblem(reward.id))
   }
 

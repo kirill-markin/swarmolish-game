@@ -39,27 +39,18 @@
   #cast-faction svg { width: 30px; height: 30px; }
 }
 .settlement-light {
-  position: fixed;
+  position: absolute;
   pointer-events: none;
-  z-index: 2;
+  z-index: 6;
   translate: -50% -50%;
+  --screen-pixel: calc(1px * var(--pin) / var(--pin-scale));
+  width: clamp(144 * var(--screen-pixel), 1050px, 900 * var(--screen-pixel));
   aspect-ratio: 2;
   background: radial-gradient(ellipse, #fff 5%, #fff8ccf5 20%, #ffcf52aa 44%, transparent 70%);
   animation: town-light .24s ease-out;
 }
-.settlement-light::before {
-  content: '';
-  position: absolute;
-  inset: -85% 12% 41%;
-  background: linear-gradient(transparent, #fffbc9c9);
-  clip-path: polygon(20% 100%, 0 0, 27% 76%, 29% 24%, 43% 68%, 50% 0, 57% 68%, 71% 21%, 73% 76%, 100% 0, 80% 100%);
-}
 .settlement-light[data-race=demons] {
   background: radial-gradient(ellipse, #fff19c 5%, #ff8a2af5 20%, #ff2b0ccc 44%, transparent 70%);
-}
-.settlement-light[data-race=demons]::before {
-  background: linear-gradient(#e51600, #ff6722, #fff3a7);
-  clip-path: polygon(10% 100%, 0 48%, 20% 80%, 19% 23%, 40% 73%, 55% 0, 64% 67%, 88% 30%, 80% 83%, 100% 54%, 92% 100%);
 }
 @keyframes town-light {
   from { scale: .3; opacity: .25; }

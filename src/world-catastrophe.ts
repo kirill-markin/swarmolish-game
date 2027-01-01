@@ -25,6 +25,7 @@ type Campaign = {
   army: Army
   stats: KingdomStats
   disasters: ImageBitmap
+  disasterDetail: ImageBitmap
   sound?: (point: Point, radius: number, start: DisasterSound) => void
   frame: () => GameSnapshot
 }
@@ -67,7 +68,7 @@ async function cast(targets: readonly Scar[], campaign: Campaign) {
       return { site, at: spell === 'cataclysm' ? distance / radius : 1 }
     }).sort((a, b) => a.at - b.at)
     let next = 0
-    return playDisaster(target, shower, project?.traces ?? [], timing.duration, disasters, progress => {
+    return playDisaster(target, shower, project?.traces ?? [], timing.duration, disasters, campaign.disasterDetail, () => atlas.spellView, progress => {
       while (next < strikes.length && strikes[next].at <= progress) atlas.hideImpact(strikes[next++].site.id)
       if (project && atlas.visible) campaign.project(project(progress))
     })

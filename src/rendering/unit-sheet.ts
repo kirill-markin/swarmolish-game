@@ -97,6 +97,27 @@ export function relaxedFrame(frame: number, pose: number | undefined): number {
   return pose === rest.lie ? lyingFrame : pose === rest.sit ? seatedFrame : frame
 }
 
+export function siegeMachine(art: FieldArt, race: Race): boolean {
+  return race === 'humans' && (art === 'engineer' || art === 'flier')
+}
+
+// Only natural flyers beat their wings. A thrown ground unit can be airborne too.
+export function hoverFrame(art: FieldArt, race: Race, tick: number, id: number): number {
+  if (art !== (race === 'humans' ? 'legendary' : 'flier')) return 0
+  return Math.floor((tick + Math.abs(id) * 7) / (art === 'legendary' ? 8 : 4)) % 4
+}
+
+// Fold the wings, knees or forelegs before landing. Engines release their
+// load and kick back on the carriage before breaking into wreckage.
+const collapse = [5, seatedFrame, lyingFrame]
+const stumble = [0, 5, lyingFrame]
+const breakApart = [5, 6, 7]
+export function deathFrame(art: UnitArt, race: Race, frame: number, reduced: boolean): number {
+  if (reduced || frame >= collapse.length) return fallenFrame
+  if (art === 'fast' && race === 'demons') return stumble[frame]
+  return (siegeMachine(art, race) ? breakApart : collapse)[frame]
+}
+
 export function unitAnimationFrame(
   { x, y, attackTick, runPhase, idleTicks }: Pick<GuardSnapshot, 'x' | 'y' | 'attackTick' | 'runPhase' | 'idleTicks'>,
   power: Power,

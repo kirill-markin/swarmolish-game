@@ -21,6 +21,6 @@ export function marker({ kind, race }: Pick<Location, 'race'> & { kind: Location
   icon.className = 'settlement-icon'
   icon.setAttribute('aria-hidden', 'true')
   if (kind === 'Clearing') icon.classList.add('clearing')
-  else icon.style.backgroundPosition = `${columns[kind] * 100 / 9}% ${race === 'humans' ? 0 : 100}%`
+  else icon.style.backgroundPosition = `${columns[kind] * 10}% ${race === 'humans' ? 0 : 100}%`
   return icon
 }

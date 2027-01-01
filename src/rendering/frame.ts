@@ -8,9 +8,7 @@ export const backgroundDepth = -1e9
 // Include the airborne Judge at full summon height, and its offset shadow.
 export const depthMargin = 336
 export const untinted = -1
-export const exposed = 2
-export const neutral = 3
-export const reinforced = 4
+export const neutral = 2
 
 export type StagingView = View & { uncropped?: boolean }
 

@@ -29,8 +29,9 @@ function buildingEntry(race: Race, spec: BuildingSpec): Entry {
   const rows: Row[] = [[facts.material, materials.join(' / ')]]
   const category = raceName(race)
   const name = buildingName(spec)
+  const illustration = { race, recipe: spec.art, material: materialFor(spec.defaultMaterial).art }
   if (spec.art === 'gate' || spec.art === 'rampart') {
-    return { name, category, description: spec.art === 'gate' ? facts.gateDefense : facts.wallDefense, rows }
+    return { name, category, illustration, description: spec.art === 'gate' ? facts.gateDefense : facts.wallDefense, rows }
   }
   if (spec.recruit) {
     const recruits = spec.recruit.ranks.map(({ from }) => unitName(unitFor(race, recruitAt(spec, from, race)!)))
@@ -42,7 +43,7 @@ function buildingEntry(race: Race, spec: BuildingSpec): Entry {
     rows.push([facts.shellRange, facts.distance(spec.bombard.range)], [facts.blastRadius, facts.distance(spec.bombard.blastRadius)])
   }
   if (spec.art === 'keep') rows.push([facts.fortifications, facts.collapse])
-  return { name, category, description: siteDescription(spec, spec.garrison), rows }
+  return { name, category, illustration, description: siteDescription(spec, spec.garrison), rows }
 }
 
 function entries(section: Category, army: Army): Entry[] {
@@ -67,10 +68,11 @@ function entries(section: Category, army: Army): Entry[] {
       const material = materialFor(materialId[recipe])
       const [, description] = buildingEffectivenessRow(material)
       return { name: facts.materialNames[recipe], category, description,
+        illustration: { race: 'humans', recipe: 'rampart', material: recipe },
         rows: [[facts.ignition, material.ignition ? text.flammable : text.fireproof]] }
     })
     case 'basics': return [
-      { name: text.wizard, category, description: text.wizardGuide,
+      { name: text.wizard, category, description: text.wizardGuide, illustration: 'wizard',
         rows: [[facts.maxHP, facts.number(wizardHealth(army.abilities))], [text.range, facts.distance(magicRange(army.abilities))]] },
       ...text.topics.map(([name, description]) => ({ name, category, description, rows: [] })),
       wizardActionCard('eraser'), wizardActionCard('recallAll'), wizardActionCard('moveWizard'),

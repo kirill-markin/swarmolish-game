@@ -21,7 +21,7 @@ A new player should be able to draw troops within these times.
 - Use native module preloading for the opening, campaign, save restoration and analytics. Keep other JavaScript dependency lists out of the opening scripts. Those screens load their imports on demand or during warm-up. Vite still loads each screen’s CSS before showing it.
 - [Warm-up](../src/warm-up.ts) prepares the likely next battle and full sprite sheets in small steps. Each step waits until the game has focus and frames are steady.
 - Load only [spell IDs](../src/content/spell-ids.ts) and [unit names](../src/locale/en/units.ts) for opening controls. Defer the full spell catalog, [hotbar limits and cooldowns](../src/input/hotbar-status.ts) and upgrade descriptions until needed.
-- Use the small [Recall sheet](../scripts/emblem-atlas.ts) for the opening shortcuts and lesson. Share the full [emblem sheet](../src/emblems.ts) across spells, the upgrade tree and the handbook.
+- Use the small [Recall sheet](../scripts/emblem-atlas.ts) for the opening shortcuts and lesson. Share the full [emblem sheet](../src/emblems.ts) across spells, the upgrade tree and the handbook. Keep [Kingdom symbols](../src/emblem-layout.ts) on a separate page. Load detailed portraits with the upgrade tree.
 - [Settlement icons](../src/rendering/atlas-settlements.ts) share one sheet decoded during idle time before the first zoom out. CSS selects each miniature and draws its pennant.
 
 ## Safari worker compatibility
@@ -40,7 +40,7 @@ Keep worker entry files free of incoming imports in the [emitted chunks](../vite
 
 To recalibrate, measure a fresh Demon opening and repeat with the simulation worker padded to bring the compressed opening to the proposed limit. Keep at least half the measured 4G time margin for device and network variation. Check laptop timing separately. Padding tests transfer cost only, so remeasure when startup work changes.
 
-The startup code includes both factions’ unit rules, combat powers and shared terrain generation. Keep the ground painter, impact synthesis, map, defenses, upgrades and full unit sheets including residents out of the measured opening. The initial scenery sheet contains only clearing art and effects. Each starter uses one shared palette for its poses, contact shadows and portrait. Full and close sheets retain their own colors. Load the [full sprite URLs](../src/rendering/full-sheets.ts) with the first non-starter request, normally during portrait warm-up. Fetch [inspection sprites](rendering.md#close-zoom) only as the camera approaches close zoom.
+The startup code includes both factions’ unit rules, combat powers and shared terrain generation. Keep the ground painter, impact synthesis, map, defenses, upgrades and full unit sheets including residents out of the measured opening. Pack only the [clearing art and effects](../scripts/opening-scenery.ts) into the initial scenery sheet. Preserve the native sprite coordinates with nearest sampling and repeat wrapping. Each starter uses one shared palette for its poses, contact shadows and portrait. Full and close sheets retain their own colors. Load the [full sprite URLs](../src/rendering/full-sheets.ts) with the first non-starter request, normally during portrait warm-up. Fetch [inspection sprites](rendering.md#close-zoom) only as the camera approaches close zoom.
 
 Load the capture flag and the pan, zoom, upgrade and Journal demonstrations with the map. Warm the Journal and Bestiary during idle time. Prepare the wizard defeat sequence with its art when the wizard becomes vulnerable.
 

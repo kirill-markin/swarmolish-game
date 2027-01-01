@@ -64,6 +64,8 @@ test('drop-off retains the last discrete action and snapshot, with later opens d
     play('session_snapshot', { screen: 'battle', lesson: 'draw' })
     play('army_drawn', {})
     play('tool_selected', { tool: 'imp', via: 'hotbar' })
+    play('kingdom_action', { kind: 'autoFound' })
+    play('kingdom_action', { kind: 'secondLife' })
     play('session_snapshot', { screen: 'paused', lesson: 'erase', lastAction: 'draw' })
     play('session_backgrounded', {})
     if (player === 'c') play('debug_closed', {})

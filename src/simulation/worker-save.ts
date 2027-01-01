@@ -1,6 +1,7 @@
 import { swapArmySlot, type UnitSlot } from '../content/army-slots.ts'
 import { resetSwappedTroops, swapSavedSlots, swapSlotKeys } from './saved-slots.ts'
 import { stride } from '../world-core.ts'
+import { wizardHealth } from '../wizard.ts'
 import { addCount } from '../battle-counts.ts'
 import type { Bolt, BuildingCondition, Level, Point, Shell } from '../world.ts'
 import { arrowPosition, boltPosition, shellPosition } from '../projectile-position.ts'
@@ -176,7 +177,12 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
     forget(id)
   }
 
-  function rebuild(id: number, battle: Horde) {
+  function rebuild(id: number, battle: Horde, landing?: Point) {
+    const life = summons.wizardLife
+    const { abilities } = battle.loadout
+    if (landing ? battle.town || life?.hp !== 0 || !abilities?.has('secondLife') : !battle.town) {
+      throw new Error('Only Second Life can replace a town with ruins.')
+    }
     const previous = live.get(id)
     const saved = previous?.count ? previous.save(defenses) : dormant.get(id)
     if (saved && defenses.savedCount(saved)) {
@@ -184,7 +190,12 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
       countSleeping(saved, -1)
       battle.restore(state)
     }
-    settled.delete(id)
+    if (landing && life) {
+      battle.settle()
+      settled.add(id)
+      summons.wizard = landing
+      life.hp = wizardHealth(abilities)
+    } else settled.delete(id)
     forget(id)
   }
 
@@ -328,6 +339,8 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
       revisions.set(battle, revision)
     }
     const { tick, ready, castAt, worldMagic, wizard, wizardLife } = summons
+    // The page skips lethal frames. Second Life must save their changes with the rescue.
+    if (wizardLife?.hp === 0) invalidate()
     return { tick, ready, castAt, worldMagic, wizard, wizardLife, encounters, conditions, sites, army }
   }
 

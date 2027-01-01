@@ -167,13 +167,16 @@ function session(platform: AnalyticsPlatform, collection_mode: EventContext['col
   document.addEventListener('visibilitychange', visibility)
   return {
     accept(fact) {
-      if (isLastAction(fact.event_type) &&
-          !(fact.event_type === 'wizard_order' && 'outcome' in fact.properties &&
-            (fact.properties.outcome === 'reached' || fact.properties.outcome === 'cancelled'))) noteAction(fact.event_type)
-      const reloading = fact.event_type === 'save_imported' || fact.event_type === 'campaign_reset'
+      const { event_type, properties } = fact
+      const automatic = (event_type === 'wizard_order' && 'outcome' in properties &&
+        (properties.outcome === 'reached' || properties.outcome === 'cancelled')) ||
+        (event_type === 'kingdom_action' && 'kind' in properties &&
+          (properties.kind === 'autoFound' || properties.kind === 'secondLife'))
+      if (!automatic && isLastAction(event_type)) noteAction(event_type)
+      const reloading = event_type === 'save_imported' || event_type === 'campaign_reset'
       if (reloading) checkpoint()
       const bufferedMenu = fact.occurred_at < connectedAt &&
-        (fact.event_type === 'menu_opened' || fact.event_type === 'journal_tab_selected')
+        (event_type === 'menu_opened' || event_type === 'journal_tab_selected')
       if (!bufferedMenu) activity.observe(performance.now(), fact)
       enqueue(fact)
       if (reloading) out.drain()

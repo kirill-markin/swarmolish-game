@@ -2,11 +2,12 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { settlementUnit } from '../src/content/creatures.ts'
 import { armySlot, unit } from '../src/content/units.ts'
+import { townCapacity } from '../src/generation/town.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { armyFor, impReward } from '../src/progression.ts'
 import { createArmyHorde } from '../src/simulation/horde.ts'
 import {
-  conquestPoints, conversionTicks, kingdomAction, kingdomBlock, kingdomBonuses, kingdomHealth, kingdomLimit,
+  conquestPoints, conversionTicks, kingdomAction, kingdomBlock, kingdomBonuses, kingdomHealth, kingdomLimit, updateTown,
 } from '../src/kingdom.ts'
 
 test('only a nearby wizard can found, grow and convert a town, with cooldown and capacity enforced', () => {
@@ -42,9 +43,9 @@ test('only a nearby wizard can found, grow and convert a town, with cooldown and
 test('towns contribute independently to faction strength and improve rewards on the next conquest', () => {
   const towns = [{ id: 0, race: 'humans', level: 2 }, { id: 1, race: 'humans', level: 1 }, { id: 2, race: 'demons', level: 1 }]
   const bonuses = kingdomBonuses(towns)
-  assert.deepEqual(bonuses, { humans: 3, demons: 1 })
-  assert.equal(kingdomLimit(20, bonuses.humans), 80)
-  assert.equal(kingdomHealth(10, bonuses.demons), 15)
+  assert.deepEqual(bonuses, { humans: { limit: 3, health: 3 }, demons: { limit: 1, health: 1 } })
+  assert.equal(kingdomLimit(20, bonuses.humans.limit), 80)
+  assert.equal(kingdomHealth(10, bonuses.demons.health), 15)
   assert.equal(conquestPoints(1, []), 2)
   assert.equal(conquestPoints(2, []), 1)
   assert.ok(conquestPoints(2, towns) > conquestPoints(2, []))
@@ -85,4 +86,41 @@ test('a human town boosts mixed-army humans and trains friendly guards without a
   const frame = resumed.snapshot()
   assert.ok(frame.guards[0].hp > friendly.guards[0].hp)
   assert.equal(frame.guards[0].hp, frame.unitSpecs.player[archer].body.maxHp)
+})
+
+test('the wizard can rebuild, ally, convert and relocate a capital from afar while terrain still limits its growth', () => {
+  const abilities = new Set(['raiseSettlement', 'transfiguration', 'teleport', 'omnipresence', 'instantTransfiguration',
+    'returnHome', 'greatArchitect', 'reconstruction', 'prosperity', 'capital', 'alliance', 'metropolis'])
+  const state = {
+    towns: [], points: 2, tick: 0, conversionReady: conversionTicks, abilities,
+    races: ['humans', 'demons'], nearby: new Set(), capacity: 16, originalLevel: 11,
+  }
+  const raise = { kind: 'raise', id: 2, race: 'humans' }
+  const village = kingdomAction(raise, state).town
+  assert.equal(village.level, 5)
+  state.towns = [village]
+  const city = kingdomAction(raise, state)
+  assert.equal(city.town.level, 16)
+  assert.equal(city.cost, 2)
+  state.towns = [city.town]
+  assert.equal(kingdomBlock({ kind: 'ally', id: 2, race: 'humans' }, state), 'faction')
+  state.towns = [kingdomAction({ kind: 'ally', id: 2, race: 'demons' }, state).town]
+  state.towns = [kingdomAction({ kind: 'capital', id: 2 }, state).town]
+  const capital = kingdomAction({ kind: 'convert', id: 2, race: 'demons' }, state).town
+  assert.deepEqual(capital, { ...city.town, capital: true, ally: 'humans', race: 'demons' })
+  const site = { footprint: { scale: 'village' }, capitalPotential: 32, town: capital }
+  assert.equal(townCapacity(site), 16)
+  assert.equal(townCapacity(site, abilities), 32)
+  assert.equal(townCapacity({ ...site, cliff: true }, abilities), 16)
+  const journey = { kind: 'teleport', id: 2 }
+  assert.deepEqual(kingdomAction(journey, state), journey)
+  const towns = updateTown([{ ...capital, level: 32 }], { id: 1, level: 1, race: 'humans', capital: true })
+  assert.equal(towns.filter(town => town.capital).length, 1)
+  assert.equal(townCapacity({ ...site, town: towns[0] }, abilities), 32)
+  const rewards = [impReward, { kind: 'ability', id: 'militaryEmpire' }]
+  const army = armyFor(rewards, [capital])
+  assert.deepEqual(army.bonuses.humans, { limit: 30, health: 15 })
+  assert.deepEqual(army.bonuses.humans, army.bonuses.demons)
+  const trained = armyFor([...rewards, { kind: 'ability', id: 'blessedLands' }], [capital])
+  assert.deepEqual(trained.bonuses.demons, { limit: 30, health: 30 })
 })

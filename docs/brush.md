@@ -5,7 +5,7 @@ Use the unit brush in the original *Cossacks* map editor as the interaction refe
 ## Summon limits
 
 - Each [unit](../src/content/units.ts) can have a sequence of simultaneous limits, one per purchase rank. Omit the sequence for unlimited swarms. A single value of one allows a unique troop. The hotbar and **Army & Skills** show deployed / limit and any remaining cooldown.
-- Count living summons of that exact type across the entire world, including sleeping battles and open ground. Death, replacement, Recall and leaving all summoning circles free places immediately. Travel keeps the same place. If a limit falls below the surviving count, keep the survivors and block new summons until below the limit.
+- Count living summons of that exact type across the entire world, including sleeping battles and open ground. Death, replacement, Recall and leaving summoning range free places immediately. Travel keeps the same place. If a limit falls below the surviving count, keep the survivors and block new summons until below the limit.
 - A cooldown is independent and starts on successful placement. It runs in shared battle time and survives recall, camera changes and reload. Check both restrictions before replacing allies. Reserve places for pending open-ground summons and release them on cancellation. A late reply cannot place troops, spend a cooldown or earn Recall credit.
 
 ## Wizard
@@ -14,9 +14,11 @@ From the start of [Move your wizard](game-design.md#battle-guidance), or after s
 
 Shift-drag the golden destination to add a stop. Dragging the wizard or destination without Shift replaces the route. An unreachable drop leaves the current walk intact. Save the wizard’s position at each stop and keep future stops in memory.
 
-At drawing scale, show summoning circles around the wizard and [friendly settlements](game-design.md#kingdom-magic). Allow summoning and Recall inside any circle. Soldiers outside every circle vanish like recalled units, even when the wizard walks away or teleports. This gives no Recall lesson credit and counts no death.
+At drawing scale, show summoning circles around the wizard and [friendly settlements](game-design.md#kingdom-magic). Greater Influence doubles settlement radii. Royal Roads adds the roads connecting neighboring developed settlements. Borderlands adds every captured tile, including ruins.
 
-Aim [local spells](game-design.md#active-spells) within the wizard’s own circle. Tell the player to move closer when a target is outside. Check both ends of a directional spell. Aim [legendary spells](game-design.md#lasting-consequences) on the overview within a larger circle.
+Use the combined area for summoning, Recall and sustaining troops of all factions. Soldiers beyond it vanish like recalled units, even when the wizard walks away or teleports. This gives no Recall lesson credit and counts no death. Terrain and enemy defenses still restrict placement.
+
+Aim [local spells](game-design.md#active-spells) within the wizard’s own circle and [legendary spells](game-design.md#lasting-consequences) within his larger overview circle. Arcane Towers adds settlement circles for local spells. Empire of Magic lets every spell reach all captured land and settlement circles. Check both ends of a directional spell. Tell the player to move closer when a target is out of range.
 
 If an older checkpoint has no wizard position and movement is still locked, place the wizard on reachable ground near an out-of-range battle.
 

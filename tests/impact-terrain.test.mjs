@@ -7,7 +7,7 @@ import { soundscape } from '../src/generation/soundscape.ts'
 import { hitBy, hitByAny, validScars } from '../src/generation/scars.ts'
 import { meteorShower } from '../src/meteor-shower.ts'
 import { impactTerrain } from '../src/generation/impact-terrain.ts'
-import { townCapacity } from '../src/generation/town.ts'
+import { maxTownCapacity, townCapacity } from '../src/generation/town.ts'
 import { wizardRefuge } from '../src/generation/wizard-route.ts'
 import { atlasPlan, materializeWorld, planWorld } from '../src/generation/world-network.ts'
 import { approachGround, openCountryGround, wizardGround, worldDistrict } from '../src/generation/world-settlements.ts'
@@ -36,6 +36,12 @@ test('legacy lakes constrain growth while new lakes reserve the same shore befor
   assert.ok(impactTerrain([old], [lake]).at(400, 0, 0))
   assert.equal(townCapacity(old), 2)
   const fresh = { ...lake, reserveGrowth: true }
+  const previous = { ...farm, capitalPotential: 128 }
+  const expanded = { ...previous }
+  assert.ok(impactTerrain([previous], [fresh]).at(600, 0, 0))
+  assert.equal(maxTownCapacity(previous), 64)
+  assert.equal(impactTerrain([expanded], [{ ...lake, reserveGrowth: 2 }]).at(600, 0, 0), undefined)
+  assert.equal(maxTownCapacity(expanded), 128)
   const town = { id: farm.id, race: 'humans', level: 64 }
   for (const site of [farm, { ...farm, town }]) {
     const terrain = impactTerrain([site], [fresh])

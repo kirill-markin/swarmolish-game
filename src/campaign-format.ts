@@ -5,13 +5,15 @@ import { armyUnit, type UnitCatalog } from './content/units.ts'
 import { abilityIds, spellIds, type Reward } from './progression.ts'
 
 export const arenaVersion = 11
-export const campaignVersion = 8
+export const campaignVersion = 9
 export const catalogVersion = 5
-export type EncodedCampaign = Omit<CampaignRecord, 'mode' | 'rewards' | 'towns'> & {
+type EncodedTown = [id: number, race: number, level: number, ally?: number, capital?: 1]
+export type EncodedCampaign = Omit<CampaignRecord, 'mode' | 'rewards' | 'towns' | 'conquestRace'> & {
   mode?: GameMode
   version: typeof campaignVersion
   catalogVersion: number
-  towns?: readonly [id: number, race: number, level: number][]
+  towns?: readonly EncodedTown[]
+  conquestRace?: number
   rewards: readonly (number | string)[]
 }
 
@@ -52,7 +54,13 @@ export function encodeRecord(campaign: CampaignRecord, catalogs: Readonly<Record
   return {
     version: campaignVersion, catalogVersion, runId, revision, seed, layout, points, playerColor, openingMilestone,
     ...(campaign.mode !== 'campaign' && { mode: campaign.mode }),
-    ...(campaign.towns && { towns: campaign.towns.map(({ id, race, level }): [number, number, number] => [id, races[race].contentId, level]) }),
+    ...(campaign.towns && { towns: campaign.towns.map(({ id, race, level, ally, capital }): EncodedTown => {
+      const town: EncodedTown = [id, races[race].contentId, level]
+      if (ally || capital) town[3] = ally ? races[ally].contentId : 0
+      if (capital) town[4] = 1
+      return town
+    }) }),
+    ...(campaign.conquestRace && { conquestRace: races[campaign.conquestRace].contentId }),
     ...(campaign.conversionReady !== undefined && { conversionReady: campaign.conversionReady }),
     ...(campaign.wizard && { wizard: campaign.wizard }),
     ...(campaign.phoenixUsed !== undefined && { phoenixUsed: campaign.phoenixUsed }),

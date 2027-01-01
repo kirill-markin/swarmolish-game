@@ -83,8 +83,9 @@ export function extendField(level: BattleInput, field: BattleGround): BattleInpu
 export function createBattleHorde(level: BattleInput, sessionId: number, defenses: typeof Defenses | undefined, summons?: Summons, origin?: Point) {
   const home = origin ?? { x: 0, y: 0 }
   const worldPoint = (x: number, y: number) => ({ x: home.x + x, y: home.y + y })
-  const spellRange = (x: number, y: number) => !summons?.wizard || inWizardRange(summons.wizard, worldPoint(x, y), level.abilities)
-  const inRange = (x: number, y: number) => spellRange(x, y) || summons?.presence?.covers(home.x + x, home.y + y)
+  const wizardRange = (x: number, y: number) => !summons?.wizard || inWizardRange(summons.wizard, worldPoint(x, y), level.abilities)
+  const spellRange = (x: number, y: number) => wizardRange(x, y) || summons?.presence?.casts(worldPoint(x, y))
+  const inRange = (x: number, y: number) => wizardRange(x, y) || summons?.presence?.covers(home.x + x, home.y + y)
   function record<S extends Stat>(stat: S, id: S extends 'hits' ? HitKind : number) {
     if (summons) addCount(summons.changes, stat + ':' + id, 1)
   }

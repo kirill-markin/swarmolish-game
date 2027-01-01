@@ -9,7 +9,6 @@ export const battleSaveError = 'Battle could not be saved. Check your browser’
 export const changedBeforeReset = 'Campaign changed in another tab. Reload to continue.'
 export const restartFailed = 'Could not start over. Check your browser’s site data settings and try again.'
 export const changingBattle = 'The battle is changing. Try again in a moment.'
-export const checkpointFailed = 'Could not save your current battle. Check your browser’s site data settings.'
 export const waitMap = 'Wait for the map to finish loading.'
 export const learnMap = 'Finish the map lessons to use this spell.'
 export const zoomToCast = 'Zoom out to cast on the world map.'
@@ -47,5 +46,7 @@ export const backgroundResource = 'background preparation'
 export const upgradeLabel = (points: number) => `Upgrades · ${points} upgrade ${points === 1 ? 'point' : 'points'}`
 export const settlements = (count: number) => count + ' settlements'
 export const capture = (name: string, points: number) => name + ' captured · +' + points + (points === 1 ? ' point' : ' points')
+export const autoFound = (name: string, level: number) => `Divine Conquest · ${name} rebuilt at ★ ${level}`
+export const secondLife = (name: string) => `Second Life · You sacrificed ${name} to return. Choose a new capital.`
 export const missingSettlement = (x: number, y: number) => `The saved settlement at ${x},${y} is missing from this campaign layout.`
 export const groundHint = (blocked: Ground | 'edge') => (blocked === 'edge' ? undefined : grounds[blocked].brushHint) ?? openGround

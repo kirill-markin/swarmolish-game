@@ -9,13 +9,13 @@ export const range = 'Range'
 export const flammable = 'Flammable'
 export const fireproof = 'Fireproof'
 export const wizard = 'Wizard'
-export const wizardGuide = 'Drag the wizard to move his circle. Troops outside both his reach and your settlements’ reach vanish. Protect him or lose the campaign.'
+export const wizardGuide = 'Drag the wizard to move his circle. Troops beyond summoning range vanish. A lethal hit ends the campaign unless Phoenix or Second Life saves him.'
 export const topics = [
-  ['Summoning', 'Choose a troop. Drag on open ground within reach of the wizard or one of your settlements. Hold to send a steady stream.'],
+  ['Summoning', 'Choose a troop. Drag on open ground within reach of the wizard or a friendly settlement. Hold to send a steady stream. Kingdom upgrades extend your reach along roads and across captured land.'],
   ['Army & Skills', 'Mix factions freely. Drag a troop or spell onto the bar to give it a shortcut.'],
   ['World limits', 'The starter swarm is unlimited. Other troops have a limit across the map. Recall them to free space.'],
   ['Capture', 'Destroy every building and defeat every guard. Stronger targets and a larger kingdom earn you more points. Spend them on upgrades or settlements.'],
-  ['Kingdom magic', 'Learn Raise Settlement in Upgrades. Move the wizard near captured ruins and open My Kingdom. Choose a faction with an unlocked troop. Raise the settlement again to grow it.'],
+  ['Kingdom', 'Learn Raise Settlement in Upgrades. Move the wizard near captured ruins and open My Kingdom. Choose a faction with an unlocked troop. Raise the settlement again to grow it.'],
   ['Garrisons', 'An alarm calls the whole garrison to defend the settlement. Military buildings keep sending reinforcements. Your guards use your troop upgrades and take no places in your army.'],
   ['Walls', 'Break a gate or wall to draw inside. Each inner wall needs its own breach.'],
   ['World map', 'Zoom out to scout. Battles pause while settlements appear as icons. Zoom in to fight.'],

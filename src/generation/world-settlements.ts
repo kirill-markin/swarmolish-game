@@ -1,6 +1,6 @@
 import { impactAt } from './impact-terrain.ts'
 import type { Town } from '../kingdom.ts'
-import { townCapacity } from './town.ts'
+import { maxTownCapacity } from './town.ts'
 import { beltBank, settlementMoat } from '../city-moat.ts'
 import { ground as terrainId } from '../content/ground.ts'
 import { materialId } from '../content/materials.ts'
@@ -294,7 +294,7 @@ const caches = new WeakMap<GeneratedWorld, ReturnType<typeof districtCache>>()
 export function applyTown(world: GeneratedWorld, site: WorldSite, town: Town | undefined) {
   if (town) {
     if (site.id !== town.id || world.impacts.lost.has(site.id) || !Number.isInteger(town.level)
-      || town.level < 1 || town.level > townCapacity(site)) throw new RangeError(`Invalid town at site ${site.id}`)
+      || town.level < 1 || town.level > maxTownCapacity(site)) throw new RangeError(`Invalid town at site ${site.id}`)
     if (world.recorded?.id === site.id) world.recorded = undefined
     site.town = town
   } else delete site.town

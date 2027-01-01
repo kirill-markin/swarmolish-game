@@ -15,7 +15,7 @@
   padding: 6px 0;
   overflow-wrap: anywhere;
 }
-#campaign-victory dd { margin: 0; color: #ffda75; text-align: right; }
+#campaign-victory dd { margin: 0; color: var(--ui-text); text-align: right; }
 .victory-actions { display: grid; grid-template-columns: 3fr 2fr; gap: 12px; margin-top: 16px; }
 .victory-actions button { min-height: 48px; height: 100%; padding: 6px; overflow-wrap: anywhere; }
 @media (max-height: 400px) {

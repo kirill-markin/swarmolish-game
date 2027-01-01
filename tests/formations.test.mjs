@@ -8,13 +8,15 @@ import { stride, troopSpacing } from '../src/world.ts'
 
 const slot = armySlot('demons', 'humans', unit.infantry)
 const bow = armySlot('demons', 'humans', unit.archer)
+const peasant = armySlot('demons', 'humans', unit.worker)
+const knight = armySlot('demons', 'humans', unit.fast)
 const { radius, speed } = unitCatalogs.humans.bySlot.get(unit.infantry).body
 const hut = { x: 210, y: 0, kind: 'hut', maxHp: 1000 }
 
 function field(cells) {
   return {
     seed: 42, version: 30, number: 8, width: 64 * tile, height: 32 * tile, race: 'humans', playerRace: 'demons',
-    roster: [unit.worker, slot, bow], buildings: [hut], towers: [], guards: [], roaming: true, terrain: { cells, trail: [] },
+    roster: [unit.worker, slot, bow, peasant, knight], buildings: [hut], towers: [], guards: [], roaming: true, terrain: { cells, trail: [] },
   }
 }
 
@@ -43,10 +45,16 @@ function march(cells) {
   return { battle, level, step }
 }
 
-function assertShieldRanks(frame) {
-  const xs = Array.from({ length: frame.count }, (_, i) => frame.data[i * stride]).sort((a, b) => a - b)
-  assert.ok(xs[4] - xs[0] < radius && xs[9] - xs[5] < radius)
-  assert.ok(xs[5] - xs[4] > 13 && xs[9] - xs[0] < radius * 4.5)
+function assertRanks({ count, data }, files, spacing) {
+  const troops = Array.from({ length: count }, (_, k) => ({ x: data[k * stride], y: data[k * stride + 1] }))
+  troops.sort((a, b) => a.x - b.x)
+  for (let i = 0; i < count; i += files) {
+    const row = troops.slice(i, i + files)
+    assert.ok(row.at(-1).x - row[0].x < radius)
+    if (i) assert.ok(Math.abs(row[0].x - troops[i - files].x - spacing) < 2)
+    row.sort((a, b) => a.y - b.y)
+    for (let j = 1; j < files; j++) assert.ok(Math.abs(row[j].y - row[j - 1].y - spacing) < 2)
+  }
 }
 
 test('Shieldbearers from two strokes catch up and march in two ranks in a demon army', () => {
@@ -60,7 +68,7 @@ test('Shieldbearers from two strokes catch up and march in two ranks in a demon 
     }
   }
   assert.ok(fastest > speed * 1.03 && fastest <= speed * 1.18 + 0.001)
-  assertShieldRanks(frame)
+  assertRanks(frame, 5, 32)
   const poses = new Set()
   while (frame.tick < 100) {
     frame = step()
@@ -72,7 +80,68 @@ test('Shieldbearers from two strokes catch up and march in two ranks in a demon 
   assert.equal(poses.size, 4)
   while (frame.tick < 290) frame = step()
   assert.ok(hut.x - frame.data[0] < 80)
-  assertShieldRanks(frame)
+  assertRanks(frame, 5, 32)
+})
+
+test('Peasants keep a loose stagger as they spread out', () => {
+  const peasants = createHorde(field(Array(64 * 32).fill(ground.grass)), 1)
+  peasants.select(peasant)
+  for (const x of [-270, -284]) for (const y of [-9, 0, 9]) assert.ok(peasants.spawn({ x, y }))
+  for (let t = 0; t < 100; t++) peasants.advance()
+  const group = peasants.snapshot()
+  assertRanks(group, 3, 20)
+  assert.ok(Math.abs(group.data[0] - group.data[stride]) > 2)
+})
+
+test('Knights open a wide line and split for the charge', () => {
+  const level = field(Array(64 * 32).fill(ground.grass))
+  const knights = createHorde({ ...level, unitRanks: { [knight]: 2 } }, 1)
+  knights.select(knight)
+  for (let j = 0; j < 4; j++) assert.ok(knights.spawn({ x: -270, y: (j - 1.5) * 19 }))
+  for (let t = 0; t < 100; t++) knights.advance()
+  assertRanks(knights.snapshot(), 4, 40)
+  for (let t = 0; t < 40; t++) knights.advance()
+  const { data } = knights.snapshot()
+  assert.ok(Math.abs(data[1] - data[3 * stride + 1]) < 80)
+  for (let i = 0; i < data.length; i += stride) assert.equal(data[i + 4], -1)
+})
+
+test('Medics trail allies and siege crews spread on the march without waiting for a squad', () => {
+  for (const [id, interval] of [[unit.medic, 24], [unit.engineer, 48], [unit.flier, 56]]) {
+    const level = field(Array(64 * 32).fill(ground.grass))
+    const battle = createHorde({ ...level, playerRace: 'humans', roster: [unit.worker, unit.infantry, id], unitRanks: { [id]: 5 } }, 1)
+    if (id === unit.medic) {
+      battle.select(unit.infantry)
+      assert.ok(battle.spawn({ x: -180, y: 0 }))
+    }
+    battle.select(id)
+    const step = 2 * unitCatalogs.humans.bySlot.get(id).body.radius + 1
+    for (const side of [-1, 0, 1]) assert.ok(battle.spawn({ x: -270, y: side * step }))
+    for (let t = 0; t < 110; t++) battle.advance()
+    const { data } = battle.snapshot()
+    const first = data.length - 3 * stride
+    for (let i = first; i < data.length; i += stride) {
+      if (id === unit.medic) assert.ok(data[i] < data[0])
+      if (i > first) assert.ok(data[i + 1] - data[i - stride + 1] >= interval * .8)
+    }
+  }
+})
+
+test('Catapults queue at a narrow bridge and spread out again before firing', () => {
+  const cells = Array.from({ length: 64 * 32 }, (_, i) =>
+    Math.abs(i % 64 - 20.5) < 3 && Math.abs(Math.floor(i / 64) - 15.5) >= 2 ? ground.water : ground.grass)
+  const id = unit.flier
+  const battle = createHorde({ ...field(cells), playerRace: 'humans', roster: [unit.worker, id],
+    unitRanks: { [id]: 5 }, buildings: [{ ...hut, x: 260 }] }, 1)
+  battle.select(id)
+  for (const y of [-27, 0, 27]) assert.ok(battle.spawn({ x: -270, y }))
+  for (let t = 0; t < 450; t++) battle.advance()
+  const { data } = battle.snapshot()
+  assert.ok(Math.abs(data[1] - data[2 * stride + 1]) > 80)
+  for (let i = 0; i < data.length; i += stride) {
+    assert.ok(data[i] > -8 * tile)
+    assert.ok(data[i + 4] >= 0)
+  }
 })
 
 test('neighboring squads spread out from a dense Shieldbearer brush', () => {
@@ -89,7 +158,7 @@ test('neighboring squads spread out from a dense Shieldbearer brush', () => {
     for (let j = 0; j < data.length; j += stride) {
       if (j !== i) nearest = Math.min(nearest, Math.hypot(data[i] - data[j], data[i + 1] - data[j + 1]))
     }
-    if (nearest >= 13) spaced++
+    if (nearest >= 24) spaced++
   }
   assert.ok(spaced > count / 2)
 })
@@ -102,7 +171,9 @@ test('both Archer ranks hold separate firing positions across a reload', () => {
     for (let j = 0; j < 4; j++) assert.ok(battle.spawn({ x, y: (j - 1.5) * 12 }))
     for (let tick = 0; tick < 6; tick++) battle.advance()
   }
-  for (let tick = 0; tick < 240; tick++) battle.advance()
+  for (let tick = 0; tick < 100; tick++) battle.advance()
+  assertRanks(battle.snapshot(), 4, 24)
+  for (let tick = 0; tick < 140; tick++) battle.advance()
   const resumed = createHorde(level, 2)
   resumed.restore(structuredClone(battle.save()))
   const positions = new Map()
@@ -115,7 +186,7 @@ test('both Archer ranks hold separate firing positions across a reload', () => {
   const xs = [...positions.values()].sort((a, b) => a - b)
   assert.equal(xs.length, 8)
   assert.ok(xs[3] - xs[0] < radius && xs[7] - xs[4] < radius)
-  assert.ok(xs[4] - xs[3] > 12)
+  assert.ok(xs[4] - xs[3] > 20)
 })
 
 test('packed Archer squads fan out so the rear squads can fire at the same building', () => {
@@ -144,8 +215,9 @@ test('Shieldbearers narrow into two files, widen after the bridge and attack the
   }
   while (frame.tick < 190) frame = step()
   assert.ok(width() >= 2 * radius && width() <= 2 * tile - 2 * radius)
-  while (frame.tick < 284) frame = step()
-  assert.ok(width() > 4 * radius * 2)
+  while (frame.tick < 480 && width() < 64) frame = step()
+  assert.ok(width() >= 64)
+  for (let i = 0; i < frame.data.length; i += stride) assert.equal(frame.data[i + 4], -1)
   while (frame.tick < 480) frame = step()
   for (let i = 0; i < frame.count * stride; i += stride) assert.ok(frame.data[i] > 4 * tile + radius)
   assert.ok(frame.hp[0] < hut.maxHp)
@@ -160,10 +232,11 @@ test('a mid-march checkpoint preserves ranks through a recall and slot reuse', (
   for (const army of [battle, resumed]) {
     army.advance()
     const { data } = army.snapshot()
-    assert.ok(army.erase({ x: data[0] + 30, y: data[1] }))
+    const position = { x: data[0], y: data[1] }
+    assert.ok(army.erase(position))
     assert.ok(army.count > 4 && army.count < 10)
     army.select(slot)
-    assert.ok(army.spawn({ x: data[0] - 33, y: data[1] }))
+    assert.ok(army.spawn(position))
     for (let t = 0; t < 40; t++) army.advance()
   }
   assert.deepEqual(resumed.save(), battle.save())

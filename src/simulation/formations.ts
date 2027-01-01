@@ -7,16 +7,18 @@ import type { BattleInput } from './battle-input.ts'
 import type { createGrid } from './grid.ts'
 import type { createDefenseRoutes } from './siege.ts'
 import { isClearing } from './worker-protocol.ts'
-import { createSquadSpacing, firingBearing, firingSectors } from './squad-spacing.ts'
+import { createSquadSpacing, firingBearing, firingSectors, looseSpacing, spreadSupport } from './squad-spacing.ts'
 
 type Pattern = { min: number, max: number, files: number, spacing: number, release: number }
 const formTicks = 24
 const syncRadius = 8, looseRadius = 24
+const lookAhead = 88
+const columnGap = 2.5
 const patterns: Partial<Record<number, Pattern>> = {
-  [role.peasant]: { min: 4, max: 6, files: 3, spacing: 8, release: 28 },
-  [role.shieldbearer]: { min: 4, max: 10, files: 5, spacing: 7, release: 10 },
-  [role.archer]: { min: 3, max: 8, files: 4, spacing: 7, release: 0 },
-  [role.knight]: { min: 2, max: 4, files: 4, spacing: 4, release: 72 },
+  [role.peasant]: { min: 4, max: 6, files: 3, spacing: 20, release: 28 },
+  [role.shieldbearer]: { min: 4, max: 10, files: 5, spacing: 32, release: 10 },
+  [role.archer]: { min: 3, max: 8, files: 4, spacing: 24, release: 0 },
+  [role.knight]: { min: 2, max: 4, files: 4, spacing: 40, release: 72 },
 }
 export type Squad = {
   members: number[], target: number, spec: BattleUnit, pattern: Pattern
@@ -25,14 +27,11 @@ export type Squad = {
 }
 type Routes = ReturnType<typeof createDefenseRoutes>
 
-function interval(spec: BattleUnit, pattern: Pattern, width: number) {
-  return 2 * spec.body.radius + (width === 2 && pattern.min > 2 ? 2.5 : pattern.spacing)
-}
-
 export function createFormations(level: BattleInput, grid: ReturnType<typeof createGrid>,
   point: (target: number) => Point | undefined, sizeOf: (target: number) => number) {
   let roster = level.unitSpecs.player
-  if (!level.playerRace || isClearing(level) || !Object.values(roster).some(spec => spec && patterns[combatRole(spec)])) return
+  if (!level.playerRace || isClearing(level) || !Object.values(roster).some(spec =>
+    spec && (patterns[combatRole(spec)] || looseSpacing[combatRole(spec)]))) return
 
   const squads = new Set<Squad>()
   const separate = createSquadSpacing()
@@ -133,7 +132,7 @@ export function createFormations(level: BattleInput, grid: ReturnType<typeof cre
   }
 
   function place({ members, width, spec, pattern }: Squad) {
-    const spacing = interval(spec, pattern, width)
+    const spacing = width === 2 && members.length > 2 ? 2 * spec.body.radius + columnGap : pattern.spacing
     const rows = Math.ceil(members.length / width)
     for (let first = 0; first < members.length; first += width) {
       const length = Math.min(width, members.length - first)
@@ -150,12 +149,15 @@ export function createFormations(level: BattleInput, grid: ReturnType<typeof cre
     const { members, target, spec, pattern } = group
     const attack = spec.powers[0]
     const bow = attack.shape === 'arrow'
+    const { spacing } = pattern
+    const halfSpan = spacing * (pattern.files - 1) / 2
+    const leash = Math.max(68, halfSpan + 20)
     let x = 0, y = 0, count = 0, blocked = 0
     for (const k of members) {
       const i = k * stride
       const swing = units[i + 4]
       if (targets[k] !== target || movement[k] < 0 || swing < -1 || (!bow && swing >= 0) || (units[i + 3] < 0 && tick + units[i + 3] >= 12)
-        || (units[i] - group.x) ** 2 + (units[i + 1] - group.y) ** 2 > 68 ** 2) {
+        || (units[i] - group.x) ** 2 + (units[i + 1] - group.y) ** 2 > leash ** 2) {
         owner[k] = undefined
         retry[k] = tick + 24
         group.width = 0
@@ -177,16 +179,17 @@ export function createFormations(level: BattleInput, grid: ReturnType<typeof cre
     const gap = distance - radius - sizeOf(target)
     if (gap <= (bow ? attack.resumeRange : attack.trigger + pattern.release + 12)) return disband(group, tick)
     let ux = dx / distance, uy = dy / distance
-    const spacing = interval(spec, pattern, pattern.files)
     // Keep the destination itself outside the swept footprint of the front rank.
-    const look = Math.max(0, Math.min(88, gap - spacing * (pattern.files - 1) / 2 - 1))
-    const ahead = { x: x + ux * look, y: y + uy * look }
     let width = Math.min(count, pattern.files)
-    if (tick < group.widenAt || !routes.clear(x, y, ahead, radius + spacing * (width - 1) / 2)) {
+    const clearance = Math.min(gap - 1, spacing * (width - 1) / 2)
+    const look = Math.min(lookAhead, gap - clearance - 1)
+    const ahead = { x: x + ux * look, y: y + uy * look }
+    const atGate = 'gate' in goal && goal.gate && gap <= lookAhead
+    if (atGate || tick < group.widenAt || !routes.clear(x, y, ahead, radius + clearance)) {
       // Several columns competing for one entrance move better as individuals.
-      if (grid.within(units, x, y, 42).length > 2 * pattern.max) return disband(group, tick)
+      if (count === 2 || grid.within(units, x, y, 42).length > 2 * pattern.max) return disband(group, tick)
       // Recenter a drifting column by up to one file before giving up the passage.
-      const narrow = radius + interval(spec, pattern, 2) / 2
+      const narrow = 2 * radius + columnGap / 2
       if (!routes.clear(x, y, ahead, narrow)) {
         let shift = 0
         for (const side of [-3, 3, -6, 6, -9, 9]) {
@@ -223,7 +226,8 @@ export function createFormations(level: BattleInput, grid: ReturnType<typeof cre
       // Leave room for the rear rank and its outer files inside the actual bow range.
       group.formUntil ??= tick + formTicks
       const depth = count > width ? spacing / 2 : 0
-      const reach = radius + sizeOf(target) + attack.trigger - depth - 5
+      const range = radius + sizeOf(target) + attack.trigger
+      const reach = Math.sqrt(range ** 2 - clearance ** 2) - depth - 2
       x = goal.x - ux * reach
       y = goal.y - uy * reach
     } else group.formUntil = undefined
@@ -260,7 +264,8 @@ export function createFormations(level: BattleInput, grid: ReturnType<typeof cre
     if (gap <= range + group.pattern.release && (group.formUntil === undefined || tick >= group.formUntil)) return
     const forward = offsets[k * 2] + (firing ? 0 : spec.body.speed * (tick - updated)), side = offsets[k * 2 + 1]
     const dx = group.x + ux * forward - uy * side - x, dy = group.y + uy * forward + ux * side - y
-    if (dx * dx + dy * dy > 55 ** 2) return
+    const reach = Math.max(55, group.pattern.spacing * (group.width - 1) / 2 + 14)
+    if (dx * dx + dy * dy > reach ** 2) return
     if (firing) {
       if (gap <= range && (dx * dx + dy * dy <= 2 ** 2 || dx * ux + dy * uy < -2)) return
       return { x: x + dx, y: y + dy, speed: 1 }
@@ -341,5 +346,5 @@ export function createFormations(level: BattleInput, grid: ReturnType<typeof cre
     }
   }
 
-  return { advance, compact, steer, march, save, restore, equip }
+  return { advance, compact, steer, march, save, restore, equip, spread: spreadSupport(grid) }
 }

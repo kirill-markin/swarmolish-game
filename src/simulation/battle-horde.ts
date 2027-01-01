@@ -1993,6 +1993,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
           aim = (routes ?? nav).approach(x, y, goal, radius, legacyMelee ? undefined : band)
           if (aim === goal) aim = undefined
         }
+        if (!backing && (!aim || wall)) aim = formations?.spread(spec, units, i, aim ?? goal, routes!) ?? aim
       }
       if (aim && aim !== goal) {
         tx = aim.x - x

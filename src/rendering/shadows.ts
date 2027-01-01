@@ -21,15 +21,15 @@ export const shade = {
   arrows: Array.from({ length: directions }, (_, i) => tile((directions + i) * arrowSize, arrowY, arrowSize, arrowSize, 8, 8)),
 }
 
-// Damage preserves the same footing. Slots follow the wall sheet through the straight gate.
+// Damage preserves the same footing.
 export const defenseShadows = Object.fromEntries(materialRecipes.map((material, tier) => {
-  const tiles = Array.from({ length: 31 }, (_, slot) => {
-    const i = tier * 31 + slot
+  const tiles = Array.from({ length: 29 }, (_, slot) => {
+    const i = tier * 29 + slot
     return tile(i % 11 * 78, arrowY + arrowSize + Math.floor(i / 11) * 44, 78, 44, 32, 18)
   })
   return [material, {
-    fort: tiles.slice(0, 11), city: tiles.slice(11, 23), straight: tiles.slice(23, 25),
-    gate: tiles[25], reverse: tiles.slice(26, 28), doors: tiles.slice(28, 31),
+    fort: tiles.slice(0, 11), city: tiles.slice(11, 21), straight: tiles.slice(21, 23),
+    gate: tiles[23], reverse: tiles.slice(24, 26), doors: tiles.slice(26, 29),
   }]
 }))
 

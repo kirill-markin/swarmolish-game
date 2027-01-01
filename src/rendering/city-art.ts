@@ -4,11 +4,13 @@ import { atlasWidth, siteHeight } from './sheet.ts'
 import { vanishTop } from './vanish.ts'
 
 // Twelve columns below the third outpost strip, clear of the vanish frames on its right.
-// Each material has four faces, four manned faces and two pairs of gate poses.
+// Four faces, two freestanding towers and two pairs of gate poses, each with three damage stages.
+export const cityGate = 6
+const stride = (cityGate + 4) * 3
 const origin = 2 * atlasWidth / 3
 const top = Math.floor(vanishTop / siteHeight) * siteHeight
 const tile = (i: number) => ({ u: origin + i % 12 * fortTile, v: top + Math.floor(i / 12) * fortTile })
 export const cityTile = (material: MaterialRecipe, kind: number, damage: number) =>
-  tile(materialRecipes.indexOf(material) * 36 + kind * 3 + damage)
-const doors = materialRecipes.length * 36
+  tile(materialRecipes.indexOf(material) * stride + kind * 3 + damage)
+const doors = materialRecipes.length * stride
 export const gatePanel = (slope: number, damage: number) => tile(doors + (slope + 1) * 3 + damage)

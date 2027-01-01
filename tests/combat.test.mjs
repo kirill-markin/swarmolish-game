@@ -26,6 +26,7 @@ import { ground } from '../src/content/ground.ts'
 import { buildingCatalogs } from '../src/content/buildings.ts'
 import { materialId } from '../src/content/materials.ts'
 import { settlementUnit } from '../src/content/creatures.ts'
+import { drawMapMagic } from '../src/rendering/magic.ts'
 import { drawHealth, drawLabels, drawMagic, hoverChanged, previewDefenses, projectSites, spellStatus } from '../src/later-battle-ui.ts'
 import { armySlot, unit, unitCatalogs } from '../src/content/units.ts'
 import { generateLevel } from '../src/generation/level.ts'
@@ -2845,6 +2846,10 @@ test('spells use world coordinates and one clock across empty land, captured dis
   assert.ok(labels.length > 8)
   assert.equal(Math.round(labels[0] + labels[4] / 2), 300)
   assert.equal(Math.round(labels[1] + labels[5] / 2), 200)
+  const overview = []
+  drawMapMagic({ ...view, cx: view.cx - origin.x, cy: view.cy - origin.y * projection },
+    rain.worldMagic, rain.summonTick + .5, false, true, overview, { x: view.w, y: 0 })
+  assert.deepEqual(overview, labels)
 
   first.send({ type: 'wizard', point: origin })
   first.visit([origin.id])

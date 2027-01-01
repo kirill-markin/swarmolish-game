@@ -4,7 +4,7 @@ import { faction } from '../content/battle-rules.ts'
 import { bodyClass, resolveDamage } from '../content/matchups.ts'
 import type { Attack, Body, Power } from '../content/units.ts'
 import { guardStrike } from '../world-core.ts'
-import type { GameSnapshot, Point } from '../world.ts'
+import type { CombatCue, GameSnapshot, Point } from '../world.ts'
 import type { createConditions } from './tactics.ts'
 
 type Bow = Extract<Power, { shape: 'arrow' }>
@@ -29,7 +29,7 @@ type Field = {
   heal: (target: number, amount: number) => void
   knockBack: (target: number, from: Point, distance: number) => void
   index: (target: number) => number
-  cue: (kind: 'rush' | 'cover' | 'disrupt' | 'expose', x: number, y: number) => void
+  cue: (kind: CombatCue, x: number, y: number) => void
   blast: (point: Point, radius: number) => void
   timers: ReturnType<typeof createConditions>['timers']
 }
@@ -292,7 +292,11 @@ export function createSpecialists(field: Field) {
     const tick = field.tick
     for (const [target, until] of timers.poisoned) {
       if (tick >= until) timers.poisoned.delete(target)
-      if (tick % 12 === 0 && point(target)) field.hit(target, 2, point(target)!, 'arrow', role.spinecaster)
+      if (tick % 12 !== 0) continue
+      const victim = point(target)
+      if (!victim) continue
+      cue('poison', victim.x, victim.y)
+      field.hit(target, 2, victim, 'arrow', role.spinecaster)
     }
     for (const [target, lift] of timers.lifted) {
       const goal = point(target)

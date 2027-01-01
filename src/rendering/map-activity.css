@@ -38,3 +38,12 @@
   .map-paused :is(.map-battle, .map-spell svg) { animation-play-state: paused; }
 }
 @keyframes clash { to { transform: translateY(-2px); filter: drop-shadow(0 0 3px #ffd17a); } }
+.map-magic {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 8;
+  pointer-events: none;
+  transform-origin: 0 0;
+  image-rendering: pixelated;
+}

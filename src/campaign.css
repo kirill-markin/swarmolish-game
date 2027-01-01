@@ -365,13 +365,14 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
   width: var(--icon-size);
   aspect-ratio: 14 / 13;
   background: var(--settlement-sheet) no-repeat;
-  background-size: 1000% 200%;
+  background-size: 1100% 200%;
   image-rendering: pixelated;
   filter: var(--marker-shadow, drop-shadow(0 1px #22172d));
 }
 .settlement-icon.clearing {
-  background: radial-gradient(ellipse 32% 9% at 50% 84%, #93ad53 75%, #466037 80% 95%, transparent);
+  background-position: 100% 0;
   --pole: 41%;
+  --pole-base: 28%;
   --pennant: #ffcb44;
 }
 .captured .settlement-icon { --pennant: var(--player-color); }
@@ -379,7 +380,7 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
   content: '';
   position: absolute;
   left: var(--pole, 71%);
-  bottom: 10%;
+  bottom: var(--pole-base, 10%);
   width: 5%;
   height: 54%;
   background: linear-gradient(to right, #292237 30%, #eacc9c 30% 70%, #292237 70%);
@@ -388,7 +389,7 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
   content: '';
   position: absolute;
   left: calc(var(--pole, 71%) + 4%);
-  bottom: 43%;
+  bottom: calc(var(--pole-base, 10%) + 33%);
   width: 24%;
   height: 19%;
   background: var(--pennant);

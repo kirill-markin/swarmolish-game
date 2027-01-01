@@ -183,7 +183,8 @@ export type Damage = Readonly<Point & {
 }>
 export type Erasure = Readonly<Point & { facing: number, kind: UnitSlot, tick: number, elevation?: number }>
 
-export type CombatEffect = Readonly<Point & { kind: 'shieldWall' | 'shields' | 'wideBrush' | 'sappers' | 'rush' | 'cover' | 'disrupt' | 'expose' | 'phoenix' | 'bloodSacrifice' | 'soulHarvest', tick: number }>
+export type CombatCue = 'rush' | 'cover' | 'disrupt' | 'expose' | 'poison'
+export type CombatEffect = Readonly<Point & { kind: 'shieldWall' | 'shields' | 'wideBrush' | 'sappers' | CombatCue | 'phoenix' | 'bloodSacrifice' | 'soulHarvest', tick: number }>
 
 export type Deflection = Readonly<Point & { tick: number, ricochet?: number, elevation?: number }>
 export type SiteEffect = Readonly<{

@@ -5,7 +5,7 @@ import { deflectionTicks, effectTicks, projection, type GameSnapshot, type View 
 import { fireArrow, fireTile, pulse, pulseTile } from './abilities.ts'
 import { arrowSize, arrowY, shotDirection } from './archer.ts'
 import { shellX, towerY } from './bombard.ts'
-import { depthMargin, exposed, neutral, untinted } from './frame.ts'
+import { depthMargin, neutral, untinted } from './frame.ts'
 import { castX, castY } from './lighting.ts'
 import { boulderX, spineX, spineSize } from './magic-tiles.ts'
 import { shade, type Shadow } from './shadows.ts'
@@ -84,11 +84,11 @@ export function drawPulses(view: View, now: GameSnapshot, alpha: number, extraTi
     const age = now.tick - effect.tick + extraTicks
     if (age >= effectTicks) continue
     const frame = reduced ? 1 : Math.floor(age * pulse.frames / effectTicks)
-    const { u, v } = pulseTile(effect.kind, frame)
+    const { u, v, offset } = pulseTile(effect.kind, frame)
     const x = snap(view.cx + effect.x), y = view.cy + effect.y * projection
-    const mark = effect.kind === 'expose'
-    actor(x - pulse.size / 2, snap(y) - pulse.feet - (mark ? 12 : 0), u, abilityY + v, pulse.size, pulse.size, y, mark ? exposed : untinted,
-      mark || effect.kind === 'rush' || effect.kind === 'cover' || effect.kind === 'disrupt' ? view.h + depthMargin : undefined)
+    const lift = effect.kind === 'expose' || effect.kind === 'poison' ? 11 : offset ? 5 : 0
+    actor(x - pulse.size / 2 + offset, snap(y) - pulse.feet - lift, u, abilityY + v, pulse.size, pulse.size, y, untinted,
+      offset ? view.h + depthMargin : undefined)
   }
   const blocked = pulseTile('shields', 1)
   for (const hit of now.deflections ?? []) {

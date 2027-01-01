@@ -4,7 +4,7 @@ import { registerHooks } from 'node:module'
 import { setImmediate } from 'node:timers/promises'
 import { armyFor, impReward } from '../src/progression.ts'
 import { basaltRow, canopyWidth, landscapeHeight, paintLandmarks, pineRow, treeFrame } from '../src/rendering/landscape.ts'
-import { paintedProps } from '../src/rendering/prop-layout.ts'
+import { streetProps } from '../src/rendering/prop-layout.ts'
 import { propRadius } from '../src/generation/neighborhood.ts'
 import { districtRoads, roadColor } from '../src/rendering/road-surface.ts'
 import { paintWorldBridges } from '../src/rendering/world-bridges.ts'
@@ -1324,7 +1324,7 @@ test('street furniture leaves gates, plots, frontages, crossing lanes and recrui
     const props = terrain.world.props.flatMap(b => b.props)
     assert.ok(terrain.plots.length && props.some(p => p.kind === 'fence'))
     if (cityWall) {
-      for (const kind of paintedProps) assert.ok(props.some(p => p.kind === kind), kind)
+      for (const kind of streetProps) assert.ok(props.some(p => p.kind === kind), kind)
       for (const gate of citySections(cityWall).filter(w => w.gate)) {
         assert.ok(props.some(p => p.kind === 'lamp' && Math.hypot(p.x - gate.x, p.y - gate.y) <= 65))
       }

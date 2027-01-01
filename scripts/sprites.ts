@@ -1,5 +1,7 @@
-import { emblemAtlas, recallAtlas } from './emblem-atlas.ts'
+import { emblemAtlas, kingdomAtlas, recallAtlas } from './emblem-atlas.ts'
 import { settlementAtlas } from './settlement-atlas.ts'
+import { portraitAtlas } from './portrait-atlas.ts'
+import { disasterDetail } from './disaster-detail.ts'
 import { disasterAtlas } from './disaster-atlas.ts'
 import { magicStrip } from './magic-strip.ts'
 import { writeFile } from 'node:fs/promises'
@@ -19,10 +21,12 @@ import { battleArt } from './battle-art.ts'
 import { brushes, pixels } from '../src/rendering/pixels.ts'
 import { buildEffects } from './effect-atlas.ts'
 import { artwork } from './art.ts'
-import { openingBark, openingScenery } from './opening-scenery.ts'
-import { sculptureCount, sculptureTile } from '../src/rendering/landscape-layout.ts'
-import { canopyWidth, landscapeHeight, paintSculptures } from '../src/rendering/landscape.ts'
-import { landscapeY } from '../src/rendering/sheet.ts'
+import { openingBark, openingScenery, packOpening } from './opening-scenery.ts'
+import { sculptureSheets } from './sculptures.ts'
+import { treeWidth } from '../src/rendering/landscape-layout.ts'
+import { basaltRow, canopyWidth, landscapeHeight } from '../src/rendering/landscape.ts'
+import { sigils, sigilSize, sigilX } from '../src/rendering/magic-tiles.ts'
+import { abilityY, landscapeY } from '../src/rendering/sheet.ts'
 import { unitBar } from '../src/rendering/numbers.ts'
 import { atlas } from '../src/rendering/soldier.ts'
 import { closeScale, portraitOffset, starterFrames, unitViews } from '../src/rendering/unit-sheet.ts'
@@ -49,7 +53,8 @@ async function writeSheet(output: URL, name: string, canvas: OffscreenCanvas,
   let sheet = sharp(data, { raw })
   const opening = name === 'first' || name.endsWith('-start')
   const destruction = shadow || name.endsWith('-damage-effects-architecture')
-  if (opening || destruction || name === 'shared-combat-architecture') {
+  const combat = name === 'shared-combat-architecture' || name === 'shared-magic-architecture' || name === 'shared-great-spells-architecture'
+  if (opening || destruction || combat || name.endsWith('-site-motion-architecture')) {
     // Leave room for exact shadow and edge alpha values in the larger keep palettes.
     const quality = name.includes('-keep-') ? 53 : destruction ? 56 : 78
     sheet = sharp(await sheet.png({ palette: true, quality, dither: 0 }).toBuffer())
@@ -75,6 +80,8 @@ async function writeSheet(output: URL, name: string, canvas: OffscreenCanvas,
       { input: Buffer.from(data), raw: { width, height, channels: 4 }, left: u, top: v },
       openingBark(canvas, capital.biome),
     ])
+    const packed = packOpening(await sheet.ensureAlpha().raw().toBuffer(), capital.biome)
+    sheet = sharp(packed.pixels, { raw: packed.raw })
   }
   // In lossless mode quality controls compression time. Search harder on
   // the startup path and on large sheets with many character palettes.
@@ -97,15 +104,15 @@ for (const { race } of Object.values(unitCatalogs)) validateOpening(race)
 export async function renderSprites(output: URL) {
   Object.assign(globalThis, { OffscreenCanvas: Canvas })
   const save = writeSheet.bind(null, output)
-  for (const scale of [2, 4]) {
-    const sheet = pixels(sculptureCount * sculptureTile.width * scale, sculptureTile.height * scale)
-    paintSculptures(sheet, 0, 0, scale)
-    await save('terrain-sculpture-0-' + scale, sheet.canvas)
-  }
+  const sculptures = await sculptureSheets()
+  await save('terrain-sculpture-0-2', sculptures.medium)
+  await save('terrain-sculpture-0-' + closeScale, sculptures.close)
   await save('emblems', await emblemAtlas())
+  await save('kingdom-emblems', await kingdomAtlas())
   await save('recall', await recallAtlas())
   await save('settlements', await settlementAtlas())
   await save('disasters', await disasterAtlas())
+  await save('disaster-detail', await disasterDetail())
   await save('wizard-fall', await wizardFallAtlas())
   const poses = await wizardAtlas(1)
   await save('wizard', poses)
@@ -119,10 +126,14 @@ export async function renderSprites(output: URL) {
     const art = await artwork(catalog)
     const scenery = atlas()
     const ctx = scenery.getContext('2d')!
+    ctx.drawImage(sculptures.base, treeWidth, landscapeY + basaltRow)
     const brush = { ctx, canvas: scenery, ...brushes(ctx) }
     for (const strip of battle) strip.paint(brush)
     await buildArchitecture(race, art, scenery, output, save)
     if (race === capital.race) {
+      const spells = pixels(sigils.length * sigilSize, sigilSize)
+      spells.ctx.drawImage(scenery, -sigilX.fire, -abilityY)
+      await save('overview-spells', spells.canvas)
       const groves = new OffscreenCanvas(canopyWidth, landscapeHeight)
       groves.getContext('2d')!.drawImage(scenery, 0, -landscapeY)
       await save('groves', groves)
@@ -135,6 +146,7 @@ export async function renderSprites(output: URL) {
       save(`${race}-start`, openingUnits(catalog, units, art.portraits, poses)),
       save(`${race}-units`, units),
       save(`${race}-portraits`, art.portraits),
+      save(`${race}-portraits-detail`, await portraitAtlas(race)),
     ])
   }
 }

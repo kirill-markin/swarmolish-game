@@ -47,6 +47,7 @@ Keep transparent 4× originals for each faction in `art/architecture/`. Measure 
 | Ruins | 512 × 256 | Four columns per faction sheet. Keep a recognizable part of the original building in each [rubble pile](../scripts/ruins.ts). |
 | Destruction | 384 × 288 | Three phases per row in the [shared sheet](../scripts/damage-effects.ts). Rows show collapse dust, impacts and chimney smoke. |
 | Props | 128 × 144 | One row in [street prop order](../src/rendering/prop-layout.ts). Ground point (16, 28). |
+| Sculptures | 128 × 152 | Twelve [stone figures](../scripts/sculptures.ts) anchored at (16, 32). |
 | Walls | 256 × 256 | Four rows of eight per material in [defense frame order](../scripts/defense-art.ts). The three door panels occupy columns 5–7 in row 5. |
 
 Keep the Human mill hub at the [rotating sail anchor](../src/rendering/sheet.ts). Align [smoke offsets](../src/rendering/outposts.ts) with the chimney tops across materials. Mark explosive sites with red powder kegs bearing gold stars. Check each opening with its gate shut, open and breached. Inspect damage, debris and shadows on grass and ash.

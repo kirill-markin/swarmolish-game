@@ -422,13 +422,22 @@ const alarm = { ...empty, district: 17, cityWall: closed }
 function withoutSpan(index: number) {
   return { ...alarm, cityWall: { ...closed, breached: true, hp: closed.hp.map((n, i) => i === index ? 0 : n) } }
 }
+// Sample the rendered gate and picking after the leaves reach each endpoint.
+let gateTick = 0
+function settleGate(frame: GameSnapshot) {
+  const previous = { ...frame, tick: gateTick }
+  scene.draw(view, previous, previous, 1, 0)
+  gateTick += Math.ceil(300 / stepMs)
+  return { ...frame, tick: gateTick }
+}
 for (const index of cityWall.gates) {
   const { x, y } = slots[index]
   const pick = () => inspectLayers(view.cx + x, view.cy + Math.round(y * projection) - 9, scene)
   const occupied = { ...empty, cityWall: { ...closed, open: slots.map(w => w.index === index) } }
-  pixel(occupied, x, y, 9)
+  pixel(settleGate(occupied), x, y, 9)
   if (pick()) failures.push('Open passage picked at ' + index)
-  pixel(alarm, x, y, 9)
+  const shut = settleGate(alarm)
+  pixel(shut, x, y, 9)
   const door = pick()
   if (door?.id !== alarm.district || door.subject.kind !== 'defense' || door.subject.index !== index) {
     failures.push('Wrong district or closed gate at ' + index)
@@ -437,14 +446,14 @@ for (const index of cityWall.gates) {
   const cover = new Float32Array([view.cx + x, row - 10, 0, 0, 1, 2, row + 50, 0])
   const gap = new Float32Array(0)
   for (const outer of [cover, cover, gap, cover]) {
-    scene.draw(view, alarm, alarm, 1, 0, { outer })
+    scene.draw(view, shut, shut, 1, 0, { outer })
     if (!!readPixel(x, y, 9)[3] !== (outer === gap) || !!pick() !== (outer === gap)) {
       failures.push('Atlas depth disagrees with visible gate or picking at ' + index)
     }
   }
-  check('closed gate ' + index, x, y - 8, friendly, 'infantry', 6, alarm)
-  check('gate front ' + index, x, y + 12, null, 'infantry', 6, alarm)
-  check('occupied gate ' + index, x, y - 8, null, 'infantry', 6, occupied)
+  check('closed gate ' + index, x, y - 8, friendly, 'infantry', 6, shut)
+  check('gate front ' + index, x, y + 12, null, 'infantry', 6, shut)
+  check('occupied gate ' + index, x, y - 8, null, 'infantry', 6, settleGate(occupied))
   const breach = withoutSpan(index)
   check('arrow through breach ' + index, x, y - 8, null, 'arrow', 13, breach)
   pixel(breach, x, y, 9)

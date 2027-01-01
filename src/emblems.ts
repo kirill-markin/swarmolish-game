@@ -1,6 +1,8 @@
 import type { unitTracks, spellTracks } from './content/training-ids.ts'
-import type { Ability, Spell, Upgrade } from './progression.ts'
+import type { Ability, Passive, Spell, Upgrade } from './progression.ts'
+import { kingdom, upgrades } from './emblem-layout.ts'
 import atlas from './generated/emblems.webp.ts'
+import kingdomAtlas from './generated/kingdom-emblems.webp.ts'
 import { wizardActions, type WizardAction } from './wizard-actions.ts'
 
 // Cell indices in the 8 × 6 upgrade sheet. Recall has its own small hotbar sheet.
@@ -15,12 +17,13 @@ const wings = 36, hourglass = 37, dazzle = 38, fangs = 39, pairedCare = 40, swar
 const passives = {
   wideBrush: 16, wideBrushII: 16, wideBrushIII: 16, magicalPresence: 17, magicalPresenceII: 17, vitality: 18, regeneration: 19, sappers: 20,
   magicReserve: 21, soulHarvest: 22, bloodSacrifice: 23, spellEcho: 24, phoenix: 25,
-  raiseSettlement: spells.protectiveDome, transfiguration: spells.resurrection, teleport: spells.portal,
-  returnHome: wings, greaterInfluence: area, arcaneTowers: spells.fireball, royalRoads: boot,
-  borderlands: target, omnipresence: 17, empireOfMagic: 21, greatArchitect: 20, capital: dazzle,
-  metropolis: swarm, prosperity: 19, reconstruction: 24, divineConquest: spells.armageddon,
-  secondLife: 25, instantTransfiguration: hourglass, alliance: pairedCare, militaryEmpire: ranks, blessedLands: 18,
-} satisfies Record<Ability, number>
+} satisfies Record<Passive, number>
+
+const kingdomSkills = {
+  raiseSettlement: 0, teleport: 1, returnHome: 2, royalRoads: 3, greaterInfluence: 4, arcaneTowers: 5, borderlands: 6,
+  omnipresence: 7, empireOfMagic: 8, greatArchitect: 9, capital: 10, metropolis: 11, secondLife: 12, prosperity: 13,
+  reconstruction: 14, divineConquest: 15, transfiguration: 16, instantTransfiguration: 17, alliance: 18, militaryEmpire: 19, blessedLands: 20,
+} satisfies Record<Exclude<Ability, Passive>, number>
 
 const recalls = { eraser: 26, recallAll: 27 } satisfies Record<Exclude<WizardAction, 'moveWizard'>, number>
 type StatKeys<T> = T extends object ? keyof T : never
@@ -45,17 +48,20 @@ const training = {
 const emblems = { ...spells, ...passives, ...recalls }
 const future = { mark: 43, technocrats: 44, insects: 45, undead: 46, magic: 47 }
 
-function cell(index: number, symbol?: string) {
+const standard = { ...upgrades, url: atlas }
+const heraldry = { ...kingdom, url: kingdomAtlas }
+
+function cell(index: number, { url, columns, rows } = standard, symbol?: string) {
   const tag = symbol ? 'symbol' : 'svg'
   const attributes = symbol ? `id="future-${symbol}"` : 'aria-hidden="true"'
-  return `<${tag} ${attributes} viewBox="${index % 8} ${Math.floor(index / 8)} 1 1"
+  return `<${tag} ${attributes} viewBox="${index % columns} ${Math.floor(index / columns)} 1 1"
     overflow="hidden" preserveAspectRatio="xMidYMid slice">
-    <image href="${atlas}" width="8" height="6"/>
+    <image href="${url}" width="${columns}" height="${rows}"/>
   </${tag}>`
 }
 
 export function futureSymbols() {
-  return Object.entries(future).map(([id, index]) => cell(index, id)).join('')
+  return Object.entries(future).map(([id, index]) => cell(index, standard, id)).join('')
 }
 
 export function futureEmblem(id: Exclude<keyof typeof future, 'mark'>) {
@@ -67,6 +73,7 @@ export function emblem(id: Ability | Spell | Upgrade | WizardAction | 'owned' | 
   if (id === 'future') return cell(future.mark)
   if (id === 'owned') return `<svg viewBox="0 0 20 20" aria-hidden="true">
     <path d="M1 9h4v3h3V9h3V6h3V3h5v5h-3v3h-3v3h-3v3H6v-2H4v-2H1z"/></svg>`
+  if (Object.hasOwn(kingdomSkills, id)) return cell(kingdomSkills[id as keyof typeof kingdomSkills], heraldry)
   const index = Object.hasOwn(emblems, id)
     ? emblems[id as keyof typeof emblems]
     : training[id.split('.').at(-2) as Stat]

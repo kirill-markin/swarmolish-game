@@ -9,11 +9,18 @@
   line-height: 1;
 }
 .handbook-card svg { width: 1em; flex: none; }
-.handbook-card .unit-figure {
+.handbook-card .unit-figure, .handbook-illustration {
   flex: 0 0 112px;
   height: 112px;
   image-rendering: pixelated;
   background-repeat: no-repeat;
+}
+.handbook-illustration { position: relative; overflow: hidden; }
+.handbook-illustration > span {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform-origin: 0 0;
 }
 .handbook-card p { margin: 10px 0 14px; }
 .handbook-card dl { margin: 0; }

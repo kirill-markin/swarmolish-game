@@ -3,9 +3,10 @@ import { defenseShadows } from '../src/rendering/shadows.ts'
 import { defenseShadow } from './structure-shadows.ts'
 import type { artwork } from './art.ts'
 import { materialRecipes } from '../src/content/materials.ts'
-import { cityGate, cityTile, gatePanel } from '../src/rendering/city-art.ts'
+import { cityGate, cityTile, firingPost, gatePanel } from '../src/rendering/city-art.ts'
 import { crack, fragment, rubbleContact } from '../src/rendering/damage.ts'
 import { fortPoses } from '../src/rendering/fort-art.ts'
+import { gateSize, gateTop, openGate, slidingPanel, slidingShadow } from '../src/rendering/gate-motion.ts'
 import type { Brush } from '../src/rendering/masonry.ts'
 import { pixels, random } from '../src/rendering/pixels.ts'
 import { gateHeight, rampartFrames, rubble, straightTile, wallSlope, wallTile } from '../src/rendering/rampart.ts'
@@ -15,6 +16,32 @@ import type { ArchitectureFrame } from './architecture.ts'
 import { registerSpan } from './architecture-offsets.ts'
 
 const cell = wallTile * scale
+
+// Each half retracts behind its own post along the ground axis. Unlatch the
+// central padlock before sliding, so it never separates into two half-locks.
+function slide(source: OffscreenCanvas, slope: number, bastion: boolean, frame: number) {
+  const size = gateSize * scale
+  const { ctx, canvas } = pixels(size, size)
+  // The deep rampart footing must stop inside the jamb, before it can
+  // stick out below a raised round tower as the wall withdraws.
+  const half = bastion ? 40 : slope ? 54 : 76
+  const gap = Math.round(half * frame / openGate / 2) * 2
+  const travel = gap - (bastion ? 0 : 10)
+  const width = half - gap
+  for (const sign of [-1, 1]) {
+    const x = sign === -1 ? -half : gap
+    const y = (gateTop - 48) * scale + sign * travel * slope * wallSlope
+    ctx.drawImage(source, cell / 2 + x - sign * travel, 0, width, cell, size / 2 + x, y, width, cell)
+  }
+  // Rim the newly exposed inner edges, catching light on the right leaf.
+  ctx.globalCompositeOperation = 'source-atop'
+  ctx.fillStyle = '#301929'
+  ctx.fillRect(size / 2 - gap - 2, 0, 2, size)
+  ctx.fillRect(size / 2 + gap, 0, 2, size)
+  ctx.fillStyle = '#ffd49891'
+  ctx.fillRect(size / 2 + gap + 2, 0, 2, size)
+  return canvas
+}
 
 function breakApart(tile: Brush, tier: number, phase: number) {
   const rand = random(83)
@@ -30,6 +57,8 @@ function breakApart(tile: Brush, tier: number, phase: number) {
 export function* defenseArt({ race, walls, guards }: Awaited<ReturnType<typeof artwork>>) {
   const panels: ArchitectureFrame[] = []
   const shadows: ArchitectureFrame[] = []
+  const leaves: ArchitectureFrame[] = []
+  const firing: ArchitectureFrame[] = []
   for (const [tier, material] of materialRecipes.entries()) {
     const layout = defenseShadows[material]
     // Each material occupies four rows of eight cells. Columns wrap within the block.
@@ -73,7 +102,7 @@ export function* defenseArt({ race, walls, guards }: Awaited<ReturnType<typeof a
       door.ctx.drawImage(sourceTile(30, slope + 1).canvas, 0, slope ? 0 : -8 * scale)
       return door.canvas
     }
-    function standing(slot: number, stage: number, slope: number) {
+    function standing(slot: number, stage: number, slope: number, shot?: number) {
       const guard = guards[slot - 4]
       const brush = slot === 30 ? sourceTile(slot, slope + 1) : tile(guard ? slot - 4 : slot)
       const gate = slot >= 19 && slot <= 22
@@ -85,7 +114,7 @@ export function* defenseArt({ race, walls, guards }: Awaited<ReturnType<typeof a
           brush.ctx.clearRect((30 + x) * scale, 0, 4 * scale, (y - 16) * scale)
         }
       }
-      if (guard) placeGuard(brush.ctx, slot - 4, guard)
+      if (guard) placeGuard(brush.ctx, slot - 4, shot === undefined ? guard : { canvas: guard.firing[shot], feet: guard.feet })
       return brush.canvas
     }
     // The upper post in either keep gate is the full, unobscured round tower.
@@ -118,6 +147,9 @@ export function* defenseArt({ race, walls, guards }: Awaited<ReturnType<typeof a
         const face = kind === 8 ? 0 : kind >= 9 ? -slope : slope
         const canvas = standing(kind, stage, kind === 8 ? 0 : slope)
         fort.push({ ...poses[stage], canvas })
+        if (kind >= 4 && kind < 8) for (const shot of [0, 1]) {
+          firing.push({ ...firingPost(material, kind - 4, stage, shot), canvas: standing(kind, stage, slope, shot) })
+        }
         if (!stage) {
           shadows.push(defenseShadow(layout.fort[kind], canvas, kind === 8 ? 'corner' : kind >= 9 ? 'posts' : 'span', face))
           if (kind >= 9) shadows.push(defenseShadow(layout.doors[kind - 9], closed(canvas, face), 'span', face))
@@ -164,6 +196,24 @@ export function* defenseArt({ race, walls, guards }: Awaited<ReturnType<typeof a
     // The bottom of this cell holds the path arrows, which cast no shadow.
     const posts = pixels(cell, gateHeight * scale)
     posts.ctx.drawImage(gateTile.canvas, 0, 0)
+    for (const slope of [-1, 0, 1]) {
+      const towers = slope ? tile(slope > 0 ? 9 : 10).canvas : posts.canvas
+      for (const bastion of slope ? [false, true] : [false]) {
+        for (let stage = 0; stage < 3; stage++) {
+          if (!bastion && tier && stage) continue
+          const panel = standing(bastion ? Number(slope < 0) : 30, stage, slope)
+          for (let frame = 1; frame < openGate; frame++) {
+            const canvas = slide(panel, slope, bastion, frame)
+            if (bastion || !tier) leaves.push({ ...slidingPanel(slope, bastion ? material : undefined, stage, frame), canvas })
+            if (stage) continue
+            const joined = pixels(cell, cell)
+            joined.ctx.drawImage(canvas, (cell - canvas.width) / 2, ((slope ? 48 : 40) - gateTop) * scale)
+            joined.ctx.drawImage(towers, 0, 0)
+            shadows.push(defenseShadow(slidingShadow(slope, material, bastion, frame), joined.canvas, slope ? 'span' : 'closed', slope))
+          }
+        }
+      }
+    }
     shadows.push(defenseShadow(layout.gate, posts.canvas, 'gate', 0))
     shadows.push(defenseShadow(layout.doors[2], closed(posts.canvas, 0), 'closed', 0))
     for (const [y, h] of [[0, gateHeight], [gateHeight, wallTile - gateHeight]]) {
@@ -176,5 +226,7 @@ export function* defenseArt({ race, walls, guards }: Awaited<ReturnType<typeof a
     yield { name: 'straight-' + material, frames: straight }
   }
   yield { name: 'panels', frames: panels }
+  yield { name: 'sliding-gates', frames: leaves }
+  yield { name: 'firing-posts', frames: firing }
   yield { name: 'defense-shadows', frames: shadows }
 }

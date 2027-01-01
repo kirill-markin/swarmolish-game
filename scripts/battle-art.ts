@@ -5,7 +5,7 @@ import { pixels } from '../src/rendering/pixels.ts'
 import { shadowInk } from '../src/rendering/lighting.ts'
 import { shade, type Shadow } from '../src/rendering/shadows.ts'
 import { projection } from '../src/world-core.ts'
-import { blast, fireArrow, fireTile, pulse, pulseTile } from '../src/rendering/abilities.ts'
+import { blast, cueKinds, fireArrow, fireTile, pulse, pulseTile } from '../src/rendering/abilities.ts'
 import { boulderX, spineX, spineSize } from '../src/rendering/magic-tiles.ts'
 import { arrowSize, arrowY, shotAngle } from '../src/rendering/archer.ts'
 import { shellX, towerY } from '../src/rendering/bombard.ts'
@@ -67,8 +67,18 @@ function projectileShadow(tile: Shadow, image: Picture, scale: number) {
 export async function battleArt(scale: number) {
   const shots = await source('projectiles', scale, 3, 3)
   const effects = await source('battle-effects', scale, 5, 3)
+  const cues = await source('battle-cues', scale, cueKinds.length, 2)
   const symbols = await source('support', scale, 3, 1)
   const icons = await Promise.all([symbols(0, 17), symbols(1, 16), symbols(2, 17)])
+
+  // The accent pose opens on impact, then floats up and fades.
+  const sizes = [14, 18, 23, 22, 20, 18]
+  if (sizes.length !== pulse.frames) throw new RangeError('Cue timing must cover every pulse frame')
+  const signals = await Promise.all(cueKinds.flatMap((kind, column) => sizes.map(async (size, frame) => {
+    const { u, v } = pulseTile(kind, frame)
+    const image = await cues(column + (frame < 2 ? 0 : cueKinds.length), size)
+    return { u, v: abilityY + v, image, angle: 0, dy: 1 - frame, opacity: Math.min(1, (pulse.frames - frame) / 3) }
+  })))
 
   const [arrow, bolt, spine, rock, shell] = await Promise.all([
     shots(0, 15), shots(1, 14), shots(2, 14), shots(3, 16), shots(4, 16),
@@ -98,6 +108,7 @@ export async function battleArt(scale: number) {
   }
   const bearings = Array.from({ length: directions }, (_, i) => i)
   return [
+    strip(pulse.size, signals),
     strip(badgeSize, badges.map((kind, i) => {
       const { u, v } = badgeTile(kind)
       return flight(icons[i], 0, u, v)

@@ -1,16 +1,17 @@
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
+import { kingdom, upgrades } from '../src/emblem-layout.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 
-const cell = 384
-const columns = 8
-const rows = 6
+const standard = { ...upgrades, name: 'emblems', cell: 384 }
+const heraldry = { ...kingdom, name: 'kingdom-emblems', cell: 256 }
 
-async function sheet(first: number, width: number, height: number, size: number) {
-  const source = sharp(fileURLToPath(new URL('../art/emblems.png', import.meta.url)))
+async function sheet(layout: typeof standard, size: number, first = 0, width = layout.columns, height = layout.rows) {
+  const { columns, rows, cell, name } = layout
+  const source = sharp(fileURLToPath(new URL(`../art/${name}.png`, import.meta.url)))
   const meta = await source.metadata()
   if (meta.width !== columns * cell || meta.height !== rows * cell || !meta.hasAlpha) {
-    throw new RangeError(`Expected ${columns} × ${rows} transparent emblem cells of ${cell}px`)
+    throw new RangeError(`Expected ${columns} × ${rows} transparent cells of ${cell}px in ${name}.png`)
   }
   const w = width * size, h = height * size
   const data = await source.extract({
@@ -27,10 +28,14 @@ async function sheet(first: number, width: number, height: number, size: number)
 }
 
 export function emblemAtlas() {
-  return sheet(0, columns, rows, 128)
+  return sheet(standard, 128)
+}
+
+export function kingdomAtlas() {
+  return sheet(heraldry, 128)
 }
 
 // The two opening shortcuts can load before the full upgrade tree.
 export function recallAtlas() {
-  return sheet(26, 2, 1, 48)
+  return sheet(standard, 48, 26, 2, 1)
 }

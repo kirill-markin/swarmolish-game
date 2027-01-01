@@ -41,10 +41,11 @@ async function load(entry: Entry, signal: AbortSignal) {
   const image = await createImageBitmap(await response.blob(), { premultiplyAlpha: 'premultiply' })
   if (signal.aborted) return image.close()
   const table = new Float32Array(count * 8)
+  const scale = 'art' in entry ? closeScale : entry.scale
   for (let i = 0; i < count; i++) {
     const [u, v, left, top, right, bottom] = frames.slice(i * 6, i * 6 + 6)
-    table.set([(u - left) / closeScale, (v - top) / closeScale, image.width / closeScale, image.height / closeScale,
-      left / closeScale, top / closeScale, right / closeScale, bottom / closeScale], i * 8)
+    table.set([(u - left) / scale, (v - top) / scale, image.width / scale, image.height / scale,
+      left / scale, top / scale, right / scale, bottom / scale], i * 8)
   }
   return { image, table }
 }
@@ -200,7 +201,7 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram,
     while (icons.length > keep) icons.pop()!.element.remove()
   }
 
-  function prepare(time: number, density: number, sheets: readonly { starter: boolean }[], frame: SceneFrame | undefined, terrainDensity: number) {
+  function prepare(time: number, density: number, sheets: readonly { starter: boolean }[], frame: SceneFrame | undefined, terrainDensity: number, spellsOnly: boolean) {
     visiblePages.clear()
     let waiting = terrainDensity < density
     let structures: ReturnType<typeof inspectStructures> | undefined
@@ -210,16 +211,16 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram,
       function label(tile: Tile, i: number) {
         const { page, index, left, top, right, bottom } = tile
         const size = upload[i + 4]
-        if (upload[i + 6] > 32 || size * density >= 8 || !canvas.parentElement || entries.get(page.row)?.ready === undefined) return false
-        const scale = size / (upload[i + 6] * closeScale)
-        const x = upload[i] + left * scale * closeScale
-        const y = upload[i + 1] + top * scale * closeScale
+        if (page.magic || upload[i + 6] > 32 || size * density >= 8 || !canvas.parentElement || entries.get(page.row)?.ready === undefined) return false
+        const scale = size / (upload[i + 6] * page.scale)
+        const x = upload[i] + left * scale * page.scale
+        const y = upload[i + 1] + top * scale * page.scale
         let icon = icons[used]
         if (icon?.tile !== tile) {
           const element = icon?.element ?? document.createElement('span')
           const u = page.frames[6 * index], v = page.frames[6 * index + 1]
           element.style.cssText = `position:absolute;left:0;top:0;pointer-events:none;transform-origin:0 0;
-            width:${(right - left) * closeScale}px;height:${(bottom - top) * closeScale}px;
+            width:${(right - left) * page.scale}px;height:${(bottom - top) * page.scale}px;
             background:url("${page.url}") -${u}px -${v}px no-repeat`
           if (!icon) canvas.after(element)
           icon = icons[used] = { element, tile }
@@ -231,7 +232,7 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram,
       }
       // Short flashes can finish before the first upload. Warm those pages
       // at inspection zoom without spending texture slots until they appear.
-      structures = inspectStructures(frame, viewport, time, structure, label)
+      structures = inspectStructures(frame, viewport, time, structure, label, spellsOnly)
       waiting ||= structures.indexing
       for (const page of structures.warm) preparePage(page, time)
     }
@@ -273,7 +274,7 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram,
       if (!frame || entry.last !== time) continue
       if (!('art' in entry) && !visiblePages.has(entry.row)) continue
       advance(entry)
-      if (density <= 1) continue
+      if (density <= 1 && ('art' in entry || !entry.magic)) continue
       const starter = 'race' in entry && sheets[Number(entry.race === 'demons')].starter
       if (starter && 'art' in entry && entry.art !== 'worker') continue
       if (entry.ready === undefined) {

@@ -19,7 +19,7 @@ import { actionFrame, boundFlightBowStep, choosePower, createPowers, noTarget, p
 import {
   advanceRun, crossingTicks, damageTicks, healthBarTicks, deathPoseStride, deathStride, deathTicks, deflectionTicks, effectTicks, eraserRadius, isVictory, maxDeaths, passingPosition, powerImpactTicks, radius, stepMs, stride, summonTicks, troopSpacing, unitElevation, vanishTicks,
 } from '../world-core.ts'
-import type { Arrow, CombatEffect, Damage, Deflection, Erasure, GameSnapshot, GuardSnapshot, Heal, Impact, Impacts, InspectedTroop, Point, PowerImpact, Repair, View } from '../world.ts'
+import type { Arrow, CombatCue, CombatEffect, Damage, Deflection, Erasure, GameSnapshot, GuardSnapshot, Heal, Impact, Impacts, InspectedTroop, Point, PowerImpact, Repair, View } from '../world.ts'
 import { moatObstruction, obstruction } from '../terrain.ts'
 import { blockedLanding, coincidentRetreatTurns, landingSearch, navigation, retreatAxis, turns, type ActionRange, type Landing } from './navigation.ts'
 import type * as Defenses from './defenses.ts'
@@ -1297,7 +1297,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       ...(shot ? { ricochet: Math.atan2(shot.y - y, shot.x - x) } : {}) })
   }
 
-  function cue(kind: 'rush' | 'cover' | 'disrupt' | 'expose', x: number, y: number): void {
+  function cue(kind: CombatCue, x: number, y: number): void {
     if (cueTick !== tick) {
       cueTick = tick
       cues = 0

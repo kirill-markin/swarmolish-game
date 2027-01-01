@@ -349,7 +349,8 @@ test('street furniture touches its dark ground strip and gate openings stay clea
       for (let k = 3; k < shadow.length; k += 4) {
         if (shadow[k] >= 120 && shadow[k] < 180) dark[(k >> 2) % 256] = 1
       }
-      assert.equal(dark.filter((v, i) => v && !dark[i - 1]).length, kind === 'bench' ? 2 : feet[kind] ?? 1, race + ' ' + kind)
+      const supports = kind === 'bench' || kind === 'planter' ? 2 : feet[kind] ?? 1
+      assert.equal(dark.filter((v, i) => v && !dark[i - 1]).length, supports, race + ' ' + kind)
     }
     for (const layout of Object.values(defenseShadows)) {
       const { fort, city, gate } = layout

@@ -1,5 +1,5 @@
 import { shadowReach, type TerrainShadows } from './grove-shadows.ts'
-import { mix } from '../generation/campaign-base.ts'
+import { mix, random } from '../random.ts'
 import { footDepth, type Ridge } from '../generation/world-scenery.ts'
 import { biomeId } from '../content/biomes.ts'
 import { tone } from './contour.ts'
@@ -65,6 +65,39 @@ function rockContours(sheet: ImageData) {
   return result
 }
 
+// Both inspection levels sample the same quarter-unit cuts. Wrap the ends
+// of the fractures so that no tile needs to know about its neighbours.
+let relief: Int8Array | undefined
+function rockRelief() {
+  if (relief) return relief
+  const cuts = new Int8Array(512 * 512)
+  const roll = random(0xb5523)
+  function flake(x: number, y: number, length: number, width: number, slope: number) {
+    const bend = .1 + roll(7) * .1
+    const lip = .2 + roll(7) * .1
+    for (let j = 0; j < length; j++) {
+      const t = j / length
+      const edge = Math.round(x + j * slope + Math.max(0, t - bend) * length * .35)
+      const span = Math.ceil(width * Math.min(t / bend, (1 - t) / (1 - bend)))
+      for (let i = -Math.ceil(span * lip); i < span * (1 - lip); i++) {
+        cuts[((edge + i) & 511) * 512 + ((y + j) & 511)] = i < 0 ? -1 : 1
+      }
+    }
+  }
+  for (let i = 0; i < 65; i++) {
+    const x = roll(512), y = roll(512)
+    const slope = roll(3) ? -.2 - roll(6) * .1 : .15
+    flake(x, y, 14 + roll(54), 4 + roll(16), slope)
+    for (let j = 0; j < 6; j++) {
+      const dy = roll(40)
+      flake(x + Math.round(dy * slope) + roll(40) - 20, y + dy, 3 + roll(12), 2 + roll(9), slope - .25)
+    }
+  }
+  for (let i = 0; i < 900; i++) flake(roll(512), roll(512), 2 + roll(5), 1 + roll(3), -.5)
+  relief = cuts
+  return cuts
+}
+
 // The atlas stores ten light levels. The same cut rock serves temperate, snowy and volcanic ridges.
 export function rockFaces(image: ImageData, shade: TerrainShadows, sheet: ImageData, ridges: readonly Ridge[],
   left: number, top: number, scale: number) {
@@ -72,6 +105,8 @@ export function rockFaces(image: ImageData, shade: TerrainShadows, sheet: ImageD
   const { depth } = shade
   const extent = Math.ceil(7 * scale)
   const contour = rockContours(sheet)
+  const cuts = scale > 1 && ridges.length ? rockRelief() : undefined
+  const step = 4 / scale
   const rows = sheet.height / 4
   const stride = sheet.width, pixels = sheet.data
   const target = new Uint32Array(data.buffer, data.byteOffset, width * height)
@@ -113,6 +148,8 @@ export function rockFaces(image: ImageData, shade: TerrainShadows, sheet: ImageD
         // Each ledge ends above the collision boundary, even when its foot is off tile.
         const contact = Math.fround(foot - setback - trim * heightAtX)
         const end = Math.min(height, floor)
+        const cutX = Math.floor(px * 4) + seed + part.frame * 173
+        const cutY = Math.floor(top * 4) + (seed >>> 9) + part.frame * 109
         for (let j = Math.max(0, peak); j < end; j++) {
           const v = (b - 1 - j) / span
           const at = ((row + rows - 1 - Math.floor(v * rows)) * stride + col) * 4
@@ -120,8 +157,15 @@ export function rockFaces(image: ImageData, shade: TerrainShadows, sheet: ImageD
           const k = j * width + i
           if (depth[k] > contact) continue
           const value = Math.round(pixels[at] / 24)
-          const chips = mix(longitude ^ Math.floor((top + j / scale) * 3) ^ seed)
-          const light = value + ((chips & 63) === 0 ? 1 : (chips & 63) === 1 ? -1 : 0)
+          let light = value
+          if (cuts) {
+            // Offset each plane so cracks break at the painted ledges.
+            const column = (cutX + value * 131) & 511
+            light += cuts[column * 512 + ((cutY + j * step) & 511)]
+          } else {
+            const chips = mix(longitude ^ Math.floor((top + j / scale) * 3) ^ seed)
+            light += (chips & 63) === 0 ? 1 : (chips & 63) === 1 ? -1 : 0
+          }
           target[k] = frost && (base - top - j / scale) / rise + value * .022 > .83
             ? tone(snow, light * .68) : tone(stone, light)
           depth[k] = contact

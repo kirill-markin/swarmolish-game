@@ -1,6 +1,6 @@
 import type { Race } from '../src/content/races.ts'
-import { civilianSites } from '../src/content/building-art.ts'
-import { materialRecipes } from '../src/content/materials.ts'
+import { civilianSites, type SiteRecipe } from '../src/content/building-art.ts'
+import { materialRecipes, type MaterialRecipe } from '../src/content/materials.ts'
 import { paintBombard } from '../src/rendering/bombard.ts'
 import { breakTop, crack, paintDamage, stones, towerFrames } from '../src/rendering/damage.ts'
 import { paintKeep } from '../src/rendering/keep.ts'
@@ -9,15 +9,17 @@ import { pixels } from '../src/rendering/pixels.ts'
 import { propFrame, propHeight, propKinds, propWidth } from '../src/rendering/prop-layout.ts'
 import { sailTiles, siteDamageX, siteFrames, siteFrameWidth as w, siteHeight as h } from '../src/rendering/sheet.ts'
 import { keepFrames } from '../src/rendering/soldier.ts'
+import { siteMotion } from '../src/rendering/site-motion.ts'
 import { closeScale as scale } from '../src/rendering/unit-sheet.ts'
 import { paintSails } from '../src/rendering/village.ts'
 import { normalizeOutline } from './building-outline.ts'
+import { animateSite } from './site-motion.ts'
 import { registerSite } from './architecture-offsets.ts'
 import { buildingShadow } from './structure-shadows.ts'
 import { collapseKeep, collapseSite } from './ruins.ts'
 import { damageEffects } from './damage-effects.ts'
 import { defenseArt } from './defense-art.ts'
-import { dressProp, gardenArt } from './court-art.ts'
+import { dressProp } from './court-art.ts'
 import { projectProp } from './prop-projection.ts'
 import type { artwork } from './art.ts'
 
@@ -48,9 +50,16 @@ function cells(source: OffscreenCanvas, frame: ReturnType<typeof siteFrames>) {
 
 export function* architecture(race: Race, art: Originals) {
   const { sites, siteRows, civilian, props } = art
+  const motion: ArchitectureFrame[] = []
+  function animate(kind: SiteRecipe | 'keep', material: MaterialRecipe, source: OffscreenCanvas) {
+    for (const clip of siteMotion[race][kind] ?? []) {
+      if ((clip.material ?? 'wood') === material) motion.push(...animateSite(source, clip))
+    }
+  }
   for (const [col, material] of materialRecipes.entries()) {
     const tile = keepFrames(material)
     const source = normalizeOutline(crop(sites, col * w, 0, w, h))
+    animate('keep', material, source)
     const keep = pixels(3 * w * scale, 2 * h * scale)
     keep.ctx.scale(scale, scale)
     const parts = paintKeep(keep.ctx, 0, 0, h, source)
@@ -67,6 +76,7 @@ export function* architecture(race: Race, art: Originals) {
     for (const [row, kind] of siteRows.entries()) {
       const intact = normalizeOutline(crop(sites, col * w, (row + 1) * h, w, h))
       registerSite(intact, race, kind, material)
+      animate(kind, material, intact)
       const brush = strip()
       const damaged = kind === 'bombard' ? paintBombard(brush, 0, 0, siteDamageX, intact)
         : paintOutpost(brush, race, kind, intact)
@@ -84,6 +94,7 @@ export function* architecture(race: Race, art: Originals) {
     const original = crop(civilian, i * tile.w, 0, tile.w, tile.h)
     const intact = normalizeOutline(original)
     registerSite(intact, race, kind)
+    animate(kind, 'wood', intact)
     source.ctx.drawImage(intact, (w - tile.w) * scale / 2, (115 - tile.top) * scale)
     const brush = strip()
     brush.ctx.drawImage(source.canvas, 0, 0, w, h)
@@ -97,9 +108,9 @@ export function* architecture(race: Race, art: Originals) {
     frames.push(buildingShadow(race, kind, 'wood', frames[0].canvas, tile.top))
     yield { name: kind, frames }
   }
+  yield { name: 'site-motion', frames: motion }
   for (const [i, kind] of propKinds.entries()) {
-    const source = kind === 'crate' || kind === 'bench' || kind === 'planter' ? gardenArt(kind, race)
-      : projectProp(crop(props, i * propWidth, 0, propWidth, propHeight), race, kind)
+    const source = projectProp(crop(props, i * propWidth, 0, propWidth, propHeight), race, kind)
     const frames = Array.from({ length: 4 }, (_, variant) => {
       const { u, v } = propFrame({ x: 0, y: 0, kind, variant })
       return { u, v, canvas: dressProp(source, kind, variant) }

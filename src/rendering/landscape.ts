@@ -1,5 +1,4 @@
 import type { Ornament } from '../content/ornaments.ts'
-import { paintSculpture } from './sculptures.ts'
 import { basaltGrove } from './basalt.ts'
 import { needles } from './inferno.ts'
 import { paintOak, paintPine } from './foliage.ts'
@@ -10,7 +9,7 @@ import { projection, type Level } from '../world.ts'
 import type { HillColumn } from './relief.ts'
 import type { Grain } from './contour.ts'
 import { ridge } from './ridge.ts'
-import { canopyTile, fadeEdges, obstacleRow, ridgeHeight, ridgeX, sculptureCount, sculptureTile, treeTile, treeVariants, treeWidth } from './landscape-layout.ts'
+import { canopyTile, fadeEdges, obstacleRow, ridgeHeight, ridgeX, sculptureTile, treeTile, treeVariants, treeWidth } from './landscape-layout.ts'
 import { shadowInk } from './lighting.ts'
 import { random, type pixels } from './pixels.ts'
 
@@ -41,14 +40,7 @@ export const trees = Array.from({ length: treeWidth / treeTile.width }, (_, i) =
 
 type Landmark = { x: number, y: number, u: number, v: number, width: number, top: number, height: number }
 
-export function paintSculptures(brush: Ink, left: number, top: number, scale: number) {
-  for (let i = 0; i < sculptureCount; i++) {
-    paintSculpture(brush, left + (i + .5) * sculptureTile.width * scale, top + sculptureTile.top * scale, i, scale)
-  }
-}
-
 export function paintLandmarks(brush: Ink, row: number) {
-  paintSculptures(brush, treeWidth, row + basaltRow, 1)
   const roll = random(87)
   const lava = random(63)
   for (const { u, radius } of trees) {

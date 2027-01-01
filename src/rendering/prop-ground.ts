@@ -38,8 +38,12 @@ function stamp({ kind, variant }: Prop, race: Level['race'], step: number) {
   }
   switch (kind) {
     case 'bench':
-      for (const u of [-7, 7]) beam(u, 0, 2, 4, 0, 5)
-      beam(0, 0, 20, 6, 5, 7)
+      for (const u of [-8, 8]) {
+        beam(u, 0, 2, 6, 0, 6)
+        beam(u, -3, 2, 2, 0, ash ? 18 : 15)
+      }
+      beam(0, 0, 19, 5, 4, 6)
+      beam(0, -3, 16, 1, 8, 13)
       break
     case 'crate':
       beam(0, 0, 10, 10, 0, 10)

@@ -49,7 +49,7 @@ export function drawResidents(view: StagingView, old: GameSnapshot, now: GameSna
     if (!view.uncropped && (x + tile.left < 0 || x - tile.left >= view.w || feet + tile.height - tile.feet < 0 || feet - tile.feet >= view.h)) continue
     const fall = Math.floor(age * deathFrames / deathTicks)
     if (activity === 'dead' && (reduced || fall >= 2)) {
-      draw(direction(facing), fallenFrame, x, feet, deathTransform(Math.max(3, fall), facing))
+      draw(direction(facing), fallenFrame, x, feet, deathTransform(fall))
     } else {
       draw(direction(facing), activityFrame(person, now.tick, slot, reduced), x, feet, 0)
     }

@@ -72,3 +72,38 @@ export function projectMagic(data: Buffer, width: number) {
   })
   return Buffer.from(target.buffer)
 }
+
+// Native 2 × 2 sheet. Centre each painting independently, then fit the two
+// complete horizontal rims to the same 2:1 ellipse as the tactical markers.
+export function projectGreatSpells(data: Buffer, width: number) {
+  const size = width / 2
+  const source = new Uint32Array(data.buffer, data.byteOffset, data.byteLength / 4)
+  const target = new Uint32Array(source.length)
+  function project(column: number, row: number, cx: number, cy: number, anchor: number,
+    rim?: { back: number, front: number, diameter: number }) {
+    const center = anchor * size
+    const depth = rim ? rim.diameter * projection / 2 : 0
+    for (let y = 0; y < size; y++) {
+      const dy = y + .5 - center
+      let v = cy + dy
+      if (rim) {
+        if (dy < -depth) v = rim.back + (dy + depth) * rim.back / (center - depth)
+        else if (dy > depth) v = rim.front + dy - depth
+        else v = cy + dy * (dy < 0 ? cy - rim.back : rim.front - cy) / depth
+      }
+      const start = (row * size + y) * width + column * size
+      for (let x = 0; x < size; x++) {
+        const u = cx + x - Math.floor(size / 2)
+        if (u < 0 || u >= width || v < 0 || v >= width) continue
+        const pixel = source[Math.floor(v) * width + u]
+        if ((pixel >>> 24) < 8) continue
+        target[start + x] = pixel
+      }
+    }
+  }
+  project(0, 0, 327, 386, .5 + groundOffset, { back: 330, front: 438, diameter: 470 })
+  project(1, 0, 923, 376, .65, { back: 284, front: 435, diameter: 456 })
+  project(0, 1, 320, 981, .6)
+  project(1, 1, 929, 1138, .89)
+  return Buffer.from(target.buffer)
+}

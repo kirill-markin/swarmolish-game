@@ -1,5 +1,6 @@
 import type { Race } from '../src/content/races.ts'
-import type { PaintedProp } from '../src/rendering/prop-layout.ts'
+import type { Prop } from '../src/generation/neighborhood.ts'
+import type { streetProps } from '../src/rendering/prop-layout.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 import { closeScale } from '../src/rendering/unit-sheet.ts'
 import { projection } from '../src/world-core.ts'
@@ -64,7 +65,7 @@ function wellRoof(x: number, y: number) {
 }
 
 const barrel = drum(12.5, 15.5, 4.5, 1.65), keg = drum(20.5, 20.75, 4, 1.45)
-const surfaces: Record<Race, Record<PaintedProp, Surface>> = {
+const surfaces: Record<Race, Record<typeof streetProps[number], Surface>> = {
   humans: {
     lamp: transition(aligned, faces(16.5, .38, .43, .5), 19, 23),
     sign: sign(17.875),
@@ -85,7 +86,9 @@ const surfaces: Record<Race, Record<PaintedProp, Surface>> = {
   },
 }
 
-export function projectProp(tile: OffscreenCanvas, race: Race, kind: PaintedProp): OffscreenCanvas {
+export function projectProp(tile: OffscreenCanvas, race: Race, kind: Prop['kind']): OffscreenCanvas {
+  // Courtyard sources are already aligned to the ground grid.
+  if (kind === 'crate' || kind === 'bench' || kind === 'planter') return tile
   const shift = surfaces[race][kind]
   const { width, height } = tile
   const { ctx, canvas } = pixels(width, height)

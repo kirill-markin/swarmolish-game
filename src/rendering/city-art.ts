@@ -14,3 +14,9 @@ export const cityTile = (material: MaterialRecipe, kind: number, damage: number)
   tile(materialRecipes.indexOf(material) * stride + kind * 3 + damage)
 const doors = materialRecipes.length * stride
 export const gatePanel = (slope: number, damage: number) => tile(doors + (slope + 1) * 3 + damage)
+
+// Four rows of diagonal sentries shared by keep and city walls.
+export function firingPost(material: MaterialRecipe, face: number, stage: number, shot: number) {
+  const i = (materialRecipes.indexOf(material) * 4 + face) * 6 + stage * 2 + shot
+  return tile(72 + i)
+}

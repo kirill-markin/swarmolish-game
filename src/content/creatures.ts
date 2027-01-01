@@ -19,12 +19,16 @@ function openingTroop<T extends 'single' | 'arrow'>(id: UnitSlot, shape: T) {
 export const infantry = /* @__PURE__ */ openingTroop(troop.infantry, 'single')
 export const archer = /* @__PURE__ */ openingTroop(troop.archer, 'arrow')
 
+// Friendly equipment shares the instance's team field, after both factions and neutral scenery.
+export const gilded = 3, jade = 4, fiery = 5, ember = 6
+export type Equipment = typeof gilded | typeof jade | typeof fiery | typeof ember
+
 export type BattleUnit = Readonly<Pick<UnitDefinition, 'name' | 'combatRole' | 'body' | 'runPhasePerUnit' | 'appearance' | 'movement' | 'powers' | 'art' | 'post' | 'spawnCooldownTicks'> & {
   id: UnitSlot
   race: Race
   faction: Faction
   summonLimit?: number
-  reinforced?: boolean
+  equipment?: Equipment
 }>
 
 export type SettlementUnit = BattleUnit & Readonly<{

@@ -74,12 +74,13 @@ export function kingdomMagic(context: Context): KingdomControls {
       const cast = kingdomAction(action, input)
       if (!cast) return false
       const previous = input.towns.find(town => town.id === id)
+      const origin = map.wizard.point
       if (cast.kind === 'teleport') {
         map.wizard.teleport(await world.wizardLanding(site))
       } else if (cast.kind === 'capital' || cast.kind === 'ally') {
         await context.govern(cast.town)
       } else {
-        fade = screen.settlementLight(map, site, cast.town.race)
+        fade = screen.settlementLight(site, cast.town.race)
         const level = await world.rebuild(cast.town)
         const ready = input.abilities.has('instantTransfiguration') ? 0
           : cast.kind === 'convert' ? input.tick + conversionTicks : input.conversionReady
@@ -92,6 +93,12 @@ export function kingdomMagic(context: Context): KingdomControls {
       track('kingdom_action', { kind: cast.kind === 'raise' && !previous ? 'found' : cast.kind,
         site: id, faction: cast.kind === 'ally' ? town.ally! : town.race, level: town.level, cost, balance: input.points - cost })
       await context.save()
+      if (cast.kind === 'teleport') {
+        screen.kingdomEffect(map, origin, 'depart', town.race)
+        screen.kingdomEffect(map, map.wizard.point, 'teleport', town.race)
+      } else {
+        screen.kingdomEffect(map, site, cast.kind === 'raise' && !previous?.level ? 'found' : cast.kind, town.race)
+      }
       return true
     } finally {
       fade?.()

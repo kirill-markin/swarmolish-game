@@ -8,11 +8,11 @@ Open [Overview](https://analytics.swarmolish.com/) with the owner's Google accou
 
 The [overview query](../dashboard/overview.sql) compares 1–366 inclusive UTC days with the preceding period of equal length. The default seven days include today, which is incomplete. Count a browser separately on each platform and exclude imported sessions.
 
-- New players have their first observed opening in the period, including restored saves. The funnel follows only fresh starts in that first session, in order, through two distinct captures. Upgrades are optional.
+- New players have their first observed opening in the period, including restored saves. **First session** follows only fresh starts in that first session, in order, through two distinct captures. Upgrades are optional.
 - DAU, WAU and MAU count active players over 1, 7 and 30 days ending on the last selected day. Session duration and frequency use positive play samples inside the period. A session crossing midnight can contribute to both days.
 - D1, D7 and D30 use **return dates** in the period. For each completed date, divide exact-day returns by players first active that many days earlier, pooling counts across dates. An empty denominator means the rate is unknown.
 
-The [separate Worker](../dashboard/wrangler.jsonc) protects every asset and `/api/overview` with Cloudflare Access. Keep the whole hostname behind one allow policy for the owner with Google as the only login method. Keep previews and workers.dev off. The [Worker](../dashboard/access.ts) also checks the signed app token, issuer, audience, origin and owner. Keep only `OWNER_EMAIL`, `CLOUDFLARE_ACCOUNT_ID` and `SWARMOLISH_D1_READ_TOKEN` in its secrets. Keep player identifiers and custom SQL out of the web API.
+The [separate Worker](../dashboard/wrangler.jsonc) protects every asset and `/api/overview` with Cloudflare Access. Keep the whole hostname behind one allow policy for the owner with Google as the only login method. Keep previews and workers.dev off. The [Worker](../dashboard/access.ts) also checks the signed app token, issuer, audience, origin and owner. Keep only `OWNER_EMAIL`, `CLOUDFLARE_ACCOUNT_ID`, `SWARMOLISH_D1_READ_TOKEN`, `SWARMOLISH_ZONE_ID` and `SWARMOLISH_ZONE_READ_TOKEN` in its secrets. Keep player identifiers and custom SQL out of the web API.
 
 Deploy separately from the game after dashboard changes. With root dependencies installed, run the following in a trusted checkout. Supply deployment credentials to Wrangler only. Verify anonymous requests to both `/` and `/api/overview` redirect to Access and the owner can load the QA overview.
 
@@ -22,6 +22,15 @@ npm --prefix dashboard test
 npm --prefix dashboard run build
 npx wrangler@4.177.0 deploy --config dashboard/wrangler.jsonc --no-bundle
 ```
+
+### Progression
+
+The [ordered funnel](../dashboard/progression.sql) follows each platform and player ID from its first observed non-imported opening in the selected period across subsequent visits through now. It pools sharing modes. Website loads are a separate [Cloudflare estimate](#cloudflare-http-traffic) for both audiences, unavailable if any part of the range falls outside the zone’s rolling 31 days. Never use loads as the conversion denominator.
+
+- Require a first summon and each applicable lesson in order. Count each player once per step. An explicit skip of the next lesson stops that path. Missing or early events earn no credit. A drop can reflect missing observations or a restored save.
+- The opening build fixes the [lesson sequence](../dashboard/progression.ts). Each row divides by starters whose path included that step and by those who completed all preceding applicable steps. Counts can rise after a version-specific step. Onboarding completion requires the whole applicable sequence.
+- Count distinct quest IDs completed after training, including the classic village lesson as the same mission. Thresholds follow the [campaign catalog](../src/quests.ts). Reserve game completion for an actual campaign victory.
+- When the path changes, retain earlier sequences, select the new one by a distinguishable release or schema version and update the [mixed-version test](../dashboard/overview.test.mjs). Keep event IDs independent of reports. Rebuild and deploy the dashboard when the catalog changes.
 
 ## Cloudflare HTTP traffic
 

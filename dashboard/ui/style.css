@@ -65,10 +65,21 @@ dd { font-size: clamp(24px, 2.45vw, 32px); line-height: 1.4; font-weight: 620; l
 dd + dd { font-weight: 450; letter-spacing: normal; }
 dd + dd + dd { margin-top: 10px; color: var(--accent); font-weight: 600; }
 .step { display: grid; grid-template-columns: 132px 1fr 10% 14% 20%; gap: 7px; align-items: center; padding-block: 5px; }
-.step > div { background: var(--tint); border-radius: 4px; }
-.step > div div { height: 12px; border-radius: 4px; background: var(--bar); }
+.track { background: var(--tint); border-radius: 4px; }
+.track div { height: 12px; border-radius: 4px; background: var(--bar); }
 .step b, .step small { text-align: right; overflow-wrap: anywhere; }
-section:has(article) { grid-column: 1 / -1; }
+section:has(article), .progression { grid-column: 1 / -1; }
+.traffic { margin-top: 12px; background: #f5f6f2; padding: 10px 14px; border-radius: 7px; }
+.traffic b { color: #172722; }
+.traffic small, .progression th small { display: block; font-weight: 400; }
+.progression table { width: 100%; border-collapse: collapse; }
+.progression th, .progression td { padding: 7px 0; text-align: left; }
+.progression th { font-weight: 550; }
+.progression thead { color: var(--muted); font-size: 13px; }
+.progression tbody tr { border-top: 1px solid var(--line); }
+.progression td, .progression th + th { width: 11%; text-align: right; white-space: nowrap; padding-left: 12px; }
+.progression th > div { display: grid; grid-template-columns: min(45%, 250px) 1fr; gap: 12px; align-items: center; }
+.progression strong { display: block; color: #a3371c; font-size: 12px; }
 section:has(article) > div { gap: 28px; margin-top: 14px; }
 article strong { display: block; color: var(--accent); font-weight: 550; margin-block: 4px 8px; }
 .plot { display: flex; height: 88px; border-block: 1px solid var(--line); cursor: crosshair; touch-action: pan-y; }
@@ -97,6 +108,10 @@ footer { margin-top: 6px; font-size: 12px; }
   dl:has(> :nth-child(4)) { grid-template-columns: repeat(2, 1fr); grid-auto-flow: row; }
   dd { font-size: 20px; }
   .step { grid-template-columns: 1fr auto auto; font-size: 13px; padding-block: 7px; }
-  .step > div { grid-row: 2; grid-column: span 2; }
+  .step .track { grid-row: 2; grid-column: span 2; }
   .step small { font-size: 12px; }
+  .progression table, .progression thead, .progression th small { font-size: 12px; }
+  .progression th > div { grid-template-columns: minmax(0, 1fr); gap: 5px; overflow-wrap: anywhere; }
+  .progression td, .progression th + th { padding-left: 6px; }
+  .progression .track div { height: 6px; }
 }

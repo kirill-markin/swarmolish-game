@@ -92,10 +92,15 @@ function session(platform: AnalyticsPlatform, run: string | undefined, returning
 
 export async function connect(run: string | undefined, returning: boolean, imported: boolean,
   pause: (open: boolean) => void, resetMetrics?: () => void): Promise<Sink | undefined> {
+  const params = new URLSearchParams(location.search)
+  if (params.get('welcome') === 'preview') {
+    const dismiss = welcome(() => dismiss(), pause)
+    return
+  }
+  if (navigator.webdriver || params.get('analytics') === 'off') return
   const detected = analyticsPlatform(location.origin)
   if (!detected || detected !== import.meta.env.VITE_SWARM_PLATFORM) return
   const platform = detected
-  if (new URLSearchParams(location.search).get('analytics') === 'off') return
   if ((navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl) return
   const config = await fetch(endpoint + 'config', { ...requestOptions, signal: AbortSignal.timeout(5000) })
   if (!config.ok) return

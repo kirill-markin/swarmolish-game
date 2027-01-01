@@ -31,7 +31,7 @@ export function disableAnalytics() {
 
 export function startAnalytics(run: string | undefined, returning: boolean, imported: boolean,
   pause: (open: boolean) => void, resetMetrics?: () => void) {
-  if (import.meta.env.VITE_SWARM_ANALYTICS !== 'true' || navigator.webdriver) return disableAnalytics()
+  if (import.meta.env.VITE_SWARM_ANALYTICS !== 'true') return disableAnalytics()
   const runtime = () => track('game_error', { kind: 'runtime' })
   window.addEventListener('error', runtime)
   window.addEventListener('unhandledrejection', runtime)

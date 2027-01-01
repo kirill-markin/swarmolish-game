@@ -1,7 +1,7 @@
 import { reserveTrainingTicks, standingRecruitAt, type Garrison, type OutpostSpec, type SiteTactic } from '../content/buildings.ts'
-import { faction, infantry, troop, type BattleUnit, type SettlementUnit } from '../content/creatures.ts'
+import { faction, infantry, type troop, type BattleUnit, type SettlementUnit } from '../content/creatures.ts'
 import { materialFor, type MaterialCombat } from '../content/materials.ts'
-import { armyUnit, unitCatalogs, type UnitCatalog, type UnitContentId, type UnitSlot } from '../content/units.ts'
+import { armyUnitFor, type UnitDefinition, type UnitContentId, type UnitSlot } from '../content/units.ts'
 import { isClearing } from './worker-protocol.ts'
 import { rank } from '../content/training.ts'
 import { trainUnit } from '../progression.ts'
@@ -20,7 +20,8 @@ function identified(creature: SettlementUnit): creature is SettlementUnit & Iden
   return 'contentId' in creature && typeof creature.contentId === 'number'
 }
 
-export type BattleInput = Omit<Level, 'reserveTicks' | 'guards'> & UnitCatalog['opening'] & Readonly<{
+export type BattleInput = Omit<Level, 'reserveTicks' | 'guards'> & Readonly<{
+  starter: UnitSlot
   guards: readonly (GuardHome & { template?: number })[]
   roaming?: boolean
   sites: readonly SiteRules[]
@@ -30,23 +31,25 @@ export type BattleInput = Omit<Level, 'reserveTicks' | 'guards'> & UnitCatalog['
   outworkMaterial?: MaterialCombat
   rampart?: Pick<SiteRules, 'height' | 'garrison' | 'material'>
   unitSpecs: Readonly<{ player: Readonly<Players>, settlement: readonly (SettlementUnit & Identified)[] }>
-  troop: typeof troop
+  legacyBrush?: typeof troop
   legacyInfantry: Readonly<{ trigger: number, speed: number }>
 }>
 
-export function resolveBattleInput(level: Level, catalog: UnitCatalog, slots: readonly UnitSlot[]): BattleInput {
+export function resolveBattleInput(level: Level, slots: readonly UnitSlot[]): BattleInput {
+  if (!slots.length) throw new RangeError('A battle needs a starting unit')
+  return prepareBattle(level, slots, slots[0], armyUnitFor)
+}
+
+export function prepareBattle(level: Level, slots: readonly UnitSlot[], starter: UnitSlot, unitAt: (id: UnitSlot) => UnitDefinition): BattleInput {
   function combatMaterial(id: number): MaterialCombat {
     const { ignition, resistance } = materialFor(id)
     return { ignition, resistance }
   }
 
-  const playerRace = level.playerRace ?? 'humans'
-  if (catalog.race !== playerRace) throw new RangeError(`Cannot deploy ${catalog.race} units for ${playerRace}`)
   const player: Players = {}
   for (const id of slots) {
-    const { race, slot } = armyUnit(playerRace, id)
-    const spec = (race === playerRace ? catalog : unitCatalogs[race]).bySlot.get(slot)
-    if (!spec) throw new RangeError(`The battle roster has an unknown ${race} unit slot ${slot}`)
+    const spec = unitAt(id)
+    const { race } = spec
     const stats = trainUnit(spec, level.upgrades)
     const summonLimit = spec.summonLimits?.[(level.unitRanks?.[id] ?? 1) - 1]
     const reinforced = race === 'humans' && (
@@ -54,7 +57,7 @@ export function resolveBattleInput(level: Level, catalog: UnitCatalog, slots: re
       spec.art === 'engineer' && rank(level.upgrades, 'humans.engineer.roof') > 0)
     player[id] = { ...stats, id, race, faction: faction.player, summonLimit, reinforced }
   }
-  if (level.roster?.some(id => !player[id])) throw new RangeError(`The battle roster has an unresolved ${playerRace} unit slot`)
+  if (level.roster?.some(id => !player[id])) throw new RangeError('The battle roster has an unresolved unit slot')
   const race = level.race ?? 'humans'
   const settlement = level.guards.map(({ creature }) => {
     if (!identified(creature)) throw new RangeError('Guard has no content ID')
@@ -87,11 +90,10 @@ export function resolveBattleInput(level: Level, catalog: UnitCatalog, slots: re
     rampart = { height: spec.height, material: combatMaterial(fortMaterial(race, fort, 'rampart')), garrison: fort.buildingIds !== undefined && !('garrison' in fort) ? spec.garrison : fort.garrison }
   }
   return {
-    ...battle, ...catalog.opening, sites, towerRules, rampart, cityMaterial: level.cityWall && combatMaterial(level.cityWall.material),
+    ...battle, starter, sites, towerRules, rampart, cityMaterial: level.cityWall && combatMaterial(level.cityWall.material),
     wardMaterial: level.cityWall?.ward && combatMaterial(level.cityWall.ward.material),
     outworkMaterial: level.cityWall?.outwork && combatMaterial(level.cityWall.outwork.material),
     unitSpecs: { player, settlement },
-    troop,
     legacyInfantry: { trigger: infantry.attacks[0].trigger, speed: infantry.body.speed },
   }
 }

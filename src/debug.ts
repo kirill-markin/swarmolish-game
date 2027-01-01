@@ -1,8 +1,8 @@
 import { biomeFor } from './content/biomes.ts'
 import { track } from './analytics.ts'
-import { races, type Race } from './content/races.ts'
+import { races } from './content/races.ts'
 import type { Location } from './generation/campaign-base.ts'
-import type { Rewards } from './progression.ts'
+import { starterSlot, type Rewards } from './progression.ts'
 import type { Point } from './world.ts'
 import './debug.css'
 
@@ -42,7 +42,7 @@ function bindDrag(panel: HTMLElement, handle: HTMLElement) {
 
 export type DebugActions = {
   owned: ReadonlyMap<number, Location>
-  race: () => Race
+  rewards: () => Rewards
   switchFaction: () => void
   points: () => number
   hasOnboardings: () => boolean
@@ -93,7 +93,7 @@ function nearest(sites: readonly Location[], center: Point) {
 
 function createWindow(visible: boolean, {
   showRanges,
-  owned, points, race, switchFaction, hasOnboardings, skipOnboardings, jump, restart, win, adjustPoints, maxSkills, close: onClose, sites, rateAll, report, center, worldSeed,
+  owned, points, rewards, switchFaction, hasOnboardings, skipOnboardings, jump, restart, win, adjustPoints, maxSkills, close: onClose, sites, rateAll, report, center, worldSeed,
 }: DebugOptions) {
   const panel = document.createElement('aside')
   panel.id = 'debug'
@@ -148,7 +148,7 @@ function createWindow(visible: boolean, {
       <button id="debug-ranges" aria-pressed="false" data-tooltip="Building ranges"
         aria-description="Yellow for direct fire, pink for artillery, orange for walls, green for healing and cyan for repairs.">Show ranges</button>
       <button id="debug-max-skills" disabled>Max all skills</button>
-      <button id="debug-faction"></button>
+      <button id="debug-faction">Swap rosters</button>
       <button id="debug-skip-onboardings">Skip all onboardings</button>
     </div>`
   document.body.append(panel)
@@ -212,7 +212,7 @@ function createWindow(visible: boolean, {
   for (const button of pointButtons) button.onclick = () => adjustPoints(Number(button.dataset.points))
   const max = panel.querySelector<HTMLButtonElement>('#debug-max-skills')!
   void import('./upgrade-trees/index.ts').then(({ maxSkillRewards }) => {
-    max.onclick = () => maxSkills(maxSkillRewards(race()))
+    max.onclick = () => maxSkills(maxSkillRewards(starterSlot(rewards())))
     max.disabled = false
   }).catch(report)
   const faction = panel.querySelector<HTMLButtonElement>('#debug-faction')!
@@ -263,8 +263,6 @@ function createWindow(visible: boolean, {
 
   function refresh() {
     if (panel.hidden) return
-    const label = race() === 'demons' ? 'Swap rosters · Humans first' : 'Swap rosters · Demons first'
-    if (faction.textContent !== label) faction.textContent = label
     const disabled = !hasOnboardings()
     if (skip.disabled !== disabled) skip.disabled = disabled
     const count = points()

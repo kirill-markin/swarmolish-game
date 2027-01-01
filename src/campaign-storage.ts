@@ -1,4 +1,6 @@
 import { InvalidCampaignSave, UnsupportedCampaignSave, type campaignCodec, type CampaignProgress } from './campaign-codec.ts'
+import { armyUnit } from './content/army-slots.ts'
+import { starterSlot } from './progression.ts'
 import type { District, Header } from './live-save.ts'
 
 const storeName = 'campaign'
@@ -21,11 +23,11 @@ type Update<T> = (store: CampaignTransaction, record: { value: unknown } | null,
 // Tells the script in index.html what to paint before IndexedDB can be read. Never restore progress from it.
 const nextScreenKey = 'swarmolish.next-screen.6'
 
-export function predictScreen({ battle, lineDrawn, race, owned }: CampaignProgress): void {
-  if (!race) return forgetScreen()
+export function predictScreen({ battle, lineDrawn, rewards, owned }: CampaignProgress): void {
   const opening = !owned.length && battle?.col === 0 && battle.row === 0
+  const sheet = armyUnit(starterSlot(rewards)).race
   try {
-    localStorage.setItem(nextScreenKey, !battle ? 'map' : opening ? (lineDrawn ? 'capital:' : 'lesson:') + race : 'battle')
+    localStorage.setItem(nextScreenKey, !battle ? 'map' : opening ? (lineDrawn ? 'capital:' : 'lesson:') + sheet : 'battle')
   } catch (error) {
     console.warn('Cannot predict the next screen.', { error })
   }
@@ -65,7 +67,7 @@ function openDatabase(): Promise<IDBDatabase> {
   })
 }
 
-function campaignTransaction(store: IDBObjectStore, fail: (error: Error) => void): CampaignTransaction {
+function campaignTransaction(store: IDBObjectStore, fail: (error: unknown) => void): CampaignTransaction {
   return {
     clear: () => store.clear(),
     saveCampaign: value => store.put(value, 'current'),
@@ -78,7 +80,11 @@ function campaignTransaction(store: IDBObjectStore, fail: (error: Error) => void
       const read: IDBRequest<District> = store.get(id)
       read.onsuccess = () => {
         if (!read.result) return fail(new InvalidCampaignSave('Missing saved district.'))
-        receive(read.result)
+        try {
+          receive(read.result)
+        } catch (error) {
+          fail(error)
+        }
       }
     },
   }

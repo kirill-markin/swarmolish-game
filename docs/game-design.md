@@ -359,9 +359,9 @@ Geography sets [settlement size](procedural-generation.md#campaign-settlements).
 
 ## Endless progression between sessions
 
-- Start with only the Imp unlocked and selected. Spend one point on the Peasant to open the Human branch. Mix troops from any faction in one battle. Debug swaps matching troop slots, limits and common stat tracks between rosters. Unique traits stay with their owners. Spells and shortcuts remain available. Roads suggest routes. With onboarding off, the wizard can lead the first attack at any settlement.
+- The wizard has no faction. A faction is unlocked when at least one of its troops is unlocked, regardless of hotbar assignments. Start with only the Imp unlocked and selected. Spend one point on the Peasant to open the Human branch. Mix troops from any faction in one battle. Debug swaps matching troop slots, limits and common stat tracks between rosters. Unique traits stay with their owners. Spells and shortcuts remain available. Roads suggest routes. With onboarding off, the wizard can lead the first attack at any settlement.
 - On [capture](#war-and-peace), keep the camera in place. Award two points at the capital and one elsewhere, once per settlement.
-- The fifth capture grants the starting faction’s siege specialist for free if still locked.
+- Award one extra upgrade point on the fifth capture. Keep siege specialists in the upgrade tree.
 - [Upgrades](#upgrade-tree) share one point balance. No purchase permanently closes another path. A player with enough points can own the entire tree. Calibrate total available rewards separately from prerequisites.
 - Recall and Recall All are free wizard skills. Select upgrades to preview the result. **Buy** applies the selection. Closing the tree discards pending choices. Unspent points carry forward.
 - Save the campaign when progress changes. [Resume saved fights](procedural-generation.md#checkpoint-recovery) with survivors, cooldowns, damage and ruins intact. Time away never advances combat or repairs. Confirm **Reset all progress** to start with a fresh seed and tutorial.

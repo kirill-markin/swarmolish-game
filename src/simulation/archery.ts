@@ -42,7 +42,7 @@ export function createArchery(
 
   function leadDistance(units: Float32Array, i: number, tick: number) {
     const spec = movement.specAt(i)
-    const speed = !level.playerRace && (spec.id === level.troop.infantry || spec.id === level.troop.archer)
+    const speed = level.legacyBrush && (spec.id === level.legacyBrush.infantry || spec.id === level.legacyBrush.archer)
       ? level.legacyInfantry.speed : spec.body.speed
     const handle = movement.handle(i)
     const terrainPace = spec.movement.kind === 'flight' ? 1 : movement.pace(units[i], units[i + 1])

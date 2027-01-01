@@ -89,7 +89,7 @@ export function unitRows(entry: UnitEntry): Row[] {
 
 function troopCard(tool: UnitSlot, context: HandbookContext, extraDamage: ContextualDamageRows | undefined, live?: InspectedTroop): Card {
   const { army, snapshot } = context
-  const { race, slot } = armyUnit(army.playerRace, tool)
+  const { race, slot } = armyUnit(tool)
   const base = unitFor(race, slot)
   const stats = snapshot.unitSpecs?.player[tool] ?? trainUnit(base, army.upgrades)
   const entry: UnitEntry = { id: slot, race, side: 'player', stats }
@@ -173,7 +173,7 @@ export function siteDescription(spec: ReturnType<typeof siteSpec>, garrison: Gar
   return [job, spec.tactic && text.tacticJobs[spec.tactic]].filter(Boolean).join(' ')
 }
 
-function siteCard(index: number, { level, snapshot, army }: HandbookContext): Card {
+function siteCard(index: number, { level, snapshot }: HandbookContext): Card {
   const towerIndex = index - level.buildings.length
   const tower = level.towers[towerIndex]
   const site = tower ?? level.buildings[index]
@@ -186,7 +186,7 @@ function siteCard(index: number, { level, snapshot, army }: HandbookContext): Ca
   const rows: Row[] = [
     [text.hp, text.durability(snapshot.hp[index], site.maxHp)],
     [text.material, text.materialNames[material.art]],
-    buildingEffectivenessRow(material, army.playerRace),
+    buildingEffectivenessRow(material),
   ]
   if (level.fort?.keep === index) rows.push([text.fortifications, text.collapse])
   const effect = snapshot.siteEffects?.find(effect => effect.site === index)

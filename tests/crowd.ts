@@ -1,6 +1,6 @@
 import { biomeId } from '../src/content/biomes.ts'
 import { settlementUnit } from '../src/content/creatures.ts'
-import { unitCatalogs } from '../src/content/units.ts'
+import { armySlot, unitCatalogs } from '../src/content/units.ts'
 import { resolveBattleInput } from '../src/simulation/battle-input.ts'
 import { bindSimulation } from '../src/simulation/worker-client.ts'
 import { requestGround } from '../src/rendering/grounds.ts'
@@ -24,9 +24,9 @@ async function run(target: number) {
   const columns = target / 50
   const front = columns * 8 - 80
   const catalog = unitCatalogs.humans
-  const roster = [catalog.opening.starter]
+  const roster = [armySlot(catalog.race, catalog.opening.starter)]
   const level: Level = {
-    playerRace: catalog.race, roster,
+    roster,
     seed: 42, version: 2, race: 'humans', biome: biomeId.grassland, number: 2, width: 2 * (front + 240), height: 800,
     towers: [],
     buildings: [{ x: front + 135, y: 0, maxHp: 1000 }],
@@ -82,7 +82,7 @@ async function run(target: number) {
     return
   }
   if (finished) return
-  const input = resolveBattleInput(level, catalog, roster)
+  const input = resolveBattleInput(level, roster)
   send({ type: 'load', sessionId: ++sessionId, level: input, paused: false })
   // Each vertical sweep places 50 soldiers. Leave the lower strip empty for the probe.
   for (let column = 0; column < columns; column++) {

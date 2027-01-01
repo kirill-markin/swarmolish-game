@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { registerHooks } from 'node:module'
 import { setImmediate } from 'node:timers/promises'
-import { armyFor, plans } from '../src/progression.ts'
+import { armyFor, impReward } from '../src/progression.ts'
 import { basaltRow, canopyWidth, landscapeHeight, paintLandmarks, pineRow, treeFrame } from '../src/rendering/landscape.ts'
 import { paintedProps } from '../src/rendering/prop-layout.ts'
 import { propRadius } from '../src/generation/neighborhood.ts'
@@ -206,7 +206,7 @@ test('panning past stalled sheets keeps later strokes and sends one expanded gri
   const restoredLayouts = new Map([[neighbor.id, worldDistrict(world, original)]])
   const layout = Promise.withResolvers()
   const commands = []
-  const army = armyFor(plans.demons, [{ kind: 'unit', troop: unit.infantry }])
+  const army = armyFor([impReward, { kind: 'unit', troop: unit.infantry }])
   assert.deepEqual(army.roster, [unit.worker, unit.infantry])
   let selected = army.roster[0]
   let workerTool = selected
@@ -467,7 +467,7 @@ test('panning past stalled sheets keeps later strokes and sends one expanded gri
   checkReleased([])
   assert.deepEqual(errors, [])
 
-  const caster = armyFor(plans.demons, [{ kind: 'spell', id: 'arrowStorm' }])
+  const caster = armyFor([impReward, { kind: 'spell', id: 'arrowStorm' }])
   const count = regions().length
   field.move([], 2, caster)
   field.move([], 2, caster)
@@ -489,7 +489,7 @@ test('open-country troops survive zoom while pending summons, recalls and battle
     else if (cmd.type === 'leave-country') released = cmd.id
     else assert.fail(cmd.type)
   }, () => {}, world.relief.grid)
-  strays.equip('demons')
+  strays.equip(unit.worker)
   strays.connect({ openGround: () => ground.promise })
   const tap = (x, tool) => {
     for (const type of ['down', 'up']) strays.sample({ type, x, y: 0 }, tool)
@@ -513,7 +513,7 @@ test('open-country troops survive zoom while pending summons, recalls and battle
   assert.ok(strays.troops[0].erased !== undefined)
   assert.equal(strays.troops[1].erased, undefined)
   tap(200, unit.worker)
-  const peasant = armySlot('demons', 'humans', unit.worker)
+  const peasant = armySlot('humans', unit.worker)
   tap(300, peasant)
   await setImmediate()
   const joining = strays.troops.find(t => t.x === 200)
@@ -521,7 +521,7 @@ test('open-country troops survive zoom while pending summons, recalls and battle
   strays.joined([joining.id])
   let returning
   const restored = createStrays(assert.fail, () => false, cmd => { returning = cmd }, assert.fail, world.relief.grid)
-  restored.equip('demons')
+  restored.equip(unit.worker)
   restored.restore(structuredClone(strays.save()))
   assert.deepEqual(restored.troops.map(t => [t.x, t.slot]), [[0, unit.infantry], [300, peasant]])
   assert.deepEqual(returning, { type: 'restore-country', troops: [{ id: restored.troops[0].id, slot: unit.infantry }] })
@@ -538,20 +538,21 @@ test('open-country troops survive zoom while pending summons, recalls and battle
 })
 
 test('open-country Fireball releases casualties once and keeps survivors wounded through reload and regroup', () => {
+  const [peasant, archer, infantry] = [unit.worker, unit.archer, unit.infantry].map(id => armySlot('humans', id))
   const commands = []
   function load(data) {
     const strays = createStrays(assert.fail, () => false, cmd => commands.push(cmd), assert.fail, world.relief.grid)
-    strays.equip('humans', undefined, { 'humans.infantry.health': 3 })
+    strays.equip(peasant, undefined, { 'humans.infantry.health': 3 })
     strays.restore(data)
     return strays
   }
   const center = { x: 0, y: 0 }
   const strays = load(new Float64Array([
-    -20, 0, unit.archer, -20, 0, 1,
-    20, 0, unit.archer, 20, 0, 1,
-    0, 20, unit.infantry, 0, 20, 1,
-    0, -20, unit.infantry, 0, -20, 0,
-    100, 0, unit.worker, 100, 0, 1,
+    -20, 0, archer, -20, 0, 1,
+    20, 0, archer, 20, 0, 1,
+    0, 20, infantry, 0, 20, 1,
+    0, -20, infantry, 0, -20, 0,
+    100, 0, peasant, 100, 0, 1,
   ]))
   const [west, east, mobile, shore, safe] = strays.troops
   const losses = strays.fireball(center, 36, 100, fireballKnockback)
@@ -568,14 +569,14 @@ test('open-country Fireball releases casualties once and keeps survivors wounded
   restored.regroup(() => true)
   const join = commands.at(-1)
   assert.equal(join.type, 'join')
-  assert.deepEqual(join.troops.map(t => [t.slot, t.damage]), [[unit.infantry, 108], [unit.worker, undefined]])
+  assert.deepEqual(join.troops.map(t => [t.slot, t.damage]), [[infantry, 108], [peasant, undefined]])
   restored.joined(join.troops.map(t => t.id))
   assert.equal(restored.fireball(center, 200, 200, fireballKnockback).size, 0)
 })
 
 test('open-country ice stops knockback and healing reaches only wounded troops inside the wave', () => {
   const strays = createStrays(assert.fail, () => false, assert.fail, assert.fail, world.relief.grid)
-  strays.equip('demons')
+  strays.equip(unit.worker)
   strays.restore(new Float64Array([15, 0, unit.worker, 15, 0, 1, -15, 0, unit.worker, -15, 0, 1]))
   const [east, west] = strays.troops
   const x = east.x + east.radius + 8
@@ -612,7 +613,7 @@ test('distant Imps cross the farm boundary and damage the hut without walking th
   const arena = worldDistrict(world, plan.capital)
   const field = approachGround(world, plan.capital, arena)
   const hut = { ...generateLevel(plan.seed, 1).buildings[0], garrison: undefined }
-  const battle = createHorde({ ...arena, guards: [], playerRace: 'demons', buildings: [hut], roaming: true }, 1)
+  const battle = createHorde({ ...arena, guards: [], buildings: [hut], roaming: true }, 1, unitCatalogs.demons)
   battle.expand(field)
   battle.spawn({ x: 0, y: -585 })
   const size = unitFor('demons', unit.worker).body.radius
@@ -2006,7 +2007,7 @@ test('a neighboring battle and open country respect a captured moat and its brid
   const level = worldDistrict(world, neighbor)
   const dx = town.x - neighbor.x, dy = town.y - neighbor.y
   const hut = { ...generateLevel(plan.seed, 1).buildings[0], x: dx + keep.x + 450, y: dy + keep.y + 260 }
-  const battle = createHorde({ ...level, buildings: [...level.buildings, hut], playerRace: 'demons', roaming: true }, 1)
+  const battle = createHorde({ ...level, buildings: [...level.buildings, hut], roaming: true }, 1, unitCatalogs.demons)
   battle.expand(approachGround(world, neighbor, level))
   battle.select(unit.infantry)
   const size = unitFor('demons', unit.infantry).body.radius
@@ -2091,7 +2092,7 @@ test('an alarm outside the city mobilizes a recruit who walks from exit to post'
   const site = world.sites.find(s => s.id === 175876)
   const level = worldDistrict(world, site)
   const { towers, guards, buildings, cityWall } = level
-  const battle = createHorde({ ...level, playerRace: 'humans', roster: [unit.engineer] }, 1)
+  const battle = createHorde({ ...level, roster: [unit.engineer] }, 1, unitCatalogs.humans)
   let frame = battle.snapshot()
   function step() {
     battle.advance()
@@ -2181,8 +2182,8 @@ test('the last moated keep is within attack reach from the bridge approach', () 
   assert.equal(fort?.moat, 'full')
   const keep = buildings[fort.keep]
   const { bridge } = moatGeometry(fort, keep)
-  const battle = createHorde({ ...level, playerRace: 'humans', roster: [unit.engineer],
-    buildings: [keep], towers: [], guards: [], reserveTicks: [], cityWall: undefined }, 1)
+  const battle = createHorde({ ...level, roster: [unit.engineer],
+    buildings: [keep], towers: [], guards: [], reserveTicks: [], cityWall: undefined }, 1, unitCatalogs.humans)
   let frame = battle.snapshot()
   function step() {
     battle.advance()

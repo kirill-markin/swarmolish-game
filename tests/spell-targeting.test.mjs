@@ -6,7 +6,7 @@ import { firstBattle } from '../src/generation/opening-level.ts'
 import { spellEnd, spellInReach, spellPoint } from '../src/input/spell-geometry.ts'
 import { spellStatus } from '../src/input/spells.ts'
 import { createBattleHorde } from '../src/simulation/battle-horde.ts'
-import { resolveBattleInput } from '../src/simulation/battle-input.ts'
+import { resolveCatalogBattle } from '../src/simulation/horde.ts'
 import * as defenses from '../src/simulation/defenses.ts'
 
 test('spell preview uses the projected map, trained length and the full tornado path', () => {
@@ -27,8 +27,8 @@ test('one world stroke covers adjoining districts, spends one charge and draws o
   const summons = { tick: 0, changes: new Map(), ready: {}, reserved: {}, deployed: {}, castAt: {}, wizard: { x: 4000, y: -70 } }
   const sites = [{ id: 1, x: 3800, y: -70 }, { id: 2, x: 4000, y: -70 }]
   const army = { spells: new Set(['iceWall', 'giantsFist']), abilities: new Set(['magicReserve']) }
-  const level = resolveBattleInput({ ...firstBattle(42, 5), ...army, buildings: generateLevel(42, 1).buildings,
-    guards: [], playerRace: 'humans' }, unitCatalogs.humans, [unit.worker])
+  const level = resolveCatalogBattle({ ...firstBattle(42, 5), ...army, buildings: generateLevel(42, 1).buildings,
+    guards: [] }, unitCatalogs.humans, [unit.worker])
   const region = defenses.battleRegion(new Map(), ({ level }, origin) => createBattleHorde(level, 1, defenses, summons, origin), summons)
   region.update({ type: 'region', sites, add: sites.map(({ id }) => ({ id, level, captured: false })), sessionId: 1, revision: 1 })
   const [west, east] = region.active.map(d => d.battle)

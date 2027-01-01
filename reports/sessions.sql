@@ -1,6 +1,5 @@
 WITH sessions AS (
   SELECT platform, player_id, session_id, device, game_version, source,
-         MAX(properties ->> '$.faction') FILTER (WHERE event_type = 'game_opened') AS faction,
          MAX(properties ->> '$.method' = 'keyboard') AS keyboard,
          MAX(properties ->> '$.method' = 'mouse') AS mouse,
          MAX(properties ->> '$.method' = 'touch') AS touch,
@@ -21,7 +20,7 @@ WITH sessions AS (
   GROUP BY platform, player_id, session_id, device, game_version, source
   HAVING imported IS NOT NULL
 )
-SELECT platform, source, device, game_version, imported, restored, faction,
+SELECT platform, source, device, game_version, imported, restored,
        SUM(keyboard) AS keyboard_sessions, SUM(mouse) AS mouse_sessions,
        SUM(touch) AS touch_sessions, SUM(pen) AS pen_sessions,
        COUNT(DISTINCT player_id) AS players, COUNT(DISTINCT player_id) FILTER (WHERE active_ms > 0) AS active_players,
@@ -34,5 +33,5 @@ SELECT platform, source, device, game_version, imported, restored, faction,
        ROUND(AVG(interface_ms) / 1000, 1) AS avg_interface_seconds,
        ROUND(AVG(idle_ms) / 1000, 1) AS avg_idle_seconds
 FROM sessions
-GROUP BY platform, source, device, game_version, imported, restored, faction
+GROUP BY platform, source, device, game_version, imported, restored
 ORDER BY opens DESC;

@@ -37,7 +37,7 @@ See the [shared schema](../src/analytics-schema.ts) for allowed properties and v
 
 | Event | What counts |
 | --- | --- |
-| `game_opened` | Session start stamped with page load time. `returning` means a stored campaign was loaded, even just after a reset. `imported` identifies imported campaigns. V7 includes the session’s starting faction and marketing tags. |
+| `game_opened` | Session start stamped with page load time. `returning` means a stored campaign was loaded, even just after a reset. `imported` identifies imported campaigns. Marketing tags start with v7. Only v7 records a starting faction. |
 | `campaign_reset` | A successful reset from Settings or defeat, recorded under the old campaign before reload. The next campaign gets a new ID. |
 | `session_snapshot` | Last observed screen, lesson, settlements owned, upgrade points and whether a quest is tracked. Quests uses `journal`. Other Journal tabs use their own keys. V7 also stores the latest observed action category, including camera use, drawing or a blocked command. |
 | `game_ready` | Milliseconds from page load until the battle first accepts input. |
@@ -55,7 +55,7 @@ See the [shared schema](../src/analytics-schema.ts) for allowed properties and v
 | `settlement_attempt_started` | A settlement raises the alarm, the opening raid begins or a catastrophe strikes a peaceful site. Resuming an active battle after a pause, camera move or reload keeps the same attempt. |
 | `settlement_progress` | Remaining and total buildings (including towers) and living defenders in each active battle in the sampled frame. Defender counts can increase with recruitment. |
 | `settlement_attempt_ended` | Capture means victory. An alarm ending after 120 simulated seconds without hostility counts as retreat if the site survives. Another alarm starts a retry. The [attempts report](../reports/attempts.sql) leaves unmatched starts unfinished. |
-| `settlement_captured` | Site, kind, current difficulty (zero means unrated), points earned and new balance. |
+| `settlement_captured` | Site, kind, current difficulty (zero means unrated), points earned and new balance. Points include the extra point for the fifth capture. |
 | `upgrade_purchased` | Confirmed purchase with upgrade type, reward and cost. V7 includes the remaining balance after each item in a batch. |
 | `spell_cast` | The simulation accepts a cast. |
 | `wizard_died` | Wizard death and number of settlements owned at death. |

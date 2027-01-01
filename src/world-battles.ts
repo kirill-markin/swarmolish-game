@@ -6,7 +6,6 @@ import { loadSheet, loadUnits, type UnitSheet } from './rendering/sheets.ts'
 import { resolveBattleInput } from './simulation/battle-input.ts'
 import type { GameCommand } from './simulation/worker-save.ts'
 import type { Region } from './simulation/worker-protocol.ts'
-import { unitCatalogs } from './content/units.ts'
 import type { armyFor } from './progression.ts'
 import { isVictory, projection, pursuitRadius, type Brush, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
 
@@ -210,7 +209,7 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
     const add: Region['add'] = []
     for (const { site, level, ground } of ready) {
       if (active.some(d => d.site.id === site.id)) continue
-      const input = resolveBattleInput({ ...level, ...equipped }, unitCatalogs[equipped.playerRace], equipped.roster)
+      const input = resolveBattleInput({ ...level, ...equipped }, equipped.roster)
       const { width, height, terrain } = ground
       const movement = terrain && { ...terrain, streets: level.terrain?.streets, world: undefined }
       add.push({ id: site.id, captured: owned.has(site.id),

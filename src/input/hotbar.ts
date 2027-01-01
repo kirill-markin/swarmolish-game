@@ -6,7 +6,7 @@ import {
   legendarySpells, loadingArmy, readinessLabel, reassign, slotLabel,
 } from '../locale/en/tools.ts'
 import type { unitJob } from '../content/unit-jobs.ts'
-import { armyUnit, armyUnitFor, type UnitSlot } from '../content/units.ts'
+import { armyUnit, armyUnitFor, swapArmySlot, type UnitSlot } from '../content/units.ts'
 import { lazy } from '../lazy.ts'
 import type { Spell } from '../progression.ts'
 import { recallSkills } from '../recall.ts'
@@ -133,7 +133,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
       picker.close()
     }
     if (action !== undefined) {
-      const tool = typeof action === 'number' ? 'unit:' + armyUnitFor(army.playerRace, action).contentId : action
+      const tool = typeof action === 'number' ? 'unit:' + armyUnitFor(action).contentId : action
       track('tool_selected', { tool, via })
     }
   }
@@ -152,13 +152,13 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
 
   function describe(action: Action) {
     if (typeof action === 'string') return skill(action)
-    const { race, slot } = armyUnit(army.playerRace, action)
+    const { race, slot } = armyUnit(action)
     return recruitDescription(race, slot, recruitJob(race, slot))
   }
 
   function icon(action: Action) {
     if (typeof action === 'number') {
-      const { race, slot } = armyUnit(army.playerRace, action)
+      const { race, slot } = armyUnit(action)
       return portrait(portraits.find(page => page.race === race)!, slot)
     }
     const template = document.createElement('template')
@@ -170,7 +170,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
   function readiness(tool: Action): Status | undefined {
     if (isSpell(tool)) return spells!.spellStatus(tool, frame, army)
     if (typeof tool !== 'number') return
-    const spec = armyUnitFor(army.playerRace, tool)
+    const spec = armyUnitFor(tool)
     const limit = spec.summonLimits?.[army.unitRanks[tool]! - 1]
     if (!limit && !spec.spawnCooldownTicks) return
     const count = frame?.deployed?.[tool] ?? 0
@@ -295,18 +295,20 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     if (!ui && next.spells.size) throw new Error('Spell details must load before showing learned spells.')
     drag.cancel()
     bar.inert = true
-    if (!army || army.playerRace !== next.playerRace) {
-      if (!army || selected === army.roster[0]) selected = starter
-      lastUnit = starter
-    }
-    if (typeof selected === 'number' && !next.roster.includes(selected)) selected = starter
-    if (lastUnit !== undefined && !next.roster.includes(lastUnit)) lastUnit = starter
-    if (recruit?.site !== site || !next.roster.includes(recruit.kind)) recruit = undefined
-    for (const kind of next.roster) {
-      if (army && !army.roster.includes(kind)) recruit = { kind, site }
+    slots = restoreSlots(next, bindings)
+    if (recruit?.site !== site) recruit = undefined
+    if (!army) {
+      selected = slots.includes(starter) ? starter : slots.find(action => typeof action === 'number')
+    } else if (army.roster[0] !== starter) {
+      if (typeof selected === 'number') selected = swapArmySlot(selected)
+      if (lastUnit !== undefined) lastUnit = swapArmySlot(lastUnit)
+      if (recruit) recruit = { kind: swapArmySlot(recruit.kind), site }
+    } else {
+      for (const kind of next.roster) {
+        if (!army.roster.includes(kind)) recruit = { kind, site }
+      }
     }
     army = next
-    slots = restoreSlots(army, bindings)
     bindings = saveBindings(army, slots)
     portraits = icons
     spells = ui

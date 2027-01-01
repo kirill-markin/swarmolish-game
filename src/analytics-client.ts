@@ -1,6 +1,5 @@
 import { analyticsPlatform, type AnalyticsPlatform } from './platforms.ts'
 import { isLastAction } from './analytics-schema.ts'
-import type { Race } from './content/races.ts'
 import { noteAction, startActions, stopActions, takeActions } from './play-metrics.ts'
 import { analyticsTotals } from './stat-content.ts'
 import type { Fact, Sink } from './analytics.ts'
@@ -47,7 +46,7 @@ const dialogs = new Map<string, MenuName>([
 ])
 
 function session(platform: AnalyticsPlatform, collection_mode: EventContext['collection_mode'], is_test: boolean,
-  run: string | undefined, returning: boolean, imported: boolean, faction: Race, read: ReadState): Sink {
+  run: string | undefined, returning: boolean, imported: boolean, read: ReadState): Sink {
   const stored = localStorage.getItem(playerKey)
   const player_id = stored && uuid.test(stored) ? stored : crypto.randomUUID()
   if (stored !== player_id) localStorage.setItem(playerKey, player_id)
@@ -57,7 +56,7 @@ function session(platform: AnalyticsPlatform, collection_mode: EventContext['col
     ? id : crypto.randomUUID()
   if (run && id !== campaign_id) localStorage.setItem(campaignKey, run + ':' + campaign_id)
   const context: EventContext = {
-    player_id, platform, campaign_id, session_id: crypto.randomUUID(), schema_version: 7, collection_mode, is_test,
+    player_id, platform, campaign_id, session_id: crypto.randomUUID(), schema_version: 8, collection_mode, is_test,
     is_debug: document.getElementById('debug')?.hidden === false,
     game_version: import.meta.env.VITE_SWARM_VERSION, source: source(platform), device: device(),
   }
@@ -82,7 +81,7 @@ function session(platform: AnalyticsPlatform, collection_mode: EventContext['col
   }
 
   startActions()
-  enqueue({ event_type: 'game_opened', properties: { returning, imported, faction, ...attribution() },
+  enqueue({ event_type: 'game_opened', properties: { returning, imported, ...attribution() },
     occurred_at: Math.round(performance.timeOrigin) })
   let since: number | undefined
   let playing: boolean | undefined
@@ -210,7 +209,7 @@ function session(platform: AnalyticsPlatform, collection_mode: EventContext['col
   }
 }
 
-export async function connect(run: string | undefined, returning: boolean, imported: boolean, faction: Race,
+export async function connect(run: string | undefined, returning: boolean, imported: boolean,
   pause: (open: boolean) => void, resetMetrics: (() => void) | undefined, read: ReadState): Promise<Sink | undefined> {
   const params = new URLSearchParams(location.search)
   if (params.get('welcome') === 'preview') {
@@ -266,7 +265,7 @@ export async function connect(run: string | undefined, returning: boolean, impor
     if (choice === 'off') return
     if (choice === 'explicit' || choice === 'automatic') {
       if (choice === 'automatic') localStorage.setItem(automaticKey, 'v2')
-      client = session(platform, choice, isTest, run, returning, imported, faction, read)
+      client = session(platform, choice, isTest, run, returning, imported, read)
       if (ready) client.accept(ready)
       if (playing !== undefined) {
         resetMetrics?.()

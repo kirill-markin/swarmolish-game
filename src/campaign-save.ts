@@ -7,7 +7,7 @@ import {
 import { defaultPlayerColor } from './content/player-color.ts'
 import { defaultMode, gameModes, type GameMode } from './game-mode.ts'
 import { latestLayout } from './generation/campaign-base.ts'
-import { openingMilestones } from './progression.ts'
+import { impReward, openingMilestones } from './progression.ts'
 import type { Level } from './world.ts'
 
 export { InvalidCampaignSave, UnsupportedCampaignSave, type CampaignProgress } from './campaign-codec.ts'
@@ -27,11 +27,11 @@ export function freshCampaign(seed: number, lineDrawn: boolean, selectedMode?: G
   const { raid, onboarding } = gameModes[mode]
   const capital = { col: 0, row: 0 }
   return {
-    mode, seed, layout: latestLayout, points: 0, rewards: [], playerColor: defaultPlayerColor,
-    openingMilestone: openingMilestones.factionChoice, lineDrawn: !onboarding || lineDrawn,
+    mode, seed, layout: latestLayout, points: 0, rewards: [impReward], playerColor: defaultPlayerColor,
+    openingMilestone: openingMilestones.unspent, lineDrawn: !onboarding || lineDrawn,
     ...(raid
-      ? { race: null, owned: [], lastVictory: null, battle: capital }
-      : { race: 'demons' as const, owned: [capital], lastVictory: capital, battle: null }),
+      ? { owned: [], lastVictory: null, battle: capital }
+      : { owned: [capital], lastVictory: capital, battle: null }),
   }
 }
 
@@ -253,8 +253,8 @@ export async function openCampaign(seed: number, selectedMode?: GameMode) {
       }
       const identity = { runId, revision: nextRevision(current.revision) }
       const battle = progress.battle
-      if (Boolean(level) !== Boolean(battle && progress.race)) {
-        throw new InvalidCampaignSave('A saved battle needs a resolved battlefield and a player faction.')
+      if (Boolean(level) !== Boolean(battle)) {
+        throw new InvalidCampaignSave('A saved battle needs a resolved battlefield.')
       }
       return { ...progress, ...identity, ...(candidate && { battleArena: candidate }) }
     }, snapshot)

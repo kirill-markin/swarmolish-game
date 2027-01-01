@@ -1,19 +1,17 @@
-import type { Race } from './content/races.ts'
 import { armyRaces, armySlot, unitCatalogs } from './content/units.ts'
 import { branches, campaignReward, trees } from './upgrade-trees/index.ts'
 import {
-  armyFor, openingMilestones, plans, rewardKey, type Reward, type OpeningMilestone, type Rewards, type Roster, type TreeNode,
+  openingMilestones, rewardKey, type Reward, type OpeningMilestone, type Rewards, type TreeNode,
 } from './progression.ts'
 
 type Node = Readonly<{ reward: Reward, cost: number, children: Node[] }>
-type PurchasePlan = typeof plans[Race] & { roots: readonly Node[] }
 
-function campaignPlan(race: Race): PurchasePlan {
+function campaignRoots(): readonly Node[] {
   const roots: Node[] = []
-  for (const sector of branches(race)) {
+  for (const sector of branches()) {
     const nodes = new Map<string, Node>()
     for (const { id, reward, from, cost } of trees[sector].sites) {
-      const node: Node = { reward: campaignReward(race, sector, reward), cost, children: [] }
+      const node: Node = { reward: campaignReward(sector, reward), cost, children: [] }
       if (!from.length) roots.push(node)
       for (const parent of from) {
         const previous = nodes.get(parent)
@@ -23,27 +21,20 @@ function campaignPlan(race: Race): PurchasePlan {
       nodes.set(id, node)
     }
   }
-  return { race, catalog: plans[race].catalog, roots }
+  return roots
 }
 
-export const campaignPlans = Object.fromEntries(
-  Object.keys(plans).map(race => [race, campaignPlan(race as Race)]),
-) as Record<Race, PurchasePlan>
+const roots = campaignRoots()
 
-function openingRecruited(plan: PurchasePlan, roster: Roster): boolean {
-  return (['frontline', 'ranged'] as const).every(role => armyRaces[plan.race].some(race => {
-    const catalog = race === plan.race ? plan.catalog : unitCatalogs[race]
-    return roster.includes(armySlot(plan.race, race, catalog.opening[role]))
+function openingRecruited(owned: ReadonlySet<string>): boolean {
+  return (['frontline', 'ranged'] as const).every(role => armyRaces.some(race => {
+    const troop = armySlot(race, unitCatalogs[race].opening[role])
+    return owned.has(rewardKey({ kind: 'unit', troop }))
   }))
 }
 
-function purchases(plan: PurchasePlan, rewards: Rewards) {
+export function upgradeTrees(rewards: Rewards, points: number) {
   const owned = new Set(rewards.map(rewardKey))
-  return owned.add(rewardKey({ kind: 'unit', troop: plan.catalog.opening.starter }))
-}
-
-export function upgradeTrees(plan: PurchasePlan, rewards: Rewards, points: number) {
-  const owned = purchases(plan, rewards)
   function visit({ reward, cost, children }: Node, unlocked: boolean): TreeNode {
     const learned = owned.has(rewardKey(reward))
     return {
@@ -52,13 +43,13 @@ export function upgradeTrees(plan: PurchasePlan, rewards: Rewards, points: numbe
       children: children.map(child => visit(child, learned)),
     }
   }
-  return plan.roots.map(root => visit(root, true))
+  return roots.map(root => visit(root, true))
 }
 
 export function prepareUpgrades(
-  plan: PurchasePlan, rewards: Rewards, points: number, choices: readonly Reward[], milestone?: OpeningMilestone,
+  rewards: Rewards, points: number, choices: readonly Reward[], milestone?: OpeningMilestone,
 ) {
-  const owned = purchases(plan, rewards)
+  const owned = new Set(rewards.map(rewardKey))
   const available = new Map<string, Node>()
   function visit(node: Node, unlocked: boolean) {
     const key = rewardKey(node.reward)
@@ -66,7 +57,7 @@ export function prepareUpgrades(
     if (unlocked && !learned) available.set(key, node)
     for (const child of node.children) visit(child, learned)
   }
-  for (const root of plan.roots) visit(root, true)
+  for (const root of roots) visit(root, true)
   const selected: Reward[] = []
   let remaining = points
   for (const choice of choices) {
@@ -83,11 +74,11 @@ export function prepareUpgrades(
     }
   }
   const draft = [...rewards, ...selected]
-  const trees = upgradeTrees(plan, draft, remaining)
-  const openingMilestone = milestone === openingMilestones.expeditionAvailable || openingRecruited(plan, armyFor(plan, draft).roster)
+  const trees = upgradeTrees(draft, remaining)
+  const openingMilestone = milestone === openingMilestones.expeditionAvailable || openingRecruited(owned)
     ? openingMilestones.expeditionAvailable
-    : draft.length || milestone === openingMilestones.factionLocked
-      ? openingMilestones.factionLocked : openingMilestones.factionChoice
+    : draft.length > 1 || milestone === openingMilestones.started
+      ? openingMilestones.started : openingMilestones.unspent
   return { draft, selected, remaining, trees, openingMilestone, complete: available.size === 0 }
 }
 

@@ -1,4 +1,5 @@
-import type { UnitSlot } from '../content/units.ts'
+import { swapArmySlot, type UnitSlot } from '../content/army-slots.ts'
+import { resetSwappedTroops, swapSavedSlots, swapSlotKeys } from './saved-slots.ts'
 import { stride } from '../world-core.ts'
 import { addCount } from '../battle-counts.ts'
 import type { BuildingCondition, Level, Point } from '../world.ts'
@@ -98,7 +99,7 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
     countSleeping(state, -1)
     battle.restore(state)
     if (state.cleared) battle.settle()
-    if (unchanged.has(id) && !state.dismissed && state.race === battle.military.bounds.playerRace) {
+    if (unchanged.has(id) && !state.dismissed) {
       revisions.set(battle, battle.saveRevision)
     }
     forget(id)
@@ -229,10 +230,27 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
     return { tick, ready, castAt, worldMagic, wizard, wizardLife, encounters, conditions, sites, army }
   }
 
+  // Debug swaps the whole army, including out-of-view troops and shared summon limits.
+  function swapRosters({ site, level, sessionId }: Load, country: Map<number, UnitSlot>) {
+    for (const counts of [summons.deployed, summons.ready]) {
+      const swapped = swapSlotKeys(counts)
+      for (const key of Object.keys(counts)) delete counts[Number(key) as UnitSlot]
+      Object.assign(counts, swapped)
+    }
+    for (const [id, slot] of country) country.set(id, swapArmySlot(slot))
+    for (const [id, battle] of live) {
+      if (id !== site) battle.equip(level, sessionId, defenses)
+    }
+    for (const [id, saved] of dormant) {
+      dormant.set(id, resetSwappedTroops(swapSavedSlots(saved)))
+      unchanged.delete(id)
+    }
+  }
+
   function invalidate() {
     revisions = new WeakMap()
     unchanged.clear()
   }
 
-  return { save, restore, invalidate, compact, resume, restart, settle, dismiss, catastrophe, attempts, has: (id: number) => dormant.has(id) }
+  return { save, restore, invalidate, swapRosters, compact, resume, restart, settle, dismiss, catastrophe, attempts, has: (id: number) => dormant.has(id) }
 }

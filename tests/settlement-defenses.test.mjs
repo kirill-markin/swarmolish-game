@@ -2,12 +2,12 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { citySectionAt } from '../src/city-wall.ts'
 import { settlementUnit } from '../src/content/creatures.ts'
-import { unit } from '../src/content/units.ts'
+import { unit, unitCatalogs } from '../src/content/units.ts'
 import { materialId } from '../src/content/materials.ts'
 import { fireballFlightTicks } from '../src/fireball.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 
-const town = { seed: 54, width: 1200, height: 800, race: 'humans', playerRace: 'humans',
+const town = { seed: 54, width: 1200, height: 800, race: 'humans',
   number: 12, buildings: [], guards: [], towers: [], spells: new Set(['fireball', 'giantsFist']) }
 
 function advance(battle, ticks) {
@@ -16,7 +16,7 @@ function advance(battle, ticks) {
 }
 
 function resume(level, battle) {
-  const restored = createHorde(level, 2)
+  const restored = createHorde(level, 2, unitCatalogs.humans)
   restored.restore(structuredClone(battle.save()))
   return restored
 }
@@ -26,7 +26,7 @@ test('a gate guard resumes watching the approach after pursuing an attacker insi
     material: materialId.stone, maxHp: 12, gateMaxHp: 2 }
   const gate = citySectionAt(cityWall, 35)
   const home = { x: gate.x + 20, y: gate.y + 45, creature: settlementUnit('humans', unit.infantry) }
-  const battle = createHorde({ ...town, cityWall, guards: [home] }, 1)
+  const battle = createHorde({ ...town, cityWall, guards: [home] }, 1, unitCatalogs.humans)
   battle.barriers.damage(gate.index, cityWall.gateMaxHp, undefined, assert.fail)
   battle.select(unit.infantry)
   assert.ok(battle.spawn({ x: home.x + 62, y: home.y + 4 }))
@@ -42,7 +42,7 @@ test('a patrol responds far from its starting post and resumes the same leg afte
     { x: 400, y: 160 }, { x: 230, y: 160 }, { x: 60, y: 160 }, { x: 0, y: 160 }]
   const creature = settlementUnit('humans', unit.infantry)
   const level = { ...town, guards: [{ ...patrol[0], creature, patrol }] }
-  const battle = createHorde(level, 1)
+  const battle = createHorde(level, 1, unitCatalogs.humans)
   function reach(battle, point) {
     for (let i = 0; i < 180; i++) {
       const guard = advance(battle, 1).guards[0]
@@ -63,7 +63,7 @@ test('fire crosses neighboring wooden roofs in steps, stops at stone and does no
   const buildings = [0, 70, 140, 210, 280].map(x => ({ buildingId: 1723, x, y: 0, maxHp: 512 }))
   buildings[3].material = materialId.stone
   const level = { ...town, buildings }
-  const battle = createHorde(level, 1)
+  const battle = createHorde(level, 1, unitCatalogs.humans)
   assert.ok(battle.cast('fireball', { x: -20, y: 0 }))
   assert.deepEqual(advance(battle, fireballFlightTicks).burning.map(Boolean), [true, false, false, false, false])
   assert.deepEqual(advance(battle, 12).burning.map(Boolean), [true, true, false, false, false])
@@ -78,7 +78,7 @@ test('fire crosses neighboring wooden roofs in steps, stops at stone and does no
 test('powder stores explode once each after a warning and ignite neighboring roofs', () => {
   const towers = [0, 80].map(x => ({ buildingId: 3511, x, y: 0, maxHp: 400 }))
   const level = { ...town, towers, buildings: [{ buildingId: 1723, x: 150, y: 0, maxHp: 960 }] }
-  const battle = createHorde(level, 1)
+  const battle = createHorde(level, 1, unitCatalogs.humans)
   assert.ok(battle.cast('giantsFist', { x: 0, y: 0 }))
   const warning = advance(battle, 1).siteEffects[0]
   assert.equal(warning.kind, 'explosion')
@@ -99,7 +99,7 @@ test('both factions fire at the edge of tower range and hold fire one unit beyon
   ]) {
     const level = { ...town, race, towers: [{ buildingId, x: 0, y: 0, maxHp: 1800 }] }
     for (const x of [range, range + 1]) {
-      const battle = createHorde(level, 1)
+      const battle = createHorde(level, 1, unitCatalogs.humans)
       assert.ok(battle.spawn({ x, y: 0 }))
       assert.equal(advance(battle, 1)[shots].length, x === range ? 1 : 0, `Tower ${buildingId} at ${x}`)
     }
@@ -109,7 +109,7 @@ test('both factions fire at the edge of tower range and hold fire one unit beyon
 test('a toppling Watchtower warns both armies, then crushes troops under the fall', () => {
   const level = { ...town, towers: [{ buildingId: 2411, x: 0, y: 0, maxHp: 400 }],
     guards: [{ creature: settlementUnit('humans', unit.infantry), x: 50, y: 10 }] }
-  const battle = createHorde(level, 1)
+  const battle = createHorde(level, 1, unitCatalogs.humans)
   battle.select(unit.infantry)
   assert.ok(battle.spawn({ x: 48, y: -10 }))
   assert.ok(battle.cast('giantsFist', { x: 1, y: 0 }))
@@ -126,7 +126,7 @@ test('a toppling Watchtower warns both armies, then crushes troops under the fal
 
 test('an Evil Eye intensifies on a tracked target, then resets on replacement', () => {
   const level = { ...town, race: 'demons', towers: [{ buildingId: 3191, x: 0, y: 0, maxHp: 3000 }] }
-  const battle = createHorde(level, 1)
+  const battle = createHorde(level, 1, unitCatalogs.humans)
   battle.select(unit.engineer)
   assert.ok(battle.spawn({ x: 110, y: 0 }))
   assert.equal(advance(battle, 1).siteEffects[0].radius, 1)
@@ -140,7 +140,7 @@ test('an Evil Eye intensifies on a tracked target, then resets on replacement', 
 
 test('a Magma Cannon strikes at its base and leaves damaging lava through a reload', () => {
   const level = { ...town, race: 'demons', towers: [{ buildingId: 4441, x: 0, y: 0, maxHp: 3000 }] }
-  const battle = createHorde(level, 1)
+  const battle = createHorde(level, 1, unitCatalogs.humans)
   battle.select(unit.engineer)
   const target = { x: 38, y: 0 }
   assert.ok(battle.spawn(target))
@@ -157,7 +157,7 @@ test('a Hell Portal trains Imps through the stronghold slot until destroyed', ()
   const level = { ...town, race: 'demons', buildings: [{ buildingId: 8231, x: 0, y: 0, maxHp: 140 }],
     towers: [{ buildingId: 3491, x: 240, y: 0, maxHp: 960 }],
     guards: [{ creature: settlementUnit('demons', unit.worker), x: 0, y: 100, reserveFor: 1 }] }
-  const battle = createHorde(level, 1)
+  const battle = createHorde(level, 1, unitCatalogs.humans)
   assert.ok(battle.spawn({ x: 110, y: 0 }))
   battle.recallAll()
   const ticks = battle.snapshot().training[0]

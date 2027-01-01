@@ -3,18 +3,18 @@ import test from 'node:test'
 import { settlementUnit } from '../src/content/creatures.ts'
 import { ground } from '../src/content/ground.ts'
 import { materialId } from '../src/content/materials.ts'
-import { unit, unitFor } from '../src/content/units.ts'
+import { armySlot, unit, unitFor } from '../src/content/units.ts'
 import { enclose } from '../src/fort.ts'
 import { drawMagic } from '../src/rendering/magic.ts'
 import { sigilX } from '../src/rendering/magic-tiles.ts'
-import { createHorde } from '../src/simulation/horde.ts'
+import { createArmyHorde } from '../src/simulation/horde.ts'
 
-function arena(playerRace, upgrades) {
+function arena(faction, upgrades) {
   const hut = { kind: 'hut', maxHp: 1200, y: 0 }
   return {
     seed: 52, version: 30, number: 2, width: 768, height: 528, race: 'humans',
     buildings: [{ ...hut, x: 80 }, { ...hut, x: 192 }, { ...hut, x: 120, y: 110 }],
-    guards: [], towers: [], playerRace, roster: [unit.legendary, unit.worker], upgrades,
+    guards: [], towers: [], roster: [armySlot(faction, unit.legendary), armySlot(faction, unit.worker)], upgrades,
   }
 }
 
@@ -34,7 +34,7 @@ test('the Judge winds up a slash, drops cover on impact, and can train to cleave
   const power = unitFor('humans', unit.legendary).powers[0]
   for (const rank of [0, 1]) {
     const level = arena('humans', { 'humans.legendary.cleave': rank, 'humans.legendary.pillar': 1 })
-    const battle = createHorde(level, 1)
+    const battle = createArmyHorde(level, 1)
     assert.ok(battle.spawn({ x: -12, y: 0 }))
     const before = advance(battle, power.impactTick)
     assert.ok(before.colossi.some(effect => effect.kind === 'presence'))
@@ -55,12 +55,12 @@ test('the Judge winds up a slash, drops cover on impact, and can train to cleave
 
 test('the Lord sustains a fixed breath through reload, ignites wood and leaves trained fire behind', () => {
   const level = arena('demons', { 'demons.legendary.burningGround': 1 })
-  const battle = createHorde(level, 1)
+  const battle = createArmyHorde(level, 1)
   assert.ok(battle.spawn({ x: 0, y: 0 }))
   const before = advance(battle, unitFor('demons', unit.legendary).powers[0].impactTick + 1)
   assert.ok(before.burning[0] > 0)
   assert.ok(before.colossi.some(effect => effect.kind === 'hellfire' && effect.facing === 0))
-  const resumed = createHorde(level, 2)
+  const resumed = createArmyHorde(level, 2)
   resumed.restore(structuredClone(battle.save()))
   const after = advance(resumed, 40)
   assert.ok(after.hp[0] < before.hp[0])
@@ -72,8 +72,8 @@ test('the Lord sustains a fixed breath through reload, ignites wood and leaves t
 test('a defending Lord slowly turns to face a ground target, then commits to its cone', () => {
   const creature = settlementUnit('demons', unit.legendary)
   const level = { ...arena('humans', {}), race: 'demons', buildings: [], guards: [{ x: 0, y: 0, creature }] }
-  const battle = createHorde(level, 1)
-  battle.select(unit.worker)
+  const battle = createArmyHorde(level, 1)
+  battle.select(armySlot('humans', unit.worker))
   assert.ok(battle.spawn({ x: -90, y: 0 }))
   const turning = advance(battle, 1).guards[0]
   assert.equal(turning.attackTick, -1)
@@ -92,9 +92,9 @@ test('city guardians cross the keep for a distant wall attack and return to patr
   const patrol = [{ x: -54, y: 0 }, { x: 54, y: 0 }]
   for (const race of ['humans', 'demons']) {
     const creature = settlementUnit(race, unit.legendary)
-    const battle = createHorde({ ...arena('humans', {}), race, width: 1800, height: 1800, cityWall,
+    const battle = createArmyHorde({ ...arena('humans', {}), race, width: 1800, height: 1800, cityWall,
       buildings: [keep, hut], fort: enclose(keep, 0, 36, 200), guards: [{ ...center, creature, patrol }] }, 1)
-    battle.select(unit.worker)
+    battle.select(armySlot('humans', unit.worker))
     assert.ok(advance(battle, 25).guards[0].x < 0)
     assert.ok(battle.spawn({ x: 668, y: 0 }))
     const responder = advance(battle, Math.ceil(490 / creature.body.speed) + 38).guards[0]
@@ -120,10 +120,10 @@ test('summoned colossi cross an intact city wall and mountains without blocking 
   const building = { ...center, kind: 'hut', maxHp: 5000 }
   for (const race of ['humans', 'demons']) {
     const level = { ...arena(race, {}), width, height, cityWall, terrain: { cells, trail: [] }, buildings: [building] }
-    const battle = createHorde(level, 1)
+    const battle = createArmyHorde(level, 1)
     const start = { x: -360, y: 0 }
     assert.ok(battle.spawn(start))
-    battle.select(unit.worker)
+    battle.select(armySlot(race, unit.worker))
     assert.ok(battle.spawn(start))
     assert.equal(battle.count, 2)
     const walls = battle.snapshot().cityWall.hp
@@ -143,7 +143,7 @@ test('both colossi can breach intact walls and damage a keep without siege suppo
   const keep = { x: 0, y: 0, kind: 'keep', maxHp: 2000 }
   for (const race of ['humans', 'demons']) {
     const level = { ...arena(race, {}), buildings: [keep], fort: enclose(keep, 0, 36, 200) }
-    const battle = createHorde(level, 1)
+    const battle = createArmyHorde(level, 1)
     assert.ok(battle.spawn({ x: -218, y: 0 }))
     const frame = advance(battle, 200)
     assert.ok(frame.wallHp.includes(0), race)
@@ -155,7 +155,7 @@ test('Time Stop pauses a defending Lord mid-breath while the summoned Lord keeps
   const creature = settlementUnit('demons', unit.legendary)
   const level = { ...arena('demons', {}), race: 'demons', buildings: [], spells: new Set(['timeStop']),
     guards: [{ x: 0, y: 0, creature }] }
-  const battle = createHorde(level, 1)
+  const battle = createArmyHorde(level, 1)
   assert.ok(battle.spawn({ x: -115, y: 0 }))
   const before = advance(battle, 40)
   const hp = battle.inspect(before.troopIds[0]).hp
@@ -172,12 +172,12 @@ test('a rush of nearby deaths triggers one bounded gate and harvest, even across
   const creature = settlementUnit('humans', unit.worker)
   level.buildings = [{ kind: 'hut', maxHp: 1200, x: 200, y: 100 }]
   level.guards = Array.from({ length: 14 }, (_, i) => ({ x: 60 + Math.floor(i / 3) * 12, y: (i % 3 - 1) * 12, creature }))
-  const battle = createHorde(level, 1)
+  const battle = createArmyHorde(level, 1)
   assert.ok(battle.spawn({ x: 0, y: 0 }))
   const frame = advance(battle, 21)
   assert.equal(frame.colossi.filter(effect => effect.kind === 'harvest').length, 1)
   assert.equal(frame.colossi.filter(effect => effect.kind === 'infernalGate').length, 1)
-  const resumed = createHorde(level, 2)
+  const resumed = createArmyHorde(level, 2)
   resumed.restore(structuredClone(battle.save()))
   const after = advance(resumed, 50)
   assert.ok(after.count > 1 && after.count <= 5)
@@ -187,7 +187,7 @@ test('a rush of nearby deaths triggers one bounded gate and harvest, even across
 
 test('the Lord tramples during recovery on both sides, sparing his own buildings', () => {
   const hut = { kind: 'hut', maxHp: 1200, x: 60, y: 0 }
-  const attacker = createHorde({ ...arena('demons', {}), buildings: [hut] }, 1)
+  const attacker = createArmyHorde({ ...arena('demons', {}), buildings: [hut] }, 1)
   assert.ok(attacker.spawn({ x: 0, y: 0 }))
   const walking = advance(attacker, 65)
   assert.ok(walking.data[0] > 0 && !walking.colossi?.some(effect => effect.kind === 'hellfire'))
@@ -195,9 +195,9 @@ test('the Lord tramples during recovery on both sides, sparing his own buildings
   assert.ok(hit.damage.some(d => d.kind === 'melee' && d.x === hut.x && d.tick > walking.tick))
 
   const creature = settlementUnit('demons', unit.legendary)
-  const defender = createHorde({ ...arena('humans', {}), race: 'demons',
+  const defender = createArmyHorde({ ...arena('humans', {}), race: 'demons',
     buildings: [{ ...hut, x: 46, y: 20 }], guards: [{ creature, x: 0, y: 0 }] }, 2)
-  defender.select(unit.worker)
+  defender.select(armySlot('humans', unit.worker))
   assert.ok(defender.spawn({ x: 0, y: 90 }))
   const recovery = advance(defender, 56)
   assert.equal(recovery.count, 0)

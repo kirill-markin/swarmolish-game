@@ -1,5 +1,4 @@
-import { actionFrame, armyRaces, armySlot, unitCatalogs, type Power, type PowerList, type UnitCatalog, type UnitDefinition, type UnitSlot } from './content/units.ts'
-import type { Race } from './content/races.ts'
+import { actionFrame, armyRaces, armySlot, unitCatalogs, type Power, type PowerList, type UnitDefinition, type UnitSlot } from './content/units.ts'
 import type { Spell } from './content/spells.ts'
 import { rank, type Ranks } from './content/training.ts'
 import type { Upgrade } from './content/training-ids.ts'
@@ -21,17 +20,19 @@ export type Reward =
   | { kind: 'training', id: Upgrade }
   | { kind: 'spell', id: Spell }
 export type Rewards = readonly Reward[]
-export const openingMilestones = { factionChoice: 0, factionLocked: 1, expeditionAvailable: 2 } as const
+export const openingMilestones = { unspent: 0, started: 1, expeditionAvailable: 2 } as const
 export type OpeningMilestone = typeof openingMilestones[keyof typeof openingMilestones]
-export type Roster = readonly UnitSlot[]
-type ArmyPlan = Readonly<{ race: Race, catalog: UnitCatalog }>
-export const plans = {
-  humans: { race: 'humans', catalog: unitCatalogs.humans },
-  demons: { race: 'demons', catalog: unitCatalogs.demons },
-} satisfies Record<Race, ArmyPlan>
+export const impReward = { kind: 'unit', troop: armySlot('demons', unitCatalogs.demons.opening.starter) } as const
 
-export function armyFor(plan: ArmyPlan, rewards: Rewards) {
-  const unitRanks: Partial<Record<UnitSlot, number>> = { [plan.catalog.opening.starter]: 1 }
+export function starterSlot(rewards: Rewards): UnitSlot {
+  const starter = rewards[0]
+  if (starter?.kind !== 'unit') throw new RangeError('The first reward must be the starting unit.')
+  return starter.troop
+}
+
+export function armyFor(rewards: Rewards) {
+  const starter = starterSlot(rewards)
+  const unitRanks: Partial<Record<UnitSlot, number>> = {}
   const learned = new Set<Ability>()
   const spells = new Set<Spell>()
   const upgrades: Partial<Record<string, number>> = {}
@@ -45,16 +46,16 @@ export function armyFor(plan: ArmyPlan, rewards: Rewards) {
       upgrades[key] = Math.max(rank(upgrades, key), Number(reward.id.slice(split + 1)))
     }
   }
-  const roster: Roster = armyRaces[plan.race].flatMap(race => {
-    const catalog = race === plan.race ? plan.catalog : unitCatalogs[race]
-    return catalog.order.flatMap(({ slot, art }) => {
-      const id = armySlot(plan.race, race, slot)
-      if (!unitRanks[id]) return []
+  const roster: UnitSlot[] = [starter]
+  for (const race of armyRaces) {
+    for (const { slot, art } of unitCatalogs[race].order) {
+      const id = armySlot(race, slot)
+      if (!unitRanks[id]) continue
       unitRanks[id] += rank(upgrades, `${race}.${art}.limit`)
-      return [id]
-    })
-  })
-  return { playerRace: plan.race, roster, unitRanks, abilities: learned, upgrades, spells }
+      if (id !== starter) roster.push(id)
+    }
+  }
+  return { roster, unitRanks, abilities: learned, upgrades, spells }
 }
 
 export type TreeNode = Readonly<{
@@ -89,18 +90,12 @@ export function trainUnit(spec: UnitDefinition, ranks: Ranks | undefined) {
   }
 }
 
-export const siegeUnlockCaptures = 5
-
-export function siegeRecruit(catalog: UnitCatalog, captures: number, rewards: Rewards): Extract<Reward, { kind: 'unit' }> | undefined {
-  if (captures < siegeUnlockCaptures) return
-  const spec = catalog.order.find(spec => spec.art === 'engineer')
-  if (!spec || rewards.some(reward => reward.kind === 'unit' && reward.troop === spec.slot)) return
-  return { kind: 'unit', troop: spec.slot }
-}
+export const bonusCapture = 5
 
 export function victoryPoints(site: Location, owned: ReadonlyMap<number, Location>): number {
   if (owned.has(site.id)) return 0
-  return site.difficulty === 1 ? 2 : 1
+  const base = site.difficulty === 1 ? 2 : 1
+  return owned.size + 1 === bonusCapture ? base + 1 : base
 }
 
 export function rewardKey(reward: Reward): string {

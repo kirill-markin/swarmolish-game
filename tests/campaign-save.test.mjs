@@ -7,8 +7,8 @@ import { freshCampaign } from '../src/campaign-save.ts'
 import { nearEnemy, onboardingControls, restoreOnboardings, saveOnboardings, skippedOnboardings } from '../src/onboarding.ts'
 import { defaultPlayerColor } from '../src/content/player-color.ts'
 import { armySlot, unit, unitCatalogs } from '../src/content/units.ts'
-import { abilityIds, armyFor, openingMilestones, plans, spellIds } from '../src/progression.ts'
-import { campaignPlans, prepareUpgrades } from '../src/upgrade-draft.ts'
+import { abilityIds, armyFor, impReward, openingMilestones, spellIds } from '../src/progression.ts'
+import { prepareUpgrades } from '../src/upgrade-draft.ts'
 import { magicRange, wizardRadius } from '../src/wizard.ts'
 
 const capital = { col: 0, row: 0 }
@@ -16,14 +16,14 @@ const village = { col: 1, row: -1 }
 const nextSite = { col: 2, row: -1 }
 const midgame = {
   version: campaignVersion, catalogVersion, runId: '1909039760-944656736-3241170261-175383729', revision: 28, seed: 4142725101, layout: 5,
-  points: 7, race: 52749, owned: [capital, village], lastVictory: village, battle: nextSite, lineDrawn: true,
+  points: 7, owned: [capital, village], lastVictory: village, battle: nextSite, lineDrawn: true,
   playerColor: defaultPlayerColor, openingMilestone: openingMilestones.expeditionAvailable,
-  rewards: [10863, 15602, 'humans.archer.limit.1', 'humans.archer.limit.2', 'humans.archer.range.1',
+  rewards: [44593, 10863, 15602, 'humans.archer.limit.1', 'humans.archer.limit.2', 'humans.archer.range.1',
     abilityIds.sappers, spellIds.fireball, spellIds.healing],
 }
 const opening = {
   ...midgame, revision: 0, points: 0, owned: [], lastVictory: null, battle: capital, lineDrawn: false,
-  openingMilestone: openingMilestones.factionChoice, rewards: [],
+  openingMilestone: openingMilestones.unspent, rewards: [18792],
 }
 const recruit = troop => ({ kind: 'unit', troop })
 const learn = id => ({ kind: 'ability', id })
@@ -37,23 +37,42 @@ function reopen(wire, codec) {
   return { campaign, canonical }
 }
 
+test('v5 saves keep the starter, removed shortcuts and fifth-capture reward without extra points', () => {
+  const owned = [capital, village, nextSite, { col: -2, row: 1 }, { col: 3, row: 0 }]
+  const old = { ...opening, version: 5, rewards: [], race: null }
+  assert.deepEqual(reopen(old, campaignCodec).canonical, opening)
+  for (const [race, starter, gift] of [[52749, 44593, 12834], [14373, 18792, 32273]]) {
+    for (const rewards of [[], [gift]]) {
+      const wire = { ...old, race, points: 6, owned, lastVictory: owned.at(-1), battle: null, rewards, hotbar: { '-1': -1, [gift]: 2 } }
+      assert.equal(campaignCodec.decode(wire).rewrite, true)
+      const { campaign, canonical } = reopen(wire, campaignCodec)
+      assert.equal('race' in canonical, false)
+      assert.deepEqual(canonical.rewards, [starter, gift])
+      assert.deepEqual(canonical.hotbar, { [starter]: -1, [gift]: 2 })
+      assert.equal(canonical.points, 6)
+      const army = armyFor(campaign.rewards)
+      assert.equal(restoreSlots(army, campaign.hotbar).includes(army.roster[0]), false)
+    }
+  }
+})
+
 test('mixed armies, one-time training nodes, both colossi and all wizard skills survive a reload', () => {
-  for (const primary of ['humans', 'demons']) {
+  for (const first of ['humans', 'demons']) {
     const recruits = ['humans', 'demons'].flatMap(race => unitCatalogs[race].order
-      .filter(spec => race !== primary || spec.slot !== unit.worker)
-      .map(spec => recruit(armySlot(primary, race, spec.slot))))
-    const rewards = [...recruits, ...Object.keys(abilityIds).map(learn), ...Object.keys(spellIds).map(spell),
+      .filter(spec => race !== first || spec.slot !== unit.worker)
+      .map(spec => recruit(armySlot(race, spec.slot))))
+    const rewards = [recruit(armySlot(first, unit.worker)), ...recruits, ...Object.keys(abilityIds).map(learn), ...Object.keys(spellIds).map(spell),
       ...[1, 2, 3, 4].map(rank => train('humans.archer.limit.' + rank)), train('demons.archer.limit.1'),
       train('humans.archer.fireArrows.1'), train('fireball.radius.1')]
-    const army = armyFor(plans[primary], rewards)
+    const army = armyFor(rewards)
     const slots = assign(restoreSlots(army), 'moonfall', 3)
-    const progress = { ...campaignCodec.decode(midgame).campaign, race: primary, rewards, hotbar: saveBindings(army, slots),
+    const progress = { ...campaignCodec.decode(midgame).campaign, rewards, hotbar: saveBindings(army, slots),
       wizard: { x: 18, y: -64 }, wizardHp: 29, phoenixUsed: true }
     const { campaign } = reopen(campaignCodec.encode(progress), campaignCodec)
-    const restored = armyFor(plans[primary], campaign.rewards)
+    const restored = armyFor(campaign.rewards)
     assert.deepEqual(restored, army)
-    assert.equal(restored.unitRanks[armySlot(primary, 'humans', unit.archer)], 5)
-    assert.equal(restored.unitRanks[armySlot(primary, 'demons', unit.archer)], 2)
+    assert.equal(restored.unitRanks[armySlot('humans', unit.archer)], 5)
+    assert.equal(restored.unitRanks[armySlot('demons', unit.archer)], 2)
     assert.deepEqual(restoreSlots(restored, campaign.hotbar), slots)
     assert.deepEqual(campaign, progress)
   }
@@ -66,14 +85,13 @@ test('Magical Presence doubles range twice and preserves existing purchases as r
   const first = learn('magicalPresence')
   const second = learn('magicalPresenceII')
   const { campaign } = reopen({ ...midgame, rewards: [...midgame.rewards, 82002], points: 50 }, campaignCodec)
-  const plan = campaignPlans[campaign.race]
-  const range = rewards => magicRange(armyFor(plan, rewards).abilities)
-  assert.deepEqual(prepareUpgrades(plan, [], 60, [second]).selected, [])
-  const bought = prepareUpgrades(plan, [], 10, [first])
+  const range = rewards => magicRange(armyFor(rewards).abilities)
+  assert.deepEqual(prepareUpgrades([impReward], 60, [second]).selected, [])
+  const bought = prepareUpgrades([impReward], 10, [first])
   assert.equal(bought.remaining, 0)
   assert.equal(range(bought.draft), 2 * wizardRadius)
   assert.equal(range(campaign.rewards), 2 * wizardRadius)
-  const upgraded = prepareUpgrades(plan, campaign.rewards, campaign.points, [second])
+  const upgraded = prepareUpgrades(campaign.rewards, campaign.points, [second])
   assert.equal(upgraded.remaining, 0)
   assert.equal(range(upgraded.draft), 4 * wizardRadius)
 })
@@ -180,7 +198,7 @@ test('campaigns skip only recorded lessons and manual choices survive reopening'
   const legacy = { ...midgame, onboardings: { upgrade: true, switch: true } }
   const owned = restoreOnboardings(reopen(legacy, campaignCodec).campaign)
   assert.deepEqual(owned, { ...prior, selectFireball: true, castFireball: true })
-  const spent = { ...legacy, rewards: [10863], onboardings: { upgrade: false, switch: true } }
+  const spent = { ...legacy, rewards: [44593, 10863], onboardings: { upgrade: false, switch: true } }
   assert.deepEqual(restoreOnboardings(reopen(spent, campaignCodec).campaign), prior)
   const finishedZoom = reopen({ ...midgame, onboardings: { zoom: false } }, campaignCodec).campaign
   assert.equal(restoreOnboardings(finishedZoom).home, false)
@@ -218,42 +236,45 @@ test('keyboard commands use hotbar slots and leave movement and modified keys al
 
 test('hotbar keeps swaps and cleared slots across reload, including both recall skills and spells', () => {
   const { campaign } = campaignCodec.decode(midgame)
-  const army = armyFor(plans.humans, campaign.rewards)
+  const worker = armySlot('humans', unit.worker)
+  const infantry = armySlot('humans', unit.infantry)
+  const archer = armySlot('humans', unit.archer)
+  const army = armyFor(campaign.rewards)
   const original = restoreSlots(army, campaign.hotbar)
-  assert.deepEqual(original.slice(0, 4), ['eraser', unit.worker, unit.infantry, unit.archer])
+  assert.deepEqual(original.slice(0, 4), ['eraser', worker, infantry, archer])
   const q = shortcuts.indexOf('Q'), e = shortcuts.indexOf('E'), v = shortcuts.indexOf('V')
   assert.deepEqual(original.slice(q, q + 3), ['recallAll', 'fireball', 'healing'])
-  const swapped = assign(original, unit.infantry, q)
+  const swapped = assign(original, infantry, q)
   assert.equal(swapped[2], 'recallAll')
-  assert.equal(swapped[q], unit.infantry)
+  assert.equal(swapped[q], infantry)
   const cleared = assign(assign(swapped, 'eraser', undefined), 'fireball', undefined)
-  const moved = assign(cleared, unit.worker, v)
+  const moved = assign(cleared, worker, v)
   const saved = campaignCodec.encode({ ...campaign, hotbar: saveBindings(army, moved) })
   const { campaign: loaded } = reopen(saved, campaignCodec)
   const restored = restoreSlots(army, loaded.hotbar)
   assert.deepEqual(restored, moved)
   assert.equal(restored[0], undefined)
   assert.equal(restored[e], undefined)
-  assert.equal(restored[v], unit.worker)
+  assert.equal(restored[v], worker)
   const removed = assign(restored, 'recallAll', undefined)
   assert.deepEqual(restoreSlots(army, saveBindings(army, removed)), removed)
   const replaced = assign(restored, 'eraser', q)
   assert.equal(replaced[q], 'eraser')
-  assert.ok(!replaced.includes(unit.infantry))
+  assert.ok(!replaced.includes(infantry))
   assert.equal(assign(replaced, 'eraser', e)[q], undefined)
 })
 
 test('new spells prefer free letter keys, honor earlier assignments and never overwrite a full bar', () => {
-  const initial = armyFor(plans.demons, [])
+  const initial = armyFor([impReward])
   const q = shortcuts.indexOf('Q')
   const slots = assign(restoreSlots(initial, undefined), unit.worker, q)
-  const learned = armyFor(plans.demons, [spell('timeStop'), spell('fireball'), learn('sappers'), train('fireball.radius.1')])
+  const learned = armyFor([impReward, spell('timeStop'), spell('fireball'), learn('sappers'), train('fireball.radius.1')])
   const added = restoreSlots(learned, saveBindings(initial, slots))
   assert.deepEqual(added.slice(q, q + 3), [unit.worker, 'timeStop', 'fireball'])
   assert.deepEqual(added.slice(0, 2), ['eraser', 'recallAll'])
   assert.equal(added.filter(action => action !== undefined).length, 5)
-  const full = armyFor(plans.demons, [...plans.demons.catalog.order.slice(1).map(spec => recruit(spec.slot)),
-    ...plans.humans.catalog.order.map(spec => recruit(armySlot('demons', 'humans', spec.slot)))])
+  const full = armyFor([...unitCatalogs.demons.order.map(spec => recruit(spec.slot)),
+    ...unitCatalogs.humans.order.map(spec => recruit(armySlot('humans', spec.slot)))])
   const filled = restoreSlots(full, undefined)
   assert.deepEqual(restoreSlots({ ...full, spells: learned.spells }, saveBindings(full, filled)), filled)
   assert.equal(restoreSlots(initial, freshCampaign(123, false).hotbar)[0], 'eraser')

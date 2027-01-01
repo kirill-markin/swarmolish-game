@@ -2,27 +2,27 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { ground } from '../src/content/ground.ts'
 import { armySlot, unit, unitCatalogs } from '../src/content/units.ts'
-import { createHorde } from '../src/simulation/horde.ts'
+import { createArmyHorde, createHorde } from '../src/simulation/horde.ts'
 import { obstruction, tile } from '../src/terrain.ts'
 import { stride, troopSpacing } from '../src/world.ts'
 
-const slot = armySlot('demons', 'humans', unit.infantry)
-const bow = armySlot('demons', 'humans', unit.archer)
-const peasant = armySlot('demons', 'humans', unit.worker)
-const knight = armySlot('demons', 'humans', unit.fast)
+const slot = armySlot('humans', unit.infantry)
+const bow = armySlot('humans', unit.archer)
+const peasant = armySlot('humans', unit.worker)
+const knight = armySlot('humans', unit.fast)
 const { radius, speed } = unitCatalogs.humans.bySlot.get(unit.infantry).body
 const hut = { x: 210, y: 0, kind: 'hut', maxHp: 1000 }
 
 function field(cells) {
   return {
-    seed: 42, version: 30, number: 8, width: 64 * tile, height: 32 * tile, race: 'humans', playerRace: 'demons',
+    seed: 42, version: 30, number: 8, width: 64 * tile, height: 32 * tile, race: 'humans',
     roster: [unit.worker, slot, bow, peasant, knight], buildings: [hut], towers: [], guards: [], roaming: true, terrain: { cells, trail: [] },
   }
 }
 
 function march(cells) {
   const level = field(cells)
-  const battle = createHorde(level, 1)
+  const battle = createArmyHorde(level, 1)
   battle.select(slot)
   for (let j = -2; j <= 2; j++) assert.ok(battle.spawn({ x: -270, y: 13 * j }))
   for (let t = 0; t < 8; t++) battle.advance()
@@ -57,7 +57,7 @@ function assertRanks({ count, data }, files, spacing) {
   }
 }
 
-test('Shieldbearers from two strokes catch up and march in two ranks in a demon army', () => {
+test('Shieldbearers from two strokes catch up and march in two ranks in a mixed army', () => {
   const { step } = march(Array(64 * 32).fill(ground.grass))
   let frame = step(), fastest = 0
   while (frame.tick < 80) {
@@ -84,7 +84,7 @@ test('Shieldbearers from two strokes catch up and march in two ranks in a demon 
 })
 
 test('Peasants keep a loose stagger as they spread out', () => {
-  const peasants = createHorde(field(Array(64 * 32).fill(ground.grass)), 1)
+  const peasants = createArmyHorde(field(Array(64 * 32).fill(ground.grass)), 1)
   peasants.select(peasant)
   for (const x of [-270, -284]) for (const y of [-9, 0, 9]) assert.ok(peasants.spawn({ x, y }))
   for (let t = 0; t < 100; t++) peasants.advance()
@@ -95,7 +95,7 @@ test('Peasants keep a loose stagger as they spread out', () => {
 
 test('Knights open a wide line and split for the charge', () => {
   const level = field(Array(64 * 32).fill(ground.grass))
-  const knights = createHorde({ ...level, unitRanks: { [knight]: 2 } }, 1)
+  const knights = createArmyHorde({ ...level, unitRanks: { [knight]: 2 } }, 1)
   knights.select(knight)
   for (let j = 0; j < 4; j++) assert.ok(knights.spawn({ x: -270, y: (j - 1.5) * 19 }))
   for (let t = 0; t < 100; t++) knights.advance()
@@ -109,7 +109,7 @@ test('Knights open a wide line and split for the charge', () => {
 test('Medics trail allies and siege crews spread on the march without waiting for a squad', () => {
   for (const [id, interval] of [[unit.medic, 24], [unit.engineer, 48], [unit.flier, 56]]) {
     const level = field(Array(64 * 32).fill(ground.grass))
-    const battle = createHorde({ ...level, playerRace: 'humans', roster: [unit.worker, unit.infantry, id], unitRanks: { [id]: 5 } }, 1)
+    const battle = createHorde({ ...level, roster: [unit.worker, unit.infantry, id], unitRanks: { [id]: 5 } }, 1, unitCatalogs.humans)
     if (id === unit.medic) {
       battle.select(unit.infantry)
       assert.ok(battle.spawn({ x: -180, y: 0 }))
@@ -131,8 +131,8 @@ test('Catapults queue at a narrow bridge and spread out again before firing', ()
   const cells = Array.from({ length: 64 * 32 }, (_, i) =>
     Math.abs(i % 64 - 20.5) < 3 && Math.abs(Math.floor(i / 64) - 15.5) >= 2 ? ground.water : ground.grass)
   const id = unit.flier
-  const battle = createHorde({ ...field(cells), playerRace: 'humans', roster: [unit.worker, id],
-    unitRanks: { [id]: 5 }, buildings: [{ ...hut, x: 260 }] }, 1)
+  const battle = createHorde({ ...field(cells), roster: [unit.worker, id],
+    unitRanks: { [id]: 5 }, buildings: [{ ...hut, x: 260 }] }, 1, unitCatalogs.humans)
   battle.select(id)
   for (const y of [-27, 0, 27]) assert.ok(battle.spawn({ x: -270, y }))
   for (let t = 0; t < 450; t++) battle.advance()
@@ -145,7 +145,7 @@ test('Catapults queue at a narrow bridge and spread out again before firing', ()
 })
 
 test('neighboring squads spread out from a dense Shieldbearer brush', () => {
-  const battle = createHorde(field(Array(64 * 32).fill(ground.grass)), 1)
+  const battle = createArmyHorde(field(Array(64 * 32).fill(ground.grass)), 1)
   battle.select(slot)
   for (let i = 0; i < 5; i++) for (let j = 0; j < 8; j++) {
     assert.ok(battle.spawn({ x: -270 - i * troopSpacing, y: (j - 3.5) * troopSpacing }))
@@ -165,7 +165,7 @@ test('neighboring squads spread out from a dense Shieldbearer brush', () => {
 
 test('both Archer ranks hold separate firing positions across a reload', () => {
   const level = field(Array(64 * 32).fill(ground.grass))
-  const battle = createHorde(level, 1)
+  const battle = createArmyHorde(level, 1)
   battle.select(bow)
   for (const x of [-270, -284]) {
     for (let j = 0; j < 4; j++) assert.ok(battle.spawn({ x, y: (j - 1.5) * 12 }))
@@ -174,7 +174,7 @@ test('both Archer ranks hold separate firing positions across a reload', () => {
   for (let tick = 0; tick < 100; tick++) battle.advance()
   assertRanks(battle.snapshot(), 4, 24)
   for (let tick = 0; tick < 140; tick++) battle.advance()
-  const resumed = createHorde(level, 2)
+  const resumed = createArmyHorde(level, 2)
   resumed.restore(structuredClone(battle.save()))
   const positions = new Map()
   for (let tick = 0; tick < 80; tick++) {
@@ -191,7 +191,7 @@ test('both Archer ranks hold separate firing positions across a reload', () => {
 
 test('packed Archer squads fan out so the rear squads can fire at the same building', () => {
   const level = field(Array(64 * 32).fill(ground.grass))
-  const battle = createHorde({ ...level, unitRanks: { [bow]: 5 } }, 1)
+  const battle = createArmyHorde({ ...level, unitRanks: { [bow]: 5 } }, 1)
   battle.select(bow)
   for (let i = 0; i < 4; i++) for (let j = 0; j < 8; j++) {
     assert.ok(battle.spawn({ x: -270 - i * troopSpacing, y: (j - 3.5) * troopSpacing }))
@@ -227,7 +227,7 @@ test('a mid-march checkpoint preserves ranks through a recall and slot reuse', (
   const { battle, level, step } = march(Array(64 * 32).fill(ground.grass))
   let frame = step()
   while (frame.tick < 49) frame = step()
-  const resumed = createHorde(level, 2)
+  const resumed = createArmyHorde(level, 2)
   resumed.restore(structuredClone(battle.save()))
   for (const army of [battle, resumed]) {
     army.advance()

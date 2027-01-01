@@ -61,7 +61,6 @@ export type Level = Readonly<{
   width: number
   height: number
   terrain?: Terrain
-  playerRace?: Race // Omit to use the original human brush and training bonuses.
   roster?: readonly UnitSlot[]
   unitRanks?: Readonly<Partial<Record<UnitSlot, number>>>
   abilities?: ReadonlySet<Ability>

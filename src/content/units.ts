@@ -3,12 +3,13 @@ import { role, type CombatRole } from './combat-roles.ts'
 import type { BodyClass, DamageProfile } from './matchups.ts'
 import { baseDamage, actionFrame, canAttack, soldierRadius } from './battle-rules.ts'
 import type { Race } from './races.ts'
+import { armyUnit, type UnitSlot } from './army-slots.ts'
+
+export { armyRaces, armySlot, armyUnit, swapArmySlot, type UnitSlot } from './army-slots.ts'
 
 export { baseDamage, actionFrame, canAttack } from './battle-rules.ts'
 
-declare const slotBrand: unique symbol
 declare const contentIdBrand: unique symbol
-export type UnitSlot = number & { readonly [slotBrand]: true }
 export type UnitContentId = number & { readonly [contentIdBrand]: true }
 
 export const unit = {
@@ -305,25 +306,8 @@ export type RecruitContentId = Exclude<CatalogEntry, { requires: null }>['conten
 
 export const unitCatalogs = /* @__PURE__ */ defineUnitCatalogs({ humans, demons })
 
-// Each roster owns a separate 16-bit range, starting with the selected faction.
-const rosterWidth = 0x10000
-export const armyRaces = {
-  humans: ['humans', 'demons'],
-  demons: ['demons', 'humans'],
-} as const satisfies Record<Race, readonly Race[]>
-
-export function armySlot(primary: Race, race: Race, slot: UnitSlot): UnitSlot {
-  return (armyRaces[primary].indexOf(race) * rosterWidth + slot) as UnitSlot
-}
-
-export function armyUnit(primary: Race, id: UnitSlot) {
-  const race = armyRaces[primary][Math.floor(id / rosterWidth)]
-  if (!race) throw new RangeError(`Invalid army slot ${id}`)
-  return { race, slot: (id % rosterWidth) as UnitSlot }
-}
-
-export function armyUnitFor(primary: Race, id: UnitSlot): UnitDefinition {
-  const { race, slot } = armyUnit(primary, id)
+export function armyUnitFor(id: UnitSlot): UnitDefinition {
+  const { race, slot } = armyUnit(id)
   return unitFor(race, slot)
 }
 

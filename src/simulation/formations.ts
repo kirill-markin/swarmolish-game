@@ -30,7 +30,7 @@ type Routes = ReturnType<typeof createDefenseRoutes>
 export function createFormations(level: BattleInput, grid: ReturnType<typeof createGrid>,
   point: (target: number) => Point | undefined, sizeOf: (target: number) => number) {
   let roster = level.unitSpecs.player
-  if (!level.playerRace || isClearing(level) || !Object.values(roster).some(spec =>
+  if (level.legacyBrush || isClearing(level) || !Object.values(roster).some(spec =>
     spec && (patterns[combatRole(spec)] || looseSpacing[combatRole(spec)]))) return
 
   const squads = new Set<Squad>()

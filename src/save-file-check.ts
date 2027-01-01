@@ -1,11 +1,11 @@
 import { invalidSave, object, whole } from './campaign-codec.ts'
-import { armyUnitFor, type UnitSlot } from './content/units.ts'
+import type { UnitSlot } from './content/units.ts'
 import { identity } from './generation/campaign-base.ts'
 import { openingSize, worldVersion } from './generation/opening-level.ts'
 import { materializeWorld, planWorld } from './generation/world-network.ts'
 import { approachGround, worldDistrict } from './generation/world-settlements.ts'
 import { validateBattleHeader } from './live-save.ts'
-import { armyFor, plans, spellIds } from './progression.ts'
+import { armyFor, spellIds } from './progression.ts'
 import { restoreBattleArena } from './restore-battle-checkpoint.ts'
 import type { SaveData } from './save-file-codec.ts'
 import { createBattleHorde, extendField, type SavedHorde, type Summons } from './simulation/battle-horde.ts'
@@ -45,7 +45,7 @@ function checkTroops(saved: SavedHorde) {
 }
 
 export function checkSave({ campaign, live }: SaveData) {
-  const { seed, layout, mode, battle, battleArena, race, scars } = campaign
+  const { seed, layout, mode, battle, battleArena, scars } = campaign
   const checkpoint = battle && identity(battle.col, battle.row)
   const arena = battleArena && restoreBattleArena(battleArena)
   const plan = planWorld(seed, layout, { mode })
@@ -57,7 +57,7 @@ export function checkSave({ campaign, live }: SaveData) {
   validateBattleHeader(live)
   const { country, simulation } = live
   const { encounters, wizard, wizardLife, worldMagic, ready } = simulation
-  if (!race || campaign.wizardHp === 0 || !(encounters instanceof Map) || encounters.size !== simulation.sites.length
+  if (campaign.wizardHp === 0 || !(encounters instanceof Map) || encounters.size !== simulation.sites.length
     || new Set(simulation.sites).size !== encounters.size || !object(ready)
     || Object.values(ready).some(tick => !whole(tick, 0, Number.MAX_SAFE_INTEGER))) {
     invalidSave('Invalid campaign battle data.')
@@ -67,16 +67,17 @@ export function checkSave({ campaign, live }: SaveData) {
   if (worldMagic !== undefined && (!Array.isArray(worldMagic) || !worldMagic.every(validField))) {
     invalidSave('Invalid world spell.')
   }
+  const army = armyFor(campaign.rewards)
   if (country.length % 6 || !country.every(Number.isFinite)) invalidSave('Invalid open-country formation.')
   for (let i = 0; i < country.length; i += 6) {
-    armyUnitFor(race, country[i + 2] as UnitSlot)
-    if (!whole(country[i + 5], 0, Number.MAX_SAFE_INTEGER)) invalidSave('Invalid open-country soldier.')
+    if (!army.unitRanks[country[i + 2] as UnitSlot] || !whole(country[i + 5], 0, Number.MAX_SAFE_INTEGER)) {
+      invalidSave('Invalid open-country soldier.')
+    }
   }
 
   // Rehearse a real restore for every district, including sleeping battles, before replacing any local data.
   const world = materializeWorld({ ...plan, scars })
   const recorded = arena?.terrain && checkpoint !== null ? { ...arena, id: checkpoint, terrain: arena.terrain } : undefined
-  const army = armyFor(plans[race], campaign.rewards)
   const summons: Summons = { ...simulation, changes: new Map(), deployed: {}, reserved: {} }
   let alive = 0
   simulation.conditions = new Map()
@@ -89,7 +90,7 @@ export function checkSave({ campaign, live }: SaveData) {
       ? { seed: site.seed, race: site.race, biome: site.biome, version: worldVersion, number: 1, ...openingSize,
           buildings: [], towers: [], guards: [], reserveTicks: [] }
       : worldDistrict(world, site, true, recorded)
-    const input = { ...resolveBattleInput({ ...level, ...army }, plans[race].catalog, army.roster), roaming: true }
+    const input = { ...resolveBattleInput({ ...level, ...army }, army.roster), roaming: true }
     const field = saved.width > level.width ? extendField(input, approachGround(world, site, level, recorded)) : input
     const district = createBattleHorde(field, 1, defenses, summons, site)
     district.restore(saved)

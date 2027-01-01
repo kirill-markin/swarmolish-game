@@ -1,6 +1,10 @@
 import type { CampaignTransaction } from './campaign-storage.ts'
+import { armyUnit, swapArmySlot, type UnitSlot } from './content/army-slots.ts'
+import type { Race } from './content/races.ts'
+import { starterSlot } from './progression.ts'
+import { resetSwappedTroops, swapSavedSlots, swapSlotKeys } from './simulation/saved-slots.ts'
 import { spellIds } from './content/spells.ts'
-import { InvalidCampaignSave, UnsupportedCampaignSave, object, whole, type CampaignRecord } from './campaign-codec.ts'
+import { InvalidCampaignSave, UnsupportedCampaignSave, object, whole, type CampaignProgress, type CampaignRecord } from './campaign-codec.ts'
 import type { SimulationSave } from './simulation/worker-save.ts'
 import type { SavedHorde } from './simulation/battle-horde.ts'
 import type { BuildingCondition } from './world.ts'
@@ -19,8 +23,11 @@ export type Header = Omit<LiveBattle, 'simulation'> & {
 }
 export type District = { battle: SavedHorde, condition?: BuildingCondition }
 
-export function validateBattleHeader({ simulation, country, erased }: Pick<Header, 'simulation' | 'country' | 'erased'>) {
-  if (!simulation || !Array.isArray(simulation.sites)
+type BattleHeader = Pick<Header, 'simulation' | 'country' | 'erased'>
+const liveVersion = 2
+
+export function validateBattleHeader({ simulation, country, erased }: BattleHeader) {
+  if (!simulation || !Array.isArray(simulation.sites) || !object(simulation.ready)
     || !(country instanceof Float64Array) || !whole(erased, 0, Number.MAX_SAFE_INTEGER)
     || !whole(simulation.tick, 0, Number.MAX_SAFE_INTEGER) || !whole(simulation.army, 0, Number.MAX_SAFE_INTEGER)) {
     throw new InvalidCampaignSave('Invalid saved battle state.')
@@ -35,13 +42,45 @@ export function validateBattleHeader({ simulation, country, erased }: Pick<Heade
   }
 }
 
+function legacyRoster(campaign: CampaignProgress) {
+  return armyUnit(starterSlot(campaign.rewards)).race
+}
+
+function migrateHeader(header: BattleHeader, roster: Race): BattleHeader {
+  if (roster === 'demons') return header
+  const { simulation, erased } = header
+  const country = header.country.slice()
+  for (let i = 2; i < country.length; i += 6) country[i] = swapArmySlot(country[i] as UnitSlot)
+  return { simulation: { ...simulation, ready: swapSlotKeys(simulation.ready) }, country, erased }
+}
+
+function migrateDistrict(saved: SavedHorde & { race?: Race, starter?: UnitSlot }, roster: Race): SavedHorde {
+  const { race, starter, ...battle } = saved
+  if ((race !== 'demons' && race !== 'humans') || !object(battle.maxHp) || !(battle.units instanceof Float32Array)
+    || !(battle.shields instanceof Uint8Array)) throw new InvalidCampaignSave('Invalid legacy district.')
+  const fixed = roster === 'humans' ? swapSavedSlots(battle) : battle
+  // A dormant district may predate a Debug swap. Its old relative slots already follow the new roster.
+  return race === roster ? fixed : resetSwappedTroops(fixed)
+}
+
+export function migrateLive(live: LiveBattle, campaign: CampaignProgress): LiveBattle {
+  validateBattleHeader(live)
+  if (!(live.simulation.encounters instanceof Map)) throw new InvalidCampaignSave('Invalid saved districts.')
+  const roster = legacyRoster(campaign)
+  const { simulation, country, erased } = migrateHeader(live, roster)
+  const encounters: SimulationSave['encounters'] = new Map()
+  for (const [id, battle] of live.simulation.encounters) encounters.set(id, migrateDistrict(battle, roster))
+  return { simulation: { ...simulation, encounters, conditions: live.simulation.conditions }, country, erased }
+}
+
 export function readBattles(store: CampaignTransaction, header: Header, campaign: CampaignRecord): LiveBattle {
-  const { simulation, country, erased } = header
-  if (header.version > 1) throw new UnsupportedCampaignSave()
-  if (header.version !== 1 || header.runId !== campaign.runId || !whole(header.revision, 0, campaign.revision)) {
+  if (header.version > liveVersion) throw new UnsupportedCampaignSave()
+  if ((header.version !== 1 && header.version !== liveVersion) || header.runId !== campaign.runId || !whole(header.revision, 0, campaign.revision)) {
     throw new InvalidCampaignSave('Invalid saved battle state.')
   }
   validateBattleHeader(header)
+  const legacy = header.version === 1 ? legacyRoster(campaign) : undefined
+  const { simulation, country, erased } = legacy ? migrateHeader(header, legacy) : header
   if (campaign.revision !== header.revision) {
     simulation.wizard = campaign.wizard
     if (simulation.wizardLife && campaign.wizardHp !== undefined) simulation.wizardLife.hp = campaign.wizardHp
@@ -49,8 +88,14 @@ export function readBattles(store: CampaignTransaction, header: Header, campaign
   if (simulation.wizardLife && campaign.phoenixUsed) simulation.wizardLife.phoenixUsed = true
   const encounters: SimulationSave['encounters'] = new Map()
   const conditions: SimulationSave['conditions'] = new Map()
+  // Rewrite every district in this transaction. Incremental autosaves can omit sleeping battles indefinitely.
+  if (legacy) store.saveHeader({ ...header, version: liveVersion, simulation, country })
   for (const id of simulation.sites) {
     store.readDistrict(id, ({ battle, condition }) => {
+      if (legacy) {
+        battle = migrateDistrict(battle, legacy)
+        store.saveDistrict(id, { battle, condition })
+      }
       encounters.set(id, battle)
       if (condition) conditions.set(id, condition)
     })
@@ -65,5 +110,5 @@ export function writeBattles(store: CampaignTransaction, previous: readonly numb
   for (const [id, battle] of encounters) {
     store.saveDistrict(id, { battle, condition: conditions.get(id) })
   }
-  store.saveHeader({ version: 1, runId, revision, simulation, country: live.country, erased: live.erased })
+  store.saveHeader({ version: liveVersion, runId, revision, simulation, country: live.country, erased: live.erased })
 }

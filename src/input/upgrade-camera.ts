@@ -1,3 +1,4 @@
+import * as text from '../locale/en/upgrades.ts'
 import type { Point } from '../world.ts'
 import { projectUpgrades } from './upgrade-projection.ts'
 import { fitTree, maxTreeScale, moveTree, zoomTree, type TreeFrame, type TreeView } from './upgrade-view.ts'
@@ -12,9 +13,9 @@ export function bindUpgradeCamera(viewport: HTMLElement, tree: HTMLElement, call
   const controls = document.createElement('div')
   controls.className = 'tree-camera'
   controls.innerHTML = `
-    <button class="panel" aria-label="Zoom in" title="Zoom in">+</button>
-    <button class="panel" aria-label="Zoom out" title="Zoom out">−</button>
-    <button class="panel" aria-label="Recenter tree" title="Recenter tree">
+    <button class="panel" aria-label="${text.zoomIn}" title="${text.zoomIn}">+</button>
+    <button class="panel" aria-label="${text.zoomOut}" title="${text.zoomOut}">−</button>
+    <button class="panel" aria-label="${text.recenter}" title="${text.recenter}">
       <svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M9 0h2v3h6v6h3v2h-3v6h-6v3H9v-3H3v-6H0V9h3V3h6zM5 5v10h10V5zM8 8h4v4H8z"/></svg>
     </button>`
   viewport.after(controls)

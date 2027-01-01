@@ -1,3 +1,6 @@
+import {
+  cancelSpell, castSpell, chooseEnd, chooseSite, chooseTarget, drawDirection, outOfRange, permanentImpact,
+} from '../locale/en/skills.ts'
 import { isLegendary, spellStats } from '../content/spells.ts'
 import type { Spell } from '../progression.ts'
 import { magicRange } from '../wizard.ts'
@@ -32,8 +35,8 @@ export function aimSpell({ spell, army, view, wizard, commit, focus, dismiss }: 
   const field = document.querySelector<HTMLElement>('#atlas')!
   const { name, icon } = spellDetails(spell, army.upgrades)
   controls.innerHTML = `${icon}<div><b>${name}</b><span role="status"></span></div>
-    <button class="panel" type="button" aria-keyshortcuts="Enter">Cast</button>
-    <button class="panel" type="button" aria-label="Cancel spell" aria-keyshortcuts="Escape">×</button>`
+    <button class="panel" type="button" aria-keyshortcuts="Enter">${castSpell}</button>
+    <button class="panel" type="button" aria-label="${cancelSpell}" aria-keyshortcuts="Escape">×</button>`
   const [confirm, cancel] = controls.querySelectorAll('button')
   const hint = controls.querySelector('span')!
   layer.innerHTML = `<svg aria-hidden="true">
@@ -73,10 +76,10 @@ export function aimSpell({ spell, army, view, wizard, commit, focus, dismiss }: 
     preview = anchor ?? point
     end = directional && anchor && point ? spellEnd(anchor, point, distance, spell) : undefined
     const valid = preview && spellInReach(center, range, preview, end)
-    const description = preview && !valid ? 'Out of range · Move closer'
-      : legendary ? fixed ? 'Permanent impact · Allies at risk' : 'Choose impact site'
-      : directional ? anchor ? 'Choose the end point' : 'Drag a line or tap twice'
-      : 'Choose a target'
+    const description = preview && !valid ? outOfRange
+      : legendary ? fixed ? permanentImpact : chooseSite
+      : directional ? anchor ? chooseEnd : drawDirection
+      : chooseTarget
     if (description !== previousHint) {
       previousHint = description
       hint.textContent = description

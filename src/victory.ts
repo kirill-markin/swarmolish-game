@@ -1,3 +1,5 @@
+import * as text from './locale/en/upgrades.ts'
+import { spellText } from './locale/en/content.ts'
 import type { Race } from './content/races.ts'
 import { track } from './analytics.ts'
 import { armyUnit, armyUnitFor, unitFor } from './content/units.ts'
@@ -5,7 +7,7 @@ import { unitJob } from './content/unit-jobs.ts'
 import { emblem } from './emblems.ts'
 import { openRecall, openUpgrade } from './upgrade-handbook.ts'
 import { rewardKey, type OpeningMilestone, type Reward, type Rewards } from './progression.ts'
-import { abilityLabels, spells, upgrades } from './progression-labels.ts'
+import { abilityLabels, upgrades } from './progression-labels.ts'
 import { recallSkills } from './recall.ts'
 import { portrait, recruitDescription, type Portraits } from './roster.ts'
 import { campaignPlans, prepareUpgrades, routes } from './upgrade-draft.ts'
@@ -22,23 +24,23 @@ const training = document.querySelector<HTMLDialogElement>('#training')!
 training.insertAdjacentHTML('afterbegin', `
   <section id="preparation">
     <div class="tree-heading">
-      <h2 id="upgrade-title" tabindex="-1" autofocus>Upgrades</h2>
+      <h2 id="upgrade-title" tabindex="-1" autofocus>${text.title}</h2>
       <div class="tree-key">
-        <span>Learned</span><span>Available</span><span class="selection-key">${emblem('owned')}Selected</span>
-        <span>Locked</span><span>Future faction</span>
+        <span>${text.learned}</span><span>${text.available}</span><span class="selection-key">${emblem('owned')}${text.selected}</span>
+        <span>${text.locked}</span><span>${text.futureFaction}</span>
       </div>
       <div class="upgrade-balance" role="status"><strong id="upgrade-points"></strong> <span id="point-label"></span></div>
-      <button id="close-training" class="panel dialog-close" aria-label="Close upgrades">×</button>
+      <button id="close-training" class="panel dialog-close" aria-label="${text.close}">×</button>
     </div>
     <div class="tree-view">
       <div id="tree-scroll">
-        <div id="rewards" role="group" aria-label="Upgrade tree"></div>
+        <div id="rewards" role="group" aria-label="${text.tree}"></div>
       </div>
     </div>
     <div class="training-footer">
       <div id="reward-prompt" aria-live="polite"></div>
-      <div id="upgrade-selection" role="group" aria-label="Selected upgrades"></div>
-      <button id="buy-upgrades" class="panel" aria-describedby="reward-prompt" disabled>Buy</button>
+      <div id="upgrade-selection" role="group" aria-label="${text.selection}"></div>
+      <button id="buy-upgrades" class="panel" aria-describedby="reward-prompt" disabled>${text.buy}</button>
     </div>
   </section>`)
 const close = training.querySelector<HTMLButtonElement>('#close-training')!
@@ -65,12 +67,12 @@ function describe(race: Race, reward: Reward) {
     const unit = armyUnit(race, reward.troop)
     const details = recruitDescription(unit.race, unit.slot, unitJob(unit.race, unit.slot))
     const limits = unitFor(unit.race, unit.slot).summonLimits
-    return { ...details, effect: `World limit ${limits?.[0] ?? 'unlimited'} · ${details.effect}` }
+    return { ...details, effect: text.recruit(limits?.[0], details.effect) }
   }
   if (reward.kind === 'ability') return abilityLabels[reward.id]
-  if (reward.kind === 'spell') return spells[reward.id]
+  if (reward.kind === 'spell') return spellText(reward.id)
   const { name, effect, owner, step, trait } = upgrades[reward.id]
-  return trait ? { name, effect: `${owner} · ${effect}` } : { name: name + ' ' + step, effect }
+  return trait ? { name, effect: text.withDetail(owner, effect) } : { name: text.rank(name, step), effect }
 }
 
 function position(element: HTMLElement, [x, y]: Point) {
@@ -88,7 +90,7 @@ function rimLabels() {
     position(button, [x, y])
     if (index >= 3 && index <= 6) {
       button.classList.add('future')
-      button.ariaLabel = label + ' · Future faction'
+      button.ariaLabel = text.withDetail(label, text.futureFaction)
     }
     button.onclick = () => {
       callout.dismiss()
@@ -167,15 +169,15 @@ export function showTree(
     const { name, effect } = recallSkills[marker.key]
     const button = tile(tree, marker, 'spell recall', name)
     button.classList.add('learned')
-    button.ariaLabel = button.title = name + ' · ' + effect
+    button.ariaLabel = button.title = text.withDetail(name, effect)
     button.innerHTML = emblem(marker.key)
-    register({ button, name, effect, status: 'Learned', learned: true, details: () => openRecall(marker.key) })
+    register({ button, name, effect, status: text.learned, learned: true, details: () => openRecall(marker.key) })
   }
   for (const branch of branches(race)) {
     const sector = document.createElement('div')
     sector.dataset.sector = branch
     sector.setAttribute('role', 'group')
-    sector.ariaLabel = sectors.find(([id]) => id === branch)?.[1] ?? 'Wizard passives'
+    sector.ariaLabel = sectors.find(([id]) => id === branch)?.[1] ?? text.passives
     tree.append(sector)
     const { nodes, edges } = upgradeMap(race, branch)
     const markers = new Map(nodes.map(node => [node.key, node]))
@@ -215,7 +217,7 @@ export function showTree(
       const key = rewardKey(reward)
       const remove = document.createElement('button')
       remove.dataset.remove = key
-      remove.title = remove.ariaLabel = 'Remove ' + entries.get(key)!.name + ' from selection'
+      remove.title = remove.ariaLabel = text.remove(entries.get(key)!.name)
       addIcon(remove, reward)
       remove.onclick = () => {
         callout.dismiss()
@@ -235,7 +237,7 @@ export function showTree(
     const cost = unspent - army.remaining
     counter.classList.toggle('has-points', army.remaining > 0)
     balance.textContent = String(army.remaining)
-    training.querySelector('#point-label')!.textContent = army.remaining === 1 ? 'Upgrade point' : 'Upgrade points'
+    training.querySelector('#point-label')!.textContent = text.pointsLabel(army.remaining)
     const byKey = routes(army.trees)
     const selected = new Set(choices.map(rewardKey))
     for (const [key, { node, parents }] of byKey) {
@@ -245,14 +247,15 @@ export function showTree(
       const pending = selected.has(key)
       const starter = reward.kind === 'unit' && reward.troop === plan.catalog.opening.starter
       const locked = !rank && parents.some(parent => !parent.rank)
-      const price = node.cost === 1 ? '1 point' : node.cost + ' points'
+      const price = text.price(node.cost)
       const state = pending ? 'selected' : rank ? 'learned' : available ? 'available' : 'locked'
-      const status = starter ? 'Starter' : pending ? 'Selected · ' + price : rank ? 'Learned'
-        : locked ? 'Locked · ' + price : available ? price : 'Needs ' + price
-      if (entry.status === status) continue
+      const status = starter ? text.starter : pending ? text.withDetail(text.selected, price) : rank ? text.learned
+        : locked ? text.withDetail(text.locked, price) : available ? price : text.needs(node.cost)
+      if (entry.state === state && entry.status === status) continue
+      entry.state = state
       entry.learned = !!rank
       entry.status = status
-      button.ariaLabel = button.title = [name, status, effect].join(' · ')
+      button.ariaLabel = button.title = text.describe(name, status, effect)
       button.className = 'node ' + state
       button.ariaPressed = pending || available ? String(pending) : null
       paths.get(key)!.setAttribute('class', state)
@@ -274,14 +277,14 @@ export function showTree(
     fireball.toggleAttribute('data-guide', needsFireball)
     buy.toggleAttribute('data-guide', teaching && !needsFireball)
     buy.disabled = !teaching && cost === 0
-    buy.textContent = cost ? `Buy · ${cost} ${cost === 1 ? 'pt' : 'pts'}` : 'Buy'
+    buy.textContent = cost ? text.buyFor(cost) : text.buy
     buy.onclick = () => {
       if (!training.open || buy.disabled) return
       callout.dismiss()
       if (needsFireball) {
         camera.inspect(fireball)
-        notify(army.remaining ? 'Please buy Fireball to continue the tutorial.'
-          : 'Please buy Fireball for the tutorial. Remove a selection below to free a point.', training)
+        notify(army.remaining ? text.needFireball
+          : text.needPoint, training)
         return
       }
       savePurchase(army.draft, army.remaining, army.openingMilestone)
@@ -298,8 +301,8 @@ export function showTree(
       render()
       close.focus({ preventScroll: true })
     }
-    prompt.textContent = teaching ? 'Buy Fireball.' : army.complete ? 'All upgrades mastered'
-      : cost ? 'Press Buy to confirm.' : 'Select an upgrade to see its path.'
+    prompt.textContent = teaching ? text.buyFireball : army.complete ? text.mastered
+      : cost ? text.confirm : text.selectUpgrade
   }
   render()
   training.showModal()

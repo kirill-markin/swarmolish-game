@@ -1,7 +1,7 @@
 import { advanceRun, type Rest } from '../world-core.ts'
 import { inWizardRange, magicRange } from '../wizard.ts'
-import { armyUnitFor, unitCatalogs, type UnitDefinition, type UnitSlot } from '../content/units.ts'
-import { addCount, type Counts } from '../kingdom-stats.ts'
+import { armyUnitFor, unitCatalogs, type UnitDefinition, type UnitContentId, type UnitSlot } from '../content/units.ts'
+import { addCount, type Counts } from '../battle-counts.ts'
 import { trainUnit } from '../progression.ts'
 import type { GameCommand, IdleTroop } from '../simulation/worker-protocol.ts'
 import type { Kingdom } from '../generation/campaign.ts'
@@ -33,7 +33,7 @@ const side = 2 * (idleRadius + largest + 1)
 
 // Index fixed homes in world coordinates. Wandering and knockback stay inside the same clear circle.
 export function createStrays(report: (error: Error) => void, blocked: (point: Point) => boolean, send: (cmd: GameCommand) => void,
-  summoned: (name: string) => void, grid: WorldGrid) {
+  summoned: (id: UnitContentId) => void, grid: WorldGrid) {
   let world: Kingdom | undefined
   let abilities: Level['abilities']
   let wizard: Point | undefined
@@ -186,7 +186,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
     if (tool === undefined || tool === 'eraser' || (wizard && !inWizardRange(wizard, point, abilities))) return
     const slot = tool
     const spec = armyUnitFor(race, slot)
-    const { name, body: { radius }, spawnCooldownTicks } = spec
+    const { contentId, body: { radius }, spawnCooldownTicks } = spec
     const request = { x: point.x, y: point.y, slot, radius }
     const overlaps = (other: Point & { radius: number }) =>
       (point.x - other.x) ** 2 + (point.y - other.y) ** 2 < (radius + other.radius) ** 2
@@ -220,7 +220,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
         for (const troop of replaced) dismiss(troop, born)
         const troop = place(point, point, slot, spec, false, born, 0)
         finish(request, troop.id, spawnCooldownTicks)
-        summoned(name)
+        summoned(contentId)
         if (troop.colossus) return
         const revision = shoreRevision
         void world!.openGround(point, radius + idleRadius + 1).then(room => {
@@ -284,7 +284,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       if (troop.damage >= maxHp(troop.slot)) {
         if (knockback) troop.blastAngle = Math.atan2(dy, dx)
         dismiss(troop, now)
-        addCount(losses, 'fallen:' + armyUnitFor(race, troop.slot).name, 1)
+        addCount(losses, 'fallen:' + armyUnitFor(race, troop.slot).contentId, 1)
       } else if (knockback && (troop.room || troop.colossus)) survivors.push({ troop, distance })
     }
     // Let the outer ranks move first. Stay inside the indexed idle circle.

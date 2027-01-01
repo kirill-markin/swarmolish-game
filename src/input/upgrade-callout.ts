@@ -1,3 +1,4 @@
+import * as text from '../locale/en/upgrades.ts'
 import { infoButton } from './info-button.ts'
 
 export type Entry = {
@@ -5,6 +6,7 @@ export type Entry = {
   name: string
   effect: string
   status: string
+  state?: 'selected' | 'learned' | 'available' | 'locked'
   parent?: string
   learned: boolean
   details: () => void
@@ -71,7 +73,7 @@ export function bindUpgradeCallout(viewport: HTMLElement, tree: HTMLElement) {
     name.textContent = entry.name
     const close = document.createElement('button')
     close.type = 'button'
-    close.ariaLabel = 'Dismiss upgrade details'
+    close.ariaLabel = text.dismiss
     close.textContent = '×'
     close.onclick = dismiss
     heading.append(name, infoButton(entry.name, entry.details), close)
@@ -83,7 +85,7 @@ export function bindUpgradeCallout(viewport: HTMLElement, tree: HTMLElement) {
     if (missing.length) {
       const previous = document.createElement('button')
       previous.className = 'missing'
-      previous.textContent = `Requires ${missing.map(value => value.name).join(' → ')}`
+      previous.textContent = text.requires(missing.map(value => value.name))
       previous.onclick = () => jump(missing[0])
       panel.append(previous)
     }

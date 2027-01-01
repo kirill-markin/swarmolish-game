@@ -2,49 +2,36 @@ import { lessons, type Lesson, type Onboardings } from './onboarding.ts'
 import { CampaignConflict, UnsupportedCampaignSave } from './campaign-save.ts'
 import { preferences, savePreferences } from './preferences.ts'
 import { bindSaveMenu, type SaveAccess } from './save-menu.ts'
+import * as text from './locale/en/menu.ts'
 import './game-menu.css'
 
 const menuMarkup = `
   <fieldset>
-    <legend>Sound</legend>
-    <label>Volume <input type="range" id="volume" min="0" max="100"><output for="volume"></output></label>
-    <label><input type="checkbox" id="mute"> Mute sounds</label>
+    <legend>${text.sound}</legend>
+    <label>${text.volume} <input type="range" id="volume" min="0" max="100"><output for="volume"></output></label>
+    <label><input type="checkbox" id="mute"> ${text.mute}</label>
   </fieldset>
   <fieldset>
-    <legend>Graphics</legend>
-    <label><input type="checkbox" id="numbers"> Damage numbers</label>
-    <label><input type="checkbox" id="effects"> Visual effects</label>
+    <legend>${text.graphics}</legend>
+    <label><input type="checkbox" id="numbers"> ${text.numbers}</label>
+    <label><input type="checkbox" id="effects"> ${text.effects}</label>
   </fieldset>
   <p id="preferences-error" role="status"></p>
   <fieldset id="save-files">
-    <legend>Save file</legend>
+    <legend>${text.saveFile}</legend>
     <div class="menu-actions">
-      <button id="export-save" class="panel" aria-haspopup="dialog">Export</button>
-      <button id="import-save" class="panel" aria-haspopup="dialog">Import</button>
+      <button id="export-save" class="panel" aria-haspopup="dialog">${text.exportButton}</button>
+      <button id="import-save" class="panel" aria-haspopup="dialog">${text.importButton}</button>
       <input id="save-file-input" type="file" accept=".swarmolish" hidden>
     </div>
   </fieldset>
   <div id="analytics-settings" hidden></div>
-  <button id="open-advanced" class="panel" aria-haspopup="dialog" aria-controls="advanced">Advanced</button>
-  <button id="reset-progress" class="panel" aria-haspopup="dialog" aria-controls="reset-confirmation">Reset all progress</button>
+  <button id="open-advanced" class="panel" aria-haspopup="dialog" aria-controls="advanced">${text.advanced}</button>
+  <button id="reset-progress" class="panel" aria-haspopup="dialog" aria-controls="reset-confirmation">${text.reset}</button>
 `
 
-const lessonNames: Record<Lesson, string> = {
-  draw: 'Draw a line of units',
-  erase: 'Use Recall',
-  capture: 'Capture a settlement',
-  zoom: 'Zoom all the way out',
-  home: 'Return home',
-  wizard: 'Move your wizard',
-  village: 'Capture the village',
-  pan: 'Move the map',
-  upgrade: 'Buy Fireball',
-  selectFireball: 'Select Fireball',
-  castFireball: 'Cast Fireball',
-}
-
 export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogElement,
-  bindMute: (mute: HTMLInputElement) => void,
+  bindMute: (mute: HTMLInputElement, unavailable: string) => void,
   eraseProgress: (() => Promise<void>) | undefined,
   onboarding: () => { pending: Onboardings, villageOwned: boolean, fireballOwned: boolean },
   setLesson: ((lesson: Lesson, enabled: boolean) => void) | undefined, files: SaveAccess | undefined) {
@@ -56,7 +43,7 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
   volume.valueAsNumber = preferences.volume
   const updateVolume = () => {
     preferences.volume = volume.valueAsNumber
-    output.value = preferences.volume + '%'
+    output.value = text.volumeLevel(preferences.volume)
   }
   volume.oninput = updateVolume
   updateVolume()
@@ -72,22 +59,24 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
       warning.textContent = ''
     } catch (error) {
       console.warn('Cannot save game settings.', error)
-      warning.textContent = 'Settings will only apply to this session.'
+      warning.textContent = text.temporarySettings
     }
   }
-  bindMute(body.querySelector<HTMLInputElement>('#mute')!)
+  bindMute(body.querySelector<HTMLInputElement>('#mute')!, text.audioUnavailable)
   const saves = body.querySelector<HTMLFieldSetElement>('#save-files')!
-  if (files) bindSaveMenu(saves, files)
+  if (import.meta.env.VITE_SWARM_SAVE_FILES !== 'true') saves.remove()
+  else if (files) bindSaveMenu(saves, files)
   body.querySelector<HTMLButtonElement>('#reset-progress')!.onclick = showResetConfirmation
 
   const advanced = document.querySelector<HTMLDialogElement>('#advanced')!
   advanced.insertAdjacentHTML('afterbegin', `
     <div class="menu-heading">
-      <h2 id="advanced-title">Advanced</h2>
-      <form method="dialog"><button class="panel dialog-close" aria-label="Close advanced settings" autofocus>×</button></form>
+      <h2 id="advanced-title">${text.advanced}</h2>
+      <form method="dialog"><button class="panel dialog-close" autofocus>×</button></form>
     </div>
-    <fieldset id="onboardings"><legend>Onboardings</legend></fieldset>
+    <fieldset id="onboardings"><legend>${text.onboardings}</legend></fieldset>
   `)
+  advanced.querySelector('button')!.ariaLabel = text.closeAdvanced
   const section = advanced.querySelector('#onboardings')!
   const settings = setLesson ? lessons.map(key => {
     const label = document.createElement('label')
@@ -95,7 +84,7 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
     input.type = 'checkbox'
     input.id = 'onboarding-' + key
     input.onchange = () => setLesson(key, input.checked)
-    label.append(input, lessonNames[key])
+    label.append(input, text.lessonNames[key])
     section.append(label)
     return { key, input }
   }) : []
@@ -111,11 +100,11 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
   }
 
   confirmation.innerHTML = `
-    <h2 id="reset-title">Reset all progress?</h2>
-    <p id="reset-description">This erases your upgrade points, unlocks, statistics and captured territory. You’ll start a new ${setLesson ? 'campaign with the tutorial and first battle' : 'game'}.</p>
+    <h2 id="reset-title">${text.resetTitle}</h2>
+    <p id="reset-description">${setLesson ? text.resetCampaign : text.resetGame}</p>
     <form class="menu-actions" method="dialog">
-      <button id="cancel-reset" class="panel" autofocus>Cancel</button>
-      <button id="confirm-reset" class="panel" type="button">Erase and start over</button>
+      <button id="cancel-reset" class="panel" autofocus>${text.cancel}</button>
+      <button id="confirm-reset" class="panel" type="button">${text.confirmReset}</button>
     </form>
     <p id="reset-error" role="status"></p>
   `
@@ -132,19 +121,19 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
   }
   confirmReset.onclick = async () => {
     if (!eraseProgress) {
-      resetError.textContent = 'Campaign storage is unavailable. Reload to try again.'
+      resetError.textContent = text.unavailable
       return
     }
     confirmReset.disabled = cancelReset.disabled = true
-    resetError.textContent = 'Resetting progress…'
+    resetError.textContent = text.resetting
     try {
       await eraseProgress()
     } catch (error) {
       console.error('Cannot reset campaign progress.', { error })
       resetError.textContent = error instanceof CampaignConflict
-        ? 'Campaign data changed in another tab or was cleared. Reload before resetting.'
+        ? text.resetConflict
         : error instanceof UnsupportedCampaignSave ? error.message
-        : 'Campaign progress could not be erased. Try again.'
+        : text.resetFailed
       confirmReset.disabled = cancelReset.disabled = false
       cancelReset.focus()
     }

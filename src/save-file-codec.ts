@@ -2,7 +2,8 @@ import {
   campaignCodec, invalidSave, InvalidCampaignSave, object, UnsupportedCampaignSave, whole,
   type CampaignProgress, type CampaignRecord,
 } from './campaign-codec.ts'
-import type { Counts } from './kingdom-stats.ts'
+import { legacyTotals, readTotals } from './stat-content.ts'
+import type { Counts } from './battle-counts.ts'
 import type { LiveBattle } from './live-save.ts'
 
 export type SaveData = { campaign: CampaignProgress, live?: LiveBattle, totals: Counts, savedAt: number }
@@ -61,7 +62,7 @@ export async function encodeSave(record: CampaignRecord, live: LiveBattle | unde
   const { runId, revision, ...campaign } = campaignCodec.encode(record)
   // Settlement previews are rebuilt by the trial restore, so the file carries only authoritative damage.
   const battles = live && { ...live, simulation: { ...live.simulation, conditions: undefined } }
-  const data = new Blob([JSON.stringify({ game: 'swarmolish', version, savedAt, campaign, live: battles, totals }, pack)])
+  const data = new Blob([JSON.stringify({ game: 'swarmolish', version, savedAt, campaign, live: battles, totals: legacyTotals(totals) }, pack)])
   if (data.size > maxExpanded) invalidSave('The campaign is too large to export.')
   const file = await new Response(data.stream().pipeThrough(new CompressionStream('gzip'))).blob()
   if (file.size > maxFile) invalidSave('The campaign is too large to export.')
@@ -101,5 +102,5 @@ export async function decodeSave(file: Blob): Promise<SaveData> {
   }
   const live = data.live
   if (live !== undefined && !object(live)) invalidSave('Invalid battle data.')
-  return { campaign, live: live as LiveBattle | undefined, totals: data.totals, savedAt: data.savedAt }
+  return { campaign, live: live as LiveBattle | undefined, totals: readTotals(data.totals), savedAt: data.savedAt }
 }

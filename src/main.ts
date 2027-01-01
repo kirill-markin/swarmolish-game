@@ -1,3 +1,4 @@
+import * as text from './locale/en/game.ts'
 import type { battleAutosave } from './battle-autosave.ts'
 import type { LiveBattle } from './live-save.ts'
 import { createWand, type WizardPose } from './input/wand.ts'
@@ -7,9 +8,7 @@ import { createKingdomStats } from './kingdom-stats.ts'
 import { startAnalytics, setPlaying, track } from './analytics.ts'
 import { createGameMetrics } from './game-metrics.ts'
 import { restorePreferences } from './preferences.ts'
-import { grounds } from './content/ground.ts'
 import type { Race } from './content/races.ts'
-import { switchDebugFaction } from './debug-faction.ts'
 import { adjustDebugPoints, armyFor, openingMilestones, plans, siegeRecruit, siegeUnlockCaptures, victoryPoints, type Rewards } from './progression.ts'
 import { lazy, LoadError } from './lazy.ts'
 import type { createWarmUp, Calm } from './warm-up.ts'
@@ -18,10 +17,11 @@ import type { bindGameMenu } from './game-menu.ts'
 import { gameModes } from './game-mode.ts'
 import { CampaignConflict, freshCampaign, openCampaign, UnsupportedCampaignSave } from './campaign-save.ts'
 import { bindNotifications, bindSaveIndicator } from './notifications.ts'
-import { onboardingHint, type Hint } from './battle-objectives.ts'
+import { openingHint, type Hint } from './battle-objectives.ts'
 import { bindBackdropDismiss } from './dialog-dismiss.ts'
 import type { HandbookSubject } from './handbook.ts'
-import { isSpell, shortcutForCode } from './input/hotbar-layout.ts'
+import { isSpell } from './input/hotbar-layout.ts'
+import { bindGameKeys, type ControlCommand } from './input/commands.ts'
 import { lessonPhase, lessons, onboardingControls, restoreOnboardings, saveOnboardings, skippedOnboardings, westernVillageId, type Lesson, type Onboardings } from './onboarding.ts'
 import { demoTroops, drawGoal, eraseGoal } from './lesson.ts'
 import { portrait, type Portraits } from './roster.ts'
@@ -111,12 +111,12 @@ const seed = newSeed()
 const campaignStore = await openCampaign(seed).catch(error => {
   console.error('Cannot open campaign progress.', { error })
   showSaveError(error instanceof UnsupportedCampaignSave
-    ? error.message : 'Campaign saves are unavailable. This session’s progress will be lost on reload.')
+    ? error.message : text.temporaryCampaign)
   document.querySelector<HTMLButtonElement>('#reload-campaign')!.hidden = false
 })
 if (campaignStore?.status === 'invalid') {
   console.error('Cannot read campaign progress.', { error: campaignStore.error })
-  showSaveError('The saved campaign is unreadable. This session is temporary. Use Reset all progress to start over.')
+  showSaveError(text.unreadableCampaign)
 }
 const storage = campaignStore?.status === 'ready' ? campaignStore : undefined
 const metrics = import.meta.env.VITE_SWARM_ANALYTICS === 'true' ? createGameMetrics(track, setPlaying) : undefined
@@ -136,14 +136,14 @@ let unsavedTerrain = false
 let rewards: Rewards = progress.rewards
 let openingMilestone = progress.openingMilestone
 let upgradePoints = progress.points
-const loadKingdom = lazy('campaign layout', async () =>
+const loadKingdom = lazy(text.campaignResource, async () =>
   (await import('./generation/campaign.ts')).createKingdom(progress.seed, progress, storage?.arena))
 const existingKingdom = progress.owned.some(({ col, row }) => col || row) || progress.battle?.col || progress.battle?.row
   ? await loadKingdom() : undefined
 const kingdom = existingKingdom ?? { seed: progress.seed, capital: capitalSite(progress.seed) }
 function restoreSite({ col, row }: Pick<Location, 'col' | 'row'>): Location {
   const restored = existingKingdom ? existingKingdom.at(col, row) : col === 0 && row === 0 ? kingdom.capital : undefined
-  if (!restored) throw new Error(`The saved settlement at ${col},${row} is missing from this campaign layout.`)
+  if (!restored) throw new Error(text.missingSettlement(col, row))
   return restored
 }
 const owned = new Map(progress.owned.map(coordinates => {
@@ -160,7 +160,6 @@ let phoenixUsed = live?.simulation.wizardLife?.phoenixUsed || progress.phoenixUs
 const wand = createWand()
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const wizardPose: WizardPose = { ...wizard, frame: 0, facing: wizardFrame.initialFacing }
-const rangeError = 'Out of range. Move your wizard closer.'
 let wizardDirty = false
 function saveWizard() {
   if (wizardDirty) saveProgress(checkpointSite)
@@ -230,8 +229,8 @@ const campaign = document.querySelector<HTMLElement>('#campaign')!
 const gear = document.querySelector<HTMLButtonElement>('#gear')!
 let map: WorldMap | undefined
 let field: ReturnType<WorldMap['createBattlefield']> | undefined
-const mapScreen = lazy('map controls', async () => {
-  const { bindCampaign, battleAutosave } = await import('./campaign.ts')
+const mapScreen = lazy(text.mapResource, async () => {
+  const { bindCampaign, battleAutosave, switchDebugFaction } = await import('./campaign.ts')
   map = bindCampaign(kingdom.capital, layout, owned, progress.playerColor, () => level, moveCamera, () => stop(), report, completeLesson, send, stats, syncBattlePause, togglePause,
     { start, pose: wizardPose, order: resumeForCommand, route: async (from, to) => (await loadKingdom()).wizardRoute(from, to),
       moved: walkWizard, notice: notices.add })
@@ -246,22 +245,23 @@ const mapScreen = lazy('map controls', async () => {
   if (storage) {
     async function saveBattle(state: LiveBattle) {
       if (!unsavedTerrain) return storage!.saveBattle(state)
-      if (!await saveProgress(checkpointSite, state)) throw new Error('Could not save terrain and battle progress together.')
+      if (!await saveProgress(checkpointSite, state)) throw new Error(text.saveTerrain)
     }
     autosave = battleAutosave(simulation, map.strays, () => erasedTroops, () => army, saveBattle, error => {
       if (error instanceof CampaignConflict) autosave?.stop()
       console.error('Cannot save live battles.', { error })
-      showSaveError(error instanceof CampaignConflict ? 'Campaign changed in another tab. Reload to continue saving.'
-        : 'Battle could not be saved. Check your browser’s site data settings.')
+      showSaveError(error instanceof CampaignConflict ? text.changedCampaign
+        : text.battleSaveError)
     })
     if (current) autosave.observe(current)
   }
   map.setControls(controls)
   guideHome()
-  refreshDebug = setupDebug(map)
+  refreshDebug = setupDebug(map, switchDebugFaction)
+  if (level && controls.step) showLesson()
   return map
 })
-const worldMap = lazy('world map', async () => {
+const worldMap = lazy(text.worldResource, async () => {
   const [atlas, world] = await Promise.all([mapScreen(), loadKingdom()])
   async function prepare() {
     const [ui] = await Promise.all([laterBattleUi(), simulation.prepareDefenses()])
@@ -273,15 +273,15 @@ const worldMap = lazy('world map', async () => {
   if (level && !owned.has(site.id)) void world.approach(site, level).catch(warnInAdvance)
   return atlas
 })
-const upgradesScreen = lazy('upgrades', async () => {
+const upgradesScreen = lazy(text.upgradesResource, async () => {
   const [{ showTree }, demons, humans] = await Promise.all([
     import('./victory.ts'), loadPortraits('demons'), loadPortraits('humans'),
   ])
   return { showTree, portraits: { demons, humans } }
 })
-const handbookScreen = lazy('field handbook', () => import('./handbook.ts'))
-const laterBattleUi = lazy('battle controls and defenses', () => import('./later-battle-ui.ts'))
-const recruitJobs = lazy('recruit descriptions', () => import('./content/unit-jobs.ts'))
+const handbookScreen = lazy(text.fieldResource, () => import('./handbook.ts'))
+const laterBattleUi = lazy(text.defensesResource, () => import('./later-battle-ui.ts'))
+const recruitJobs = lazy(text.recruitResource, () => import('./content/unit-jobs.ts'))
 
 const canvas = document.querySelector<HTMLElement>('#game')!
 const actors = document.querySelector<HTMLCanvasElement>('#actors')!
@@ -308,7 +308,7 @@ const eraseProgress = campaignStore ? async () => {
   location.reload()
 } : undefined
 
-const fallScene = lazy('wizard defeat', () => import('./rendering/defeat.ts'))
+const fallScene = lazy(text.wizardResource, () => import('./rendering/defeat.ts'))
 function prepareFall() {
   void fallScene().then(scene => scene.prepareFall(loadSheet)).catch(warnInAdvance)
 }
@@ -340,8 +340,8 @@ function showDefeat() {
       await eraseProgress()
     } catch (error) {
       console.error('Cannot restart the campaign.', { error })
-      showSaveError(error instanceof CampaignConflict ? 'Campaign changed in another tab. Reload to continue.'
-        : 'Could not start over. Check your browser’s site data settings and try again.')
+      showSaveError(error instanceof CampaignConflict ? text.changedBeforeReset
+        : text.restartFailed)
       restart.disabled = false
     }
   }
@@ -350,7 +350,7 @@ function showDefeat() {
 }
 
 let gameMenu: ReturnType<typeof bindGameMenu> | undefined
-const menuScreen = lazy('game menu', async () => {
+const menuScreen = lazy(text.gameResource, async () => {
   const { bindGameMenu } = await import('./game-menu.ts')
   return gameMenu = bindGameMenu(menuBody, confirmation, audio.bindMute, eraseProgress,
     () => ({ pending, fireballOwned: army?.spells.has('fireball') ?? false, villageOwned: owned.has(westernVillageId) }),
@@ -360,13 +360,13 @@ const menuScreen = lazy('game menu', async () => {
         await mapScreen()
         field?.suspend()
         await simulation.drain()
-        if (changing || requested || !wizardHp) throw new Error('The battle is changing. Try again in a moment.')
+        if (changing || requested || !wizardHp) throw new Error(text.changingBattle)
         await autosave!.hold()
         return autosave!
       },
       async checkpoint() {
         if (!await saveLiveProgress()) {
-          throw new Error('Could not save your current battle. Check your browser’s site data settings.')
+          throw new Error(text.checkpointFailed)
         }
       },
       reload() {
@@ -449,13 +449,13 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
   }
   const atlas = map
   if (!atlas || campaign.hidden || !battleUi || !current) {
-    notices.add('Wait for the map to finish loading.')
+    notices.add(text.waitMap)
     return false
   }
   const ui = battleUi
   const legendary = ui.isLegendary(spell)
   if (!controls.attack || legendary && controls.zoomLimited) {
-    notices.add('Finish the map lessons to use this spell.')
+    notices.add(text.learnMap)
     return false
   }
   stop()
@@ -471,7 +471,7 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
         !army.spells.has(spell) || ui.spellStatus(spell, current, army).seconds) return false
       if (legendary) {
         if (playing) {
-          notices.add('Zoom out to cast on the world map.')
+          notices.add(text.zoomToCast)
           return false
         }
         resumeForCommand()
@@ -493,7 +493,7 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
     if (controls.step === 'castFireball') showLesson()
   }
   return true
-})
+}, control)
 
 // A quick selection or cast can arrive while the previous checkmark is still animating.
 function spellLesson(key: 'selectFireball' | 'castFireball') {
@@ -603,7 +603,7 @@ function updateOnboarding() {
   startRaid()
 }
 
-const raidAssets = lazy('Peasant raid', async () => {
+const raidAssets = lazy(text.raidResource, async () => {
   const [peasants, ui] = await Promise.all([loadUnits('humans', true), laterBattleUi(), simulation.prepareDefenses()])
   battleUi = ui
   while (requested || !scene.prepareUnits(peasants)) await new Promise(requestAnimationFrame)
@@ -716,11 +716,11 @@ function footprint(): number {
 
 function preview(point: Point): BrushPreview {
   const world = { x: point.x + site.x, y: point.y + site.y }
-  if (!inWizardRange(wizard, world, army.abilities)) return 'Out of range'
+  if (!inWizardRange(wizard, world, army.abilities)) return text.outOfRange
   if (field?.connected) {
     const near = field.nearest(world)
     const district = near && field.districts.get(near.id)
-    if (near && !district) return { action: selected === 'eraser' ? 'Recall' : '', district: near.id }
+    if (near && !district) return { action: '', district: near.id }
     if (district) {
       const id = district.site.id
       const hint = previewAt({ x: world.x - district.site.x, y: world.y - district.site.y },
@@ -729,16 +729,16 @@ function preview(point: Point): BrushPreview {
       return typeof hint === 'string' ? { action: hint, district: id } : { ...hint, district: id }
     }
   }
-  if (selected !== 'eraser' && map?.strays.blockedByIce(world, footprint())) return 'Ice Wall · Draw nearby'
+  if (selected !== 'eraser' && map?.strays.blockedByIce(world, footprint())) return text.iceWall
   return previewAt(point, level, approaches.get(site.id) ?? level, current)
 }
 
 function previewAt({ x, y }: Point, level: Level, field: Level, current: GameSnapshot | undefined): BrushPreview {
-  if (selected === 'eraser') return 'Recall'
+  if (selected === 'eraser') return ''
   const size = footprint()
   const blocked = obstruction(field, x, y, size)
   if (blocked === 'edge' && field === level) return ''
-  if (blocked) return (blocked === 'edge' ? undefined : grounds[blocked].brushHint) ?? 'Draw on open ground'
+  if (blocked) return text.groundHint(blocked)
   return battleUi?.previewDefenses(level, current, x, y, size) ?? ''
 }
 
@@ -802,7 +802,7 @@ function openHandbook(subject: HandbookSubject, district?: number) {
   const request = ++handbookRequest
   handbookSite = subject.kind === 'site' ? { district, site: subject.index } : undefined
   handbookEntry.replaceChildren()
-  handbookStatus.textContent = 'Loading entry…'
+  handbookStatus.textContent = text.loadingEntry
   const answer = new Promise<GameSnapshot>(resolve => { answerHandbook = resolve })
   handbook.showModal()
   map?.setPaused(true)
@@ -815,7 +815,7 @@ function openHandbook(subject: HandbookSubject, district?: number) {
       ? snapshot : field?.frame(snapshot, district)
     const arena = district === undefined || district === site.id ? level : field?.districts.get(district)?.level
     if (!local || !arena) {
-      handbookStatus.textContent = 'This settlement left the active area. Move back and inspect it again.'
+      handbookStatus.textContent = text.missingEntry
       return
     }
     const frame = local === snapshot ? local : { ...local, inspectedTroop: snapshot.inspectedTroop }
@@ -824,7 +824,7 @@ function openHandbook(subject: HandbookSubject, district?: number) {
   }, reason => {
     if (!stillOpen()) return
     console.error('Cannot load the handbook entry.', { reason })
-    handbookStatus.textContent = 'Could not load the entry. Close the handbook and try again.'
+    handbookStatus.textContent = text.failedEntry
   })
 }
 
@@ -853,7 +853,7 @@ function brushCommand(cmd: BrushCommand) {
   if (cmd.type === 'down' || cmd.type === 'move') wand.cast(world, performance.now())
   if (!inWizardRange(wizard, world, army.abilities)) {
     if (strokeArea !== 'blocked') {
-      notices.add(rangeError)
+      notices.add(text.rangeError)
       brushCommand({ type: 'end' })
     }
     strokeArea = cmd.type === 'up' ? undefined : 'blocked'
@@ -898,12 +898,12 @@ canvas.addEventListener('wheel', event => {
 }, { passive: false })
 
 let refreshDebug: (() => void) | undefined
-function setupDebug(atlas: WorldMap) {
+function setupDebug(atlas: WorldMap, switchDebugFaction: typeof import('./debug-faction.ts').switchDebugFaction) {
   return atlas.bindDebug({
     owned,
     race: () => race,
     switchFaction() {
-      if (!level || changing) return notices.add('Wait for the army to finish loading before switching.')
+      if (!level || changing) return notices.add(text.waitSwitch)
       const next = switchDebugFaction(race, rewards, hotbar.bindings)
       rewards = next.rewards
       hotbar.bindings = next.hotbar
@@ -928,7 +928,7 @@ function setupDebug(atlas: WorldMap) {
       updateOnboarding()
     },
     restart: destination => {
-      if (changing) return notices.add('Wait for the army to finish loading before restarting.')
+      if (changing) return notices.add(text.waitRestart)
       void requestBattle(settlementSource(destination), race, (next, prepared) => {
         if (owned.has(destination.id)) return
         site = destination
@@ -950,15 +950,15 @@ function setupDebug(atlas: WorldMap) {
       updateOnboarding()
     },
     maxSkills(all) {
-      if (!level || changing) return notices.add('Wait for the army to finish loading before upgrading.')
-      if (rewards.length === all.length) return notices.add('All skills are already maxed.')
+      if (!level || changing) return notices.add(text.waitUpgrade)
+      if (rewards.length === all.length) return notices.add(text.maxed)
       applyUpgrades(all, upgradePoints, openingMilestones.expeditionAvailable)
     },
   })
 }
 
 let warmUp: ReturnType<typeof createWarmUp> | undefined
-const background = lazy('background preparation', async () => {
+const background = lazy(text.backgroundResource, async () => {
   const { createWarmUp } = await import('./warm-up.ts')
   return warmUp = createWarmUp({
     currentArt: async () => { if (race) await loadPortraits(race) },
@@ -1061,11 +1061,17 @@ function showLesson() {
   const drawing = step === 'draw' && typeof selected === 'number'
   const raid = step === 'capture' && isClearing(level) && !owned.has(site.id) && !pending.draw && !pending.erase && playing
   const guideBack = raid && typeof selected !== 'number'
-  const tip: Hint = raid ? { action: 'Defeat the Peasants',
-    detail: guideBack ? 'Select a unit and draw reinforcements' : 'Draw reinforcements to help your troops' }
-    : step === 'capture' && pending.erase && !owned.size ? { demo: 'draw', action: 'Draw soldiers to recall', detail: 'Drag across open ground' }
-    : onboardingHint(step, { playing, drawing, erasing: selected === 'eraser',
-      points: upgradePoints, aimingFireball: aim?.spell === 'fireball', drawn: drawnTroops, erased: erasedTroops })
+  const tip: Hint | undefined = raid ? { action: text.defeatPeasants,
+    detail: guideBack ? text.chooseReinforcements : text.drawReinforcements }
+    : step === 'capture' && pending.erase && !owned.size ? { demo: 'draw', action: text.drawForRecall, detail: text.dragAcrossGround }
+    : step === 'draw' || step === 'erase' || step === 'capture'
+      ? openingHint(step, playing, drawing, selected === 'eraser', drawnTroops, erasedTroops)
+      : map?.mapHint(step, playing, upgradePoints, aim?.spell === 'fireball')
+  if (!tip) {
+    // A resumed map lesson becomes available with the map controls.
+    hint.hidden = true
+    return
+  }
   hotbar.guide(transition ? undefined : guideBack ? army.roster[0]
     : step === 'erase' && selected !== 'eraser' ? 'eraser' : tip.demo === 'selectFireball' ? 'fireball' : undefined)
   const needsUpgrade = step === 'upgrade'
@@ -1153,7 +1159,7 @@ async function restoreBattle(destination: Location, arena: Level | undefined, fa
     })
   } catch (reason) {
     if (!(reason instanceof LoadError)) throw reason
-    report(new LoadError('Could not load your saved battle.', { cause: reason }), () => void restoreBattle(destination, arena, faction))
+    report(new LoadError(text.restoreFailed, { cause: reason }), () => void restoreBattle(destination, arena, faction))
   }
 }
 
@@ -1211,7 +1217,7 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
 
 function showPoints() {
   document.querySelector('#points')!.textContent = String(upgradePoints)
-  upgrades.ariaLabel = `Upgrades · ${upgradePoints} upgrade ${upgradePoints === 1 ? 'point' : 'points'}`
+  upgrades.ariaLabel = text.upgradeLabel(upgradePoints)
   refreshDebug?.()
 }
 
@@ -1242,9 +1248,9 @@ function saveProgress(battle: Location | null, snapshot?: LiveBattle) {
     if (saving !== latestSave) return false
     saveIndicator.fail()
     showSaveError(error instanceof CampaignConflict
-      ? 'Campaign data changed in another tab or was cleared. Reload to continue saving.'
+      ? text.campaignConflict
       : error instanceof UnsupportedCampaignSave ? error.message
-        : 'Campaign progress could not be saved. Check your browser’s site data settings.')
+        : text.campaignSaveError)
     return false
   })
   if (!requestedPersistence && navigator.userActivation?.isActive && navigator.storage?.persist) {
@@ -1389,7 +1395,7 @@ function capture(site: Location) {
   showPoints()
   if (recruit) equipArmy(race)
   map?.capture(site)
-  notices.add(site.name + ' captured · +' + points + (points === 1 ? ' point' : ' points'))
+  notices.add(text.capture(site.name, points))
 }
 
 async function castLegendary(spell: import('./content/spells.ts').Spell, target: Point, radius: number) {
@@ -1421,8 +1427,8 @@ async function castLegendary(spell: import('./content/spells.ts').Spell, target:
     if (captured.length) {
       showPoints()
       const points = upgradePoints - before
-      const title = captured.length === 1 ? captured[0].name : captured.length + ' settlements'
-      notices.add(title + ' captured · +' + points + (points === 1 ? ' point' : ' points'))
+      const title = captured.length === 1 ? captured[0].name : text.settlements(captured.length)
+      notices.add(text.capture(title, points))
     }
     if (storage) await saveLiveProgress()
     if (world.scarred(site) || rewards !== previousRewards) {
@@ -1437,7 +1443,7 @@ async function castLegendary(spell: import('./content/spells.ts').Spell, target:
 }
 
 function openMenu() {
-  menuStatus.textContent = gameMenu ? '' : 'Loading game menu…'
+  menuStatus.textContent = gameMenu ? '' : text.loadingMenu
   if (!menu.open) menu.showModal()
   menuBody.scrollTop = 0
   syncBattlePause()
@@ -1490,29 +1496,23 @@ bindBackdropDismiss(handbook)
 if (!('closedBy' in HTMLDialogElement.prototype)) {
   for (const dialog of document.querySelectorAll<HTMLDialogElement>('dialog[closedby="any"]')) bindBackdropDismiss(dialog)
 }
-document.querySelector('#open-army')!.addEventListener('click', syncBattlePause)
 upgrades.addEventListener('click', () => void train().catch(report))
 
-window.addEventListener('keydown', e => {
-  if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
-  if (e.target instanceof HTMLInputElement && e.target.type !== 'checkbox') return
-  if (confirmation.open || handbook.open) return
-  if (menu.open || e.shiftKey) return
-  if (picker.open && e.code === 'KeyB') return picker.close()
-  if (e.code === 'Escape' || e.code === 'Space' && !(e.target instanceof HTMLInputElement)) {
-    if (document.querySelector('dialog[open]')) return
-    e.preventDefault()
-    return e.code === 'Space' ? togglePause() : openMenu()
-  }
+function control(command: ControlCommand) {
+  if (command === 'pause') return togglePause()
+  if (command === 'menu') return openMenu()
+  if (confirmation.open || handbook.open || menu.open) return
+  if (command === 'army' && picker.open) return picker.close()
   if (worldPaused()) return
-  const key = shortcutForCode(e.code)
-  if (!playing) {
-    if (key) hotbar.activateMap(key)
-    return
-  }
-  if (e.code === 'KeyB') hotbar.openPicker()
-  if (key) hotbar.activate(key)
-})
+  if (command === 'army') {
+    if (!playing) return
+    hotbar.openPicker()
+    syncBattlePause()
+  } else if (playing) hotbar.activateSlot(command.slot)
+  else hotbar.activateMap(command.slot)
+}
+
+bindGameKeys(control)
 window.addEventListener('focus', resumeView)
 
 function receive(data: SimulationFrame) {

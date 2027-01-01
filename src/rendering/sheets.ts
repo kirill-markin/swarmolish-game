@@ -1,3 +1,4 @@
+import { catalogResource } from '../locale/en/loading.ts'
 import first from '../generated/first.webp'
 import humansStart from '../generated/humans-start.webp'
 import demonsStart from '../generated/demons-start.webp'
@@ -8,7 +9,7 @@ const opening = {
   first,
   'humans-start': humansStart, 'demons-start': demonsStart,
 }
-const full = lazy('sprite catalog', () => import('./full-sheets.ts'))
+const full = lazy(catalogResource, () => import('./full-sheets.ts'))
 export type SheetName = keyof typeof opening | keyof typeof import('./full-sheets.ts').urls
 export type UnitSheet = Readonly<{ race: Race, bitmap: ImageBitmap, starter: boolean }>
 

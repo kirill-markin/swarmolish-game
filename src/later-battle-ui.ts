@@ -1,7 +1,10 @@
 import { settlementMoat } from './city-moat.ts'
 import type { DefensePreview } from './input/brush.ts'
 import { biomeFor } from './content/biomes.ts'
-import { grounds } from './content/ground.ts'
+import { unitFor } from './content/units.ts'
+import { buildingName, unitName } from './locale/en/content.ts'
+import { groundHint, iceWall } from './locale/en/game.ts'
+import { drawBy, drawOutside, reserveStatus } from './locale/en/defenses.ts'
 import { protectedBrush } from './simulation/enclosures.ts'
 import { distanceToSegmentSquared } from './terrain.ts'
 import { overlapsWater } from './fort.ts'
@@ -43,40 +46,42 @@ export function hoverChanged(current: GameSnapshot, previous: GameSnapshot | und
 }
 
 export function previewDefenses(level: Level, current: GameSnapshot | undefined, x: number, y: number, size: number) {
+  function guardName(index: number) {
+    const { race, id } = level.guards[index].creature
+    return unitName(unitFor(race, id))
+  }
   const touches = (point: Point, targetRadius: number) => (point.x - x) ** 2 + (point.y - y) ** 2 < (targetRadius + size) ** 2
   if (current?.magic?.some(zone => zone.kind === 'iceWall' && zone.end &&
-    distanceToSegmentSquared({ x, y }, zone, zone.end) < (zone.radius + size) ** 2)) return { action: 'Ice Wall · Draw nearby' }
+    distanceToSegmentSquared({ x, y }, zone, zone.end) < (zone.radius + size) ** 2)) return { action: iceWall }
   const portal = current?.magic?.some(zone => zone.kind === 'portal' && (zone.x - x) ** 2 + (zone.y - y) ** 2 <= zone.radius ** 2)
   const siteIndex = [...level.buildings, ...level.towers].findIndex((p, i) => current?.hp[i] !== 0 && touches(p, siteFootprint(p, siteSpec(level, i)).radius))
   if (siteIndex >= 0) {
-    const building = siteSpec(level, siteIndex).name
+    const building = buildingName(siteSpec(level, siteIndex))
     const protectedSite = !portal && protectedBrush(level, current, x, y, size)
     const post = siteIndex < level.buildings.length ? level.towers.length + siteIndex : siteIndex - level.buildings.length
     const reserve = level.guards.findIndex(home => home.reserveFor === post)
     if (reserve < 0) {
-      const action = building + (protectedSite ? ' · Draw outside' : ' · Draw nearby')
+      const action = drawBy(building, protectedSite)
       return { action, site: siteIndex }
     }
-    const name = level.guards[reserve].creature.name
+    const name = guardName(reserve)
     const bucket = trainingBucket(current, reserve)
     const count = deployed(current, reserve)
-    const state = bucket === undefined ? 'idle' : bucket === -1 ? 'exit blocked'
-      : bucket === -2 ? 'at capacity' : `${bucket}s left`
-    return { action: `${building} · ${name} · ${state}` + (count ? ` · ${count} deployed` : ''), reserve, site: siteIndex }
+    return { action: reserveStatus(building, name, bucket, count), reserve, site: siteIndex }
   }
   if (current) {
     const index = current.guards.findIndex((guard, i) => guard.hp && !guard.airborne && touches(guard, level.guards[guard.template ?? i].creature.body.radius))
-    if (index >= 0) return level.guards[current.guards[index].template ?? index].creature.name + ' · Draw nearby'
+    if (index >= 0) return drawBy(guardName(current.guards[index].template ?? index))
   }
   const { fort } = level
   if (fort) {
     const moat = settlementMoat(fort, level.buildings[fort.keep], level.cityWall)
     if (moat && overlapsWater(moat, x, y, size)) {
-      return grounds[biomeFor(level.biome).landscape.liquid].brushHint ?? 'Draw on open ground'
+      return groundHint(biomeFor(level.biome).landscape.liquid)
     }
   }
   if (fort || level.cityWall) {
-    return { action: !portal && protectedBrush(level, current, x, y, size) ? 'Draw outside' : '' }
+    return { action: !portal && protectedBrush(level, current, x, y, size) ? drawOutside : '' }
   }
   return ''
 }

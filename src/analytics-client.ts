@@ -1,7 +1,10 @@
+import { analyticsPlatform, type AnalyticsPlatform } from './platforms.ts'
+import { legacyTotals } from './stat-content.ts'
 import type { Fact, Sink } from './analytics.ts'
 import type { AnalyticsEvent, TrackArgs } from './analytics-schema.ts'
 import { automaticKey, choiceKey, permission, playerKey, sharingChoice } from './analytics-consent.ts'
 import { delivery, endpoint, requestOptions } from './analytics-delivery.ts'
+import * as privacy from './locale/en/privacy.ts'
 import './analytics.css'
 
 const campaignKey = 'swarmolish.analyticsCampaign'
@@ -22,7 +25,7 @@ function device() {
   return 'desktop'
 }
 
-function session(platform: 'website' | 'itch', run: string | undefined, returning: boolean, imported: boolean) {
+function session(platform: AnalyticsPlatform, run: string | undefined, returning: boolean, imported: boolean) {
   const stored = localStorage.getItem(playerKey)
   const player_id = stored && uuid.test(stored) ? stored : crypto.randomUUID()
   if (stored !== player_id) localStorage.setItem(playerKey, player_id)
@@ -37,7 +40,10 @@ function session(platform: 'website' | 'itch', run: string | undefined, returnin
   }
   const out = delivery()
   function accept(fact: Fact) {
-    out.add({ ...context, ...fact, event_id: crypto.randomUUID() } as AnalyticsEvent)
+    const properties = fact.event_type === 'combat_totals' && 'counts' in fact.properties
+      ? { counts: Object.fromEntries(legacyTotals(Object.entries(fact.properties.counts))) }
+      : fact.properties
+    out.add({ ...context, ...fact, properties, event_id: crypto.randomUUID() } as AnalyticsEvent)
     if (fact.event_type === 'save_imported') out.drain()
   }
   function record(...[event_type, properties]: TrackArgs) {
@@ -84,9 +90,9 @@ function session(platform: 'website' | 'itch', run: string | undefined, returnin
 }
 
 export async function connect(run: string | undefined, returning: boolean, imported: boolean, resetMetrics?: () => void): Promise<Sink | undefined> {
-  const platform = import.meta.env.VITE_SWARM_PLATFORM
-  if (platform === 'website' ? location.origin !== 'https://swarmolish.com'
-    : platform !== 'itch' || !['https://html.itch.zone', 'https://html-classic.itch.zone'].includes(location.origin)) return
+  const detected = analyticsPlatform(location.origin)
+  if (!detected || detected !== import.meta.env.VITE_SWARM_PLATFORM) return
+  const platform = detected
   if (new URLSearchParams(location.search).get('analytics') === 'off') return
   if ((navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl) return
   const config = await fetch(endpoint + 'config', { ...requestOptions, signal: AbortSignal.timeout(5000) })
@@ -96,7 +102,6 @@ export async function connect(run: string | undefined, returning: boolean, impor
   let client: Sink | undefined
   let playing: boolean | undefined
   let ready: Fact | undefined
-  const info = 'Share gameplay, performance and error stats using a random browser ID? Swarmolish keeps them until manually deleted.'
   const prompt = document.createElement('aside')
   const checkbox = document.createElement('input')
   checkbox.id = 'share-analytics'
@@ -139,8 +144,10 @@ export async function connect(run: string | undefined, returning: boolean, impor
     }
     prompt.className = 'panel'
     prompt.id = 'analytics-choice'
-    prompt.innerHTML = '<div></div><button id="analytics-decline" class="panel">No thanks</button><button id="analytics-allow" class="panel">Allow</button>'
-    prompt.firstChild!.textContent = info
+    prompt.innerHTML = `<div></div>
+      <button id="analytics-decline" class="panel">${privacy.decline}</button>
+      <button id="analytics-allow" class="panel">${privacy.allow}</button>`
+    prompt.firstChild!.textContent = privacy.notice
     const buttons = prompt.querySelectorAll('button')
     buttons[0].onclick = () => choose(false)
     buttons[1].onclick = () => choose(true)
@@ -155,9 +162,9 @@ export async function connect(run: string | undefined, returning: boolean, impor
     const target = document.getElementById('analytics-settings')
     if (!target) return
     observer.disconnect()
-    target.innerHTML = '<fieldset><legend>Privacy</legend><label>Share gameplay stats</label><div></div></fieldset>'
+    target.innerHTML = `<fieldset><legend>${privacy.title}</legend><label>${privacy.sharing}</label><div></div></fieldset>`
     target.querySelector('label')!.prepend(checkbox)
-    target.querySelector('div')!.textContent = info
+    target.querySelector('div')!.textContent = privacy.notice
     target.hidden = false
   }
   settings()

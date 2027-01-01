@@ -1,4 +1,4 @@
-import { addCount, type Counts } from './kingdom-stats.ts'
+import { addCount, type Counts } from './battle-counts.ts'
 
 // Only deltas from this page belong here. The saved kingdom can span many sessions.
 export function createGameMetrics(track: typeof import('./analytics.ts').track, setPlaying: (playing: boolean) => void) {

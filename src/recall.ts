@@ -1,3 +1,4 @@
+import { recall, recallAll, recallAllEffect, recallEffect } from './locale/en/tools.ts'
 import atlas from './generated/recall.webp.ts'
 
 function icon(column: number) {
@@ -8,13 +9,13 @@ function icon(column: number) {
 
 export const recallSkills = {
   eraser: {
-    name: 'Recall',
-    effect: 'Drag over your troops to recall them.',
+    name: recall,
+    effect: recallEffect,
     icon: icon(0),
   },
   recallAll: {
-    name: 'Recall All',
-    effect: 'Instantly recall all your troops, even off screen. Keep your selected brush.',
+    name: recallAll,
+    effect: recallAllEffect,
     icon: icon(1),
   },
 }

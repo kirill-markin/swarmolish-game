@@ -1,6 +1,7 @@
+import { openStorage, predictScreen, forgetScreen, type CampaignTransaction } from './campaign-storage.ts'
 import type { Header, LiveBattle } from './live-save.ts'
 import {
-  campaignCodec, InvalidCampaignSave, UnsupportedCampaignSave,
+  campaignCodec, InvalidCampaignSave,
   type BattleArena, type CampaignProgress, type CampaignRecord, type DecodedCampaign,
 } from './campaign-codec.ts'
 import { defaultPlayerColor } from './content/player-color.ts'
@@ -11,35 +12,12 @@ import type { Level } from './world.ts'
 
 export { InvalidCampaignSave, UnsupportedCampaignSave, type CampaignProgress } from './campaign-codec.ts'
 
-const storeName = 'campaign'
-const slot = 'current'
 type CampaignLoad = { needs: 'arena' | 'live' } | {
   initial: CampaignRecord | InvalidCampaignSave
   malformed?: unknown
   arena?: Level
   live?: LiveBattle
   source: 'saved' | 'new'
-}
-
-// Tells the script in index.html what to paint before IndexedDB can be read. Never restore progress from it.
-export const nextScreenKey = 'swarmolish.next-screen.6'
-
-export function predictScreen({ battle, lineDrawn, race, owned }: CampaignProgress): void {
-  if (!race) return forgetScreen()
-  const opening = !owned.length && battle?.col === 0 && battle.row === 0
-  try {
-    localStorage.setItem(nextScreenKey, !battle ? 'map' : opening ? (lineDrawn ? 'capital:' : 'lesson:') + race : 'battle')
-  } catch (error) {
-    console.warn('Cannot predict the next screen.', { error })
-  }
-}
-
-function forgetScreen(): void {
-  try {
-    localStorage.removeItem(nextScreenKey)
-  } catch (error) {
-    console.warn('Cannot clear the predicted screen.', { error })
-  }
 }
 
 export class CampaignConflict extends Error {}
@@ -125,66 +103,16 @@ function nextRevision(revision: number): number {
   return revision + 1
 }
 
-function openDatabase(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    // Older clients must not open the database and reset a save format they cannot read.
-    const request = indexedDB.open('swarmolish', 6)
-    let blocked = false
-    request.onupgradeneeded = event => {
-      // Reset the pre-redesign campaign and its districts together, once per browser profile.
-      if (event.oldVersion > 0 && event.oldVersion < 6) request.result.deleteObjectStore(storeName)
-      if (event.oldVersion < 6) request.result.createObjectStore(storeName)
-    }
-    request.onblocked = () => {
-      blocked = true
-      reject(new Error('Another tab is blocking the campaign database.'))
-    }
-    request.onerror = () => reject(request.error?.name === 'VersionError'
-      ? new UnsupportedCampaignSave()
-      : request.error)
-    request.onsuccess = () => {
-      const db = request.result
-      db.onversionchange = () => db.close()
-      if (blocked) db.close()
-      else resolve(db)
-    }
-  })
-}
-
-function transaction<T>(db: IDBDatabase, key: 'load' | 'current' | 'stamp',
-  update: (store: IDBObjectStore, record: IDBCursorWithValue | null, stamp?: string, header?: Header, imported?: boolean) => T): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(storeName, 'readwrite', { durability: 'strict' })
-    const store = tx.objectStore(storeName)
-    const stamp = key === 'stamp' ? undefined : store.get('stamp')
-    const header = key === 'load' ? store.get('live') : undefined
-    const imported = key === 'load' ? store.get('imported') : undefined
-    const read = store.openCursor(key === 'load' ? slot : key)
-    let failure: unknown
-    let saved: T
-    tx.oncomplete = () => resolve(saved)
-    tx.onabort = () => reject(failure ?? tx.error ?? new Error('The campaign transaction was aborted.'))
-    read.onsuccess = () => {
-      try {
-        saved = update(store, read.result, stamp?.result, header?.result, imported?.result)
-      } catch (error) {
-        failure = error
-        tx.abort()
-      }
-    }
-  })
-}
-
 export async function openCampaign(seed: number, selectedMode?: GameMode) {
   const mode = selectedMode ?? defaultMode
-  const db = await openDatabase()
+  const db = await openStorage()
   let arenas: typeof import('./restore-battle-checkpoint.ts') | undefined
   let liveCodec: typeof import('./live-save.ts') | undefined
   // The shared stamp protects both writers without reading the full arena on each autosave.
   let stamp: string | undefined
   let imported = false
   function load() {
-    return transaction<CampaignLoad>(db, 'load', (store, record, currentStamp, header, fromFile) => {
+    return db.transaction<CampaignLoad>('load', (store, record, currentStamp, header, fromFile) => {
       stamp = currentStamp
       imported = fromFile === true
       if (record) {
@@ -218,14 +146,14 @@ export async function openCampaign(seed: number, selectedMode?: GameMode) {
         }
         if (decoded.rewrite) {
           // Invalidate both writers in older tabs without marking the live wizard state stale.
-          record.update(campaignCodec.encode(initial))
+          store.saveCampaign(campaignCodec.encode(initial))
           stamp = newId()
-          store.put(stamp, 'stamp')
+          store.saveStamp(stamp)
         }
         return { initial, arena, live, source: 'saved' }
       }
       const first = resetRun(seed, mode)
-      store.add(campaignCodec.encode(first), slot)
+      store.saveCampaign(campaignCodec.encode(first))
       return { initial: first, source: 'new' }
     })
   }
@@ -249,12 +177,12 @@ export async function openCampaign(seed: number, selectedMode?: GameMode) {
     return {
       status: 'invalid' as const,
       error: initial,
-      reset: (seed: number) => transaction(db, slot, (store, record, currentStamp) => {
+      reset: (seed: number) => db.transaction('current', (store, record, currentStamp) => {
         if (stamp !== currentStamp || !record) changedCampaign()
         assertCampaignReset(malformed, record.value)
         store.clear()
-        store.put(newId(), 'stamp')
-        store.put(campaignCodec.encode(resetRun(seed, mode)), slot)
+        store.saveStamp(newId())
+        store.saveCampaign(campaignCodec.encode(resetRun(seed, mode)))
       }).then(forgetScreen),
     }
   }
@@ -274,8 +202,8 @@ export async function openCampaign(seed: number, selectedMode?: GameMode) {
     return operation
   }
 
-  function withCampaign<T>(key: 'current' | 'load', action: (store: IDBObjectStore, current: CampaignRecord, header?: Header) => T) {
-    return transaction(db, key, (store, record, currentStamp, header) => {
+  function withCampaign<T>(key: 'current' | 'load', action: (store: CampaignTransaction, current: CampaignRecord, header?: Header) => T) {
+    return db.transaction(key, (store, record, currentStamp, header) => {
       if (stamp !== currentStamp) changedCampaign()
       const current = record && readSave(record.value)
       if (!current || current instanceof InvalidCampaignSave || current.rewrite
@@ -287,14 +215,14 @@ export async function openCampaign(seed: number, selectedMode?: GameMode) {
   async function write(next: (current: CampaignRecord) => CampaignRecord, snapshot?: LiveBattle) {
     if (snapshot) liveCodec ??= await import('./live-save.ts')
     const nextStamp = newId()
-    const updated = await withCampaign(slot, (store, current) => {
+    const updated = await withCampaign('current', (store, current) => {
       const update = next(current)
       if (update.runId !== runId || update.wizardHp === 0) {
         store.clear()
-        if (imported && update.runId === runId) store.put(true, 'imported')
+        if (imported && update.runId === runId) store.markImported()
       } else if (snapshot) liveCodec!.writeBattles(store, sites, snapshot, runId, update.revision)
-      store.put(nextStamp, 'stamp')
-      store.put(campaignCodec.encode(update), slot)
+      store.saveStamp(nextStamp)
+      store.saveCampaign(campaignCodec.encode(update))
       return update
     })
     if (snapshot) sites = snapshot.simulation.sites
@@ -341,10 +269,10 @@ export async function openCampaign(seed: number, selectedMode?: GameMode) {
     if (defeated) throw new InvalidCampaignSave('Start a new campaign after losing your wizard.')
     const codec = liveCodec ??= await import('./live-save.ts')
     const nextStamp = newId()
-    await transaction(db, 'stamp', (store, record) => {
+    await db.transaction('stamp', (store, record) => {
       if (record?.value !== stamp) changedCampaign()
       codec.writeBattles(store, sites, state, runId, revision)
-      store.put(nextStamp, 'stamp')
+      store.saveStamp(nextStamp)
     })
     sites = state.simulation.sites
     stamp = nextStamp
@@ -354,7 +282,7 @@ export async function openCampaign(seed: number, selectedMode?: GameMode) {
   return {
     status: 'ready' as const, runId, firstVisit: source === 'new', imported,
     progress, live,
-    transfer: <T>(action: (store: IDBObjectStore, current: CampaignRecord, header?: Header) => T) =>
+    transfer: <T>(action: (store: CampaignTransaction, current: CampaignRecord, header?: Header) => T) =>
       enqueue(() => withCampaign('load', action)),
     saveBattle: (state: LiveBattle) => enqueue(() => saveBattle(state)),
     arena,

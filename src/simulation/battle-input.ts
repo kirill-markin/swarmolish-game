@@ -1,17 +1,24 @@
 import { reserveTrainingTicks, standingRecruitAt, type Garrison, type OutpostSpec, type SiteTactic } from '../content/buildings.ts'
-import { faction, infantry, troop, type BattleUnit } from '../content/creatures.ts'
+import { faction, infantry, troop, type BattleUnit, type SettlementUnit } from '../content/creatures.ts'
 import { materialFor, type MaterialCombat } from '../content/materials.ts'
-import { armyUnit, unitCatalogs, type UnitCatalog, type UnitSlot } from '../content/units.ts'
+import { armyUnit, unitCatalogs, type UnitCatalog, type UnitContentId, type UnitSlot } from '../content/units.ts'
 import { isClearing } from './worker-protocol.ts'
 import { rank } from '../content/training.ts'
 import { trainUnit } from '../progression.ts'
-import { fortMaterial, fortSpec, siteFootprint, siteMaterial, siteSpec, producerAt, type GameSnapshot, type GuardHome, type Level } from '../world.ts'
+import { fortMaterial, fortSpec, siteFootprint, siteMaterial, siteSpec, producerAt, type GuardHome, type Level } from '../world.ts'
 
-type SiteRules = Readonly<{ name: string, radius: number, height: number, material: MaterialCombat, garrison?: Garrison, tactic?: SiteTactic }>
+type SiteRules = Readonly<{ contentId: number, name: string, radius: number, height: number, material: MaterialCombat, garrison?: Garrison, tactic?: SiteTactic }>
 type TowerRules = Pick<OutpostSpec, 'name' | 'support' | 'bombard'> & Readonly<{
   recruitTicks?: number
   standing: boolean
 }>
+
+type Identified = Readonly<{ contentId: UnitContentId }>
+type Players = Partial<Record<UnitSlot, BattleUnit & Identified>>
+
+function identified(creature: SettlementUnit): creature is SettlementUnit & Identified {
+  return 'contentId' in creature && typeof creature.contentId === 'number'
+}
 
 export type BattleInput = Omit<Level, 'reserveTicks' | 'guards'> & UnitCatalog['opening'] & Readonly<{
   guards: readonly (GuardHome & { template?: number })[]
@@ -22,7 +29,7 @@ export type BattleInput = Omit<Level, 'reserveTicks' | 'guards'> & UnitCatalog['
   wardMaterial?: MaterialCombat
   outworkMaterial?: MaterialCombat
   rampart?: Pick<SiteRules, 'height' | 'garrison' | 'material'>
-  unitSpecs: NonNullable<GameSnapshot['unitSpecs']>
+  unitSpecs: Readonly<{ player: Readonly<Players>, settlement: readonly (SettlementUnit & Identified)[] }>
   troop: typeof troop
   legacyInfantry: Readonly<{ trigger: number, speed: number }>
 }>
@@ -35,7 +42,7 @@ export function resolveBattleInput(level: Level, catalog: UnitCatalog, slots: re
 
   const playerRace = level.playerRace ?? 'humans'
   if (catalog.race !== playerRace) throw new RangeError(`Cannot deploy ${catalog.race} units for ${playerRace}`)
-  const player: Partial<Record<UnitSlot, BattleUnit>> = {}
+  const player: Players = {}
   for (const id of slots) {
     const { race, slot } = armyUnit(playerRace, id)
     const spec = (race === playerRace ? catalog : unitCatalogs[race]).bySlot.get(slot)
@@ -49,14 +56,17 @@ export function resolveBattleInput(level: Level, catalog: UnitCatalog, slots: re
   }
   if (level.roster?.some(id => !player[id])) throw new RangeError(`The battle roster has an unresolved ${playerRace} unit slot`)
   const race = level.race ?? 'humans'
-  const settlement = level.guards.map(({ creature }) => isClearing(level)
-    ? { ...creature, behavior: { ...creature.behavior, aggro: 800, leash: 1200 } }
-    : creature)
+  const settlement = level.guards.map(({ creature }) => {
+    if (!identified(creature)) throw new RangeError('Guard has no content ID')
+    return isClearing(level)
+      ? { ...creature, behavior: { ...creature.behavior, aggro: 800, leash: 1200 } }
+      : creature
+  })
   const sites = [...level.buildings, ...level.towers].map((building, index) => {
     const spec = siteSpec(level, index)
     const { radius, height } = siteFootprint(building, spec)
     return {
-      name: spec.name, radius, height, material: combatMaterial(siteMaterial(level, index)), tactic: spec.tactic,
+      contentId: spec.contentId, name: spec.name, radius, height, material: combatMaterial(siteMaterial(level, index)), tactic: spec.tactic,
       garrison: building.buildingId !== undefined && !('garrison' in building) ? spec.garrison : building.garrison,
     }
   })

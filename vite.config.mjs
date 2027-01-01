@@ -1,10 +1,39 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { posix } from 'node:path'
 import { defineConfig } from 'vite'
+import { platforms } from './src/platforms.ts'
+
+export { platforms }
 
 const simulationEntry = '/src/simulation/worker.ts'
-export const portals = ['itch', 'crazygames', 'poki', 'standalone']
+export const portals = Object.keys(platforms).filter(key => platforms[key].packaged)
+
+// One locale per build. Keep HTML available before JS, including failure recovery.
+const locale = process.env.SWARM_LOCALE ?? 'en'
+if (!/^[a-z]{2,3}(-[A-Za-z0-9]+)*$/.test(locale)) throw new Error('Invalid SWARM_LOCALE')
+const page = JSON.parse(readFileSync(new URL(`./src/locale/${locale}/page.json`, import.meta.url), 'utf8'))
+
+function localizePage(html) {
+  return html.replace(/\{\{(js\.)?(\w+)\}\}/g, (_, script, key) => {
+    const value = key === 'lang' ? locale : page[key]
+    if (typeof value !== 'string') throw new Error(`Missing ${locale} page text: ${key}`)
+    if (script) return JSON.stringify(value).replaceAll('<', '\\u003c')
+    return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;')
+  })
+}
+
+function localeModules() {
+  if (locale === 'en') return
+  return {
+    name: 'locale-modules',
+    enforce: 'pre',
+    resolveId(source, importer) {
+      if (!/^(?:\.\.?\/)+locale\/en\//.test(source)) return
+      return this.resolve(source.replace('/locale/en/', `/locale/${locale}/`), importer, { skipSelf: true })
+    },
+  }
+}
 
 function buildDefines(command, mode) {
   const target = mode === 'production' ? 'website' : portals.includes(mode) ? mode : 'dev'
@@ -15,7 +44,8 @@ function buildDefines(command, mode) {
   return {
     'import.meta.env.VITE_SWARM_PLATFORM': JSON.stringify(platform),
     'import.meta.env.VITE_SWARM_VERSION': JSON.stringify(version),
-    'import.meta.env.VITE_SWARM_ANALYTICS': JSON.stringify(String(platform === 'website' || platform === 'itch')),
+    'import.meta.env.VITE_SWARM_ANALYTICS': JSON.stringify(String(platforms[platform].analytics)),
+    'import.meta.env.VITE_SWARM_SAVE_FILES': JSON.stringify(String(platforms[platform].saveFiles)),
   }
 }
 
@@ -53,6 +83,7 @@ function retryChunkUrl(entry, name, marker) {
 
 export default defineConfig(({ command, mode }) => ({
   define: buildDefines(command, mode),
+  plugins: [localeModules(), { name: 'localize-page', transformIndexHtml: { order: 'pre', handler: localizePage } }],
   build: {
     rolldownOptions: {
       output: {
@@ -79,6 +110,7 @@ export default defineConfig(({ command, mode }) => ({
       },
     },
     plugins: () => [
+      localeModules(),
       isolateWorkerEntry(),
       retryChunkUrl(simulationEntry, 'defenses', '__SWARMOLISH_DEFENSE_CHUNK__'),
     ],

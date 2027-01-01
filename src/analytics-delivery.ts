@@ -1,6 +1,7 @@
+import { website } from './platforms.ts'
 import type { AnalyticsEvent } from './analytics-schema.ts'
 
-export const endpoint = 'https://swarmolish.com/analytics/'
+export const endpoint = website + '/analytics/'
 // Preserve Origin for same-site POST validation without sending paths or query strings.
 export const requestOptions = { credentials: 'omit', referrerPolicy: 'strict-origin', redirect: 'error' } as const
 

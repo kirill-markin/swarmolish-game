@@ -1,3 +1,4 @@
+import { wizardStopLimit, wizardUnreachable } from '../locale/en/map.ts'
 import type { Point } from '../world.ts'
 
 const limit = 32
@@ -30,7 +31,7 @@ export function createWizardJourney(current: () => Point, route: (from: Point, t
       if (!end) {
         queue.length = 0
         replacing = false
-        notice('Your wizard needs a reachable spot on land.')
+        notice(wizardUnreachable)
         changed()
         return
       }
@@ -58,7 +59,7 @@ export function createWizardJourney(current: () => Point, route: (from: Point, t
     },
     async append(to: Point) {
       if (pending.length + (replacing ? 0 : stops.length) >= limit) {
-        notice(`Your wizard can have up to ${limit} destinations.`)
+        notice(wizardStopLimit(limit))
         return
       }
       if (pending.push(to) === 1) await plan(pending)

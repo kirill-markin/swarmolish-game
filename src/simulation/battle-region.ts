@@ -1,6 +1,6 @@
 import type { BuildingCondition, GameSnapshot, Point, Tool } from '../world.ts'
 import { engagementRadius, type createBattleHorde, type Summons } from './battle-horde.ts'
-import { addCount } from '../kingdom-stats.ts'
+import { addCount } from '../battle-counts.ts'
 import { pursuitRadius } from '../world-core.ts'
 import type { GameCommand, IdleTroop, Region } from './worker-protocol.ts'
 import { advanceWorldMagic, castWorld, type Loadout } from './world-magic.ts'

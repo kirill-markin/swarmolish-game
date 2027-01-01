@@ -1,21 +1,26 @@
-import { workerJob } from '../content/races.ts'
+import { workerJob } from '../locale/en/content.ts'
+import {
+  armyTitle, atLimit, coolingDown, countdown, dropTool, emptySlot as emptySlotLabel, inspectLabel,
+  legendarySpells, loadingArmy, readinessLabel, reassign, slotLabel,
+} from '../locale/en/tools.ts'
 import type { unitJob } from '../content/unit-jobs.ts'
 import { armyUnit, armyUnitFor, type UnitSlot } from '../content/units.ts'
 import { lazy } from '../lazy.ts'
 import type { Spell } from '../progression.ts'
 import { recallSkills } from '../recall.ts'
 import { bindDrag } from './hotbar-drag.ts'
+import type { ControlCommand } from './commands.ts'
 import {
   assign, isCast, isSpell, restoreSlots, saveBindings, shortcuts, type Action, type ActiveSkill, type Army, type Bindings, type Cast, type Slots,
 } from './hotbar-layout.ts'
 import { portrait, recruitDescription, secondsLeft, type Portraits } from '../roster.ts'
 import type { GameSnapshot, Tool } from '../world.ts'
 
-export const armyPicker = lazy('Army & Skills', () => import('./army-picker.ts'))
+export const armyPicker = lazy(armyTitle, () => import('./army-picker.ts'))
 
 export function bindHotbar(bindings: Bindings | undefined, save: () => void,
   select: (tool: Tool | undefined) => void, stop: () => void, inspect: (action: Action) => void,
-  cast: (spell: Cast) => boolean) {
+  cast: (spell: Cast) => boolean, command: (command: ControlCommand) => void) {
   const bar = document.querySelector<HTMLElement>('#brushes')!
   const strip = bar.querySelector<HTMLElement>('#brush-slots')!
   const summary = bar.querySelector<HTMLElement>('#brush-selection')!
@@ -43,7 +48,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
   const mapSpells = document.createElement('div')
   mapSpells.id = 'map-spells'
   mapSpells.setAttribute('role', 'group')
-  mapSpells.ariaLabel = 'Legendary spells'
+  mapSpells.ariaLabel = legendarySpells
   const legendary = new Map<Cast, HTMLButtonElement>()
 
   const buttons = [...strip.querySelectorAll<HTMLButtonElement>('button[data-slot]')]
@@ -60,13 +65,14 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     save()
   })
   buttons.forEach((button, index) => {
-    drag.bind(button, () => slots[index], () => activateSlot(index), inspect)
+    drag.bind(button, () => slots[index], () => command({ slot: index }), inspect)
   })
   info.onclick = () => {
     const tool = displayedAction()
     if (tool !== undefined && !bar.inert) inspect(tool)
   }
-  toggle.onclick = () => {
+  toggle.onclick = () => command('army')
+  function openPicker() {
     if (bar.inert || picker.open) return
     drag.cancel()
     stop()
@@ -165,10 +171,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
   }
 
   function statusLabel(status: Status | undefined) {
-    if (!status) return ''
-    const { capacity } = status
-    if (!status.seconds) return capacity || 'Ready'
-    return (capacity ? capacity + ' · ' : status.active ? 'Active · ' : '') + status.seconds + 's'
+    return status ? readinessLabel(status.seconds, status.active, status.capacity) : ''
   }
 
   function updateButton(button: HTMLButtonElement, tool: Action, shortcut: string) {
@@ -180,13 +183,13 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     button.classList.toggle('active', !!status?.active)
     const full = status?.full
     button.classList.toggle('cooling', cooling || !!full)
-    const timer = status?.seconds ? status.seconds + 's' : ''
+    const timer = status?.seconds ? countdown(status.seconds) : ''
     button.querySelector('small')!.textContent = button.dataset.spell ? timer : button.dataset.slot
       ? [timer, status?.capacity].filter(Boolean).join('\n') : text
     const { name, effect } = describe(tool)
-    const label = full ? text + ' · Limit reached' : cooling ? `${text} to ready` : text
+    const label = full ? atLimit(text) : cooling ? coolingDown(text) : text
     button.ariaLabel = [name, label].filter(Boolean).join(' · ')
-    button.title = [name + shortcut, label, effect, button.dataset.slot && 'Drag icon to reassign.'].filter(Boolean).join(' · ')
+    button.title = [name + shortcut, label, effect, button.dataset.slot && reassign].filter(Boolean).join(' · ')
   }
 
   function update(next: GameSnapshot | undefined) {
@@ -206,10 +209,10 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
         button.ariaPressed = String(kind === tool)
       })
     }
-    const label = tool === undefined ? 'Empty slot' : [describe(tool).name, statusLabel(readiness(tool))].filter(Boolean).join(' · ')
+    const label = tool === undefined ? emptySlotLabel : [describe(tool).name, statusLabel(readiness(tool))].filter(Boolean).join(' · ')
     if (summary.textContent !== label) {
       summary.textContent = label
-      info.ariaLabel = tool === undefined ? null : `Inspect ${label}`
+      info.ariaLabel = tool === undefined ? null : inspectLabel(label)
     }
   }
 
@@ -243,8 +246,8 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
       button.ariaKeyShortcuts = key
       if (tool === undefined) {
         delete button.dataset.tool
-        button.ariaLabel = `Empty slot ${key}`
-        button.title = `Empty slot (${key}) · Drop a tool here`
+        button.ariaLabel = slotLabel(key)
+        button.title = dropTool(key)
         return
       }
       button.dataset.tool = String(tool)
@@ -257,7 +260,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
 
   async function showPicker() {
     if (!pickerButtons) {
-      pickerStatus.textContent = 'Loading Army & Skills…'
+      pickerStatus.textContent = loadingArmy
       try {
         const { renderArmy } = await armyPicker()
         if (!picker.open || pickerButtons) return
@@ -333,11 +336,10 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
         applySelection()
       } else updateLocks()
     },
-    activate(key: string) { activateSlot(shortcuts.indexOf(key)) },
-    activateMap(key: string) {
-      const action = slots[shortcuts.indexOf(key)]
-      if (action !== undefined && isCast(action)) legendary.get(action)?.click()
+    activateSlot, openPicker,
+    activateMap(index: number) {
+      const action = slots[index]
+      if (frame && action !== undefined && isCast(action) && legendary.has(action)) activate(action)
     },
-    openPicker() { toggle.click() },
   }
 }

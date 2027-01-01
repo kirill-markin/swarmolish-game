@@ -1,3 +1,5 @@
+import { pausedBanner, pauseLabel, pauseShortcut, playLabel } from '../locale/en/map.ts'
+
 export function bindPause(toggle: () => void) {
   document.body.insertAdjacentHTML('beforeend', `
     <button id="pause-game" class="panel" aria-keyshortcuts="Space" hidden>
@@ -6,7 +8,7 @@ export function bindPause(toggle: () => void) {
         <path d="M4 2h2v1h2v1h2v2h2v1h2v2h-2v1h-2v2H8v1H6v1H4z"/>
       </svg>
     </button>
-    <div id="pause-banner" class="panel" role="status" hidden>Paused</div>`)
+    <div id="pause-banner" class="panel" role="status" hidden>${pausedBanner}</div>`)
   const button = document.querySelector<HTMLButtonElement>('#pause-game')!
   const banner = document.querySelector<HTMLElement>('#pause-banner')!
   button.onclick = toggle
@@ -17,7 +19,7 @@ export function bindPause(toggle: () => void) {
     button.hidden = false
     banner.hidden = !paused
     button.dataset.paused = String(paused)
-    button.ariaLabel = paused ? 'Play' : 'Pause'
-    button.title = button.ariaLabel + ' (Space)'
+    button.ariaLabel = paused ? playLabel : pauseLabel
+    button.title = pauseShortcut(button.ariaLabel)
   }
 }

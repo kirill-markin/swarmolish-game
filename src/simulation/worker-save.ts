@@ -1,6 +1,6 @@
 import type { UnitSlot } from '../content/units.ts'
 import { stride } from '../world-core.ts'
-import { addCount } from '../kingdom-stats.ts'
+import { addCount } from '../battle-counts.ts'
 import type { BuildingCondition, Level, Point } from '../world.ts'
 import type { createBattleHorde, SavedHorde, Summons } from './battle-horde.ts'
 import type { BattleGround } from '../generation/world-settlements.ts'

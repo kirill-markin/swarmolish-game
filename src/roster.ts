@@ -1,3 +1,5 @@
+import { unitName } from './locale/en/content.ts'
+import { summonEffect } from './locale/en/tools.ts'
 import type { Race } from './content/races.ts'
 import { unitCatalogs, unitFor, type UnitSlot } from './content/units.ts'
 import { portraitOffset, starterFrames } from './rendering/unit-sheet.ts'
@@ -11,9 +13,8 @@ export function secondsLeft(ticks: number): number {
 }
 
 export function recruitDescription(race: Race, id: UnitSlot, description: string) {
-  const { name, spawnCooldownTicks } = unitFor(race, id)
-  const cooldown = secondsLeft(spawnCooldownTicks)
-  return { name, effect: cooldown ? `${description} ${cooldown}s summon cooldown.` : description }
+  const unit = unitFor(race, id)
+  return { name: unitName(unit), effect: summonEffect(description, secondsLeft(unit.spawnCooldownTicks)) }
 }
 
 export function portrait({ race, bitmap, starter }: Portraits, slot: UnitSlot) {

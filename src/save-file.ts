@@ -1,6 +1,9 @@
+import * as text from './locale/en/menu.ts'
 import { campaignCodec, InvalidCampaignSave, UnsupportedCampaignSave } from './campaign-codec.ts'
-import { newRun, predictScreen, type openCampaign } from './campaign-save.ts'
-import { statsKey, type KingdomStats } from './kingdom-stats.ts'
+import { newRun, type openCampaign } from './campaign-save.ts'
+import { predictScreen } from './campaign-storage.ts'
+import type { KingdomStats } from './kingdom-stats.ts'
+import { removeTotals, saveTotals } from './stats-storage.ts'
 import { readBattles, writeBattles } from './live-save.ts'
 import { encodeSave, type SaveData } from './save-file-codec.ts'
 
@@ -11,7 +14,7 @@ export async function exportSave(storage: Storage, stats: KingdomStats): Promise
     current, live: header && readBattles(store, header, current),
   }))
   const totals = stats.totals()
-  if (!stats.persistent) throw new Error('Cannot read kingdom statistics. Check your browser’s site data settings.')
+  if (!stats.persistent) throw new Error(text.statsUnavailable)
   return encodeSave(current, live, totals, Date.now())
 }
 
@@ -23,10 +26,10 @@ async function validate(file: Blob, signal?: AbortSignal) {
   try {
     return await new Promise<SaveData>((resolve, reject) => {
       signal?.addEventListener('abort', () => reject(signal.reason), { signal: listeners.signal })
-      timer = setTimeout(() => reject(new InvalidCampaignSave('Checking this save file took too long.')), 60000)
+      timer = setTimeout(() => reject(new InvalidCampaignSave(text.checkTimeout)), 60000)
       worker.onerror = event => {
         event.preventDefault()
-        reject(new Error('Cannot start the save checker. Reload the game and try again.'))
+        reject(new Error(text.checkerUnavailable))
       }
       worker.onmessage = ({ data }: MessageEvent<SaveData | { message: string, unsupported: boolean }>) => {
         if ('message' in data) reject(data.unsupported ? new UnsupportedCampaignSave() : new InvalidCampaignSave(data.message))
@@ -45,18 +48,17 @@ export async function applySave({ campaign, live, totals }: SaveData, storage: S
   const record = newRun(campaign)
   const encoded = campaignCodec.encode(record)
   // Stage counts under an unreachable key. Only the atomic campaign swap makes them visible.
-  const key = statsKey(record.runId)
-  localStorage.setItem(key, JSON.stringify(Object.fromEntries(totals)))
+  saveTotals(record.runId, totals)
   try {
     await storage.transfer(store => {
       store.clear()
-      store.put(record.runId, 'stamp')
-      store.put(encoded, 'current')
-      store.put(true, 'imported')
+      store.saveStamp(record.runId)
+      store.saveCampaign(encoded)
+      store.markImported()
       if (live) writeBattles(store, [], live, record.runId, record.revision)
     })
   } catch (error) {
-    localStorage.removeItem(key)
+    removeTotals(record.runId)
     throw error
   }
   stats.reset()

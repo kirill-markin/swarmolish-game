@@ -21,7 +21,9 @@ The [D1 migration](../migrations/0001_analytics.sql) defines `events` and the pe
 
 ## Collection and operations
 
-[Build flags](../vite.config.mjs) allow collection on the production website and approved itch game origins only. Development, previews, WebDriver, CrazyGames, Poki and standalone builds do not send events. Opening Debug stops further collection for that page. Follow the [production testing rule](../AGENTS.md#gameplay-and-engineering). Recheck portal rules and actual iframe origins before distribution.
+[Platform rules](../src/platforms.ts) allow collection on the production website and approved itch game origins only. Development, previews, WebDriver, CrazyGames, Poki and standalone builds do not send events. Opening Debug stops further collection for that page. Follow the [production testing rule](../AGENTS.md#gameplay-and-engineering). Recheck portal rules and actual iframe origins before distribution.
+
+[Local counters](platforms.md#progress-and-identity) use content IDs. The client converts combat deltas to the original catalog aliases before sending them so existing reports and distributed builds agree. Keep translated labels out of events.
 
 The Worker returns policy from `GET /analytics/config`. Global Privacy Control disables collection. The US default allows opt-out. Elsewhere, including an unknown location, a nonblocking choice precedes identification and sending. Settings can stop collection, drop the queue and remove the browser IDs. An opt-in starts fresh combat counters. Cloudflare handles network addresses for delivery and rate limiting. The events table stores neither addresses nor country.
 

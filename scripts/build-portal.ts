@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process'
-import { chmod, cp, mkdir, readFile, readdir, rename, rm, symlink, utimes, writeFile } from 'node:fs/promises'
+import { chmod, cp, mkdir, readdir, rename, rm, symlink, utimes, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { build } from 'vite'
-import { portals } from '../vite.config.mjs'
-import { cdn, download } from './art-cdn.ts'
+import { portals, platforms } from '../vite.config.mjs'
+import { download } from './art-cdn.ts'
+import { checkPortalFiles } from './portal-files.ts'
 import { restorePublished } from './published-sprites.ts'
 
 const platform = process.argv[2]
@@ -27,16 +28,9 @@ async function restorePages(dir: string) {
 
 async function archive(dist: string, zip: string) {
   const files = ['index.html', 'favicon.svg', ...(await readdir(dist + '/assets')).map(name => 'assets/' + name)]
-  const blocked = platform === 'itch' ? [] : ['analytics-client', '/analytics/', 'swarmolish.player', 'swarmolish.analytics']
+  await checkPortalFiles(dist, files, platforms[platform])
   for (const file of files) {
     const path = dist + '/' + file
-    if (/\.(html|js|css)$/.test(file)) {
-      const code = await readFile(path, 'utf8')
-      for (const token of [cdn, ...blocked]) {
-        if (code.includes(token)) throw new Error(`Unexpected ${token} in ${file}`)
-      }
-      if (/(?:href|src)="\/|["'`]\/assets\//.test(code)) throw new Error('Root-relative asset URL in ' + file)
-    }
     // Normalize ZIP metadata so a rebuild from the same revision is byte-identical.
     await chmod(path, 0o644)
     await utimes(path, 946684800, 946684800)

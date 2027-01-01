@@ -321,8 +321,8 @@ body:has(#game:active) #cursor.tracking::before {
   text-transform: uppercase;
 }
 
-#cursor[data-action="Recall"] { border: 2px solid #c2fff2; background: #45dfec4d; }
-#cursor[data-action="Recall"]::after { color: #78ffec; }
+#cursor.recall { border: 2px solid #c2fff2; background: #45dfec4d; }
+#cursor.recall::after { color: #78ffec; }
 
 #brushes:not([hidden]) {
   position: fixed;

@@ -46,7 +46,7 @@ export async function checkPortalFiles(dist: string, files: string[], { analytic
     }
     if (file.endsWith('.js')) {
       // Includes lazy imports, the worker retry URL and Vite's generated asset URLs.
-      const assets = /["'`]([^"'\s`]+\.(?:js|css|webp|woff2|svg)(?:\?[^"'`]*)?)["'`]/g
+      const assets = /["'`]([^"'\s`]+\.(?:js|css|webp|mp3|woff2|svg)(?:\?[^"'`]*)?)["'`]/g
       for (const [, path] of code.replace(fetches, '').matchAll(assets)) link(path, file)
       const workers = [...code.matchAll(/new Worker\(new URL\((?:new URL\()?["'`]([^"'`]+)["'`],import\.meta\.url[^;]*?type:["'`]module["'`]/g)]
       if (workers.length !== code.split('new Worker(').length - 1) throw new Error('Cannot audit module workers in ' + file)

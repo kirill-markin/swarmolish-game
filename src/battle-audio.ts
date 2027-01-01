@@ -3,7 +3,7 @@ import { createBattleSounds, type ActionSound, type BattleSounds, type Camera, t
 import type { Kingdom } from './generation/campaign.ts'
 import type { Soundscape } from './generation/soundscape.ts'
 import { spellCues } from './spell-cues.ts'
-import { createMusic } from './music.ts'
+import type { createMusic } from './music.ts'
 import { preferences } from './preferences.ts'
 import { activity, soundView, type SoundScene } from './sound-scene.ts'
 import type { GameSnapshot, Point } from './world.ts'
@@ -24,6 +24,8 @@ export function bindBattleAudio(context: AudioContext, { camera, district, world
   const sounds = createBattleSounds(camera)
   const effects = context.createGain(), score = context.createGain(), environment = context.createGain()
   let music: ReturnType<typeof createMusic> | undefined
+  let musicTimer: number | undefined
+  let loadingMusic: Promise<void> | undefined
   let ambience: ReturnType<typeof createAmbience> | undefined
   let crowd: ReturnType<typeof createCrowd> | undefined
   let timer: number | undefined
@@ -31,7 +33,7 @@ export function bindBattleAudio(context: AudioContext, { camera, district, world
   let scene: SoundScene | undefined
   let moved = true, pending = false
   let running: boolean | undefined
-  let active = false
+  let active = false, started = false
   let intensity = 0
 
   async function survey(view: ReturnType<typeof soundView>) {
@@ -114,7 +116,22 @@ export function bindBattleAudio(context: AudioContext, { camera, district, world
     ambience = undefined
   }
 
+  function loadMusic() {
+    window.clearTimeout(musicTimer)
+    musicTimer = undefined
+    return loadingMusic ??= import('./music.ts').then(({ createMusic }) => {
+      if (!running || !preferences.music) return
+      score.gain.setValueAtTime(preferences.music / 100, context.currentTime)
+      score.connect(context.destination)
+      music = createMusic(context, score)
+    }).catch(error => {
+      console.warn('Cannot load the landscape score.', error)
+    }).finally(() => { loadingMusic = undefined })
+  }
+
   function stopMusic() {
+    window.clearTimeout(musicTimer)
+    musicTimer = undefined
     if (!music) return
     score.disconnect(context.destination)
     music.stop()
@@ -143,16 +160,15 @@ export function bindBattleAudio(context: AudioContext, { camera, district, world
       running = true
       void context.resume().catch(unavailable)
     }
+    started ||= playing
     if (active !== playing) {
       active = playing
       if (ambience) environment.gain.setTargetAtTime(ambienceLevel(), context.currentTime, .08)
       scene = undefined
     }
     if (!preferences.music) stopMusic()
-    else if (!music) {
-      score.gain.setValueAtTime(preferences.music / 100, context.currentTime)
-      score.connect(context.destination)
-      music = createMusic(context, score)
+    else if (started && !music && !loadingMusic && musicTimer === undefined) {
+      musicTimer = window.setTimeout(loadMusic, 1500)
     }
     if (!preferences.ambience) stopAmbience()
     else if (!ambience) {
@@ -208,8 +224,11 @@ export function bindBattleAudio(context: AudioContext, { camera, district, world
       }
       sync()
     },
-    regenerate() {
-      return music?.regenerate() ?? false
+    async regenerate() {
+      if (!running || !preferences.music || loadingMusic) return false
+      if (music) return music.regenerate()
+      await loadMusic()
+      return !!music
     },
     move() {
       moved = true

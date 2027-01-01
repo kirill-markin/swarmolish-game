@@ -2,6 +2,25 @@
 
 Use the [event catalog and source rules](analytics.md) before comparing reports. Run both readers only in a trusted checkout. Keep dedicated read tokens in the environment or the primary checkout's ignored `.env.analytics`. Never use deployment credentials, copy secrets to linked worktrees or expose them to the client. The npm examples assume exported variables.
 
+## Private dashboard
+
+Open [Swarmolish Analytics](https://analytics.swarmolish.com/) with the owner's Google account. Select **QA & Debug** to see only test sessions. **Players** excludes them, including events before a late Debug marker. The audit always separates both groups. HTTP traffic includes all requests in its scope. Choose a chart metric or sort a column to inspect details.
+
+Dates are inclusive UTC days. Most reports select whole sessions by opening (first event if missing). First visits, retention and battle attempts use the start shown in the filter, keeping later outcomes. Engagement looks back 1, 7 and 30 days from the selected end. Each view loads one report on demand.
+
+The [separate Worker](../dashboard/wrangler.jsonc) protects every asset and API route with Cloudflare Access. Keep the whole hostname behind one allow policy for the owner with Google as the only login method. Keep previews and workers.dev off. The [Worker](../dashboard/access.ts) also checks the signed app token, issuer, audience, origin and owner. Keep `OWNER_EMAIL` and the four read settings below (account ID, zone ID and both read tokens) in this Worker's secrets. Never give it a deployment token.
+
+When adding a [SQL report](../reports/), update the [allowlist and date logic](../dashboard/reports.ts), [view](../dashboard/ui/catalog.ts) and tests. Preserve dashboard filter markers in shared SQL. Keep player identifiers and custom SQL out of the web API.
+
+Deploy separately from the game after dashboard or report changes. From the repository root with root dependencies installed, run the following in a trusted checkout. Supply deployment credentials to Wrangler only. Verify anonymous requests to both `/` and `/api/sessions` redirect to Access and the owner can load a QA report.
+
+```sh
+npm ci --prefix dashboard
+npm --prefix dashboard test
+npm --prefix dashboard run build
+npx wrangler@4.177.0 deploy --config dashboard/wrangler.jsonc --no-bundle
+```
+
 ## Cloudflare HTTP traffic
 
 Give the [traffic reader](../scripts/analytics-traffic.ts) `SWARMOLISH_ZONE_ID` and `SWARMOLISH_ZONE_READ_TOKEN` with [Zone → Analytics → Read](https://developers.cloudflare.com/analytics/graphql-api/getting-started/authentication/api-token-auth/) limited to `swarmolish.com`. It reads existing HTTP aggregates without adding any requests to the game.

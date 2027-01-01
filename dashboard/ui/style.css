@@ -1,0 +1,129 @@
+:root {
+  font: 14px/1.5 system-ui, sans-serif;
+  color: #172722;
+  background: #f5f6f2;
+  --muted: #56655f;
+  --line: #dce2dc;
+  --accent: #136b51;
+  --bar: #38a87e;
+  --tint: #e7f5eb;
+}
+.qa { --accent: #8d4611; --bar: #e48c3f; --tint: #fff0dc; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body, h1, h2, p, fieldset, dl, dd { margin: 0; }
+body { display: grid; grid-template-columns: 220px minmax(0, 1fr); }
+a { color: inherit; text-decoration: none; }
+input, button, select {
+  font: inherit;
+  color: inherit;
+  background: white;
+  border: 1px solid #c9d2cd;
+  border-radius: 7px;
+  padding: 7px 11px;
+  min-height: 38px;
+  max-width: 100%;
+}
+button, select, fieldset label { cursor: pointer; }
+button { font-weight: 600; }
+button:hover, select:hover { background-color: #edf2ee; }
+button:disabled { cursor: default; opacity: .5; }
+:focus-visible, fieldset input:focus-visible + span { outline: 3px solid #6c93ff; outline-offset: 2px; }
+aside {
+  background: #142823;
+  color: #d9e3de;
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: 24px 12px 12px;
+}
+.brand { font: 34px/.95 "Jersey 10", monospace; color: #d8ff85; padding: 0 12px 8px; }
+.brand span, nav h2, .eyebrow {
+  display: block;
+  font: 650 11px/1.5 system-ui, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: .12em;
+}
+.brand span { color: white; margin-top: 5px; }
+nav { overflow: auto; scrollbar-width: thin; flex: 1; }
+nav h2 { margin: 19px 12px 6px; color: #9eb4ab; }
+aside a { display: block; padding: 6px 12px; border-radius: 6px; }
+aside a:hover { background: #2a4039; }
+a[aria-current] { color: #173123; background: #d8ff85; font-weight: 650; }
+.logout { border-top: 1px solid #3c544b; border-radius: 0; margin-top: 12px; padding-block: 12px; }
+#report { display: none; }
+main { width: 100%; max-width: 1400px; margin-inline: auto; padding: clamp(24px, 4vw, 64px); }
+header, form, footer { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+header { justify-content: space-between; }
+.eyebrow { color: var(--accent); margin-bottom: 6px; }
+h1 { font-size: clamp(30px, 3vw, 44px); letter-spacing: -.045em; line-height: 1.15; }
+h2 { font-size: 17px; letter-spacing: -.02em; }
+p, small { color: var(--muted); }
+p { max-width: 78ch; }
+#description, section > p { margin-top: 10px; }
+fieldset { padding: 4px; background: #e5e9e3; border: 0; border-radius: 10px; display: flex; }
+fieldset input { position: absolute; width: 1px; min-height: 0; height: 1px; opacity: 0; }
+fieldset span { display: block; padding: 7px 14px; border-radius: 7px; color: var(--muted); font-weight: 600; }
+:checked + span { background: white; color: var(--accent); box-shadow: 0 1px 5px #1e37201c; }
+form { margin-top: 26px; align-items: flex-end; gap: 10px; }
+form label { display: grid; gap: 4px; font-size: 13px; font-weight: 550; color: var(--muted); }
+form input { font: 14px system-ui, sans-serif; color: #172722; height: 38px; min-width: 0; width: 154px; }
+button[type=submit] { background: #16392f; color: white; border-color: transparent; padding-inline: 20px; }
+button[type=submit]:hover { background: #295a49; }
+small { font-size: 12px; }
+#basis { margin: 0 0 10px auto; }
+#status { font-size: 13px; margin-block: 14px 20px; color: var(--accent); }
+.qa #status { font-weight: 650; }
+[role=alert], .issue { color: #aa3718; }
+#results { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; font-variant-numeric: tabular-nums; }
+section, dl { background: white; border: 1px solid var(--line); border-radius: 13px; overflow: hidden; }
+section { padding: 22px; }
+dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); }
+dl div { background: white; padding: 18px 22px; }
+dt { font-size: 13px; color: var(--muted); }
+dd { font-size: clamp(24px, 2.5vw, 34px); font-weight: 620; letter-spacing: -.04em; overflow-wrap: anywhere; }
+section header { margin-bottom: 18px; }
+.line { display: grid; grid-template-columns: 22% 1fr 15%; gap: 14px; align-items: center; min-height: 32px; }
+.line span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.line > div { background: var(--tint); border-radius: 4px; }
+.line > div div { height: 15px; border-radius: 4px; background: var(--bar); }
+.line b { text-align: right; font-weight: 620; overflow-wrap: anywhere; }
+.line + small { display: block; margin-top: 12px; }
+.scroll { overflow: auto; max-height: 60vh; margin: 0 -22px -22px; }
+table { font-size: 13px; width: 100%; border-spacing: 0; white-space: nowrap; }
+td, th { text-align: left; padding: 12px 16px; border-top: 1px solid #e8ede8; }
+th { position: sticky; top: 0; background: #f5f7f4; color: var(--muted); padding: 0; }
+th button { background: none; border: 0; padding: 12px 16px; }
+th button:focus-visible { outline-offset: -3px; }
+th button::after { content: ' ↕'; color: #81928a; }
+th[aria-sort=descending] button::after { content: ' ↓'; color: var(--accent); }
+th[aria-sort=ascending] button::after { content: ' ↑'; color: var(--accent); }
+tr:hover { background: #f6f9f5; }
+.number { text-align: right; }
+.issue { background: #fff1e0; font-weight: 600; }
+footer { justify-content: center; }
+
+@media (max-width: 950px) {
+  body { display: block; }
+  aside { position: static; height: auto; display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 14px; padding: 14px 24px; }
+  .brand { padding: 0; }
+  nav { display: none; }
+  #report { display: block; color: #15261f; }
+  .logout { border: 0; margin: 0; padding: 6px 0; }
+  #basis { margin-left: 0; }
+}
+@media (max-width: 640px) {
+  main, aside { padding: 18px 14px; }
+  aside { grid-template-columns: 1fr auto; }
+  .brand span { display: inline-block; vertical-align: middle; margin: 0; }
+  #report { grid-area: 2 / span 2; width: 100%; }
+  form label { width: calc(50% - 5px); }
+  form input { width: 100%; }
+  #basis { width: 100%; margin-bottom: 0; }
+  section, dl div { padding: 14px; }
+  dl { grid-template-columns: 1fr 1fr; }
+  .line { grid-template-columns: 34% 1fr 20%; gap: 6px; font-size: 12px; }
+  .scroll { margin: 0 -14px -14px; }
+}

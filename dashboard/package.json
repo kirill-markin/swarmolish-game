@@ -1,0 +1,12 @@
+{
+  "name": "swarmolish-analytics",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && node build.mjs",
+    "test": "node --test *.test.mjs"
+  },
+  "dependencies": {
+    "jose": "6.3.1"
+  }
+}

@@ -5,7 +5,7 @@ import { fireballScatter } from '../fireball.ts'
 import type { Spell } from '../progression.ts'
 import { engagementRadius } from './engagement.ts'
 import { marchAngle } from './march.ts'
-import { jamTicks, squeeze } from './congestion.ts'
+import { clearCrossing, headOn, jamTicks, squeeze } from './congestion.ts'
 import { inWizardRange, magicRange, wizardMaxHp } from '../wizard.ts'
 import type { WizardLife } from './wizard-passives.ts'
 import { baseDamage, canAttack, faction, soldierRadius } from '../content/battle-rules.ts'
@@ -1615,6 +1615,27 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
         && !guardState.occupiedByNeighbor(neighbors, end, size)))
   }
 
+  function exchange(i: number, j: number, destination: Point): boolean {
+    const index = j / stride
+    if (targets[index] === targets[i / stride] || units[j + 4] !== -1 || units[j + 3] >= 0
+      || tick + units[j + 3] < jamTicks || movement[index] === retreat || specAt(j).movement.kind === 'flight'
+      || (handles[index] && !suppressed(handles[index]))) return false
+    const x = units[i], y = units[i + 1], nx = units[j], ny = units[j + 1]
+    const other = aimAt(targets[index], nx, ny)
+    if (!other || !headOn({ x, y }, destination, { x: nx, y: ny }, other)) return false
+    const size = specAt(i).body.radius, otherSize = specAt(j).body.radius
+    const larger = Math.max(size, otherSize)
+    const start = size > otherSize ? i : j
+    const end = size > otherSize ? j : i
+    if (size !== otherSize && grid.within(units, units[end], units[end + 1], larger, 'placement').some(k => k !== i && k !== j)) return false
+    if (!clearCrossing(units[start], units[start + 1], units[end], units[end + 1],
+      (px, py) => troopPassage(units[start], units[start + 1], { x: px, y: py }, larger))) return false
+    const length = Math.hypot(nx - x, ny - y)
+    crossRanks(i, nx, ny, nx - x, ny - y, length)
+    crossRanks(j, x, y, x - nx, y - ny, length)
+    return true
+  }
+
   function guardPassage(from: Point, x: number, y: number, size: number): boolean {
     return !magic?.blocked(x, y, size) && guardActions.clearMarch(from.x, from.y, { x, y }, size)
   }
@@ -2098,7 +2119,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
         tx = aim.x - x
         ty = aim.y - y
       }
-      let distance = Math.sqrt(tx * tx + ty * ty)
+      const goalDistance = Math.sqrt(tx * tx + ty * ty)
+      let distance = goalDistance
       const perimeter = perimeters[target]
       const contact = goal ? sizeOf(target) + radius : 0
       const gap = distance - contact
@@ -2309,9 +2331,9 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       if (units[i + 4] === -1 && units[i] === x && units[i + 1] === y) {
         if (units[i + 3] >= 0) units[i + 3] = -tick
         else if (blockedAhead && !backing && tick + units[i + 3] >= jamTicks && (index + tick) % 36 === 0) {
-          const exit = squeeze(x, y, dx, dy, radius, distance, tick + units[i + 3],
+          const exit = squeeze(x, y, dx, dy, radius, goalDistance, tick + units[i + 3],
             (nx, ny) => troopPassage(x, y, { x: nx, y: ny }, radius),
-            (nx, ny) => grid.blocker(units, nx, ny, i, radius) < 0)
+            (nx, ny) => grid.blocker(units, nx, ny, i, radius), j => exchange(i, j, destination))
           if (exit) crossRanks(i, exit.x, exit.y, exit.x - x, exit.y - y, Math.hypot(exit.x - x, exit.y - y))
         }
       }

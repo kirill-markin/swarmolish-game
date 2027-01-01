@@ -25,7 +25,7 @@ The [release lock](../sprites.lock.json) pins every editable source by SHA-256, 
 
 With the same Node setup and the `zip` command installed, run `npm run build:itch`, `npm run build:crazygames`, `npm run build:poki` or `npm run build:standalone`. The [packager](../scripts/build-portal.ts) downloads and verifies the pinned public pages, checks types and startup size, then writes `portals/Swarmolish-<target>.zip`. It leaves the website build and local sprites untouched.
 
-Keep `index.html` at the archive root. The [archive check](../scripts/portal-files.ts) follows emitted links from a nested URL, including lazy chunks, module workers, sprites and fonts. Only the itch analytics client can reference the approved analytics hosts. Packaging adds no portal SDK and never uploads or publishes a game.
+Keep `index.html` at the archive root. The [archive check](../scripts/portal-files.ts) follows emitted links from a nested URL, including lazy chunks, module workers, sprites and fonts. Only the itch.io build permits external requests, limited to the approved analytics URLs in the analytics client and the production feedback endpoint in the [feedback form](platforms.md#player-feedback). Packaging adds no portal SDK and never uploads or publishes a game.
 
 Use `standalone` for offline hosting. Before distribution, serve the extracted ZIP under a subpath on local HTTP so module workers can load. Disconnect external networking. Start a battle, zoom out and in, wait for a save and reload at the same address. Confirm the campaign and troops return. The build checks static references only.
 

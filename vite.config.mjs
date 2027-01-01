@@ -5,7 +5,7 @@ import { defineConfig } from 'vite'
 import { privateMaps } from './scripts/private-maps.ts'
 import { analyticsEntry } from './scripts/analytics-entry.ts'
 import { feedbackEntry } from './scripts/feedback-entry.ts'
-import { platforms } from './src/platforms.ts'
+import { feedbackEndpoint, platforms } from './src/platforms.ts'
 
 export { platforms }
 
@@ -52,6 +52,8 @@ function buildDefines(platform) {
     'import.meta.env.VITE_SWARM_VERSION': JSON.stringify(version),
     'import.meta.env.VITE_SWARM_ANALYTICS': JSON.stringify(String(platforms[platform].analytics)),
     'import.meta.env.VITE_SWARM_FEEDBACK': JSON.stringify(String(platforms[platform].feedback)),
+    'import.meta.env.VITE_SWARM_FEEDBACK_EMAIL': JSON.stringify(String(platforms[platform].feedbackEmail)),
+    'import.meta.env.VITE_SWARM_FEEDBACK_URL': JSON.stringify(platforms[platform].packaged ? feedbackEndpoint : '/feedback'),
     'import.meta.env.VITE_SWARM_SAVE_FILES': JSON.stringify(String(platforms[platform].saveFiles)),
   }
 }

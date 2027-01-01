@@ -13,7 +13,8 @@ export function track(...[event_type, properties]: TrackArgs) {
   if (import.meta.env?.VITE_SWARM_ANALYTICS !== 'true' || stopped) return
   const fact = { event_type, properties, occurred_at: Date.now() }
   if (sink) sink.accept(fact)
-  else if (backlog.length < 32) backlog.push(fact)
+  // Reserve one extra place for a Debug marker during a slow startup.
+  else if (backlog.length < 32 || (backlog.length === 32 && event_type.startsWith('debug_'))) backlog.push(fact)
   if (event_type === 'game_ready' || event_type === 'game_error') load?.()
 }
 
@@ -22,7 +23,7 @@ export function setPlaying(next: boolean, reason?: PauseReason) {
   sink?.playing(next, reason)
 }
 
-export function disableAnalytics() {
+function disableAnalytics() {
   stopped = true
   backlog = []
   sink?.stop()

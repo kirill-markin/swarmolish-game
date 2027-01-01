@@ -27,7 +27,9 @@ The [D1 migration](../migrations/0001_analytics.sql) defines `events` and the pe
 
 Use `?analytics=off` for routine tests. It takes precedence for this page and leaves the stored mode intact. To check collection itself, open `?analytics=test` in a dedicated browser profile. This marks events with `is_test=1` on this and future loads in the same storage partition until `?analytics=normal`. It never overrides consent, Global Privacy Control, WebDriver or platform restrictions. Already open pages retain their mode.
 
-Use `player_events` and `player_openings` for player reports. They exclude flagged events and the legacy source `kirill_test` even in normal mode. Use raw `events` and `openings` to inspect tests. Tests share the daily limit. No old rows are relabeled.
+From schema v6, using the [Debug panel](../src/debug.ts) marks the current analytics session. Collection continues under the same permissions. The client sends the first marker immediately and keeps `is_debug=1` on later events even after closing the panel. The flag is independent of `is_test` and never saved. A new session starts clean unless Debug is already visible when sharing begins.
+
+Use [`player_events` and `player_openings`](../migrations/0006_debug_sessions.sql) for player reports. Once D1 receives any Debug event, `is_debug=1`, `is_test=1` or source `kirill_test`, both views exclude the entire session, including earlier events. Older builds and sessions that lose every Debug marker cannot be identified by Debug use. [QA queries](analytics-reports.md#d1-gameplay) can still read the original events. Tests share the daily limit.
 
 ## Event catalog
 
@@ -61,6 +63,10 @@ See the [shared schema](../src/analytics-schema.ts) for allowed properties and v
 | `audio_changed` | Committed effects, ambience or music slider change in Settings, including zero percent. Excludes defaults and restored values. |
 | `music_regenerated` | Each accepted Regenerate music action. The event excludes the music and its seed. |
 | `menu_opened` | Settings, kingdom, upgrades, Journal, handbook or army picker opens. |
+| `debug_opened` | The shortcut opens the Debug panel. |
+| `debug_closed` | The shortcut or close button hides the panel. |
+| `debug_collapsed` | The user collapses the controls. Initial layout is ignored. |
+| `debug_expanded` | The user expands the controls. Automatic expansion on open is ignored. |
 | `menu_closed` | A tracked dialog closes. Focused milliseconds count the topmost tracked menu only. Sharing enabled mid-menu measures only the remaining time. |
 | `journal_tab_selected` | The player switches between Quests and Bestiary. Excludes the default tab on open. |
 | `bestiary_category_selected` | The player switches Bestiary categories. Excludes the initial category. |
@@ -81,7 +87,7 @@ The game has no analytics SDK or reporting endpoint. A [small entry module](../s
 
 Use [welcome preview](https://swarmolish.com/?analytics=off&welcome=preview) to inspect the two checkboxes in any region, even after a previous choice. On website and itch builds, `welcome=preview` shows the dialog on each load without contacting the collector or reading or changing the stored terms and analytics choices. Play dismisses it. Open the normal game URL to change sharing in Settings → Privacy. Gameplay still saves normally.
 
-[Platform rules](../src/platforms.ts) allow collection on the production website and approved itch game origins only. Development, previews, WebDriver, CrazyGames, Poki and standalone builds do not send events. Opening Debug stops further collection for that page. Follow the [production testing rule](../AGENTS.md#gameplay-and-engineering). Recheck portal rules and actual iframe origins before distribution.
+[Platform rules](../src/platforms.ts) allow collection on the production website and approved itch game origins only. Development, previews, WebDriver, CrazyGames, Poki and standalone builds do not send events. Follow the [production testing rule](../AGENTS.md#gameplay-and-engineering). Recheck portal rules and actual iframe origins before distribution.
 
 [Local counters](platforms.md#progress-and-identity) use content IDs. The client converts combat deltas to the original catalog aliases before sending them so existing reports and distributed builds agree. Keep translated labels out of events.
 

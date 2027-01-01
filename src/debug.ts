@@ -1,5 +1,5 @@
 import { biomeFor } from './content/biomes.ts'
-import { disableAnalytics } from './analytics.ts'
+import { track } from './analytics.ts'
 import { races, type Race } from './content/races.ts'
 import type { Location } from './generation/campaign-base.ts'
 import type { Rewards } from './progression.ts'
@@ -73,7 +73,6 @@ export function bindDebug(options: DebugOptions) {
     const backtick = development && e.code === 'Backquote' && !e.ctrlKey && !e.altKey
     if (!secret && !backtick) return
     e.preventDefault()
-    disableAnalytics()
     panel ??= createWindow(false, options)
     panel.toggle(secret)
   })
@@ -165,7 +164,11 @@ function createWindow(visible: boolean, {
     toggle.textContent = collapsed ? '+' : '−'
   }
   setCollapsed(matchMedia('(max-width: 600px), (max-height: 480px)').matches)
-  toggle.onclick = () => setCollapsed(!controls.hidden)
+  toggle.onclick = () => {
+    setCollapsed(!controls.hidden)
+    if (controls.hidden) track('debug_collapsed', {})
+    else track('debug_expanded', {})
+  }
   const ranges = panel.querySelector<HTMLButtonElement>('#debug-ranges')!
   function setRanges(enabled: boolean) {
     ranges.ariaPressed = String(enabled)
@@ -176,12 +179,14 @@ function createWindow(visible: boolean, {
     setRanges(false)
     target = undefined
     panel.hidden = true
+    track('debug_closed', {})
     onClose()
   }
   close.onclick = hide
   function toggleWindow(expand: boolean) {
     if (!panel.hidden) return hide()
     panel.hidden = false
+    track('debug_opened', {})
     if (expand) {
       setCollapsed(false)
       close.focus({ preventScroll: true })

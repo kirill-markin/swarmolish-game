@@ -22,11 +22,12 @@ const encoder = new TextEncoder()
 export const insertEvents = `
   INSERT INTO events (received_at, event_id, schema_version, occurred_at, player_id, session_id,
                       campaign_id, platform, game_version, device, source, event_type, properties, collection_mode,
-                      is_test, event_seq)
+                      is_test, event_seq, is_debug)
   SELECT ?, value ->> 'event_id', value ->> 'schema_version', value ->> 'occurred_at',
          value ->> 'player_id', value ->> 'session_id', value ->> 'campaign_id', value ->> 'platform',
          value ->> 'game_version', value ->> 'device', value ->> 'source', value ->> 'event_type', value -> 'properties',
-         COALESCE(value ->> 'collection_mode', 'unknown'), COALESCE(value ->> 'is_test', 0), value ->> 'event_seq'
+         COALESCE(value ->> 'collection_mode', 'unknown'), COALESCE(value ->> 'is_test', 0), value ->> 'event_seq',
+         COALESCE(value ->> 'is_debug', 0)
   FROM json_each(?) WHERE true ON CONFLICT(event_id) DO NOTHING`
 
 export const deleteExpired = `

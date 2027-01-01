@@ -309,6 +309,8 @@ test('building contact follows both slopes of a 2:1 foundation and stops at rais
   const alpha = (x, y) => canvas.getContext('2d').getImageData(left * 4 + x, top * 4 + y, 1, 1).data[3]
   for (let x = -72; x <= 72; x++) assert.equal(alpha(x, base(x)), parseInt(contactInk.slice(-2), 16), 'column ' + x)
   for (const x of [-88, 88]) assert.equal(alpha(x, -48), 0)
+  assert.equal(alpha(-36, 20), 0)
+  assert.ok(alpha(36, 0) > 0)
 })
 
 test('street furniture touches its dark ground strip and gate openings stay clear', async t => {

@@ -1,6 +1,6 @@
 import { settlementMoat } from '../city-moat.ts'
 import { citySections, cityZones, outside, outwork, north, sectionGeometry, wardClearance, insideCity } from '../city-wall.ts'
-import { crossesWall, crossesWater, fortGeometry, fortPoint, fortRadius, initialFortOverlap, overlaps, protectedGround, wallTargetPoint, type Wall } from '../fort.ts'
+import { crossesWall, crossesWater, fortGeometry, fortPoint, initialFortOverlap, overlaps, protectedGround, wallTargetPoint, type Wall } from '../fort.ts'
 import type { GameSnapshot, GuardSnapshot, Level, Point } from '../world.ts'
 import type { createGrid } from './grid.ts'
 import type { BattleInput } from './battle-input.ts'

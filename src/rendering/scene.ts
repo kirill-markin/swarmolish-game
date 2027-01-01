@@ -894,7 +894,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       defender.x = snap(view.cx + prev.x + (current.x - prev.x) * alpha)
       const feet = view.cy + (prev.y + (current.y - prev.y) * alpha) * projection
       defender.y = snap(feet)
-      const { x, y, creature } = defender
+      const { x, creature } = defender
       const { id, race, powers, movement } = creature
       const power = powers[current.powerIndex ?? 0]
       const elevation = unitElevation(movement, current.airborne) + (lifted?.get(i) ?? 0)

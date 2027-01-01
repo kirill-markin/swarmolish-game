@@ -67,6 +67,24 @@ test('the tree offers every purchase exactly once with the same prerequisites as
   }
 })
 
+test('Kingdom paths follow the wizard to Raise Settlement axis with square turns', () => {
+  const { nodes, edges } = upgradeMap('kingdom')
+  const points = new Map(nodes.map(({ key, at }) => [key, at]))
+  const [x, y] = points.get('player')
+  const [u, v] = points.get('raiseSettlement')
+  const angle = Math.atan2(v - y, u - x)
+  for (const { from, to, via } of edges) {
+    assert.notEqual(via.length, 1, `Curve to ${to}`)
+    const path = [points.get(from), ...via, points.get(to)]
+    for (let i = 1; i < path.length; i++) {
+      const dx = path[i][0] - path[i - 1][0], dy = path[i][1] - path[i - 1][1]
+      const along = dx * Math.cos(angle) + dy * Math.sin(angle)
+      const across = dy * Math.cos(angle) - dx * Math.sin(angle)
+      assert.ok(Math.min(Math.abs(along), Math.abs(across)) < 1e-6, `Diagonal to ${to}`)
+    }
+  }
+})
+
 function polyline(a, b, via) {
   if (via.length !== 1) return [a, ...via.map(([x, y]) => ({ x, y })), b]
   const [[x, y]] = via
@@ -84,6 +102,7 @@ function sectorMap(sector, axis) {
     return { nodes: nodes.slice(1), edges }
   }
   const { nodes, edges } = futureBranch(sector)
+  assert.deepEqual(nodes[0].at, [0, 0], `${sector} must start at the wizard`)
   const neighbors = nodes.map(() => [])
   for (const { from, to } of edges) {
     assert.ok(from !== to && !neighbors[from].includes(to), `${sector} repeats a connection`)
@@ -96,11 +115,11 @@ function sectorMap(sector, axis) {
 
   const scale = wheelRadius / 900
   const cos = scale * Math.cos(axis), sin = scale * Math.sin(axis)
-  const key = i => `${sector}.${i}`
+  const key = i => i === 0 ? 'player' : `${sector}.${i}`
   return {
     nodes: nodes.map(({ at: [x, y], radius }, i) => ({
       key: key(i), at: [width / 2 + x * cos - y * sin, height / 2 + x * sin + y * cos], radius: radius * scale,
-    })),
+    })).slice(1),
     edges: edges.map(({ from, to }) => ({ from: key(from), to: key(to), via: [] })),
   }
 }

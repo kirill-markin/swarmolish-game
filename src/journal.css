@@ -136,20 +136,24 @@
   border-right: 2px solid #624449;
   padding: 8px 14px 8px 6px;
 }
+#quest-list h3 { margin: 0 0 10px; color: var(--ui-action); font-size: 1em; font-weight: normal; }
+#quest-list h3:not(:first-child) { margin-top: 20px; padding-top: 12px; border-top: 2px solid #624449; }
 .quest-row { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
 .quest-row button:first-child {
   display: block;
   flex: 1;
+  min-width: 0;
   padding: 9px 12px 12px;
   text-align: left;
   height: auto;
 }
-.quest-row small { margin-bottom: 3px; }
-.quest-row [data-status=completed] { color: var(--ui-success); }
+.quest-row small { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px; margin-bottom: 3px; }
+.quest-row small span { color: var(--ui-text); letter-spacing: normal; }
+#journal-quests [data-status=completed] { color: var(--ui-success); }
 .quest-star { flex: 0 0 44px; height: 44px; }
 .quest-star svg { width: 26px; stroke: #ffcd55; stroke-width: 1.5; fill: none; }
 .quest-star[aria-pressed=true] svg { fill: #ffcd55; }
-#quest-details { padding: 0 10px; text-align: center; background: #211928; align-content: safe center; }
+#quest-details { padding: 12px; text-align: center; background: #211928; align-content: safe center; }
 #quest-details .settlement-icon {
   display: block;
   position: static;
@@ -163,7 +167,9 @@
   margin: 4px 0;
   font-weight: normal;
 }
-#quest-details p { margin: 0; }
+.quest-progress { font-size: 1.25em; margin: 8px 0; }
+#quest-details p { margin: 0 auto; max-width: 36em; text-wrap: balance; }
+#quest-details ul:empty { display: none; }
 #quest-details ul {
   margin: 18px auto 0;
   padding: 12px 0 0 1em;
@@ -177,7 +183,7 @@
 
 @media (max-width: 620px) {
   #journal-quests { grid-template-columns: 1fr; grid-template-rows: minmax(0, auto) minmax(0, 1fr); gap: 0; }
-  #quest-list { max-height: 21dvh; padding: 8px; border: 0; }
+  #quest-list { max-height: 32dvh; padding: 8px; border: 0; }
   .quest-row:last-child { margin-bottom: 0; }
 }
 @media (max-width: 960px) {

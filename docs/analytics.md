@@ -85,7 +85,7 @@ See the [shared schema](../src/analytics-schema.ts) for allowed properties and v
 | `bestiary_category_selected` | The player switches Bestiary categories. Excludes the initial category. |
 | `quest_tracking_changed` | The player stars or unstars a quest. Automatic removal on completion and restoring a save do not count. |
 | `quest_target_focused` | The camera accepts a request from the tracked quest title to focus on its target. The flight can be interrupted. |
-| `quest_completed` | A campaign objective is met, even if the quest was never starred. Restoring completed quests does not count. |
+| `quest_completed` | A campaign objective is met, even if the quest was never starred. Restoring completed quests does not count. From v10, quest events support all [active IDs](../src/quest-ids.ts). Completion records upgrade points earned (zero for a main quest) and the resulting balance. |
 | `game_paused` | The simulation stops. From v4 the reason is manual, background, menu, overview, transition, defeat, welcome or other. From v9, `victory` identifies the victory pause and snapshot screen. |
 | `game_resumed` | The simulation resumes after a pause. |
 | `session_backgrounded` | Best-effort signal once per transition to hidden or page hide. The player can return within the same session. |

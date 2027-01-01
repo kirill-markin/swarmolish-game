@@ -56,6 +56,17 @@ test('v5 saves keep the starter, removed shortcuts and fifth-capture reward with
   }
 })
 
+test('campaigns keep the starred quest and bounded combat progress across reloads', () => {
+  const saved = { ...midgame, trackedQuest: 'enemies', questCounts: [499, 300] }
+  assert.deepEqual(reopen(saved, campaignCodec).canonical, saved)
+  for (const questCounts of [[-1, 0], [501, 0], [1, 301], [1.5, 0], [2], [1, 2, 3], null]) {
+    assert.throws(() => campaignCodec.decode({ ...saved, questCounts }), InvalidCampaignSave)
+  }
+  for (const fields of [{ trackedQuest: 'village' }, { questCounts: [0, 0] }]) {
+    assert.throws(() => campaignCodec.decode({ ...midgame, mode: 'freePlay', ...fields }), InvalidCampaignSave)
+  }
+})
+
 test('towns require captured sites and old campaigns keep their ruins', () => {
   const { campaign } = reopen({ ...midgame, version: 7 }, campaignCodec)
   assert.equal(campaign.towns, undefined)

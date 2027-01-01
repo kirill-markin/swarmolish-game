@@ -262,6 +262,9 @@ test('a portable save keeps sleeping districts and counts, isolates identity and
   const compressed = data => new Response(new Blob([JSON.stringify(data)]).stream().pipeThrough(new CompressionStream('gzip'))).blob()
   const previous = JSON.parse(json)
   await assert.rejects(decodeSave(await compressed({ ...previous, version: previous.version + 1 })), UnsupportedCampaignSave)
+  previous.version = 6
+  previous.campaign.version = 9
+  assert.deepEqual(await decodeSave(await compressed(previous)), save)
   previous.version = 5
   previous.campaign.version = 8
   assert.deepEqual(await decodeSave(await compressed(previous)), save)
@@ -303,7 +306,7 @@ test('a rebuilt capital restores its battle and conversion cooldown from a porta
   const progress = { ...source.progress, owned: [capital], lastVictory: capital, battle: null,
     openingMilestone: openingMilestones.started, conquestRace: 'demons',
     rewards: [impReward, ...['raiseSettlement', 'capital', 'divineConquest'].map(id => ({ kind: 'ability', id }))],
-    towns: [town], conversionReady: 1823 }
+    towns: [town], conversionReady: 1823, trackedQuest: 'village', questCounts: [50, 0] }
   const world = materializeWorld(planWorld(seed, progress.layout, { mode: progress.mode }))
   const site = world.capital
   applyTown(world, site, town)
@@ -321,6 +324,8 @@ test('a rebuilt capital restores its battle and conversion cooldown from a porta
   assert.deepEqual(save.campaign.towns, [town])
   assert.equal(save.campaign.conquestRace, progress.conquestRace)
   assert.equal(save.campaign.conversionReady, 1823)
+  assert.equal(save.campaign.trackedQuest, progress.trackedQuest)
+  assert.deepEqual(save.campaign.questCounts, progress.questCounts)
   assert.equal(save.campaign.battleArena, undefined)
   save.campaign.towns[0].level = 2
   assert.throws(() => checkSave(save), /battlefield/)

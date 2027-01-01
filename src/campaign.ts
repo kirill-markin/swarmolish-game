@@ -687,3 +687,4 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
 }
 
 export { kingdomMagic } from './kingdom-magic.ts'
+export { createQuestLog } from './quest-log.ts'

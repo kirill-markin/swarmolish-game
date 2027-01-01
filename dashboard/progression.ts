@@ -1,21 +1,17 @@
 import { lessonNames } from '../src/locale/en/menu.ts'
-import { campaignQuests } from '../src/quests.ts'
+import { chapters as chapterNames } from '../src/locale/en/quests.ts'
+import { chapterIds } from '../src/quest-ids.ts'
 import { count, type ProgressStep } from './overview.ts'
+
+const journal = ['summon', 'draw', 'erase', 'capture', 'upgrade', 'closeUpgrades', 'selectFireball',
+  'castFireball', 'pan', 'zoom', 'home', 'wizard', 'openJournal', 'starQuest', 'closeJournal'] as const
 
 export const paths = {
   classic: ['summon', 'draw', 'erase', 'capture', 'upgrade', 'selectFireball', 'castFireball',
-    'pan', 'zoom', 'home', 'wizard'],
-  journal: ['summon', 'draw', 'erase', 'capture', 'upgrade', 'closeUpgrades', 'selectFireball',
-    'castFireball', 'pan', 'zoom', 'home', 'wizard', 'openJournal', 'starQuest', 'closeJournal'],
+    'pan', 'zoom', 'home', 'wizard', 'village'],
+  journal: [...journal, 'village'],
+  chapters: [...journal, ...chapterIds],
 } as const
-
-export function milestones(total: number) {
-  const values = [1, 2, 3, 5, 10, 15, 20, 30, 50]
-  for (let scale = 100; scale <= total; scale *= 10) {
-    for (const factor of [1, 2, 3, 5]) values.push(scale * factor)
-  }
-  return values.filter(n => n <= total)
-}
 
 function step(id: string, label: string): ProgressStep {
   return { id, label, eligible: 0, reached: 0, completed: 0, skipped: 0 }
@@ -23,24 +19,19 @@ function step(id: string, label: string): ProgressStep {
 
 export function progression(rows: Record<string, string | number | null>[]) {
   const opened = step('opened', 'Players with an ID')
-  const steps = new Map(paths.journal.map(id => [id, step(id, id === 'summon' ? 'First summon' : lessonNames[id])]))
+  const lessons = new Map(journal.map(id => [id, step(id, id === 'summon' ? 'First summon' : lessonNames[id])]))
   const trained = step('trained', 'Onboarding complete')
-  const missions = milestones(campaignQuests(false).length).map(n => ({
-    n, row: step('missions-' + n, n === 1 ? '1 mission completed' : n + ' missions completed'),
-  }))
+  const chapters = new Map(chapterIds.map((id, i) => [id, step('missions-' + (i + 1), `Chapter ${i + 1} · ${chapterNames[id]}`)]))
+  const steps = new Map([...lessons, ...chapters])
   const victory = step('victory', 'Game completed')
-  const lastMilestone = missions.at(-1)?.n ?? 0
   for (const row of rows) {
     if (typeof row.edition !== 'string' || !Object.hasOwn(paths, row.edition)) throw new Error('Invalid progression edition')
     const path = paths[row.edition as keyof typeof paths]
     const players = count(row.players)
     const depth = count(row.depth)
     const skipped = count(row.skipped)
-    const completed = count(row.missions)
-    const beforeWin = row.missions_before_win === null ? null : count(row.missions_before_win)
-    if (row.eligible !== 0 && row.eligible !== 1 || beforeWin !== null && (!row.eligible || beforeWin > completed)) {
-      throw new Error('Invalid campaign victory counts')
-    }
+    if (row.eligible !== 0 && row.eligible !== 1 || row.won !== 0 && row.won !== 1 ||
+        row.won && (!row.eligible || depth !== path.length)) throw new Error('Invalid campaign victory counts')
     if (depth > path.length || skipped > 1) throw new Error('Invalid progression depth')
     opened.eligible += players
     opened.reached += players
@@ -53,23 +44,15 @@ export function progression(rows: Record<string, string | number | null>[]) {
       if (depth === i && skipped) current.skipped += players
     })
     trained.eligible += players
-    const finished = depth === path.length
-    if (finished) {
+    if (depth >= path.indexOf('village')) {
       trained.reached += players
       trained.completed += players
     }
-    let reached = finished
-    for (const { n, row } of missions) {
-      row.eligible += players
-      if (reached) row.reached += players
-      reached = finished && completed >= n
-      if (reached) row.completed += players
-    }
     if (row.eligible) {
       victory.eligible += players
-      if (reached) victory.reached += players
-      if (reached && beforeWin !== null && beforeWin >= lastMilestone) victory.completed += players
+      if (depth === path.length) victory.reached += players
+      if (row.won) victory.completed += players
     }
   }
-  return [opened, ...steps.values(), trained, ...missions.map(m => m.row), victory]
+  return [opened, ...lessons.values(), trained, ...chapters.values(), victory]
 }

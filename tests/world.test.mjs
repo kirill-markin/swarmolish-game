@@ -21,7 +21,7 @@ import { pendingTerritoryBounds, territoryPath } from '../src/rendering/territor
 import { paintWizardRange, paintWizardTarget } from '../src/rendering/wizard-range.ts'
 import { approachDepth, depthScale, packDepth, terrainDepth } from '../src/rendering/atlas-depth.ts'
 import { actorDensity, atlasStep, atlasTileLevel, atlasTileSize, battleDensity, coversScreen, fineTerrainStep, overviewStep, tileKey, tileRange, tileStep, worldTileApron } from '../src/rendering/atlas-tiles.ts'
-import { canopyTile, groundCenter, ridgeHeight, ridgeX, treeTile } from '../src/rendering/landscape-layout.ts'
+import { canopyTile, groundCenter, ridgeHeight, treeWidth, treeTile } from '../src/rendering/landscape-layout.ts'
 import { atlasPlan, materializeWorld, planWorld, worldSurface } from '../src/generation/world-network.ts'
 import { defenseTier, districtBounds } from '../src/generation/settlement-size.ts'
 import { settlementMoat } from '../src/city-moat.ts'
@@ -88,7 +88,7 @@ test('tree roots and volcanic footholds stay rounded and touch their darkest sha
   for (const row of [0, treeTile.height, pineRow, basaltRow, ridgeHeight]) {
     const mature = row === ridgeHeight
     const { width, height, top } = mature ? canopyTile : treeTile
-    for (let x = 0; x < (mature ? canopyWidth : ridgeX); x += width) {
+    for (let x = 0; x < (mature ? canopyWidth : treeWidth); x += width) {
       const { data } = ctx.getImageData(x, row, width, height)
       const span = y => {
         let count = 0
@@ -132,8 +132,8 @@ test('atlas strips retain half-pixel roots and the sloped basalt rim', t => {
   const width = size + 2 * pad
   const image = new Canvas(width, width).getContext('2d').createImageData(width, width)
   const shade = terrainShadows(image)
-  const trees = [false, true].map(inferno => ({
-    x: inferno ? 192 : 64, y: 120.5, inferno, pine: false, variant: 0, growth: 4, ...treeFrame(inferno, false, 0, 4),
+  const trees = ['oak', 'basalt'].map(species => ({
+    x: species === 'basalt' ? 192 : 64, y: 120.5, species, variant: 0, growth: 4, ...treeFrame(species, 0, 4),
   }))
   paintTrees(image, trees, groveSheet(), shade, -pad, -pad, 1, 1)
   const cache = new Map([[tileKey({ left: 0, top: 0, size }), { depth: packDepth(shade.depth, 0, size) }]])
@@ -1057,7 +1057,7 @@ test('a Metropolis saves closed, manned districts and only unlocks the district 
   const market = inDistrict('market', core)
   const civic = inDistrict('civic', south)
   assert.ok(inDistrict('market', north))
-  assert.ok(fresh.terrain.world.streetTrees.some(p => insideCity(city, p.x, p.y, 10)))
+  assert.ok(fresh.terrain.world.ornaments.some(p => insideCity(city, p.x, p.y, 10)))
   for (const [i, cell] of fresh.terrain.cells.entries()) {
     if (cell !== ground.tree && cell !== ground.needle) continue
     const { x, y } = center(fresh, i)
@@ -1242,6 +1242,13 @@ test('street furniture leaves gates, plots, frontages, crossing lanes and recrui
     const restored = worldDistrict(world, site, false, { id, ...restoreBattleArena(saved) })
     assert.deepEqual(district(site).terrain.world.props, terrain.world.props)
     assert.deepEqual(restored.terrain.world.props, terrain.world.props)
+    const { ornaments } = terrain.world
+    assert.deepEqual(restored.terrain.world.ornaments, ornaments)
+    assert.ok(ornaments.length)
+    for (const { species, x, y } of ornaments) {
+      assert.equal(species === 'sculpture', level.race === 'demons')
+      assert.equal(obstruction(level, x, y, 10), undefined)
+    }
     const props = terrain.world.props.flatMap(b => b.props)
     assert.ok(terrain.plots.length && props.some(p => p.kind === 'fence'))
     if (cityWall) {
@@ -2482,6 +2489,7 @@ test('tiles from drawing scale through inspection request local art and match pi
       const west = Math.floor(ridge.x / size) * size, north = Math.floor(ridge.y * projection / size) * size
       for (const [atlas, x, y, key] of [
         [legacy, -52, 48, 'oak-0-' + scale], [legacy, -68976, -21920, 'ridges'],
+        [legacy, 15792, 9568, 'sculpture-0-' + scale],
         [legacy, 15944, -4492, 'stake-' + scale], [current, west, north, 'ridges'],
       ]) {
         if (scale <= 1 && key !== 'ridges') continue

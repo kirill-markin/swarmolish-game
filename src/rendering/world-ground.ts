@@ -25,7 +25,7 @@ import { treeFrame } from './landscape.ts'
 import { canopyTile, groundCenter } from './landscape-layout.ts'
 import { oceanPainter, outerOcean } from './ocean.ts'
 import { rowGrain, sampleTerrain, terrainScratch } from './world-samples.ts'
-import { paintDetails, paintTrees, verge } from './world-understory.ts'
+import { paintDetails, paintTrees, verge, type Tree } from './world-understory.ts'
 import { biomeFor } from '../content/biomes.ts'
 import { settlementMoat } from '../city-moat.ts'
 import { paintMoat } from './field.ts'
@@ -96,23 +96,24 @@ function treeFrames(world: WorldSurface, west: number, north: number, east: numb
   const lots = districts.flatMap(district => district.lots)
   const distance = routes ?? ((x: number, y: number) => segmentDepth(x, y, paths(x, y)))
   const spacing = step <= 8 ? groveSpacing : groveSpacing * 4
-  const trees = worldTrees(world, west, north / projection, east, south / projection, lots, distance, spacing, worldVersion, crop)
+  const trees: Tree[] = worldTrees(world, west, north / projection, east, south / projection, lots, distance, spacing, worldVersion, crop)
     .filter(({ x, y, growth, variant, clearing }) => {
       if (step <= districtStep) return true
       if (clearing && step >= 8) return variant >= 22
       if (!growth) return false
       return spacing === groveSpacing || world.roadAt(x, y) < -spacing * .87 && world.water.riverAt(x, y) < -spacing * .62
     })
-    .map(({ x, y, inferno, pine, variant, growth }) => ({
-      x, y: y * projection, inferno, pine, variant, growth, ...treeFrame(inferno, pine, variant, growth),
-    }))
+    .map(({ x, y, inferno, pine, variant, growth }) => {
+      const species = inferno ? 'basalt' : pine ? 'pine' : 'oak'
+      return { x, y: y * projection, species, variant, growth, ...treeFrame(species, variant, growth) }
+    })
   for (const level of levels) {
-    const { origin, streetTrees } = level.terrain!.world!
-    for (const tree of streetTrees ?? []) {
-      const x = origin.x + tree.x, y = (origin.y + tree.y) * projection
+    const { origin, ornaments } = level.terrain!.world!
+    for (const item of ornaments ?? []) {
+      const x = origin.x + item.x, y = (origin.y + item.y) * projection
       if (x < west || x >= east || y < north || y >= south) continue
-      const { pine, variant } = tree
-      trees.push({ x, y, inferno: false, pine, variant, growth: 0, ...treeFrame(false, pine, variant, 0) })
+      const { species, variant } = item
+      trees.push({ x, y, species, variant, growth: 0, ...treeFrame(species, variant, 0) })
     }
   }
   return trees

@@ -31,7 +31,7 @@ Use `standalone` for offline hosting. Before distribution, serve the extracted Z
 
 ## Reproduce the README screenshots
 
-Use the pinned Node version, `npm ci`, `npm run build:hosted`, then `node scripts/readme-scenes.mjs`. The [capture server](../scripts/readme-scenes.mjs) uses the current game and published sprites. Only this local Vite session adds camera and brush controls. It starts a fresh campaign on seed 417 (layout 8) in memory with sound, damage numbers and Debug off. Reload for another take.
+Use the pinned Node version, `npm ci`, `npm run build:hosted`, then `node scripts/readme-scenes.mjs`. The [capture server](../scripts/readme-scenes.mjs) uses the current game and published sprites. Only this local Vite session adds camera and brush controls. It starts a fresh campaign on seed 417 in memory with sound, damage numbers and Debug off. Reload for another take.
 
 Open the printed URL in a fresh browser tab at **1920 × 1080 CSS pixels**, 100% zoom, device scale 1, normal motion. Keep the game focused and the pointer off the playfield. Wait for the opening clearing and Imp hotbar after each reload. Run the expressions below with T3 `preview_evaluate` or an undocked browser console. For T3 recordings use `preview_recording_start` and `preview_recording_stop` around each take.
 

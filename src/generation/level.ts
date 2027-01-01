@@ -15,6 +15,7 @@ import { landscape } from './terrain.ts'
 import { resolveSettings } from './dimensions.ts'
 import { choose, levelRoll, levelVersion, materialHp, settle, type LevelSetting } from './level-recipe.ts'
 import { defenseTier, metropolisCapacity } from './settlement-size.ts'
+import { reserveYards } from './settlement-lots.ts'
 import type { settlementPlan } from './settlement-plan.ts'
 import type { WorldSite } from './world-network.ts'
 import { openingKeep, worldVersion } from './opening-level.ts'
@@ -461,7 +462,8 @@ export function campaignDefenses(site: WorldSite, plan: ReturnType<typeof settle
   }
   add('mill', 1)
   if (!farm) add('house', Math.min(settings.houseCount - 1, village || scale === 'town' ? 1 : 3))
-  return { level: strongholdReserves(populateLots({ ...level, guards }, occupied, choices, tier, site, plan)), occupied }
+  const parcels = plan.layout >= 9 ? reserveYards(occupied, lots, keep, choices) : occupied
+  return { level: strongholdReserves(populateLots({ ...level, guards }, parcels, choices, tier, site, plan)), occupied: parcels }
 }
 
 export function openingLevel(seed: number, { race, biome, bearings }: LevelSetting): Level {

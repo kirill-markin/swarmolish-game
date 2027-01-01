@@ -31,7 +31,8 @@ const hut = { ...timber, art: 'hut', radius: 28, height: 50, durability: 0.347 }
 const manor = { ...fortified, art: 'manor', radius: 40, height: 80, durability: 0.8 } as const
 const abbey = { ...fortified, art: 'abbey', radius: 42, height: 100, durability: 0.9 } as const
 const house = { ...timber, art: 'house', countsAs: 'house', radius: 25, height: 54, maxHp: 640 } as const
-const mill = { ...timber, art: 'mill', countsAs: 'house', plot: true, radius: 22, height: 66, maxHp: 800 } as const
+const mill = { ...timber, art: 'mill', countsAs: 'house', plot: true, radius: 22, height: 66, maxHp: 800,
+  yard: { spacing: 152, radius: 238 } } as const
 
 export const retiredBuildingIds = [2909, 5393, 7919, 7151, 2309] as const
 

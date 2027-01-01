@@ -4,9 +4,9 @@
 
 ### Zoom across scales
 
-Keep the seed and [map layout](../src/generation/campaign-base.ts) together across saves, planning, preview and battles. Preserve the bounds, addresses, terrain and settlement geometry of layouts 3–7 so unfinished battles in those campaigns still match their defenders and buildings.
+Keep the seed and [map layout](../src/generation/campaign-base.ts) together across saves, planning, preview and battles. Preserve the bounds, addresses, terrain and settlement geometry of layouts 3–8 so unfinished battles in those campaigns still match their defenders and buildings.
 
-New campaigns and Free Play use layout 8. Shift the [world bounds](../src/generation/world-grid.ts) so the capital lies between 25% and 75% along each axis. The [campaign opening](../src/generation/campaign-start.ts) requires a large connected landmass after lakes form. Keep this rule separate from general terrain generation so other modes can allow island starts.
+New campaigns and Free Play use layout 9. Shift the [world bounds](../src/generation/world-grid.ts) so the capital lies between 25% and 75% along each axis. The [campaign opening](../src/generation/campaign-start.ts) requires a large connected landmass after lakes form. Keep this rule separate from general terrain generation so other modes can allow island starts.
 
 The [relief generator](../src/generation/world-relief.ts) varies landform scale, fragmentation, sea level, relief and rainfall continuously by seed. Keep the outer ocean, let drainage follow the terrain, and derive biomes and inhabitants from local conditions. Avoid map templates and population quotas. Regional clustering varies independently of local site suitability. Compare density per unit of dry land across seeds.
 
@@ -67,7 +67,7 @@ In a Metropolis every defensive line closes on itself. Reserve a clear [guardian
 
 A [fortified suburb](../src/generation/outwork.ts) can replace one residential branch on the approach to a fortress, citadel or metropolis. Reserve space before placing homes. Keep through roads clear and connect the drill yard through its own gates. Breaching this perimeter opens only the yard. Its towers, patrol and buildings belong to the parent settlement.
 
-In layout 8, favor occupied lots inside walls. Shift a small parcel toward a bend only if it retains a clear frontage. Prefer watchtowers near separate turns within reach of the gates. Preserve specialized defenses at crossings, outposts and bastions.
+From layout 8, favor occupied lots inside walls. Shift a small parcel toward a bend only if it retains a clear frontage. Prefer watchtowers near separate turns within reach of the gates. Preserve specialized defenses at crossings, outposts and bastions.
 
 Reserve [public squares](../src/generation/settlement-squares.ts) before assigning lots. Cluster shops and stalls at markets, wells and civic buildings at plazas, and [infantry ranks](../src/generation/street-garrison.ts) and military buildings around parade grounds. Keep the route between gates clear.
 
@@ -101,7 +101,9 @@ Build the [settlement district](../src/generation/world-settlements.ts) around i
 
 The standalone difficulty sandbox uses its own [terrain](../src/generation/terrain.ts) including [hill contours](../src/contour.ts). Retain support for these features when drawing previously recorded arenas.
 
-Reserve up to four walkable [grain fields or cinder beds](../src/generation/settlement-ground.ts) per eligible site. Keep roads, defenses, posts and recruit aisles clear. From defense tier 5, [street garrisons](../src/generation/street-garrison.ts) can cover producers, towers and the keep with fixed posts and [seeded patrols](../src/generation/street-patrol.ts). Mix short watches with longer walks that turn at shared street endpoints and circuits of clear squares. Extend routes after placing the garrison to preserve saved guard slots. From defense tier 7, place infantry pairs on opposite flanks of suitable entrances. Check patrols with gates closed and keep wards and support in reach. Give smaller settlements uneven street lengths and occasional squares. Reserve strips on broad avenues. Place [street furniture and ornaments](../src/generation/neighborhood.ts) after plots and final posts, clear of movement paths.
+From layout 9, a [building definition](../src/content/building-definitions.ts) can request a yard. The [lot planner](../src/generation/settlement-lots.ts) favors room between neighbors and can exchange a regular lot for a vacant one without changing the budget. The yard radius keeps groves back without blocking movement. Mills and field cauldrons fill it with staggered [grain fields or cinder beds](../src/generation/yard-plots.ts) after roads, defenses, posts and recruit aisles are fixed. Place only whole beds. They can lie on either side of a wall if they clear it completely.
+
+From defense tier 5, [street garrisons](../src/generation/street-garrison.ts) can cover producers, towers and the keep with fixed posts and [seeded patrols](../src/generation/street-patrol.ts). Mix short watches with longer walks that turn at shared street endpoints and circuits of clear squares. Extend routes after placing the garrison to preserve saved guard slots. From defense tier 7, place infantry pairs on opposite flanks of suitable entrances. Check patrols with gates closed and keep wards and support in reach. Give smaller settlements uneven street lengths and occasional squares. Reserve strips on broad avenues. Place [street furniture and ornaments](../src/generation/neighborhood.ts) after plots and final posts, clear of movement paths.
 
 Grow [small courtyards](../src/generation/courts.ts) around markets, walls and long streets. Mix trade, military, workshop, civic, garden and farm groups according to the town seed. Share placement rules across factions. Choose one [faction motif](../src/content/ornaments.ts) per avenue, park or courtyard. Humans plant trees and Demons erect sculptures. Vary distances and props in the remaining spaces. These decorations never block movement or change the defense budget.
 

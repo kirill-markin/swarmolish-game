@@ -8,7 +8,7 @@ import type { pixels, random } from './pixels.ts'
 
 type Brush = ReturnType<typeof pixels>
 
-function bed({ box }: Brush, x: number, y: number, half: number, ash: boolean, scale: number) {
+function bed({ box }: Brush, x: number, y: number, half: number, ash: boolean, scale: number, seed: number) {
   const edge = half * scale
   const shadow = ash ? ashContactInk : contactInk
   const fringe = shadowInk + '48'
@@ -26,11 +26,17 @@ function bed({ box }: Brush, x: number, y: number, half: number, ash: boolean, s
     box(x - w, y + row + scale, 2 * w, 2 * scale, ash ? '#502f3b' : '#69412f')
     box(x - w, y + row, 2 * w, 1, ash ? '#784347' : '#995f36')
     if (scale === 1) continue
-    const light = row < 0 ? 2 * w : 2
-    box(x - w, y + row, light, 1, ash ? '#9c5347' : '#bd7d47')
+    const fleck = mix(seed ^ row * 4 / scale)
+    if (w > 2 * scale) {
+      const u = x - w + scale + fleck % (2 * (w - scale))
+      box(u, y + row, scale, 1, ash ? '#673a40' : '#864e31')
+      box(u, y + row - 1, scale / 2, 1, ash ? '#9c5347' : '#bc7940')
+    }
+    box(x - w, y + row, 2, 1, ash ? '#9c5347' : '#bd7d47')
     if (row > 0) {
       box(x + w - 2, y + row, 2, 1, ash ? '#62303e' : '#7b472d')
       box(x - w, y + row + 1, 2, scale, ash ? '#673a40' : '#835030')
+      if (fleck & 1) box(x - w, y + row + scale, 2, scale / 2, ash ? '#502f3b' : '#69412f')
     }
   }
 }
@@ -69,17 +75,22 @@ function crop({ box }: Brush, x: number, y: number, scale: number, ash: boolean,
   const stem = ripe ? '#c48a39' : '#7b993a'
   const light = ripe ? '#ffe792' : '#cee876'
   const head = ripe ? bright ? '#ffda64' : '#eeb33e' : '#b5c848'
-  const h = reach
-  for (let j = 0; j < h; j++) {
+  for (let j = 0; j < reach; j++) {
     const u = x + Math.round(lean * j / 4)
-    box(u, y - j, scale / 2, 1, stem)
-    if (j < scale) {
-      box(u - j, y - j - scale / 2, scale / 2, 1, ripe ? '#dfa542' : '#9eb244')
-      box(u + j, y - j, scale / 2, 1, stem)
-    } else if (j >= h - scale * 1.5) {
-      const offset = Math.floor(j / (scale / 2)) % 2
-      box(u - offset, y - j, scale, 1, head)
-      box(u - offset, y - j, 1, 1, light)
+    const tip = reach - j
+    if (tip > 2 * scale) {
+      box(u, y - j, scale / 2, 1, stem)
+      if (j < scale) {
+        box(u - j, y - j - scale / 2, scale / 2, 1, ripe ? '#dfa542' : '#9eb244')
+        box(u + j, y - j, scale / 2, 1, stem)
+      }
+    } else {
+      // Stagger the kernels on either side of the stalk and taper the ear.
+      const width = Math.min(tip, scale / 2, 2 * scale - tip + 1) * 2 + scale / 2
+      const left = u - Math.floor(width / 2) + (Math.floor(tip / (scale / 2)) & 1)
+      box(left, y - j, width, 1, stem)
+      box(left, y - j, width - 1, 1, head)
+      box(left, y - j, scale / 2, 1, light)
     }
   }
 }
@@ -98,12 +109,13 @@ export function paintPlots(
     const ripe = roll(3) !== 0
     const visible = x + 2 * half + 2 >= 0 && y + half + 5 >= 0
       && (x - 2 * half - 2) * scale < canvas.width && (y - half - 4) * scale < canvas.height
-    if (visible) bed(brush, x * scale, (y + 1) * scale, half, ash, scale)
+    const seed = plot.x ^ plot.y << 8
+    if (visible) bed(brush, x * scale, (y + 1) * scale, half, ash, scale, seed)
     for (let i = 3; i < 2 * half; i += 5) {
       const a = x + side * (i - 2 * half), b = y + 1 + Math.floor(i / 2)
       if (visible) {
         if (scale === 1) line(a, b, a + side * 2 * half, b - half, ash ? '#492f3b' : '#623d32', 2)
-        else furrow(brush, a * scale, (y + 1 + i / 2) * scale, side, half, ash, scale, plot.x ^ plot.y << 8 ^ i << 16)
+        else furrow(brush, a * scale, (y + 1 + i / 2) * scale, side, half, ash, scale, seed ^ i << 16)
       }
       for (let j = 2; j < 2 * half - 1; j += 3 + roll(2)) {
         // Crops in later plots must keep their seed even when the tile clips this one.
@@ -111,7 +123,7 @@ export function paintPlots(
         if (!visible) continue
         const px = a + side * j, py = b - Math.floor(j / 2)
         if (scale > 1) {
-          const variant = mix(plot.x ^ plot.y << 8 ^ i << 16 ^ j << 24)
+          const variant = mix(seed ^ i << 16 ^ j << 24)
           crop(brush, px * scale, (y + 1 + (i - j) / 2) * scale, scale, ash, ripe, bright, variant)
         } else if (ash) {
           box(px, py, 2, 1, '#432b3a')

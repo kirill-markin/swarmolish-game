@@ -70,10 +70,14 @@ export function neighborhood(level: District, streets: readonly Street[], plots:
   const roads = segmentIndex(world.roads, 24, 48)
   // Use the finished local samples for setbacks, including frontage paths on reload.
   const paths = segmentIndex([...streets, ...(terrain.paths ?? []).map(a => ({ a, b: a, radius: pathWidth }))], 24, 48)
+  const beds = segmentIndex(plots.map(a => ({ a, b: a, radius: Math.max(a.width, a.height) / 2 })), 24, 64)
   const props: Prop[] = []
   function fits(p: Point, kind: Prop['kind'] | 'ornament') {
     const size = kind === 'ornament' ? 10 : propRadius[kind]
     const { x, y } = p
+    for (const { a } of beds(x, y)) {
+      if (Math.abs(x - a.x) < a.width / 2 + size + 3 && Math.abs(y - a.y) < a.height / 2 + size + 3) return false
+    }
     if (tooClose(p, paths(x, y), size + 5.25)) return false
     const px = x + world.origin.x, py = y + world.origin.y
     if (tooClose({ x: px, y: py }, roads(px, py), size + 5)) return false
@@ -84,8 +88,6 @@ export function neighborhood(level: District, streets: readonly Street[], plots:
       if (wardClearance(cityWall, x, y) < size + 8) return false
       if (gap < size + 8 && gap > -size - 8 - cityGeometry.thickness) return false
     }
-    if (plots.some(plot => Math.abs(x - plot.x) < plot.width / 2 + size + 3
-      && Math.abs(y - plot.y) < plot.height / 2 + size + 3)) return false
     if (sites.some(site => (x - site.x) ** 2 + (y - site.y) ** 2 < (site.radius + size + 11) ** 2
       || kind !== 'lamp' && y < site.y && (site.y - y) * projection < site.height && Math.abs(x - site.x) < site.radius + size
       || Math.abs(x - site.x) < size + 9 && y >= site.y && y < site.y + site.radius + size + 25)) return false
@@ -147,7 +149,9 @@ export function neighborhood(level: District, streets: readonly Street[], plots:
       place('cart', site, site.radius + 25, site.radius + 58)
     }
   }
-  for (const plot of plots) {
+  const fenceStep = world.water.layout >= 9 ? Math.max(1, Math.ceil(plots.length / 4)) : 1
+  for (let i = 0; i < plots.length; i += fenceStep) {
+    const plot = plots[i]
     const edge = Math.ceil(Math.min(plot.width, plot.height) / 2)
     place('fence', plot, edge + 16, edge + 32)
   }

@@ -35,6 +35,7 @@ type OutpostEntry = Identity & Footprint & Readonly<{
   recruit?: Recruit
   support?: Support
   bombard?: typeof bombard
+  yard?: Readonly<{ spacing: number, radius: number }>
   plot?: true
   civilian?: true
   guardBuffer?: number
@@ -75,7 +76,10 @@ const gate = (spec: BuildingSpec): spec is GateSpec => spec.art === 'gate'
 
 const positive = (value: number) => Number.isFinite(value) && value > 0
 
-function validateOutpost(race: Race, { recruit, support, guardBuffer, contentId, placementOdds }: OutpostEntry): void {
+function validateOutpost(race: Race, { recruit, support, guardBuffer, contentId, placementOdds, yard, plot }: OutpostEntry): void {
+  if ((plot && !yard) || (yard && (!positive(yard.radius) || !positive(yard.spacing)))) {
+    throw new RangeError(`Invalid yard for ${race} building ${contentId}`)
+  }
   if (support) {
     const valid = support.kind === 'heal' ? positive(support.amount)
       : positive(support.fraction) && support.fraction <= 1 && positive(support.maxPerPulse)

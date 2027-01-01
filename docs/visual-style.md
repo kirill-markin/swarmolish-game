@@ -18,7 +18,7 @@ Use this camera direction in every world art brief.
 - Match building outlines to the Human Village house across both factions and all materials. The [sprite build](../scripts/building-outline.ts) adjusts the projected silhouette before damage, shadows and downsampling.
 - **Use one apparent pixel size across the world.** Aim for roughly 1–2.5 CSS pixels per art pixel. Keep the chunky pixel-art look as the camera moves. Switch ground, vegetation, props, structures and troops together across [detail levels](rendering.md#zoom-and-detail-levels). Allow visible differences only during brief transitions. Compare silhouette steps as well as interior details. UI and map symbols have their own sizes.
 - Project walls, gates, bridges and furrows onto the same ground. Round the banks at bends. Put the walkway and guards on the courtyard side of the crenellations. Check both slopes of the [city wall](../src/rendering/city-art.ts) and [keep](../src/fort.ts), including joins with [straight spans](../src/rendering/rampart.ts) at recessed corners. Distinguish plain spans from firing posts. Show the road through an open gate, wooden doors between the posts when closed and a low gap through the rubble after a breach.
-- Keep approach roads clear and let them bend with the land. Group small fields around a windmill, with space for its sails and entrance. Vary row direction and ripeness.
+- Keep approach roads clear and let them bend with the land. Group full-size fields around a windmill, with space for its sails and entrance. Leave gaps where a whole field will not fit. Vary row direction and ripeness.
 
 ### Choose the source resolution before drawing
 

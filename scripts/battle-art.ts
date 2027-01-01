@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { loadImage } from '@napi-rs/canvas'
 import sharp from 'sharp'
+import { materialRecipes } from '../src/content/materials.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 import { shadowInk } from '../src/rendering/lighting.ts'
 import { shade, type Shadow } from '../src/rendering/shadows.ts'
@@ -11,7 +12,7 @@ import { arrowSize, arrowY, shotAngle } from '../src/rendering/archer.ts'
 import { shellX, towerY } from '../src/rendering/bombard.ts'
 import { embers } from '../src/rendering/damage.ts'
 import type { Brush } from '../src/rendering/masonry.ts'
-import { abilityY, badges, badgeSize, badgeTile, boltTiles, damageY } from '../src/rendering/sheet.ts'
+import { abilityY, badges, badgeSize, badgeTile, boltTiles, damageY, materialSize, materialTile } from '../src/rendering/sheet.ts'
 import { flame } from '../src/rendering/soldier.ts'
 import { directions } from '../src/rendering/troop.ts'
 
@@ -70,6 +71,8 @@ export async function battleArt(scale: number) {
   const cues = await source('battle-cues', scale, cueKinds.length, 2)
   const symbols = await source('support', scale, 3, 1)
   const icons = await Promise.all([symbols(0, 17), symbols(1, 16), symbols(2, 17)])
+  const materials = await source('materials', scale, materialRecipes.length, 1)
+  const markers = await Promise.all(materialRecipes.map((_, i) => materials(i, materialSize)))
 
   // The accent pose opens on impact, then floats up and fades.
   const sizes = [14, 18, 23, 22, 20, 18]
@@ -112,6 +115,10 @@ export async function battleArt(scale: number) {
     strip(badgeSize, badges.map((kind, i) => {
       const { u, v } = badgeTile(kind)
       return flight(icons[i], 0, u, v)
+    })),
+    strip(materialSize, materialRecipes.map((material, i) => {
+      const { u, v } = materialTile(material)
+      return flight(markers[i], 0, u, v)
     })),
     strip(arrowSize, bearings.map(d => flight(arrow, d, d * arrowSize, arrowY))),
     strip(boltTiles.size, bearings.map(d => flight(bolt, d, boltTiles.u + d * boltTiles.size, boltTiles.v))),

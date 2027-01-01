@@ -5,12 +5,16 @@ import { unitFor } from '../content/units.ts'
 import { producerAt, unitElevation, type GameSnapshot, type Level, type Point } from '../world.ts'
 import { drawResidents, type DrawResident } from './residents.ts'
 import { poseHeight, unitTop } from './unit-sheet.ts'
-import type { Site as ProjectedSite } from './site-art.ts'
+import type { Site } from './site-art.ts'
 import type { BattleBar } from './combat-labels.ts'
 import { arrival, type Badge } from './sheet.ts'
 
 type Defender = Point & { creature: SettlementUnit }
-type Site = Point & { index: number, barTop: number }
+
+function showHealth(now: GameSnapshot, { index, maxHp }: Site) {
+  const hp = now.hp[index]
+  return hp > 0 && (hp < maxHp || now.recentHits?.has(index) === true)
+}
 
 export function drawSupport(
   battlefield: Level, now: GameSnapshot,
@@ -47,7 +51,8 @@ export function drawSupport(
     const spec = producerAt(battlefield, reserveFor)
     const duration = reserveTrainingTicks(spec, battlefield.reserveTicks?.[reserveFor])
     if (!duration) continue
-    bars.push({ kind: 'training', x: post.x, bottom: post.barTop + 8, fraction: 1 - Math.max(0, training[i]) / duration })
+    bars.push({ kind: 'training', x: post.x, bottom: post.barTop + 8, withHealth: showHealth(now, post),
+      fraction: 1 - Math.max(0, training[i]) / duration })
   }
   for (const { hospital, guard, tick: start } of heals) {
     if (hp[towers[hospital].index] && guards[guard]?.hp && guards[guard].spawnedAt <= start) flash(defenders[guard], 'hospital', tick - start)
@@ -58,13 +63,14 @@ export function drawSupport(
 }
 
 export function drawHealth(
-  now: GameSnapshot, sites: readonly ProjectedSite[], defenders: readonly Defender[],
+  now: GameSnapshot, sites: readonly Site[], defenders: readonly Defender[],
   bars: BattleBar[], lifted: ReadonlyMap<number, number> | undefined, team: Faction,
 ) {
   const { guards, hp, tick } = now
-  for (const { x, barTop, index, maxHp, artRadius } of sites) {
-    if (!hp[index] || hp[index] >= maxHp) continue
-    bars.push({ kind: 'building', x, bottom: barTop + 8, fraction: hp[index] / maxHp, team, radius: artRadius })
+  for (const site of sites) {
+    if (!showHealth(now, site)) continue
+    const { x, barTop, index, maxHp, artRadius, art } = site
+    bars.push({ kind: 'building', x, bottom: barTop + 8, fraction: hp[index] / maxHp, team, radius: artRadius, material: art })
   }
   for (let i = 0; i < guards.length; i++) {
     const guard = guards[i]

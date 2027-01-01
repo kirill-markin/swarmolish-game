@@ -56,6 +56,7 @@ export type DebugActions = {
 }
 
 type DebugOptions = DebugActions & {
+  showRanges: (enabled: boolean) => void
   sites: () => readonly Location[] | undefined
   rateAll: () => Promise<void>
   report: (error: Error) => void
@@ -92,6 +93,7 @@ function nearest(sites: readonly Location[], center: Point) {
 }
 
 function createWindow(visible: boolean, {
+  showRanges,
   owned, points, race, switchFaction, hasOnboardings, skipOnboardings, jump, restart, win, adjustPoints, maxSkills, close: onClose, sites, rateAll, report, center, worldSeed,
 }: DebugOptions) {
   const panel = document.createElement('aside')
@@ -144,6 +146,8 @@ function createWindow(visible: boolean, {
           }).join('')}
         </div>
       </div>
+      <button id="debug-ranges" aria-pressed="false" data-tooltip="Building ranges"
+        aria-description="Yellow for direct fire, pink for artillery, orange for walls, green for healing and cyan for repairs.">Show ranges</button>
       <button id="debug-max-skills" disabled>Max all skills</button>
       <button id="debug-faction"></button>
       <button id="debug-skip-onboardings">Skip all onboardings</button>
@@ -162,7 +166,14 @@ function createWindow(visible: boolean, {
   }
   setCollapsed(matchMedia('(max-width: 600px), (max-height: 480px)').matches)
   toggle.onclick = () => setCollapsed(!controls.hidden)
+  const ranges = panel.querySelector<HTMLButtonElement>('#debug-ranges')!
+  function setRanges(enabled: boolean) {
+    ranges.ariaPressed = String(enabled)
+    showRanges(enabled)
+  }
+  ranges.onclick = () => setRanges(ranges.ariaPressed !== 'true')
   function hide() {
+    setRanges(false)
     target = undefined
     panel.hidden = true
     onClose()

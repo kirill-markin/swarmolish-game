@@ -11,7 +11,7 @@ import { flame, keepFrames } from './soldier.ts'
 
 export type Site = Point & {
   base: number, profile: number, front: number, tower: boolean, recipe: SiteRecipe | 'keep', art: MaterialRecipe, index: number, maxHp: number, barTop: number,
-  artRadius: number, artillery: boolean, explosive: boolean, shadow: Shadow,
+  artRadius: number, explosive: boolean, shadow: Shadow,
 }
 
 export function projectSites(level: Level, view: View): Site[] {
@@ -25,7 +25,7 @@ export function projectSites(level: Level, view: View): Site[] {
     const art = materialFor(siteMaterial(level, index)).art
     const profile = buildingProfile(level.race, recipe, art)
     return {
-      x: Math.round(view.cx + x), y: row, base: feet, profile, front: feet + frontOffset(profile), barTop: row - height - 12, maxHp, index, tower, recipe, artRadius, artillery: 'bombard' in spec && !!spec.bombard,
+      x: Math.round(view.cx + x), y: row, base: feet, profile, front: feet + frontOffset(profile), barTop: row - height - 12, maxHp, index, tower, recipe, artRadius,
       art, explosive: spec.tactic === 'explosive', shadow: siteShadow(recipe, art),
     }
   })

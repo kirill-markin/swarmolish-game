@@ -36,6 +36,7 @@ import { inspectLayers } from './input/inspect-field.ts'
 import { bindLessonArrow } from './input/lesson-arrow.ts'
 import { createBattlefield } from './world-battles.ts'
 import { bindDebug, type DebugActions } from './debug.ts'
+import { createDebugRanges } from './debug-ranges.ts'
 import './campaign.css'
 import './input/spell-aim.css'
 
@@ -98,6 +99,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   const brush = range.getContext('2d')!
   const targetCanvas = campaign.querySelector<HTMLCanvasElement>('#wizard-target')!
   const wizard = bindWizard(surface, wizardOptions, stop, report, drawRange)
+  let ranges: ReturnType<typeof createDebugRanges> | undefined
   const showPause = bindPause(togglePause)
   bindTooltips()
   let world: Kingdom | undefined
@@ -531,9 +533,14 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
         zoom: Math.min(.2, innerWidth * .42 / reach, innerHeight * .7 / reach) })
     },
     mapHint,
+    get ranges() { return ranges },
     bindDebug(actions: DebugActions) {
       return bindDebug({
         ...actions, worldSeed: capital.seed, sites: () => world?.plan.sites, report,
+        showRanges(enabled) {
+          ranges?.remove()
+          ranges = enabled ? createDebugRanges(plane) : undefined
+        },
         async rateAll() {
           const { plan, rate } = world!
           for (let i = 0; i < plan.sites.length; i += 12) await Promise.all(plan.sites.slice(i, i + 12).map(rate))

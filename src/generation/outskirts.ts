@@ -142,9 +142,12 @@ export function streetPosts(plan: ReturnType<typeof settlementPlan>,
   return homes
 }
 
+// Saved battles rebuild lots by seed, so combat balance must not move towers.
+const gateDistance = { watchtower: 185, bombard: 196 }
+
 // Prefer uncovered thresholds.
 function defendGates(lots: SettlementLot[], gates: readonly Point[], towers: Tower[], spec: OutpostSpec) {
-  const range = (spec.bombard ?? spec.garrison!).range
+  const range = spec.bombard ? gateDistance.bombard : gateDistance.watchtower
   const batteries = towers.filter(t => t.buildingId === spec.contentId)
   const covers = (p: Point, gate: Point) => {
     const gap = Math.hypot(p.x - gate.x, p.y - gate.y)
@@ -195,12 +198,11 @@ export function populateLots(level: Level, lots: readonly SettlementLot[], choic
       const vantage = (p: Point) => bank ? p.x * bank.normal.x + p.y * bank.normal.y : p.x ** 2 + p.y ** 2
       candidates.sort((a, b) => vantage(b) - vantage(a))
     } else if (bends.length && spec.art === 'watchtower' && spec.garrison) {
-      const { range } = spec.garrison
       const priorities = new Map(candidates.map(lot => {
         const d = (p: Point) => Math.hypot(p.x - lot.x, p.y - lot.y)
         const corner = bends.reduce((gap, p) => Math.min(gap, d(p)), 180)
         const separation = towers.reduce((gap, t) => t.buildingId === spec.contentId ? Math.min(gap, d(t)) : gap, 180)
-        const approach = gates.some(g => d(g) <= range)
+        const approach = gates.some(g => d(g) <= gateDistance.watchtower)
         return [lot, (lot.suburb ? 200 : 0) + corner - separation * .4 - (approach ? 36 : 0)]
       }))
       candidates.sort((a, b) => priorities.get(a)! - priorities.get(b)!)

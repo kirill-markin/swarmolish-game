@@ -1771,6 +1771,7 @@ function drawBattle(time: number, pose?: WizardPose) {
       screen: campaign.hidden ? undefined : screenView, country,
       neighbors: () => field?.draw(site, view, previous, snapshot, alpha, time, idleSince, inspection),
     })
+    map?.ranges?.draw(site, level, snapshot, field?.districts)
     if (!drawn) {
       drawn = true
       performance.mark('battle-drawn')

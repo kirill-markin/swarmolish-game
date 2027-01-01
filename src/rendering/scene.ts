@@ -23,7 +23,7 @@ import {
   abilityY, atlasWidth, badgeSize, badgeTile, boltTiles, landscapeY, siteSails,
   type Badge,
 } from './sheet.ts'
-import { reach, shellX, towerY } from './bombard.ts'
+import { shellX, towerY } from './bombard.ts'
 import { arrowSize, arrowY, shotDirection } from './archer.ts'
 import { archer, faction, infantry, troop, type Faction, type SettlementUnit } from '../content/creatures.ts'
 import { deathPoseStride, deathStride, deathTicks, deflectionTicks, effectTicks, guardStrike, healthBarTicks, isVictory, passingPosition, projection, stepMs, stride, summonTicks, unitElevation, vanishTicks, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
@@ -657,7 +657,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       + 3 // Footfalls from the garrison, attacking army and open country.
     const capacity = scenery + (columns.length + landmarks.length + rocks.length + props.length + (now.powerImpacts?.length ?? 0) + now.shells.length
       + 6 * sites.length + 16 * guards.length + (now.unitHeals?.length ?? 0) + now.repairs.length
-      + now.heals.length + (count ? 0 : towers.length) + 2 * walls + wallSprites) * 8
+      + now.heals.length + 2 * walls + wallSprites) * 8
     if (instances.length < capacity) instances = new Float32Array(2 * capacity)
     if (feetBuffer.length < actorLimit) {
       feetBuffer = new Float32Array(2 * actorLimit)
@@ -691,11 +691,6 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     if (!shared.atlasTerrain) for (const { x, y, u, v, width, top, height } of landmarks) {
       const feet = view.cy + y
       sprite(view.cx + x - width / 2, Math.round(feet) - top, u, landscapeY + v, width, height, feet)
-    }
-    if (!count) {
-      for (const { x, y, index, artillery } of towers) {
-        if (artillery && hp[index]) sprite(x - reach.size / 2, y - reach.size / 2, reach.u, towerY, reach.size, reach.size)
-      }
     }
     for (const { x, y, index, recipe, shadow, art } of sites) {
       if (hp[index]) {

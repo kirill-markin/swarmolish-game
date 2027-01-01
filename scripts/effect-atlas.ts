@@ -1,6 +1,5 @@
 import { writeFile } from 'node:fs/promises'
 import { magicStrip } from './magic-strip.ts'
-import { paintRange, reach, towerY } from '../src/rendering/bombard.ts'
 import { paintRings, ring } from '../src/rendering/effects.ts'
 import type { Brush } from '../src/rendering/masonry.ts'
 import { paintOutpostEffects } from '../src/rendering/outposts.ts'
@@ -63,7 +62,6 @@ export async function buildEffects(output: URL, save: (name: string, canvas: Off
     await save('shared-' + name + '-architecture', canvas)
   }
   await bake('ground', [
-    { tiles: row(reach.u, towerY, reach.size, 1), paint: paintRange },
     { tiles: shade.vanish, paint: paintShadows },
     { tiles: shade.arrows, paint: paintShadows },
   ])

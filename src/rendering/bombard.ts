@@ -1,13 +1,10 @@
 import { closeScale } from './unit-sheet.ts'
-import { bombard } from '../content/bombard.ts'
-import { projection } from '../world.ts'
 import { arrowSize, arrowY } from './archer.ts'
 import { chip, crack, paintDamage, stones, towerFrames } from './damage.ts'
 import { ink, type Brush } from './masonry.ts'
 
 export const towerY = arrowY + arrowSize
 export const shellX = towerFrames * 144
-export const reach = { u: shellX + 24, size: 2 * bombard.range + 6 }
 
 // Only chip the parapet below the overhanging muzzle.
 function breach({ ctx, box }: Brush, edge: number, top: number, widths: number[]) {
@@ -43,19 +40,4 @@ export function paintBombard(brush: Brush, u: number, v: number, damageX: number
       crack(copy, 69, 96, 1)
     },
   ])
-}
-
-export function paintRange({ ctx }: Brush) {
-  ctx.save()
-  ctx.translate(reach.u + reach.size / 2, towerY + reach.size / 2)
-  ctx.setLineDash([6, 6])
-  ctx.beginPath()
-  ctx.ellipse(0, 0, bombard.range, bombard.range * projection, 0, 0, Math.PI * 2)
-  ctx.lineWidth = 4
-  ctx.strokeStyle = '#42213766'
-  ctx.stroke()
-  ctx.lineWidth = 2
-  ctx.strokeStyle = '#ff7755de'
-  ctx.stroke()
-  ctx.restore()
 }

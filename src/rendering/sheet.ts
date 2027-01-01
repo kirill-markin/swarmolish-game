@@ -2,9 +2,7 @@ import type { Race } from '../content/races.ts'
 import { blast } from './abilities.ts'
 import { authoredSites, siteRecipes, type SiteRecipe } from '../content/building-art.ts'
 import { materialRecipes, type MaterialRecipe } from '../content/materials.ts'
-import { reach, towerY } from './bombard.ts'
 import { towerFrames } from './damage.ts'
-import { vanishBottom } from './vanish.ts'
 
 export type OutpostRecipe = Exclude<typeof authoredSites[number], 'bombard'>
 
@@ -14,7 +12,7 @@ export const siteDamageX = towerFrames * siteFrameWidth
 const siteWidth = siteDamageX + 3 * siteFrameWidth
 export const siteHeight = 152
 export const atlasWidth = 3 * siteWidth
-export const damageY = Math.max(vanishBottom, towerY + reach.size)
+export const damageY = 2874
 const upperRows = Math.floor(damageY / siteHeight)
 const rightRows = authoredSites.length * materialRecipes.length - upperRows
 

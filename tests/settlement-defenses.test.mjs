@@ -75,6 +75,20 @@ test('powder stores explode once each after a warning and ignite neighboring roo
   assert.deepEqual(end.siteEffects, [])
 })
 
+test('both factions fire at the edge of tower range and hold fire one unit beyond it', () => {
+  for (const [race, buildingId, range, shots] of [
+    ['humans', 2411, 370, 'bolts'], ['demons', 3191, 370, 'siteEffects'],
+    ['humans', 3511, 392, 'shells'], ['demons', 4441, 392, 'shells'],
+  ]) {
+    const level = { ...town, race, towers: [{ buildingId, x: 0, y: 0, maxHp: 1800 }] }
+    for (const x of [range, range + 1]) {
+      const battle = createHorde(level, 1)
+      assert.ok(battle.spawn({ x, y: 0 }))
+      assert.equal(advance(battle, 1)[shots].length, x === range ? 1 : 0, `Tower ${buildingId} at ${x}`)
+    }
+  }
+})
+
 test('a toppling Watchtower warns both armies, then crushes troops under the fall', () => {
   const level = { ...town, towers: [{ buildingId: 2411, x: 0, y: 0, maxHp: 400 }],
     guards: [{ creature: settlementUnit('humans', unit.infantry), x: 50, y: 10 }] }

@@ -45,6 +45,19 @@
   padding: 0 6px;
 }
 #debug button:hover:enabled { color: #ffdf79; background: #714c4b; }
+#debug #debug-ranges[aria-pressed=true] { border-color: #52ffdb; color: #52ffdb; background: #24413e; }
+#debug-rings {
+  position: absolute;
+  inset: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke-width: calc(2.5px * var(--pin));
+  stroke-dasharray: calc(9px * var(--pin)) calc(6px * var(--pin));
+}
+#campaign:not(.drawing) #debug-rings { display: none; }
 #debug :is(button, input):disabled { opacity: .42; cursor: default; transform: none; }
 #debug input:focus-visible { outline: 2px solid #fff1ce; outline-offset: 1px; }
 #debug :is(#debug-toggle, #debug-close) {

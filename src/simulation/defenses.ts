@@ -24,7 +24,7 @@ export { createMagic } from './spell-effects.ts'
 export { harvestDeaths, phoenixRadius, phoenixWard, reviveWizard, recoverWizard } from './wizard-passives.ts'
 export { createSiteTactics } from './site-tactics.ts'
 export { battleRegion, settleArmy } from './battle-region.ts'
-export { battleSaves } from './worker-save.ts'
+export { battleSaves, strikeGuards, swallowShots } from './worker-save.ts'
 export { createArchery } from './archery.ts'
 export { saveBattle, resumeBattle, dismissSaved, savedCount } from './resume-battle.ts'
 

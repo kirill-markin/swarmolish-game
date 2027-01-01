@@ -1,4 +1,4 @@
-import { hitBy, touches, type Scar } from './scars.ts'
+import { hitBy, hitByAny, touches, type Scar } from './scars.ts'
 import { pursuitRadius } from '../world-core.ts'
 import type { CampaignProgress } from '../campaign-codec.ts'
 import type { Town } from '../kingdom.ts'
@@ -15,7 +15,7 @@ import type { WorldPlan, WorldRoad, WorldSite } from './world-network.ts'
 export type { Location }
 type Plan = Pick<WorldPlan, 'sites' | 'capital' | 'crossings'> & { roads: Pick<WorldRoad, 'a' | 'b'>[] }
 type Progress = Pick<CampaignProgress, 'mode' | 'layout' | 'battle' | 'scars' | 'towns'>
-type Area = Point & { radius: number }
+export type Area = Point & { radius: number }
 type Size = Pick<Level, 'width' | 'height'>
 
 // A change can affect road aprons and tree cover beyond both the old and new corners.
@@ -43,6 +43,9 @@ export function campaignSites(plan: Plan) {
     at: (col: number, row: number) => restored.get(identity(col, row)),
     byId: (id: number) => restored.get(id),
     townPresence: (towns: readonly Town[]) => townPresence(towns, restored),
+    // Owned sites include both ruins and rebuilt towns. Disconnected islands count too.
+    isLastEnemy: (owned: ReadonlyMap<number, Location>, id: number) =>
+      owned.size + 1 === restored.size && restored.has(id) && !owned.has(id),
     frontier,
   }
 }
@@ -124,7 +127,7 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
       site.town = town
       site.difficulty = town.level
       const area = { x: site.x, y: site.y, radius: rebuildRadius(prior, level) }
-      change = { id: site.id, area, affected: invalidate(area) }
+      change = { id: site.id, area, affected: invalidate([area]) }
       remember(site.id, level)
       request.resolve(level)
       return
@@ -271,13 +274,13 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     worker.postMessage(port1, [port1])
     painter.postMessage(port2, [port2])
   }
-  function invalidate(area: Area) {
+  function invalidate(areas: readonly Area[]) {
     const affected: number[] = []
     for (const site of plan.sites) {
       const { id, x, y } = site
       const { width, height } = sizes.get(id)!
       const dx = width / 2 + pursuitRadius, dy = height / 2 + pursuitRadius
-      if (touches(area, x - dx, y - dy, x + dx, y + dy)) {
+      if (areas.some(area => touches(area, x - dx, y - dy, x + dx, y + dy))) {
         affected.push(id)
         cache.delete(id)
         prepared.delete(id)
@@ -299,24 +302,23 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     worker.postMessage({ town })
     return rebuilding.promise
   }
-  function scar(impact: Scar) {
-    scars.push(impact)
+  function scar(impacts: readonly Scar[]) {
+    scars.push(...impacts)
     revision++
-    const area = { x: impact.x, y: impact.y, radius: impact.radius }
+    const areas: Area[] = [...impacts]
     for (const site of plan.sites) {
-      if (!hitBy(impact, site.x, site.y)) continue
+      if (!hitByAny(impacts, site.x, site.y)) continue
       lost.add(site.id)
       if (!site.town) continue
       delete site.town
       const prior = sizes.get(site.id)!
       const next = districtBounds(site)
       sizes.set(site.id, next)
-      const distance = Math.hypot(impact.x - site.x, impact.y - site.y)
-      area.radius = Math.max(area.radius, distance + rebuildRadius(prior, next))
+      areas.push({ x: site.x, y: site.y, radius: rebuildRadius(prior, next) })
     }
-    const affected = invalidate(area)
-    worker.postMessage({ scar: impact })
-    return { affected, area }
+    const affected = invalidate(areas)
+    worker.postMessage({ scars: impacts })
+    return { affected, areas }
   }
   const scarred = (site: Pick<Location, 'id'>) => lost.has(site.id)
   const bounds = (site: Location) => sizes.get(site.id)!

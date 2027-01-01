@@ -767,19 +767,27 @@ test('an Archer with fire arrows shoots an exposed hut before a nearer one behin
 test('a Catapult bombards a cluster of buildings over an intact wall without hitting the wall', () => {
   const town = walledTown()
   const buildings = [0, 42].map(y => ({ ...town.buildings[0], x: 172, y }))
-  const level = { ...town, fort: undefined, buildings,
+  const guard = settlementUnit('humans', unit.infantry)
+  const level = { ...town, fort: undefined, buildings, guards: [{ creature: guard, x: 172, y: -30 }],
+    unitRanks: { [unit.flier]: 2 },
     upgrades: { 'humans.flier.fragments': 1, 'humans.flier.burningShots': 1 } }
   const battle = createHorde(level, 1, unitCatalogs.humans)
   battle.select(unit.flier)
   const position = { x: 380, y: 0 }
   assert.ok(battle.spawn(position))
+  assert.ok(battle.spawn({ x: 380, y: -32 }))
   assert.ok(!battle.barriers.clearPath(position.x, position.y, buildings[0], 0))
   const initial = battle.snapshot()
   for (let i = 0; i < 60; i++) battle.advance()
   const frame = battle.snapshot()
   assert.ok(frame.hp[0] < frame.hp[1] && frame.hp[1] < initial.hp[1])
-  assert.ok(frame.burning.every(ticks => ticks > 0))
+  assert.ok(frame.burning.every(ticks => ticks === 0))
+  assert.equal(frame.colossi.filter(effect => effect.kind === 'pitch').length, 2)
   assert.deepEqual(frame.cityWall.hp, initial.cityWall.hp)
+  const resumed = createHorde(level, 2, unitCatalogs.humans)
+  resumed.restore(structuredClone(battle.save()))
+  for (let i = 0; i < 12; i++) resumed.advance()
+  assert.equal(resumed.snapshot().guards[0].hp, frame.guards[0].hp - 12)
 })
 
 test('troops speed up exactly within the rounded edges of roads and footpaths', () => {

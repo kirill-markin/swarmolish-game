@@ -62,9 +62,14 @@ const v7Envelope = {
   schema_version: (v: unknown): v is 7 => v === 7,
 }
 
-const envelope = {
+const v8Envelope = {
   ...v7Envelope,
   schema_version: (v: unknown): v is 8 => v === 8,
+}
+
+const envelope = {
+  ...v8Envelope,
+  schema_version: (v: unknown): v is 9 => v === 9,
 }
 
 const legacyLessons = ['draw', 'erase', 'capture', 'upgrade', 'selectFireball', 'castFireball',
@@ -73,7 +78,8 @@ const lessons = [...legacyLessons, 'closeUpgrades', 'openJournal', 'starQuest', 
 const lesson = oneOf(...lessons)
 const menus = ['settings', 'kingdom', 'upgrades', 'handbook', 'army', 'journal'] as const
 const menu = oneOf(...menus)
-const screen = oneOf(...menus, 'bestiary', 'battle', 'overview', 'paused', 'defeat', 'loading')
+const screens = [...menus, 'bestiary', 'battle', 'overview', 'paused', 'defeat', 'loading'] as const
+const pauses = ['manual', 'background', 'menu', 'overview', 'transition', 'defeat', 'welcome', 'other'] as const
 const quest = oneOf('village')
 const settlement = {
   site: integer, kind: matches(/^(Farmstead|Village|Town|City|Castle|Stronghold|Fortress|Citadel|Metropolis|Outpost)$/),
@@ -105,7 +111,7 @@ const legacyEvents = {
 
 const v4Events = {
   ...legacyEvents,
-  game_paused: { reason: oneOf('manual', 'background', 'menu', 'overview', 'transition', 'defeat', 'welcome', 'other') },
+  game_paused: { reason: oneOf(...pauses) },
   campaign_reset: { reason: oneOf('settings', 'defeat') },
   lesson_started: { lesson },
   lesson_skipped: { lesson },
@@ -130,7 +136,7 @@ const v5Events = {
   quest_target_focused: { quest },
   session_activity: { focusedMs: integer, interfaceMs: integer, idleMs: integer },
   lesson_timing: { lesson, focusedMs: integer, otherScreenMs: integer, idleMs: integer },
-  session_snapshot: { screen, lesson: oneOf(...lessons, 'none'), owned: integer, points: integer, questTracked: flag },
+  session_snapshot: { screen: oneOf(...screens), lesson: oneOf(...lessons, 'none'), owned: integer, points: integer, questTracked: flag },
   settlement_progress: { site: integer, buildingsLeft: integer, buildingsTotal: integer, defendersLeft: integer },
 }
 
@@ -149,8 +155,9 @@ const action = oneOf(...actions)
 const v7LastActions = [...actions, 'none', 'draw', 'camera', 'erase', 'menu_opened', 'tool_selected',
   'spell_cast', 'upgrade_purchased', 'wizard_order', 'quest_tracking_changed', 'quest_target_focused',
   'journal_tab_selected', 'bestiary_category_selected', 'save_imported', 'save_exported', 'campaign_reset'] as const
-export const isLastAction = oneOf(...v7LastActions, 'brush_width_changed', 'armageddon_mode_changed',
-  'kingdom_action', 'settlement_focused')
+const v8LastActions = [...v7LastActions, 'brush_width_changed', 'armageddon_mode_changed',
+  'kingdom_action', 'settlement_focused'] as const
+export const isLastAction = oneOf(...v8LastActions, 'campaign_continued')
 export type Action = typeof actions[number]
 export type LastAction = typeof isLastAction extends Check<infer V> ? V : never
 const tag = matches(/^[a-z0-9_-]{0,40}$/)
@@ -171,16 +178,25 @@ const v7Events = {
 }
 
 const impacts = (v: unknown): v is 1 | 3 => v === 1 || v === 3
-const events = {
+const v8Events = {
   ...v7Events,
   game_opened: opening,
-  session_snapshot: { ...v5Events.session_snapshot, lastAction: isLastAction },
+  session_snapshot: { ...v5Events.session_snapshot, lastAction: oneOf(...v8LastActions) },
   kingdom_action: { kind: oneOf('found', 'raise', 'convert', 'teleport'), site: integer, faction,
     level: positive, cost: integer, balance: integer },
   settlement_focused: { site: integer },
   brush_width_changed: { rows: (v: unknown): v is 1 | 3 | 7 | 15 => v === 1 || v === 3 || v === 7 || v === 15 },
   armageddon_mode_changed: { impacts },
   armageddon_cast: { impacts },
+}
+
+const events = {
+  ...v8Events,
+  campaign_completed: { settlements: positive },
+  campaign_continued: {},
+  campaign_reset: { reason: oneOf('settings', 'defeat', 'victory') },
+  game_paused: { reason: oneOf(...pauses, 'victory') },
+  session_snapshot: { ...v8Events.session_snapshot, screen: oneOf(...screens, 'victory'), lastAction: isLastAction },
 }
 
 type Properties<T extends Fields> = keyof T extends never ? Record<string, never> : Values<T>
@@ -195,6 +211,7 @@ export type TrackArgs = { [K in EventName]: [K, Properties<typeof events[K]>] }[
 export type EventContext = Omit<Values<typeof envelope>, 'event_id' | 'occurred_at' | 'event_seq'>
 export type AnalyticsEvent =
   | (Values<typeof envelope> & Payload<typeof events>)
+  | (Values<typeof v8Envelope> & Payload<typeof v8Events>)
   | (Values<typeof v7Envelope> & Payload<typeof v7Events>)
   | (Values<typeof v6Envelope> & Payload<typeof v6Events>)
   | (Values<typeof v5Envelope> & Payload<typeof v5Events>)
@@ -209,7 +226,8 @@ const schemas: Record<number, { fields: Fields, catalog: Record<string, Fields> 
   5: { fields: v5Envelope, catalog: v5Events },
   6: { fields: v6Envelope, catalog: v6Events },
   7: { fields: v7Envelope, catalog: v7Events },
-  8: { fields: envelope, catalog: events },
+  8: { fields: v8Envelope, catalog: v8Events },
+  9: { fields: envelope, catalog: events },
 }
 
 function validFields(value: Record<string, unknown>, fields: Fields, extra: number) {

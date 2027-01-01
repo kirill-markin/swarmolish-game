@@ -21,6 +21,8 @@ test('last state counts live targets in active battles without reporting peacefu
   state.frame = { ...frame, hp: [], wartime: false, awaitingRaid: true }
   sampleState(() => state, undefined, false, emit)
   assert.equal(events.at(-1)[1].screen, 'overview')
+  sampleState(() => ({ ...state, victory: true }), undefined, false, emit)
+  assert.equal(events.at(-1)[1].screen, 'victory')
   state.frame.awaitingRaid = false
   sampleState(() => state, undefined, false, emit)
   assert.deepEqual(events.at(-1), ['settlement_progress', { site: 0, buildingsLeft: 0, buildingsTotal: 0, defendersLeft: 1 }])

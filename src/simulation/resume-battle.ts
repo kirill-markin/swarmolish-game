@@ -141,6 +141,7 @@ function copyMap<T>(dest: Map<number, T>, saved: Map<number, T>) {
 export function resumeBattle(state: LiveBattle, saved: SavedHorde) {
   const { level, hp, home } = state
   const count = saved.health.length
+  if (saved.guards) state.guards!.prepareSlots(saved.guards)
   if (state.count || saved.seed !== level.seed || saved.version !== level.version
     || saved.town?.id !== level.town?.id || saved.town?.race !== level.town?.race || saved.town?.level !== level.town?.level
     || saved.home.x !== home.x || saved.home.y !== home.y || !Number.isSafeInteger(saved.tick) || saved.tick < 0

@@ -1,3 +1,4 @@
+import { readCountry, readHorde, storeCountry, storeHorde, type StoredCountry, type StoredHorde } from './troop-storage.ts'
 import type { CampaignTransaction } from './campaign-storage.ts'
 import { armyUnit, swapArmySlot, type UnitSlot } from './content/army-slots.ts'
 import type { Race } from './content/races.ts'
@@ -17,16 +18,18 @@ export type LiveBattle = {
   erased: number
 }
 
-export type Header = Omit<LiveBattle, 'simulation'> & {
+export type Header = {
+  country: StoredCountry
+  erased: number
   version: number
   runId: string
   revision: number
   simulation: Omit<SimulationSave, 'encounters' | 'conditions'>
 }
-export type District = { battle: SavedHorde, condition?: BuildingCondition }
+export type District = { battle: StoredHorde, condition?: BuildingCondition }
 
-type BattleHeader = Pick<Header, 'simulation' | 'country' | 'erased'>
-const liveVersion = 2
+type BattleHeader = Pick<Header, 'simulation' | 'erased'> & { country: Float64Array }
+const liveVersion = 3
 
 export function validateBattleHeader({ simulation, country, erased }: BattleHeader) {
   if (!simulation || !Array.isArray(simulation.sites) || !object(simulation.ready)
@@ -94,13 +97,14 @@ export function migrateFireball({ simulation }: BattleHeader, rank: number) {
 
 export function readBattles(store: CampaignTransaction, header: Header, campaign: CampaignRecord, oldFireballRank?: number): LiveBattle {
   if (header.version > liveVersion) throw new UnsupportedCampaignSave()
-  if ((header.version !== 1 && header.version !== liveVersion) || header.runId !== campaign.runId || !whole(header.revision, 0, campaign.revision)) {
+  if (!whole(header.version, 1, liveVersion) || header.runId !== campaign.runId || !whole(header.revision, 0, campaign.revision)) {
     throw new InvalidCampaignSave('Invalid saved battle state.')
   }
-  validateBattleHeader(header)
-  if (oldFireballRank) migrateFireball(header, oldFireballRank)
+  const decoded = { ...header, country: readCountry(header.country) }
+  validateBattleHeader(decoded)
+  if (oldFireballRank) migrateFireball(decoded, oldFireballRank)
   const legacy = header.version === 1 ? legacyRoster(campaign) : undefined
-  const { simulation, country, erased } = legacy ? migrateHeader(header, legacy) : header
+  const { simulation, country, erased } = legacy ? migrateHeader(decoded, legacy) : decoded
   if (campaign.revision !== header.revision) {
     simulation.wizard = campaign.wizard
     if (simulation.wizardLife && campaign.wizardHp !== undefined) simulation.wizardLife.hp = campaign.wizardHp
@@ -109,12 +113,13 @@ export function readBattles(store: CampaignTransaction, header: Header, campaign
   const encounters: SimulationSave['encounters'] = new Map()
   const conditions: SimulationSave['conditions'] = new Map()
   // Rewrite every district in this transaction. Incremental autosaves can omit sleeping battles indefinitely.
-  if (legacy || oldFireballRank) store.saveHeader({ ...header, version: liveVersion, simulation, country })
+  if (legacy || oldFireballRank) store.saveHeader({ ...header, version: liveVersion, simulation, country: storeCountry(country) })
   for (const id of simulation.sites) {
-    store.readDistrict(id, ({ battle, condition }) => {
+    store.readDistrict(id, ({ battle: stored, condition }) => {
+      let battle = readHorde(stored)
       if (legacy) {
         battle = migrateDistrict(battle, legacy)
-        store.saveDistrict(id, { battle, condition })
+        store.saveDistrict(id, { battle: storeHorde(battle), condition })
       }
       encounters.set(id, battle)
       if (condition) conditions.set(id, condition)
@@ -128,7 +133,7 @@ export function writeBattles(store: CampaignTransaction, previous: readonly numb
   const retained = new Set(simulation.sites)
   for (const id of previous) if (!retained.has(id)) store.deleteDistrict(id)
   for (const [id, battle] of encounters) {
-    store.saveDistrict(id, { battle, condition: conditions.get(id) })
+    store.saveDistrict(id, { battle: storeHorde(battle), condition: conditions.get(id) })
   }
-  store.saveHeader({ version: liveVersion, runId, revision, simulation, country: live.country, erased: live.erased })
+  store.saveHeader({ version: liveVersion, runId, revision, simulation, country: storeCountry(live.country), erased: live.erased })
 }

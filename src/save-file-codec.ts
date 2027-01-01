@@ -3,11 +3,12 @@ import {
   type CampaignProgress, type CampaignRecord,
 } from './campaign-codec.ts'
 import { legacyTotals, readTotals } from './stat-content.ts'
+import { readCountry, readHorde, storeCountry, storeHorde } from './troop-storage.ts'
 import type { Counts } from './battle-counts.ts'
 import { migrateFireball, migrateLive, validateBattleHeader, type LiveBattle } from './live-save.ts'
 
 export type SaveData = { campaign: CampaignProgress, live?: LiveBattle, totals: Counts, savedAt: number }
-const version = 4
+const version = 5
 const maxFile = 16 * 1024 * 1024
 const maxExpanded = 32 * 1024 * 1024
 const arrays = { Uint8Array, Int8Array, Int16Array, Uint16Array, Int32Array, Uint32Array, Float32Array, Float64Array }
@@ -58,10 +59,21 @@ function unpack(key: string, value: unknown): unknown {
   return new arrays[tag as keyof typeof arrays](bytes.buffer)
 }
 
+function storeLive({ country, erased, simulation }: LiveBattle) {
+  // Settlement previews are rebuilt by the trial restore.
+  const encounters = new Map(Array.from(simulation.encounters, ([id, battle]) => [id, storeHorde(battle)]))
+  return { country: storeCountry(country), erased, simulation: { ...simulation, encounters, conditions: undefined } }
+}
+
+function readLive({ country, erased, simulation }: ReturnType<typeof storeLive>): LiveBattle {
+  if (!(simulation?.encounters instanceof Map)) invalidSave('Missing battle districts.')
+  const encounters = new Map(Array.from(simulation.encounters, ([id, battle]) => [id, readHorde(battle)]))
+  return { country: readCountry(country), erased, simulation: { ...simulation, encounters, conditions: new Map() } }
+}
+
 export async function encodeSave(record: CampaignRecord, live: LiveBattle | undefined, totals: Counts, savedAt: number) {
   const { runId, revision, ...campaign } = campaignCodec.encode(record)
-  // Settlement previews are rebuilt by the trial restore, so the file carries only authoritative damage.
-  const battles = live && { ...live, simulation: { ...live.simulation, conditions: undefined } }
+  const battles = live && storeLive(live)
   const data = new Blob([JSON.stringify({ game: 'swarmolish', version, savedAt, campaign, live: battles, totals: legacyTotals(totals) }, pack)])
   if (data.size > maxExpanded) invalidSave('The campaign is too large to export.')
   const file = await new Response(data.stream().pipeThrough(new CompressionStream('gzip'))).blob()
@@ -95,7 +107,7 @@ export async function decodeSave(file: Blob): Promise<SaveData> {
     invalidSave('Invalid save file header.')
   }
   const decoded = campaignCodec.decode({ ...data.campaign, runId: 'file', revision: 0 })
-  if (data.campaign.version !== [5, 6, 7, campaignVersion][data.version - 1]) invalidSave('Inconsistent save file versions.')
+  if (data.campaign.version !== [5, 6, 7, 8, campaignVersion][data.version - 1]) invalidSave('Inconsistent save file versions.')
   const { runId, revision, ...campaign } = decoded.campaign
   if (data.campaign.wizard !== undefined && !campaign.wizard) invalidSave('Invalid wizard position.')
   if (!(data.totals instanceof Map) || data.totals.size > 4096) invalidSave('Invalid kingdom statistics.')
@@ -104,7 +116,9 @@ export async function decodeSave(file: Blob): Promise<SaveData> {
       || !whole(count, 0, Number.MAX_SAFE_INTEGER)) invalidSave('Invalid kingdom statistic.')
   }
   if (data.live !== undefined && !object(data.live)) invalidSave('Invalid battle data.')
-  const live = data.live as LiveBattle | undefined
+  const live = data.live && data.version >= 5
+    ? readLive(data.live as ReturnType<typeof storeLive>)
+    : data.live as LiveBattle | undefined
   if (live && decoded.oldFireballRank) {
     validateBattleHeader(live)
     migrateFireball(live, decoded.oldFireballRank)

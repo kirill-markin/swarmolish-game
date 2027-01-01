@@ -91,15 +91,15 @@ function sendOverview({ overview, center }: ReturnType<typeof paintWorldAtlas>) 
 }
 
 self.onmessage = ({ data }: MessageEvent<MessagePort | (Tile & { zooming?: boolean }) | { seed: number, layout: WorldLayout }
-  | { scar: Scar, overview: boolean } | { town: Town, overview: boolean } | 'cancel'>) => {
+  | { scars: readonly Scar[], overview: boolean } | { town: Town, overview: boolean } | 'cancel'>) => {
   if (data === 'cancel') {
     painting?.abort()
     return
   }
-  if ('scar' in data || 'town' in data) {
+  if ('scars' in data || 'town' in data) {
     void ready.then(atlas => {
       if ('town' in data) atlas.rebuild(data.town)
-      else atlas.scar(data.scar)
+      else atlas.scars(data.scars)
       if (data.overview) sendOverview(atlas)
     }).catch(report)
     return

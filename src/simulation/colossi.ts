@@ -5,9 +5,9 @@ import type { Power, UnitSlot } from '../content/units.ts'
 import type { GuardSnapshot, Point } from '../world.ts'
 import { wallReach, type Barriers } from './enclosures.ts'
 import { stride } from '../world-core.ts'
-import { wallBase } from './powers.ts'
+import { noTarget, wallBase } from './powers.ts'
 
-type Kind = 'presence' | 'judgment' | 'sacredGround' | 'pillar' | 'hellfire' | 'fireTrail' | 'quake' | 'fissures' | 'harvest' | 'infernalGate'
+type Kind = 'presence' | 'judgment' | 'sacredGround' | 'pillar' | 'hellfire' | 'fireTrail' | 'quake' | 'fissures' | 'harvest' | 'infernalGate' | 'pitch'
 export type ColossusEffect = Readonly<Point & {
   kind: Kind, facing: number, length: number, width: number, tick: number, until: number
 }>
@@ -217,8 +217,13 @@ export function createColossi(battle: Battle) {
     }
   }
 
+  function pitch(center: Point) {
+    field(noTarget, 'pitch', center, 56, 0, 0, 121, 12)
+  }
+
   function advance() {
     const tick = battle.tick
+    let scorched: Set<number> | undefined
     for (let i = fields.length - 1; i >= 0; i--) {
       const effect = fields[i]
       const { source, kind } = effect
@@ -233,7 +238,16 @@ export function createColossi(battle: Battle) {
         }
       } else {
         const elapsed = tick - effect.tick
-        if (kind === 'pillar') {
+        if (kind === 'pitch') {
+          // A shared pulse keeps overlapping pools from multiplying damage.
+          if (tick % 12) continue
+          troops(effect, false, target => {
+            if (battle.airborne(target) || scorched?.has(target)) return
+            scorched ??= new Set()
+            scorched.add(target)
+            battle.hit(target, effect.damage, effect, 'fire', role.catapult)
+          })
+        } else if (kind === 'pillar') {
           if (elapsed === 1) pulse(effect)
         } else if (kind === 'hellfire') {
           if (elapsed > 0 && elapsed % 6 === 0) pulse(effect)
@@ -287,5 +301,5 @@ export function createColossi(battle: Battle) {
     fields.push(...saved.fields)
   }
 
-  return { join, leave, death, shielded, stomp, release, advance, reinforce, snapshot, save, restore }
+  return { join, leave, death, shielded, stomp, release, pitch, advance, reinforce, snapshot, save, restore }
 }

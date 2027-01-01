@@ -22,6 +22,7 @@ SELECT platform, imported, game_version, event_type,
        ROUND(1.0 * SUM(properties ->> '$.summoned') / SUM(properties ->> '$.attempts'), 2) AS troops_per_stroke,
        ROUND(1.0 * SUM(properties ->> '$.durationMs') / SUM(properties ->> '$.attempts')) AS avg_stroke_ms,
        ROUND(AVG(properties ->> '$.owned'), 1) AS avg_settlements_at_death,
+       ROUND(AVG(properties ->> '$.settlements'), 1) AS avg_settlements_at_victory,
        SUM(properties ->> '$.count') AS troops_erased,
        SUM(properties ->> '$.pans') AS pans, SUM(properties ->> '$.zooms') AS zooms,
        SUM(properties ->> '$.overviewEntries') AS overview_entries
@@ -34,6 +35,7 @@ WHERE event_type IN ('action_totals', 'brush_totals', 'tool_selected', 'control_
                      'menu_opened', 'menu_closed', 'session_foregrounded', 'campaign_reset', 'troops_erased', 'camera_activity',
                      'journal_tab_selected', 'bestiary_category_selected',
                      'quest_tracking_changed', 'quest_target_focused', 'quest_completed',
+                     'campaign_completed', 'campaign_continued',
                      'audio_changed', 'music_regenerated', 'save_imported', 'save_exported')
 GROUP BY platform, imported, game_version, event_type, kind, via, starred, difficulty, reward, town_faction, town_level
 ORDER BY actions DESC;

@@ -219,7 +219,7 @@ test('Debug signals and later gameplay persist independently of test mode alongs
   }))
   for (const invalid of [
     { ...legacy, event_type: 'debug_opened' }, { ...legacy, is_debug: false },
-    { ...legacy, schema_version: 6 }, { ...batch[0], schema_version: 9 },
+    { ...legacy, schema_version: 6 }, { ...batch[0], schema_version: 10 },
     { ...batch[1], is_debug: 1 }, { ...batch[1], properties: { key: 'D' } },
   ]) assert.equal((await post([legacy, invalid])).status, 400)
   assert.equal(db.prepare('SELECT count(*) AS n FROM events').get().n, 0)
@@ -340,4 +340,35 @@ test('playtest reports combine v7 and v8 openings while the collector enforces e
   assert.equal(rows.find(r => r.event_type === 'spell_cast').actions, 1)
   assert.equal(report('combat').find(r => r.counter === 'damage:Imp').total, 7)
   assert.equal(report('acquisition')[0].content, 'post_3')
+})
+
+test('v9 campaign victories survive retries and keep the player choice separate', async t => {
+  const { db, env } = collector(t, 12)
+  const headers = { origin: website, 'CF-Connecting-IP': '192.0.2.1' }
+  const post = events => archive.fetch(new Request(endpoint, { method: 'POST', headers, body: JSON.stringify(events) }), env)
+  const base = {
+    schema_version: 9, collection_mode: 'automatic', occurred_at: Date.now(), is_test: false, is_debug: false,
+    player_id: crypto.randomUUID(), session_id: crypto.randomUUID(), campaign_id: crypto.randomUUID(),
+    platform: 'website', game_version: 'abc123456789', device: 'desktop', source: 'direct',
+  }
+  const batch = [
+    ['game_opened', { returning: true, imported: false, campaign: '', medium: '', content: '' }],
+    ['campaign_completed', { settlements: 83 }],
+    ['game_paused', { reason: 'victory' }],
+    ['session_snapshot', { screen: 'victory', owned: 83, points: 2, questTracked: false, lesson: 'none', lastAction: 'draw' }],
+    ['campaign_continued', {}],
+  ].map(([event_type, properties], i) => ({ ...base, event_type, properties, event_seq: i + 1, event_id: crypto.randomUUID() }))
+  const reset = { ...batch.at(-1), event_type: 'campaign_reset', properties: { reason: 'victory' } }
+  for (const event of [...batch.slice(1), reset]) assert.equal((await post([{ ...event, schema_version: 8 }])).status, 400)
+  assert.equal((await post([{ ...batch[1], properties: { settlements: 0 } }])).status, 400)
+  assert.equal((await post(batch)).status, 204)
+  assert.equal((await post(batch)).status, 204)
+  const next = { campaign_id: crypto.randomUUID(), session_id: crypto.randomUUID() }
+  const restart = [...batch.slice(0, -1), reset].map(event => ({ ...event, ...next, event_id: crypto.randomUUID() }))
+  assert.equal((await post(restart)).status, 204)
+  const rows = db.prepare(reportQuery(['gameplay']).sql).all()
+  const win = rows.find(row => row.event_type === 'campaign_completed')
+  assert.deepEqual([win.players, win.actions, win.avg_settlements_at_victory], [1, 2, 83])
+  assert.equal(rows.find(row => row.event_type === 'campaign_continued').actions, 1)
+  assert.equal(rows.find(row => row.event_type === 'campaign_reset').kind, 'victory')
 })

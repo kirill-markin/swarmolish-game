@@ -25,13 +25,13 @@ type Stat = 'limit' | StatKeys<Rosters[keyof Rosters] | typeof spellTracks[Spell
 
 const training = {
   limit: ranks, health: passives.vitality, shieldDurability: shield, coverWidth: area, lastStand: passives.phoenix,
-  woodDamage: blade, torches: flame, range: target, firingRate: arrows, fireArrows: flame, skyHunter: wings,
+  woodDamage: blade, torches: passives.sappers, range: target, firingRate: arrows, fireArrows: flame, skyHunter: wings,
   healing: spells.healing, secondAlly: pairedCare, deathPulse: spells.shockWave, speed: boot, chargeDamage: blade,
   knockback: spells.shockWave, pierce: arrows, breachDamage: passives.sappers, roof: shield, silence: spells.timeStop,
   damage: blade, fragments: dazzle, burningShots: spells.fireball, wings, cleave: blade, leap: boot,
   blind: dazzle, pillar: spells.resurrection, backstab: target, spines: spells.arrowStorm, poison,
-  sprint: arrows, execute: poison, armorDamage: blade, takeoff: wings, interrupt: spells.timeStop,
-  sweep: spells.shockWave, firstHit: dazzle, abduction: wings, blastRadius: area, ignite: flame, stone: passives.sappers,
+  sprint: arrows, execute: fangs, armorDamage: blade, takeoff: wings, interrupt: spells.timeStop,
+  sweep: spells.shockWave, firstHit: dazzle, abduction: wings, blastRadius: area, ignite: spells.armageddon, stone: passives.sappers,
   capacity: fangs, ring: area, swallow: swarm, feast: spells.healing, hellfire: flame,
   burningGround: spells.fireball, volley: spells.armageddon, fissures: spells.earthquake, gates: spells.portal,
   radius: area, shockwave: spells.shockWave, split: spells.armageddon, density: swarm, length: arrows, strength: shield,

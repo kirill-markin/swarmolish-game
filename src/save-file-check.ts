@@ -32,6 +32,8 @@ function checkTroops(saved: SavedHorde) {
     || !(saved.targets instanceof Int32Array) || !(saved.movement instanceof Int8Array)
     || !(saved.shields instanceof Uint8Array) || !(saved.turnTicks instanceof Int8Array)
     || !(saved.marchFacing instanceof Float32Array) || !(saved.idlePosts.positions instanceof Float32Array)
+    || !(saved.idlePosts.times instanceof Int32Array) || saved.idlePosts.positions.length % 2 !== 0
+    || saved.idlePosts.positions.length > saved.health.length * 2 || saved.idlePosts.times.length !== saved.idlePosts.positions.length * 3
     || !(saved.mixedPowers instanceof Map) || !(saved.flights instanceof Map)
     || !whole(saved.hits, 0, Number.MAX_SAFE_INTEGER) || !whole(saved.casualties, 0, Number.MAX_SAFE_INTEGER)
     || !whole(saved.rosterRevision, 0, Number.MAX_SAFE_INTEGER) || !whole(saved.nextHandle, Number.MIN_SAFE_INTEGER, -1)
@@ -84,7 +86,7 @@ export function checkSave({ campaign, live }: SaveData) {
   // Rehearse a real restore for every district, including sleeping battles, before replacing any local data.
   const recorded = arena?.terrain && checkpoint !== null ? { ...arena, id: checkpoint, terrain: arena.terrain } : undefined
   const summons: Summons = { ...simulation, changes: new Map(), deployed: {}, reserved: {} }
-  const rings = scars?.filter(s => s.ring).length ?? 0
+  const rings = scars?.filter(s => s.ring || s.front).length ?? 0
   let alive = 0
   simulation.conditions = new Map()
   for (const id of simulation.sites) {
@@ -92,7 +94,7 @@ export function checkSave({ campaign, live }: SaveData) {
     const saved = encounters.get(id)
     if (!site || !saved) invalidSave('Missing saved district.')
     checkTroops(saved)
-    if (!whole(saved.ringsApplied ?? 0, 0, rings)) invalidSave('Invalid saved Black Hole count.')
+    if (!whole(saved.ringsApplied ?? 0, 0, rings)) invalidSave('Invalid saved impact count.')
     const level = id === checkpoint && arena ? arena : world.impacts.lost.has(id)
       ? { seed: site.seed, race: site.race, biome: site.biome, version: worldVersion, number: 1, ...openingSize,
           buildings: [], towers: [], guards: [], reserveTicks: [] }

@@ -13,7 +13,7 @@ const hp = (damage: number) => damage ? text.health(damage) : text.immune
 
 export const contextualDamageRows: ContextualDamageRows = ({ side, stats, race, id }, { army }) => {
   const player = side === 'player'
-  const { art, combatRole } = unitFor(race, id)
+  const { combatRole } = unitFor(race, id)
   const hit = (attack: Attack, target: DamageTarget) => hp(resolveDamage(attack, target, combatRole, player ? army.upgrades : undefined))
   const rows: Row[] = []
   for (const [index, power] of stats.powers.entries()) {
@@ -34,8 +34,7 @@ export const contextualDamageRows: ContextualDamageRows = ({ side, stats, race, 
     } else rows.push([text.walls, text.cannotStrikeWalls])
   }
 
-  const fire = combatRole === role.lord || ['fireArrows', 'burningShots', 'torches', 'ignite']
-    .some(trait => rank(army.upgrades, `${race}.${art}.${trait}`) > 0)
+  const fire = combatRole === role.lord || combatRole === role.archer && rank(army.upgrades, 'humans.archer.fireArrows') > 0
   const burn = player && fire && materialBurn(materialFor(materialId.wood))
   if (burn) {
     const seconds = (burn.interval * stepMs / 1000).toFixed(2)

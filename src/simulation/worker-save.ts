@@ -2,12 +2,13 @@ import { swapArmySlot, type UnitSlot } from '../content/army-slots.ts'
 import { resetSwappedTroops, swapSavedSlots, swapSlotKeys } from './saved-slots.ts'
 import { stride } from '../world-core.ts'
 import { addCount } from '../battle-counts.ts'
-import type { BuildingCondition, Level, Point } from '../world.ts'
+import type { Bolt, BuildingCondition, Level, Point, Shell } from '../world.ts'
+import { arrowPosition, boltPosition, shellPosition } from '../projectile-position.ts'
 import type { createBattleHorde, SavedHorde, Summons } from './battle-horde.ts'
 import type { BattleGround } from '../generation/world-settlements.ts'
 import type { GameCommand as BaseCommand, WorkerReply } from './worker-protocol.ts'
 import { hitByAny, troopImpact, type Scar } from '../generation/scars.ts'
-import { noTarget } from './powers.ts'
+import { noTarget, type createPowers } from './powers.ts'
 
 // Saves carry changed districts only. Restore receives the complete set from storage.
 export type SimulationSave = Omit<Summons, 'changes' | 'brushErasures' | 'brush' | 'output' | 'reserved' | 'deployed' | 'onFireball' | 'onHeal' | 'presence'> & {
@@ -28,6 +29,42 @@ export type SimulationReply = WorkerReply | { type: 'saved', state: SimulationSa
 export type Attempt = { site: number, outcome: 'started' | 'retreat' }
 
 type Horde = ReturnType<typeof createBattleHorde>
+
+export function strikeGuards(impacts: readonly Scar[], home: Point, guards: readonly (Point & { hp: number })[],
+  retire: (index: number) => void): boolean {
+  let hit = false
+  for (const [index, guard] of guards.entries()) {
+    if (!guard.hp || !hitByAny(impacts, home.x + guard.x, home.y + guard.y)) continue
+    guard.hp = 0
+    hit = true
+    retire(index)
+  }
+  return hit
+}
+
+export function swallowShots(impacts: readonly Scar[], tick: number, home: Point, powers: ReturnType<typeof createPowers>,
+  bolts: Bolt[] | undefined, shells: Shell[] | undefined, towers: readonly Point[]): boolean {
+  if (!powers.flights.size && !bolts?.length && !shells?.length) return false
+  const holes = impacts.filter(scar => scar.spell === 'blackHole')
+  if (!holes.length) return false
+  let removed = false
+  function absorb<T>(shots: T[], position: (shot: T) => Point | undefined) {
+    let count = 0
+    for (const shot of shots) {
+      const p = position(shot)
+      if (p && hitByAny(holes, home.x + p.x, home.y + p.y)) removed = true
+      else shots[count++] = shot
+    }
+    shots.length = count
+  }
+  for (const [impact, batch] of powers.flights) {
+    absorb(batch, shot => arrowPosition(powers.aim(shot), tick))
+    if (!batch.length) powers.flights.delete(impact)
+  }
+  if (bolts) absorb(bolts, shot => boltPosition(shot, tick))
+  if (shells) absorb(shells, shot => shot.impact > tick ? shellPosition(shot, tick, towers[shot.tower]) : undefined)
+  return removed
+}
 
 // Keep the army's identities and cooldowns. Nonnegative targets belong to the demolished district.
 function moveArmy(saved: SavedHorde, fresh: SavedHorde): SavedHorde {
@@ -54,7 +91,7 @@ function moveArmy(saved: SavedHorde, fresh: SavedHorde): SavedHorde {
 }
 
 export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<number, Horde>, summons: Summons) {
-  // Unvisited and sleeping districts resolve each outer ring at their frozen tick.
+  // Sleeping districts resolve the pending fronts at their frozen tick, before any shots land.
   const rings: Scar[] = []
   let dormant = new Map<number, SavedHorde>()
   let previews = new Map<number, BuildingCondition>()
@@ -72,7 +109,7 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
   }
 
   function restore(state: SimulationSave, captured: number[], scars?: readonly Scar[]) {
-    for (const scar of scars ?? []) if (scar.ring) rings.push(troopImpact(scar))
+    for (const scar of scars ?? []) if (scar.ring || scar.front) rings.push(troopImpact(scar))
     const { tick, ready, castAt, worldMagic, wizard, wizardLife, army } = state
     if (live.size || dormant.size) throw new Error('Cannot restore over a running battle.')
     // The legacy five-second window counted deaths that had already paid out.
@@ -130,7 +167,7 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
     countSleeping(state, -1)
     battle.restore(state)
     const applied = state.ringsApplied ?? 0
-    if (!Number.isSafeInteger(applied) || applied < 0 || applied > rings.length) throw new RangeError('Invalid saved Black Hole count.')
+    if (!Number.isSafeInteger(applied) || applied < 0 || applied > rings.length) throw new RangeError('Invalid saved impact count.')
     if (!battle.town && (captured || state.cleared)) battle.settle()
     else if (applied < rings.length) battle.strikeDefenders(rings.slice(applied))
     if (unchanged.has(id) && !state.dismissed && applied === rings.length) {
@@ -188,9 +225,9 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
 
   function catastrophe(impacts: readonly Scar[], sites: number[]) {
     const area = impacts.map(troopImpact)
-    const ring = impacts[0].ring && area[0]
+    const fronts = area.filter(scar => scar.ring || scar.front)
     const conquered: number[] = []
-    if (ring) rings.push(ring)
+    rings.push(...fronts)
     const razed = new Set(sites)
     for (const id of razed) {
       const current = live.get(id)
@@ -220,17 +257,18 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
       }
     }
     for (const [id, battle] of live) {
+      if (fronts.length && !razed.has(id) && !battle.cleared) {
+        battle.strikeDefenders(fronts)
+        if (battle.cleared && !battle.town) conquered.push(id)
+      }
       if (battle.count) battle.strikeAllies(strike(id))
       if (razed.has(id)) {
         battle.settle()
         live.delete(id)
-      } else if (ring && !battle.cleared) {
-        battle.strikeDefenders(area)
-        if (battle.cleared) conquered.push(id)
       }
     }
     for (const [id, state] of dormant) {
-      if (ring && !state.town && !razed.has(id) && !state.cleared && !state.awaitingRaid && !state.hp.some(Boolean) && state.guards) {
+      if (fronts.length && !state.town && !razed.has(id) && !state.cleared && !state.awaitingRaid && !state.hp.some(Boolean) && state.guards) {
         const pending = rings.slice(state.ringsApplied ?? 0)
         if (state.guards.slots.every(g => !g?.hp || hitByAny(pending, state.home.x + g.x, state.home.y + g.y))) {
           conquered.push(id)

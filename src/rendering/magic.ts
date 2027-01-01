@@ -31,6 +31,10 @@ export function drawMagic(
     const size = radius * sigilSize / 22
     stamp(kind, x, y, size, size * projection)
   }
+  function burningGround(x: number, y: number, radius: number) {
+    const size = radius * (1.55 + Math.sin(phase * 2) * .1)
+    stamp('lava', x, y - size * .1, size, size)
+  }
   function sparks(x: number, y: number, radius: number, count: number) {
     if (!ornaments) return
     for (let i = 0; i < count; i++) {
@@ -67,10 +71,7 @@ export function drawMagic(
           if (ornaments) stamp('star', px, py, r * .42, r * .42)
           break
         }
-        if (field.burning) {
-          const size = r * (1.55 + Math.sin(phase * 2) * .1)
-          stamp('lava', x, y - size * .1, size, size)
-        }
+        if (field.burning) burningGround(x, y, r)
         mark('fire', x, y, r)
         if (age < 17) {
           const impact = reduced ? .43 : clamp(age / 17)
@@ -172,6 +173,10 @@ export function drawMagic(
     const progress = reduced ? .7 : clamp(age / (area.until - area.tick))
     const { kind } = area
     switch (kind) {
+      case 'pitch':
+        burningGround(x, y, r)
+        mark('fire', x, y, r)
+        break
       case 'presence':
         mark('gold', x, y, r)
         sparks(x, y, r, 6)

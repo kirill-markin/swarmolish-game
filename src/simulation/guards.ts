@@ -113,7 +113,10 @@ function guardBuffers(length: number) {
 
 export function createGuards(level: BattleInput, hp: readonly number[], grid: ReturnType<typeof createGrid>,
   clearOfEnemies: ClearOfEnemies, releaseTarget: (target: number) => void,
-  register: (template: number, guard: GuardSnapshot) => void) {
+  roster: {
+    posts: BattleInput['guards'][number][], settlementSpecs: BattleInput['unitSpecs']['settlement'][number][],
+    healingBudget: number[], objectives: Point[], sizes: number[],
+  }) {
   const postFacing = postFacings(level)
   const raidOpening = isClearing(level)
   const guards = level.guards.map((home, index) => {
@@ -123,8 +126,10 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     }
     return guard
   })
-  const { settlement } = level.unitSpecs
+  const { settlementSpecs: settlement, healingBudget, objectives, sizes } = roster
   const posts = guards.length
+  objectives.push(...guards)
+  for (const spec of settlement) sizes.push(spec.body.radius)
   let active = guards.flatMap((g, i) => g.hp ? [i] : [])
   let targets = [...level.sites.keys(), ...active.map(i => level.sites.length + i)]
   const sites = [...level.buildings, ...level.towers]
@@ -296,7 +301,12 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     }
     const guard = { ...guardState(home, 0), template }
     guards.push(guard)
-    register(template, guard)
+    const spec = settlement[template]
+    roster.posts.push({ ...home, template })
+    settlement.push(spec)
+    healingBudget.push(spec.body.maxHp)
+    objectives.push(guard)
+    sizes.push(spec.body.radius)
     reserves.get(home.reserveFor)!.slots.push(index)
     if (combatRole(settlement[index]) === role.shieldbearer) shields.push(index)
     sentries.push(sentries[template])
@@ -304,6 +314,20 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     recruitPosts.push(undefined)
     activities.push(undefined)
     return index
+  }
+
+  function equip(next: BattleInput) {
+    for (let k = 0; k < guards.length; k++) {
+      const post = roster.posts[k]
+      const spec = next.unitSpecs.settlement[post.template ?? k]
+      const before = settlement[k].body.maxHp
+      if (before !== spec.body.maxHp) {
+        guards[k].hp = Math.ceil(guards[k].hp * spec.body.maxHp / before)
+        healingBudget[k] = Math.ceil(healingBudget[k] * spec.body.maxHp / before)
+      }
+      settlement[k] = spec
+      roster.posts[k] = { ...post, creature: spec }
+    }
   }
 
   function prepareSlots(saved: ReturnType<typeof save>) {
@@ -474,7 +498,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
   }
 
   return {
-    guards, opponents, landings, mixedPowers, activities, sentries, postFacing, blockedExit, recruitPosts, prepareSlots,
+    guards, opponents, landings, mixedPowers, activities, sentries, postFacing, blockedExit, recruitPosts, prepareSlots, equip,
     get locked() { return buffers.locked }, get backing() { return buffers.backing }, get patrolEnds() { return buffers.patrolEnds },
     get restUntil() { return buffers.restUntil }, get marchFacing() { return buffers.marchFacing }, get turnTicks() { return buffers.turnTicks },
     producer: (tower: number) => reserves.get(tower)!,

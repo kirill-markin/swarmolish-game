@@ -38,7 +38,8 @@ export function createConditions() {
   const stopped = new Map<number, number>()
   const marked = new Map<number, number>()
   const poisoned = new Map<number, number>()
-  const lifted = new Map<number, number>()
+  // Tornado and legacy saves store only the end tick. A Harpy also chooses a landing point.
+  const lifted = new Map<number, number | (Point & { until: number })>()
   const dives = new Map<number, number>()
   const soaring = new Map<number, number>()
   const meals = new Map<number, { count: number, ready: number }>()

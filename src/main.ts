@@ -3,6 +3,7 @@ import type { battleAutosave } from './battle-autosave.ts'
 import type { LiveBattle } from './live-save.ts'
 import { createWand, type WizardPose } from './input/wand.ts'
 import { countAction } from './play-metrics.ts'
+import type { DisasterView } from './rendering/disaster-frame.ts'
 import { wizardFrame } from './rendering/wizard-frame.ts'
 import { openingWizard, inWizardRange, wizardMaxHp, wizardHealth } from './wizard.ts'
 import { createKingdomStats } from './kingdom-stats.ts'
@@ -125,12 +126,13 @@ if (campaignStore?.status === 'invalid') {
 const storage = campaignStore?.status === 'ready' ? campaignStore : undefined
 const metrics = import.meta.env.VITE_SWARM_ANALYTICS === 'true' ? createGameMetrics(track, setPlaying) : undefined
 let welcoming = false
+let victory = false
 startAnalytics(storage?.runId, !!storage && !storage.firstVisit, storage?.imported === true, open => {
   welcoming = open
   syncBattlePause()
 }, metrics?.reset, () => workerPaused === undefined ? undefined : {
   frame: current, site: site.id, owned, points: upgradePoints, questTracked: !!trackedQuest,
-  lesson: controls.step, overview: !playing, defeated: !wizardHp,
+  lesson: controls.step, overview: !playing, defeated: !wizardHp, victory,
 })
 let autosave: ReturnType<typeof battleAutosave> | undefined
 const live = storage?.live
@@ -148,6 +150,7 @@ let towns = progress.towns ?? []
 let conversionReady = progress.conversionReady ?? 0
 let townRevision = 0
 let pendingCatastrophe = false
+let disasterView: DisasterView | undefined
 let needsSnapshot = false
 
 let rewards: Rewards = progress.rewards
@@ -374,7 +377,7 @@ const eraseProgress = campaignStore ? async () => {
   const seed = newSeed()
   await campaignStore.reset(seed === kingdom.seed ? (seed + 1) >>> 0 : seed)
   autosave?.stop()
-  track('campaign_reset', { reason: defeat.open ? 'defeat' : 'settings' })
+  track('campaign_reset', { reason: defeat.open ? 'defeat' : victory ? 'victory' : 'settings' })
   stats.reset()
   location.reload()
 } : undefined
@@ -835,7 +838,7 @@ function away() {
 
 function gamePaused() {
   return !sessionId || wizardHp === 0 || away()
-    || welcoming || phoneNotice.open || menu.open || confirmation.open
+    || welcoming || victory || phoneNotice.open || menu.open || confirmation.open
     || journalDialog.open || handbook.open
 }
 
@@ -869,7 +872,7 @@ function togglePause() {
 function pauseBattle(request: number | undefined, troop?: number, district?: number) {
   if (!workerPaused) {
     workerPaused = true
-    if (current) metrics?.playing(false, away() ? 'background' : !wizardHp ? 'defeat' : welcoming ? 'welcome'
+    if (current) metrics?.playing(false, away() ? 'background' : !wizardHp ? 'defeat' : victory ? 'victory' : welcoming ? 'welcome'
       : menu.open || journalDialog.open || picker.open || handbook.open ? 'menu'
       : resumeRequired ? 'manual' : !playing ? 'overview' : changing ? 'transition' : 'other')
     field?.cancel()
@@ -1491,6 +1494,7 @@ async function prepareTree() {
 let celebrateCapture = false
 function claim(site: Location) {
   celebrateCapture = true
+  const final = progress.mode === 'campaign' && plannedWorld?.isLastEnemy(owned, site.id)
   const points = victoryPoints(site, owned, towns)
   owned.set(site.id, site)
   upgradePoints += points
@@ -1509,6 +1513,11 @@ function claim(site: Location) {
   }
   if (owned.size === bonusCapture && openingMilestone === openingMilestones.started) {
     openingMilestone = openingMilestones.expeditionAvailable
+  }
+  if (final) {
+    victory = true
+    track('campaign_completed', { settlements: owned.size })
+    syncBattlePause()
   }
   lastVictory = site
   if (checkpointSite?.id === site.id) {
@@ -1570,6 +1579,7 @@ async function castLegendary(impacts: readonly import('./generation/scars.ts').S
     if (!wizardHp) return
     await autosave?.hold()
     const { sites, affected } = await resolveCatastrophe(impacts, {
+      site, level, project: view => { disasterView = view },
       world, atlas, field: field!, simulation, army, stats, disasters, sound: audio.player?.catastrophe, frame: () => current!,
     })
     track('spell_cast', { spell })
@@ -1619,6 +1629,19 @@ function changeStar(next: typeof trackedQuest) {
   track('quest_tracking_changed', { quest, starred: !!next })
   if (next && pending.starQuest) finishStep('starQuest')
   saveProgress(checkpointSite)
+}
+
+function showVictory() {
+  hideFailedLoad()
+  void menuScreen().then(view => {
+    if (!wizardHp) return
+    stats.flush()
+    view.showVictory(stats, owned.size, () => {
+      victory = false
+      track('campaign_continued', {})
+      resumeView()
+    })
+  }, reason => report(reason, showVictory))
 }
 
 function openMenu() {
@@ -1822,6 +1845,7 @@ function render(time: number) {
   if (celebrateCapture && drawn && !changing) {
     celebrateCapture = false
     audio.player?.action('capture')
+    if (victory) showVictory()
   }
   advanceLesson(time)
   if (current && (pending.draw || pending.erase)) checkLessons(current)
@@ -1837,7 +1861,7 @@ function render(time: number) {
 }
 
 function drawBattle(time: number, pose?: WizardPose) {
-  const troops = playing ? map?.strays.troops : undefined
+  const troops = playing ? disasterView?.troops ?? map?.strays.troops : undefined
   const wizardVisible = !!current && playing && wizard.x - site.x + screenView.cx >= -80
     && wizard.x - site.x + screenView.cx < screenView.w + 80 && (wizard.y - site.y) * projection + screenView.cy >= -24
     && (wizard.y - site.y) * projection + screenView.cy < screenView.h + 100
@@ -1854,16 +1878,17 @@ function drawBattle(time: number, pose?: WizardPose) {
     sizeField()
   }
   if (current && (!wizardHp || campaign.hidden || countryVisible || countryChanged || map?.visible || scene.needsGroundFrame())) {
-    if (current.neighbors) map!.showBattles(site.id, current.neighbors)
-    const alpha = wizardHp ? frameAlpha(time) : 1
+    const snapshot = disasterView?.frame ?? current
+    const prior = disasterView ? snapshot : previous
+    if (snapshot.neighbors) map!.showBattles(site.id, snapshot.neighbors)
+    const alpha = disasterView ? 0 : wizardHp ? frameAlpha(time) : 1
     const country = countryVisible || wizardVisible ? { origin: site, troops: troops ?? [], wizard: wizardVisible ? pose : undefined } : undefined
-    const snapshot = current
     const inspection = !wizardHp ? undefined : handbook.open ? handbookSite : hoveredDefense()
-    scene.draw(view, previous ?? snapshot, snapshot, alpha, time, {
+    scene.draw(view, prior ?? snapshot, snapshot, alpha, time, {
       district: site.id, idleSince, outer: map?.approachColumns, density: map?.density, atlasTerrain: map?.atlasTerrain,
       hoveredSite: inspection?.district === undefined || inspection.district === site.id ? inspection?.site : undefined,
       screen: campaign.hidden ? undefined : screenView, country,
-      neighbors: () => field?.draw(site, view, previous, snapshot, alpha, time, idleSince, inspection),
+      neighbors: () => field?.draw(site, view, prior, snapshot, alpha, time, idleSince, inspection),
     })
     map?.ranges?.draw(site, level, snapshot, field?.districts)
     if (!drawn) {

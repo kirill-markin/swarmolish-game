@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { database } from '../tests/analytics-database.mjs'
 import { overviewQuery, overviewResult } from './query.ts'
-import { paths } from './progression.ts'
+import { milestones, paths } from './progression.ts'
 import { lessons } from '../src/onboarding.ts'
-import { chapterIds } from '../src/quest-ids.ts'
+import { chapterIds, questIds } from '../src/quest-ids.ts'
 
 const progression = readFileSync(new URL('./progression.sql', import.meta.url), 'utf8')
 const raw = readFileSync(new URL('./overview.sql', import.meta.url), 'utf8')
@@ -148,6 +148,7 @@ test('progression follows first IDs across visits, respecting skips, inserted le
   const classic = visit('b', 2, fresh, { schema: 4, build: 'f5c3177e8f71' })
   classic(1, 'army_drawn', {})
   for (const lesson of paths.classic.slice(1)) classic(1, 'lesson_completed', { lesson })
+  classic(2, 'lesson_completed', { lesson: 'village' })
   const skip = visit('c', 2, fresh)
   skip(1, 'army_drawn', {})
   skip(2, 'lesson_skipped', { lesson: 'draw' })
@@ -179,7 +180,26 @@ test('progression follows first IDs across visits, respecting skips, inserted le
   assert.deepEqual(counts('missions-2'), [0, 0, 0, 0])
 })
 
-test('Game completed follows the opening chapter sequence and excludes unobservable visits', t => {
+test('mission milestones count distinct main and optional quests in any order across versions', t => {
+  const { visit, overview } = fixture(t)
+  const range = 'from=2026-03-08&to=2026-03-08'
+  const first = visit('player', 2, fresh, { schema: 9 })
+  first(1, 'army_drawn', {})
+  for (const lesson of lessons) first(2, 'lesson_completed', { lesson })
+  first(3, 'quest_completed', { quest: 'village' })
+  const later = visit('player', 1, restored, { schema: 10 })
+  for (const quest of ['castle', 'threat', 'village', 'castle']) later(1, 'quest_completed', { quest })
+  const missions = () => overview(range).progression.filter(row => row.id.startsWith('missions-'))
+  assert.deepEqual(missions().map(({ id, eligible, reached, completed }) => [id, eligible, reached, completed]), [
+    ['missions-1', 1, 1, 1], ['missions-2', 1, 1, 1], ['missions-3', 1, 1, 1],
+    ['missions-5', 1, 1, 0], ['missions-10', 1, 0, 0], ['missions-20', 1, 0, 0],
+  ])
+  for (const quest of questIds) later(2, 'quest_completed', { quest })
+  assert.equal(missions().at(-1).completed, 1)
+  assert.deepEqual(milestones(99), [1, 2, 3, 5, 10, 20, 40, 80])
+})
+
+test('Game completed requires a prior mission and a recorded victory, with optional quests left open', t => {
   const { visit, overview } = fixture(t)
   const range = 'from=2026-03-08&to=2026-03-08'
   const victory = () => overview(range).progression.at(-1)
@@ -208,16 +228,8 @@ test('Game completed follows the opening chapter sequence and excludes unobserva
   assert.deepEqual([eligible, reached, completed], [3, 2, 1])
   early(3, 'campaign_completed', win)
   assert.equal(victory().completed, 2)
-  const chapters = trained('chapters', { schema: 10 })
-  for (const quest of ['village', 'castle', 'threat', 'village', 'clearing']) chapters(3, 'quest_completed', { quest })
-  const steps = overview(range).progression
-  assert.equal(steps.find(row => row.id === 'missions-2').eligible, 1)
-  assert.equal(steps.find(row => row.id === 'missions-2').completed, 1)
-  assert.equal(steps.find(row => row.id === 'missions-3').completed, 0)
-  const end = visit('chapters', 1, restored, { schema: 10 })
-  for (const quest of chapterIds.slice(2, -1)) end(1, 'quest_completed', { quest })
-  end(2, 'campaign_completed', win)
-  end(3, 'quest_completed', { quest: 'domination' })
+  const end = trained('chapters', { schema: 10 })
+  for (const quest of chapterIds) end(3, 'quest_completed', { quest })
   assert.equal(victory().reached, 3)
   assert.equal(victory().completed, 2)
   end(4, 'campaign_completed', win)

@@ -225,7 +225,7 @@ Compare the same army before and after upgrades with a cold cache and during a l
 | Passive | Effect and limits |
 |---|---|
 | Wide Brush | Draw several rows of troops in one moving stroke. Respect placement, unit limits and cooldowns. |
-| Magical Presence | Expand the [wizard's circle](brush.md#wizard) so the player can summon and sustain an army farther away. Intact walls still restrict placement. |
+| Magical Presence I and II | Each step doubles the [wizard's radius](brush.md#wizard) for spells, summoning and sustaining troops. Intact walls still restrict placement. |
 | Vitality | Raise the wizard's maximum health. |
 | Regeneration | Speed up the wizard's recovery outside combat. |
 | Sappers | Keep the wider breach when a wall breaks. The neighboring sections on the same straight run collapse too. |

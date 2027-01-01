@@ -8,6 +8,8 @@ import { nearEnemy, onboardingControls, restoreOnboardings, saveOnboardings, ski
 import { defaultPlayerColor } from '../src/content/player-color.ts'
 import { armySlot, unit, unitCatalogs } from '../src/content/units.ts'
 import { abilityIds, armyFor, openingMilestones, plans, spellIds } from '../src/progression.ts'
+import { campaignPlans, prepareUpgrades } from '../src/upgrade-draft.ts'
+import { magicRange, wizardRadius } from '../src/wizard.ts'
 
 const capital = { col: 0, row: 0 }
 const village = { col: 1, row: -1 }
@@ -58,6 +60,22 @@ test('mixed armies, one-time training nodes, both colossi and all wizard skills 
   for (const id of [10863, 44593, spellIds.fireball, 'humans.archer.limit.1', 'humans.worker.limit.1', 'fireball.radius.6', 'unknown']) {
     assert.throws(() => campaignCodec.decode({ ...midgame, rewards: [...midgame.rewards, id] }), InvalidCampaignSave)
   }
+})
+
+test('Magical Presence doubles range twice and preserves existing purchases as rank I', () => {
+  const first = learn('magicalPresence')
+  const second = learn('magicalPresenceII')
+  const { campaign } = reopen({ ...midgame, rewards: [...midgame.rewards, 82002], points: 50 }, campaignCodec)
+  const plan = campaignPlans[campaign.race]
+  const range = rewards => magicRange(armyFor(plan, rewards).abilities)
+  assert.deepEqual(prepareUpgrades(plan, [], 60, [second]).selected, [])
+  const bought = prepareUpgrades(plan, [], 10, [first])
+  assert.equal(bought.remaining, 0)
+  assert.equal(range(bought.draft), 2 * wizardRadius)
+  assert.equal(range(campaign.rewards), 2 * wizardRadius)
+  const upgraded = prepareUpgrades(plan, campaign.rewards, campaign.points, [second])
+  assert.equal(upgraded.remaining, 0)
+  assert.equal(range(upgraded.draft), 4 * wizardRadius)
 })
 
 test('saved wizard health preserves defeat and rejects malformed state', () => {

@@ -35,7 +35,7 @@ export const wizardSkills = [
 ] as const
 
 const passiveAngles: Record<Ability, number> = {
-  wideBrush: -101, magicalPresence: -45, vitality: 0, regeneration: 45, sappers: 79,
+  wideBrush: -101, magicalPresence: -45, magicalPresenceII: -45, vitality: 0, regeneration: 45, sappers: 79,
   magicReserve: 101, soulHarvest: 135, bloodSacrifice: 180, spellEcho: 225, phoenix: -79,
 }
 
@@ -73,11 +73,12 @@ export function upgradeMap(primary: Race, sector: Sector) {
   for (const site of sites) {
     const { id, reward, from } = site
     if (reward.kind === 'training') continue
+    const parent = from.length ? anchors.get(from[0])! : wizard
     if (reward.kind === 'ability') {
-      place(site, wizard, polar(passiveAngles[reward.id], 147), 16)
+      const at = polar(passiveAngles[reward.id], from.length ? 205 : 147)
+      anchors.set(id, place(site, parent, at, 16))
       continue
     }
-    const parent = from.length ? anchors.get(from[0])! : wizard
     const [[x, y, bend], ...spurs] = clusters[sector][id]
     const ultimate = reward.kind === 'spell' ? isLegendary(reward.id) : id === 'legendary'
     const anchor = place(site, parent, project(x, y), ultimate ? 34 : 23, bend)

@@ -144,7 +144,7 @@ Both colossi tower over rooftops and move straight across buildings, walls, wate
 
 A hovering seraph with six white wings, a face hidden by gold armor, rotating halos and a towering sword of light. Draw an escort around the Judge to hold ground.
 
-- **Divine Presence** shields nearby allies while the wings are open. **Heaven's Judgment** marks a long line, then the Judge descends and cleaves troops and structures along it. **Sacred Ground** briefly heals allies in the wake of the blade.
+- **Divine Presence** shields nearby allies while the wings are open. With **Heaven's Judgment**, the Judge descends and cleaves troops and structures in a straight line. **Sacred Ground** briefly heals allies in the wake of the blade.
 - The long windup gives enemies time to scatter. On landing the wings fold and the shield drops through recovery. Archers outside the strike line can concentrate fire on the grounded Judge. Send infantry to tie them up before the descent.
 
 ### Demons — Lord of the Inferno
@@ -280,7 +280,7 @@ Keep the eight [civilian designs per faction](../src/content/building-definition
 
 ### Stronger fortified settlements
 
-Concentrate volleys in [castles and watchtowers](../src/content/building-definitions.ts). [Bombard towers](../src/content/bombard.ts) can fire at their own base. Keep the impact point fixed and marked for the entire flight. Preserve the Catapult’s separate close-range weakness.
+Concentrate volleys in [castles and watchtowers](../src/content/building-definitions.ts). [Bombard towers](../src/content/bombard.ts) can fire at their own base. Keep the impact point fixed throughout the flight. Preserve the Catapult’s separate close-range weakness.
 
 - Compare a dense frontal rush, a split assault and escorted siege on the same map. Test both factions without a colossus or legendary magic. Keep the opening village approachable. A fortified city should reward killing the right tower first, and a breach should still be possible under fire.
 

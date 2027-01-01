@@ -5,6 +5,8 @@ import { ground } from '../src/content/ground.ts'
 import { materialId } from '../src/content/materials.ts'
 import { unit, unitFor } from '../src/content/units.ts'
 import { enclose } from '../src/fort.ts'
+import { drawMagic } from '../src/rendering/magic.ts'
+import { sigilX } from '../src/rendering/magic-tiles.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 
 function arena(playerRace, upgrades) {
@@ -21,7 +23,14 @@ function advance(battle, steps) {
   return battle.snapshot()
 }
 
-test('the Judge telegraphs a line, drops cover on impact, and can train to cleave a second roof', () => {
+function marks(frame) {
+  const view = { cx: 384, cy: 264, w: 768, h: 528 }
+  const labels = []
+  drawMagic(view, frame, [], 0, 0, false, false, labels, { x: view.w, y: 0 })
+  return labels.filter((_, i) => i % 8 === 2)
+}
+
+test('the Judge winds up a slash, drops cover on impact, and can train to cleave a second roof', () => {
   const power = unitFor('humans', unit.legendary).powers[0]
   for (const rank of [0, 1]) {
     const level = arena('humans', { 'humans.legendary.cleave': rank, 'humans.legendary.pillar': 1 })
@@ -30,11 +39,14 @@ test('the Judge telegraphs a line, drops cover on impact, and can train to cleav
     const before = advance(battle, power.impactTick)
     assert.ok(before.colossi.some(effect => effect.kind === 'presence'))
     assert.ok(before.colossi.some(effect => effect.kind === 'judgment'))
+    assert.ok(marks(before).includes(sigilX.judgment))
+    assert.ok(!marks(before).includes(sigilX.star))
     assert.deepEqual(before.hp, [1200, 1200, 1200])
     const after = advance(battle, 1)
     assert.deepEqual(after.hp, [1200 - power.damage, 1200 - rank * power.damage, 1200])
     assert.deepEqual(after.airborne, [])
     assert.deepEqual(after.colossi.map(effect => effect.kind), ['sacredGround'])
+    assert.ok(marks(after).includes(sigilX.star))
     battle.recallAll()
     assert.equal(battle.count, 0)
     assert.ok(!battle.snapshot().colossi.some(effect => effect.kind === 'pillar'))

@@ -34,7 +34,7 @@ function drawRoads(ctx: CanvasRenderingContext2D, view: AtlasView, field: Presen
   const dx = ctx.canvas.width / (2 * zoom) + roadRadius
   const dy = ctx.canvas.height / (2 * zoom * projection) + roadRadius
   ctx.setTransform(zoom, 0, 0, zoom * projection, ctx.canvas.width / 2 - x * zoom, ctx.canvas.height / 2 - y * zoom)
-  ctx.strokeStyle = '#8af2cb30'
+  ctx.strokeStyle = '#ffda7530'
   ctx.lineWidth = roadRadius * 2
   ctx.lineCap = ctx.lineJoin = 'round'
   for (const road of field.roads) {
@@ -63,7 +63,7 @@ export function paintWizardRange(ctx: CanvasRenderingContext2D, wizard: Point, v
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
   if (field) {
     drawRoads(ctx, view, field)
-    for (const town of field.centers) drawRange(ctx, town, view, depth, town.radius, '#8af2cb')
+    for (const town of field.centers) drawRange(ctx, town, view, depth, town.radius, '#ffda75')
   }
   // At world scale the actual circle fits inside the wizard icon.
   drawRange(ctx, wizard, view, depth, Math.max(reach ?? wizardRadius, 32 / view.zoom), '#e6ceff')

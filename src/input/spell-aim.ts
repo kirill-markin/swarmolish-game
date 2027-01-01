@@ -74,7 +74,7 @@ export function aimSpell({ spell, army, view, wizard, presence, terrain, commit,
     `<circle cx="${x}" cy="${y}" r="${radius}" vector-effect="non-scaling-stroke"/>`).join('') : ''
   layer.innerHTML = `<svg aria-hidden="true">
     <ellipse stroke="#ffdb7d" stroke-dasharray="10 6" fill="none"/>
-    <g class="towns" stroke="#8af2cb" stroke-dasharray="6 4" fill="none"/>
+    <g class="towns" stroke="var(--ui-action)" stroke-dasharray="6 4" fill="none"/>
     ${meteors ? `<defs><g id="meteor-shower">${meteors}</g></defs>
     <g class="landings" stroke="#ffae55" fill="#ffae55" fill-opacity=".27">
       <use href="#meteor-shower"/><use href="#meteor-shower"/>
@@ -187,7 +187,7 @@ export function aimSpell({ spell, army, view, wizard, presence, terrain, commit,
     if (!preview) return
     const dx = end ? end.x - preview.x : 0
     const dy = end ? end.y - preview.y : 0
-    marker.style.color = !valid ? '#ff5555' : legendary ? '#ffae55' : '#89fbff'
+    marker.style.color = !valid ? '#ff5555' : legendary ? '#ffae55' : 'var(--ui-action)'
     marker.setAttribute('transform', `translate(${screenX(preview)} ${screenY(preview)})`)
     if (legendary) {
       boundary.setAttribute('transform', ground)

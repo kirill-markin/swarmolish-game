@@ -33,7 +33,7 @@
 #spell-aim.legendary { width: min(460px, 100vw - 24px); }
 #spell-aim.legendary div { min-height: 56px; }
 #spell-aim .volley { min-width: 46px; }
-#spell-aim .volley[aria-pressed=true] { border-color: #ffcd55; color: #ffda75; }
+#spell-aim .volley[aria-pressed=true] { border-color: #ffcd55; color: var(--ui-action); }
 #spell-aim .cast:not(:disabled) { background: #972e29; border-color: #ffcd55; }
 #map-spells {
   display: none;
@@ -49,7 +49,7 @@ body:has(#campaign:not([hidden], .drawing)):not(:has(#spell-aim, #defeat[open], 
   width: var(--slot);
   height: var(--slot);
 }
-#map-spells small { position: absolute; bottom: 1px; background: #201d2b; color: #ffda75; }
+#map-spells small { position: absolute; bottom: 1px; background: #201d2b; color: var(--ui-text); }
 #map-spells .cooling svg { opacity: .48; }
 body:has(#spell-aim.legendary) #pause-game { visibility: hidden; }
 @media (max-width: 480px) {

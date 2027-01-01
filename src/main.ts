@@ -461,11 +461,7 @@ const menuScreen = lazy(text.gameResource, async () => {
         await autosave!.hold()
         return autosave!
       },
-      async checkpoint() {
-        if (!await saveLiveProgress()) {
-          throw new Error(text.checkpointFailed)
-        }
-      },
+      checkpoint: saveLiveProgress,
       reload() {
         wizardDirty = false
         location.reload()
@@ -1710,10 +1706,8 @@ function showVictory() {
   hideFailedLoad()
   void menuScreen().then(view => {
     if (!wizardHp) return
-    stats.flush()
     view.showVictory(stats, owned.size, () => {
       victory = false
-      track('campaign_continued', {})
       resumeView()
     })
   }, reason => report(reason, showVictory))

@@ -1,3 +1,4 @@
+import { analytics, expireAnalytics, type AnalyticsEnv } from './analytics.ts'
 import { archiveAsset } from './asset.ts'
 
 function failure(status: number): Response {
@@ -7,8 +8,12 @@ function failure(status: number): Response {
 }
 
 export default {
-  async fetch(request: Request): Promise<Response> {
+  async scheduled(_event: unknown, env: AnalyticsEnv): Promise<void> {
+    await expireAnalytics(env)
+  },
+  async fetch(request: Request, env: AnalyticsEnv): Promise<Response> {
     const { pathname } = new URL(request.url)
+    if (pathname === '/analytics/config' || pathname === '/analytics/events') return analytics(request, env)
     if (!pathname.startsWith('/assets/')) return failure(404)
     const asset = archiveAsset(pathname.slice('/assets/'.length))
     if (!asset) return failure(404)

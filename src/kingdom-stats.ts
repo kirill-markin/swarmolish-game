@@ -5,8 +5,12 @@ export function addCount(counts: Counts, key: string, value: number) {
   counts.set(key, (counts.get(key) ?? 0) + value)
 }
 
-export function createKingdomStats(runId: string | undefined) {
-  const key = 'swarmolish.stats.' + runId
+export function statsKey(runId: string | undefined) {
+  return 'swarmolish.stats.' + runId
+}
+
+export function createKingdomStats(runId: string | undefined, observe?: (key: string, value: number) => void) {
+  const key = statsKey(runId)
   const pending: Counts = new Map()
   let timer: ReturnType<typeof setTimeout> | undefined
   let alive = 0
@@ -53,6 +57,11 @@ export function createKingdomStats(runId: string | undefined) {
     if (runId && !failed && timer === undefined) timer = setTimeout(flush, 5000)
   }
 
+  function record(name: string, value: number) {
+    addCount(pending, name, value)
+    observe?.(name, value)
+  }
+
   return {
     totals, flush,
     get persistent() { return !!runId && !failed },
@@ -60,12 +69,12 @@ export function createKingdomStats(runId: string | undefined) {
     receive(changes: Counts) {
       for (const [name, value] of changes) {
         if (name === 'army') alive += value
-        else addCount(pending, name, value)
+        else record(name, value)
       }
       schedule()
     },
     summon(name: string) {
-      addCount(pending, 'summoned:' + name, 1)
+      record('summoned:' + name, 1)
       schedule()
     },
     reset() {

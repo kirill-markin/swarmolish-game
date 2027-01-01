@@ -24,7 +24,7 @@ type CampaignLoad = { needs: 'arena' | 'live' } | {
 // Tells the script in index.html what to paint before IndexedDB can be read. Never restore progress from it.
 export const nextScreenKey = 'swarmolish.next-screen.6'
 
-function predictScreen({ battle, lineDrawn, race, owned }: CampaignProgress): void {
+export function predictScreen({ battle, lineDrawn, race, owned }: CampaignProgress): void {
   if (!race) return forgetScreen()
   const opening = !owned.length && battle?.col === 0 && battle.row === 0
   try {
@@ -61,7 +61,7 @@ function newId() {
   return crypto.getRandomValues(new Uint32Array(4)).join('-')
 }
 
-function newRun(progress: CampaignProgress): CampaignRecord {
+export function newRun(progress: CampaignProgress): CampaignRecord {
   return { ...progress, runId: newId(), revision: 0 }
 }
 
@@ -152,12 +152,13 @@ function openDatabase(): Promise<IDBDatabase> {
 }
 
 function transaction<T>(db: IDBDatabase, key: 'load' | 'current' | 'stamp',
-  update: (store: IDBObjectStore, record: IDBCursorWithValue | null, stamp?: string, header?: Header) => T): Promise<T> {
+  update: (store: IDBObjectStore, record: IDBCursorWithValue | null, stamp?: string, header?: Header, imported?: boolean) => T): Promise<T> {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(storeName, 'readwrite', { durability: 'strict' })
     const store = tx.objectStore(storeName)
     const stamp = key === 'stamp' ? undefined : store.get('stamp')
     const header = key === 'load' ? store.get('live') : undefined
+    const imported = key === 'load' ? store.get('imported') : undefined
     const read = store.openCursor(key === 'load' ? slot : key)
     let failure: unknown
     let saved: T
@@ -165,7 +166,7 @@ function transaction<T>(db: IDBDatabase, key: 'load' | 'current' | 'stamp',
     tx.onabort = () => reject(failure ?? tx.error ?? new Error('The campaign transaction was aborted.'))
     read.onsuccess = () => {
       try {
-        saved = update(store, read.result, stamp?.result, header?.result)
+        saved = update(store, read.result, stamp?.result, header?.result, imported?.result)
       } catch (error) {
         failure = error
         tx.abort()
@@ -181,9 +182,11 @@ export async function openCampaign(seed: number, selectedMode?: GameMode) {
   let liveCodec: typeof import('./live-save.ts') | undefined
   // The shared stamp protects both writers without reading the full arena on each autosave.
   let stamp: string | undefined
+  let imported = false
   function load() {
-    return transaction<CampaignLoad>(db, 'load', (store, record, currentStamp, header) => {
+    return transaction<CampaignLoad>(db, 'load', (store, record, currentStamp, header, fromFile) => {
       stamp = currentStamp
+      imported = fromFile === true
       if (record) {
         const value: unknown = record.value
         function malformed(error: InvalidCampaignSave): CampaignLoad {
@@ -265,23 +268,31 @@ export async function openCampaign(seed: number, selectedMode?: GameMode) {
   let sites = live?.simulation.sites ?? []
 
   // Finish earlier writes in this tab before checking the revision shared by all tabs.
-  function enqueue(action: () => Promise<void>): Promise<void> {
+  function enqueue<T>(action: () => Promise<T>): Promise<T> {
     const operation = pending.then(action)
-    pending = operation.catch(() => {})
+    pending = operation.then(() => {}, () => {})
     return operation
+  }
+
+  function withCampaign<T>(key: 'current' | 'load', action: (store: IDBObjectStore, current: CampaignRecord, header?: Header) => T) {
+    return transaction(db, key, (store, record, currentStamp, header) => {
+      if (stamp !== currentStamp) changedCampaign()
+      const current = record && readSave(record.value)
+      if (!current || current instanceof InvalidCampaignSave || current.rewrite
+        || current.campaign.runId !== runId || current.campaign.revision !== revision) changedCampaign()
+      return action(store, current.campaign, header)
+    })
   }
 
   async function write(next: (current: CampaignRecord) => CampaignRecord, snapshot?: LiveBattle) {
     if (snapshot) liveCodec ??= await import('./live-save.ts')
     const nextStamp = newId()
-    const updated = await transaction(db, slot, (store, record, currentStamp) => {
-      if (stamp !== currentStamp) changedCampaign()
-      const current = record && readSave(record.value)
-      if (!current || current instanceof InvalidCampaignSave || current.rewrite
-        || current.campaign.runId !== runId || current.campaign.revision !== revision) changedCampaign()
-      const update = next(current.campaign)
-      if (update.runId !== runId || update.wizardHp === 0) store.clear()
-      else if (snapshot) liveCodec!.writeBattles(store, sites, snapshot, runId, update.revision)
+    const updated = await withCampaign(slot, (store, current) => {
+      const update = next(current)
+      if (update.runId !== runId || update.wizardHp === 0) {
+        store.clear()
+        if (imported && update.runId === runId) store.put(true, 'imported')
+      } else if (snapshot) liveCodec!.writeBattles(store, sites, snapshot, runId, update.revision)
       store.put(nextStamp, 'stamp')
       store.put(campaignCodec.encode(update), slot)
       return update
@@ -341,8 +352,10 @@ export async function openCampaign(seed: number, selectedMode?: GameMode) {
 
   predictScreen(progress)
   return {
-    status: 'ready' as const, runId, firstVisit: source === 'new',
+    status: 'ready' as const, runId, firstVisit: source === 'new', imported,
     progress, live,
+    transfer: <T>(action: (store: IDBObjectStore, current: CampaignRecord, header?: Header) => T) =>
+      enqueue(() => withCampaign('load', action)),
     saveBattle: (state: LiveBattle) => enqueue(() => saveBattle(state)),
     arena,
     save: (progress: Progress, level: Level | undefined, snapshot?: LiveBattle) => enqueue(() => save(progress, level, snapshot)),

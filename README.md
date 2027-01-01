@@ -63,6 +63,10 @@ Spend points in **Upgrades**. Zoom in to reveal icons and values. Select a node 
 
 This browser saves your campaign and active battles automatically. Reloading resumes from the latest save, including soldiers, damaged buildings and ruins. Closing the page abruptly can lose the last few seconds. Clearing site data removes the save.
 
+To move a campaign to another browser, choose **Settings → Save file → Export → Download**. On the other device choose **Import** and review the [saved progress](docs/save-files.md) before replacing anything.
+
+**Settings → Privacy** controls optional [game statistics](docs/analytics.md) on supported builds. Sharing uses a random browser ID to measure repeat visits, gameplay and performance. You can play with sharing off.
+
 ## Controls
 
 | Action | Mouse, keyboard or touch |

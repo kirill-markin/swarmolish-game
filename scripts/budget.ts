@@ -1,24 +1,26 @@
 import { parseAst } from 'vite'
 import { readFile } from 'node:fs/promises'
-import { dist, pack } from './dist.ts'
+import { pack } from './dist.ts'
 
 const limit = 150_000
-const read = (name: string) => readFile(new URL(name, dist))
+const read = (name: string) => readFile('dist/' + name)
 
 function assets(text: string, pattern: RegExp): string[] {
   return Array.from(text.matchAll(pattern), ([, name]) => name)
 }
 
 const page = (await read('index.html')).toString()
-const links = [...page.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)="\/(assets\/[^"]+)"[^>]*>/g)]
+const links = [...page.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)="\.?\/(assets\/[^"]+)"[^>]*>/g)]
 const openingSheets = new Map(links.flatMap(([tag, name]) => {
   const opening = /data-sheet="([^"]+)"/.exec(tag)?.[1]
   return opening ? [[opening, name]] : []
 }))
 const linked = links.filter(([tag]) => !tag.includes('data-sheet')).map(([, name]) => name)
 const styles = linked.filter(name => name.endsWith('.css'))
-const styled = (await Promise.all(styles.map(async name =>
-  assets((await read(name)).toString(), /url\(["']?\/(assets\/[^"')]+)/g)))).flat()
+const styled = (await Promise.all(styles.map(async name => {
+  const urls = assets((await read(name)).toString(), /url\(["']?(\.?\/[^"')]+)/g)
+  return urls.map(url => localAsset(name, url))
+}))).flat()
 
 function localAsset(importer: string, specifier: string): string {
   const url = new URL(specifier, `https://swarmolish.invalid/${importer}`)
@@ -46,9 +48,10 @@ async function staticModules(entries: readonly string[]): Promise<Map<string, st
 const pageModules = await staticModules(linked.filter(name => name.endsWith('.js')))
 // The simulation starts during opening. The ground painter starts after the first frame.
 const workers = Array.from(pageModules, ([name, code]) => {
-  const found = assets(code, /new Worker\(new URL\(["'`]\/(assets\/[^"'`]+)/g)
+  // With a relative base, Vite resolves worker filenames against import.meta.url.
+  const found = assets(code, /new Worker\(new URL\((?:new URL\()?["'`]([^"'`]+)/g)
   if (found.length !== code.split('new Worker(').length - 1) throw new Error(`Cannot find every worker in dist/${name}.`)
-  return found
+  return found.map(url => localAsset(name, url.startsWith('/') ? url : './' + url))
 }).flat()
 const simulation = workers.filter(name => /^assets\/worker-/.test(name))
 if (simulation.length !== 1 || workers.length !== 2 || !workers.some(name => /^assets\/ground\.worker-/.test(name))) {

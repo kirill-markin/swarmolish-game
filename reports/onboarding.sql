@@ -1,0 +1,24 @@
+WITH visits AS (
+  SELECT *, ROW_NUMBER() OVER (PARTITION BY platform, player_id ORDER BY opened_at, session_id) AS visit
+  FROM openings
+),
+starts AS (
+  SELECT platform, player_id,
+         MIN(occurred_at) FILTER (WHERE event_type = 'game_ready') AS ready,
+         MIN(occurred_at) FILTER (WHERE event_type = 'army_drawn') AS drew,
+         MIN(occurred_at) FILTER (WHERE event_type = 'building_destroyed') AS destroyed,
+         MIN(occurred_at) FILTER (WHERE event_type = 'settlement_captured') AS captured,
+         COUNT(*) FILTER (WHERE event_type = 'settlement_captured') AS captures,
+         COUNT(*) FILTER (WHERE event_type = 'upgrade_purchased') AS upgrades,
+         opened_at
+  FROM visits JOIN events USING (platform, player_id, session_id)
+  WHERE visit = 1 AND imported = 0 AND returning_player = 0
+  GROUP BY platform, player_id, opened_at
+)
+SELECT platform, COUNT(*) AS opened, COUNT(ready) AS ready, COUNT(drew) AS drew_army,
+       COUNT(destroyed) AS destroyed_building, COUNT(captured) AS captured_settlement,
+       COUNT(*) FILTER (WHERE captures >= 2) AS captured_two,
+       COUNT(*) FILTER (WHERE upgrades > 0) AS bought_upgrade,
+       ROUND(AVG(drew - opened_at) / 1000, 1) AS avg_seconds_to_draw,
+       ROUND(AVG(captured - opened_at) / 1000, 1) AS avg_seconds_to_capture
+FROM starts GROUP BY platform;

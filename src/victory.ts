@@ -1,5 +1,6 @@
 import type { Race } from './content/races.ts'
-import { armyUnit, unitFor } from './content/units.ts'
+import { track } from './analytics.ts'
+import { armyUnit, armyUnitFor, unitFor } from './content/units.ts'
 import { unitJob } from './content/unit-jobs.ts'
 import { emblem } from './emblems.ts'
 import { openRecall, openUpgrade } from './upgrade-handbook.ts'
@@ -284,6 +285,11 @@ export function showTree(
         return
       }
       savePurchase(army.draft, army.remaining, army.openingMilestone)
+      for (const reward of army.selected) {
+        const { cost } = byKey.get(rewardKey(reward))!.node
+        const id = reward.kind === 'unit' ? 'unit-' + armyUnitFor(race, reward.troop).contentId : reward.id
+        track('upgrade_purchased', { kind: reward.kind, reward: id, cost })
+      }
       if (teaching) return training.close()
       openingMilestone = army.openingMilestone
       purchased = army.draft

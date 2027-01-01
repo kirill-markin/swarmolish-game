@@ -1,4 +1,5 @@
 import type { UnitSlot } from '../content/units.ts'
+import type { Spell } from '../content/spells.ts'
 import { inWizardRange, wizardHealth } from '../wizard.ts'
 import { stepMs } from '../world-core.ts'
 import type { GameSnapshot, Level, Point } from '../world.ts'
@@ -10,6 +11,7 @@ import { createStroke } from './stroke.ts'
 // The Vite worker build supplies the hashed module path.
 declare const __SWARMOLISH_DEFENSE_CHUNK__: string
 type Defenses = typeof import('./defenses.ts')
+export type SimulationFrame = GameSnapshot & { casts?: Spell[] }
 let defenses: Defenses | undefined
 let saves: ReturnType<Defenses['battleSaves']> | undefined
 let preparing = false
@@ -20,7 +22,7 @@ let horde: ReturnType<typeof createBattleHorde> | undefined
 let origin: Point | undefined
 const encounters = new Map<number, ReturnType<typeof createBattleHorde>>()
 let countryHits: GameSnapshot['countryHits']
-let fireballCast = false
+let casts: Spell[] | undefined
 const summons: Summons = {
   tick: 0, ready: {}, reserved: {}, deployed: {}, castAt: {}, changes: new Map(),
   onHeal({ x, y }, radius, amount) {
@@ -93,7 +95,7 @@ function flush(): void {
   } else if (!initial && horde?.cleared) standaloneSession = undefined
   if (!horde) return
   saves?.compact(horde, region?.active)
-  const snapshot: GameSnapshot = initial ?? horde.snapshot(buffers.pop())
+  const snapshot: SimulationFrame = initial ?? horde.snapshot(buffers.pop())
   if (initial) initial = undefined
   else {
     dirty = false
@@ -116,8 +118,11 @@ function flush(): void {
   if (summons.worldMagic?.length) snapshot.worldMagic = defenses!.visibleFields(summons.worldMagic, summons.tick)
   if (countryHits) snapshot.countryHits = countryHits
   countryHits = undefined
-  if (fireballCast) snapshot.fireballCast = true
-  fireballCast = false
+  if (casts) {
+    snapshot.casts = casts
+    if (casts.includes('fireball')) snapshot.fireballCast = true
+    casts = undefined
+  }
   snapshot.joined = joined
   joined = undefined
   if (catastrophe) {
@@ -321,8 +326,9 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
       const accepted = region ? region.cast(data)
         : site === undefined ? horde.cast(spell, local(target), end && local(end))
         : defenses?.castWorld(summons, horde.loadout, data, [{ x: origin?.x ?? 0, y: origin?.y ?? 0, id: site, battle: horde }], site)
-      if (accepted && spell === 'fireball') {
-        fireballCast = true
+      if (!accepted) return
+      (casts ??= []).push(spell)
+      if (spell === 'fireball') {
         dirty = true
         flush()
       }

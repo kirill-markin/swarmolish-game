@@ -1,0 +1,22 @@
+WITH sessions AS (
+  SELECT platform, player_id, session_id, device, game_version, source,
+         MAX(properties ->> '$.imported') FILTER (WHERE event_type = 'game_opened') AS imported,
+         MAX(properties ->> '$.returning') FILTER (WHERE event_type = 'game_opened') AS restored,
+         MIN(properties ->> '$.loadMs') FILTER (WHERE event_type = 'game_ready') AS load_ms,
+         COUNT(*) FILTER (WHERE event_type = 'game_paused') AS pauses,
+         COUNT(*) FILTER (WHERE event_type = 'game_resumed') AS resumes,
+         SUM(CASE WHEN event_type = 'play_time' THEN properties ->> '$.activeMs' ELSE 0 END) AS active_ms
+  FROM events
+  WHERE event_type IN ('game_opened', 'game_ready', 'play_time', 'game_paused', 'game_resumed')
+  GROUP BY platform, player_id, session_id, device, game_version, source
+  HAVING imported IS NOT NULL
+)
+SELECT platform, source, device, game_version, imported, restored,
+       COUNT(DISTINCT player_id) AS players, COUNT(DISTINCT player_id) FILTER (WHERE active_ms > 0) AS active_players,
+       COUNT(*) AS opens, COUNT(load_ms) AS ready, SUM(pauses) AS pauses, SUM(resumes) AS resumes,
+       ROUND(AVG(load_ms)) AS avg_load_ms, COUNT(*) FILTER (WHERE active_ms > 0) AS active_sessions,
+       COUNT(*) FILTER (WHERE active_ms >= 60000) AS played_one_minute,
+       ROUND(AVG(active_ms) / 1000, 1) AS avg_active_seconds
+FROM sessions
+GROUP BY platform, source, device, game_version, imported, restored
+ORDER BY opens DESC;

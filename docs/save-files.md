@@ -1,0 +1,7 @@
+# Portable saves
+
+In **Settings → Save file**, choose **Export → Download**. Move the `.swarmolish` file to another browser or device. Choose **Import**, check the date, settlements and upgrade points, then choose **Replace save**. The game reloads with the imported campaign and kingdom statistics. Export the destination campaign first if you want to keep both. The copies are independent. Time away never advances battles.
+
+- [Export](../src/save-file.ts) pauses autosaves while the [menu](../src/save-menu.ts) checkpoints the simulation. It reads all districts together, including unchanged battles omitted from incremental writes. Device preferences and analytics identifiers stay on the device.
+- The [file codec](../src/save-file-codec.ts) uses versioned gzip JSON with the [campaign codec](../src/campaign-codec.ts), typed arrays and collections. Keep existing files readable when changing the campaign or simulation. Bump the file version and migrate older data for incompatible changes. Treat files as editable and untrusted.
+- A [worker](../src/save-file.worker.ts) checks size and format and [rehearses battle restoration](../src/save-file-check.ts) before confirmation. Statistics are staged under a new run ID. One [IndexedDB transaction](../src/campaign-save.ts) checks for conflicting writes and replaces the campaign, districts and import marker. Failed imports leave the previous run active.

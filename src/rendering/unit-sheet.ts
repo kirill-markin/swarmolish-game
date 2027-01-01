@@ -58,13 +58,15 @@ export const shadowTop = (art: FieldArt) => art === 'legendary' ? 37 : Math.roun
 // One close page per colossus bearing keeps a whole attack and its shadows
 // resident. Both passing steps share a pose to fit the normal 4096px sheet.
 const poses = Array.from({ length: unitFrames }, (_, i) => i)
+export const sentryShot = unitFrames
+const archerPoses = [...poses, sentryShot, sentryShot + 1]
 const colossalPoses = poses.filter(frame => frame !== 2)
 export const factionRows = fieldArt.length + unitViews - 1
 const strips = new Map(fieldArt.map(art => {
   const count = art === 'legendary' ? unitViews : 1
   const views = unitViews / count
   return [art, Array.from({ length: count }, (_, index) => ({
-    index, views, first: index * views, poses: art === 'legendary' ? colossalPoses : poses,
+    index, views, first: index * views, poses: art === 'legendary' ? colossalPoses : art === 'archer' ? archerPoses : poses,
     row: index ? fieldArt.length + index - 1 : fieldArt.indexOf(art),
     name: art + (index ? '-' + index : '') + '-close',
   }))]
@@ -72,7 +74,6 @@ const strips = new Map(fieldArt.map(art => {
 export const unitBands = (art: FieldArt) => strips.get(art)!
 export type UnitBand = ReturnType<typeof unitBands>[number]
 export const sheetHeight = (art: FieldArt) => (sizes[art].height + shadowHeight(art)) * unitBands(art)[0].poses.length
-export const colossusFrames = colossalPoses.length
 
 function packFrames(art: FieldArt): UnitFrame {
   const size = sizes[art]
@@ -123,7 +124,8 @@ const headings = Array.from({ length: directions }, (_, i) => {
 type Pose = UnitFrame & { band: UnitBand, shadowV: number, shadowOffset: number, shadowRows: number }
 const frames = new Map<FieldArt, readonly Pose[]>()
 for (const [art, tile] of animated) {
-  frames.set(art, Array.from({ length: unitFrames * directions }, (_, index) => {
+  const count = art === 'archer' ? archerPoses.length : unitFrames
+  frames.set(art, Array.from({ length: count * directions }, (_, index) => {
     const d = index % directions, frame = Math.floor(index / directions)
     const { x, y, view } = headings[d]
     const reach = art === 'civilian' ? 0 : tallest(art) * (frame === 6 ? .11 : frame === 7 ? .055 : 0)

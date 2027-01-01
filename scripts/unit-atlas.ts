@@ -8,7 +8,7 @@ import { sentryTransform, unitTransforms } from '../src/rendering/unit-effects.t
 import { paintUnitShadows } from './unit-shadows.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 import { figureColumn } from '../src/rendering/portrait-size.ts'
-import { closeScale, poseHeight, sheetHeight, unitFrame, unitPageWidth, unitPageHeight, unitViews, unitFrames, unitBands, type UnitBand, type FieldArt } from '../src/rendering/unit-sheet.ts'
+import { closeScale, poseHeight, sentryShot, sheetHeight, unitFrame, unitPageWidth, unitPageHeight, unitViews, unitFrames, unitBands, type UnitBand, type FieldArt } from '../src/rendering/unit-sheet.ts'
 
 const cell = 160
 const columns = 24
@@ -89,6 +89,35 @@ export async function standingArchers(race: UnitCatalog['race']) {
   }))
 }
 
+// In a 200-unit square, crop the lowered weapon out of the standing tunic, leaving the full boots
+// below it. The five source views are east, southeast, south, north, northeast.
+const tunics = {
+  humans: [[0, 105], [0, 115], [0, 116], [84, 150], [0, 116]],
+  demons: [[0, 119], [0, 120], [0, 117], [79, 150], [0, 118]],
+}
+
+function paintSentry(ctx: OffscreenCanvasRenderingContext2D, race: UnitCatalog['race'], index: number,
+  shots: OffscreenCanvas, column: number, stand: OffscreenCanvas, base: number) {
+  const size = stand.height
+  const at = (n: number) => Math.round(size * n / 200)
+  const human = race === 'humans'
+  const seam = at(human ? 119 : 110), knees = at(140)
+  const [left, right] = tunics[race][index].map(at)
+  const offset = human && index === 0 ? at(16) : 0
+  ctx.drawImage(shots, column * size, 0, size, seam, -size / 2 + offset, -base, size, seam)
+  if (column === southeast.contact) ctx.scale(-1, 1)
+  ctx.drawImage(stand, left, seam, right - left, knees - seam, left - size / 2, seam - base, right - left, knees - seam)
+  ctx.drawImage(stand, 0, knees, size, size - knees, -size / 2, knees - base, size, size - knees)
+  // The down-aimed claws extend past the belt on the two forward views.
+  if (!human && (index === 1 || index === 2)) {
+    const x = at(index === 1 ? 128 : 115)
+    const h = at(index === 1 ? 148 : 122) - seam
+    if (index === 1) ctx.scale(-1, 1)
+    const start = index === 1 ? 0 : x
+    ctx.drawImage(shots, column * size + start, seam, size - x, h, start - size / 2, seam - base, size - x, h)
+  }
+}
+
 function paint(ctx: OffscreenCanvasRenderingContext2D, race: UnitCatalog['race'], art: UnitArt, source: OffscreenCanvas, idle: readonly OffscreenCanvas[], scale: number, band: UnitBand) {
   const { width, height, feet } = unitFrame(art, 0, 0)
   const fixed = race === 'humans' && (art === 'engineer' || art === 'flier' || art === 'legendary')
@@ -99,7 +128,8 @@ function paint(ctx: OffscreenCanvasRenderingContext2D, race: UnitCatalog['race']
     const rear = Number(view >= 5)
     const poses = { ...views[index], sit: 5 + rear, lie: 7 + rear, fallen: 23 }
     for (const [row, frame] of band.poses.entries()) {
-      const [key, crouch, lean] = sequence[frame]
+      const wall = frame >= sentryShot
+      const [key, crouch, lean] = sequence[wall ? 6 + frame - sentryShot : frame]
       const resting = key === 'stand' || key === 'sit' || key === 'lie'
       const column = poses[key]
       const image = resting ? idle[column] : source
@@ -118,7 +148,11 @@ function paint(ctx: OffscreenCanvasRenderingContext2D, race: UnitCatalog['race']
       ctx.translate(x + shift, y - lift)
       ctx.scale(flip ? -1 : 1, 1)
       ctx.transform(1, 0, -lean * step / base, 1 - crouch * step / base, 0, 0)
-      ctx.drawImage(image, resting ? 0 : column * size, 0, size, size, -size / 2, -base, size, size)
+      if (wall) {
+        paintSentry(ctx, race, index, image, column, idle[poses.stand], base)
+      } else {
+        ctx.drawImage(image, resting ? 0 : column * size, 0, size, size, -size / 2, -base, size, size)
+      }
       ctx.restore()
     }
   }

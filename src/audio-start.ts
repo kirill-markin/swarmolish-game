@@ -1,4 +1,4 @@
-import type { AudioSource, bindBattleAudio } from './battle-audio.ts'
+import type { AudioSource, bindBattleAudio, Volume } from './battle-audio.ts'
 import { lazy } from './lazy.ts'
 import { audioResource } from './locale/en/loading.ts'
 import { preferences } from './preferences.ts'
@@ -30,7 +30,7 @@ export function startAudio(source: AudioSource) {
   }
 
   function unlock(event: Event) {
-    if (failed || !event.isTrusted || !(preferences.volume || preferences.music)) return
+    if (failed || !event.isTrusted || !(preferences.volume || preferences.ambience || preferences.music)) return
     if (!context) {
       if (!window.AudioContext) return unavailable(new Error('Web Audio is unsupported'))
       try {
@@ -44,7 +44,7 @@ export function startAudio(source: AudioSource) {
         collect()
         player.sync()
       }).catch(unavailable)
-    } else if (context.state !== 'running' && !source.away() && (preferences.music || !source.paused())) {
+    } else if (context.state !== 'running' && !source.away() && (preferences.music || preferences.ambience || !source.paused())) {
       void context.resume().catch(unavailable)
     }
   }
@@ -56,8 +56,8 @@ export function startAudio(source: AudioSource) {
     get player() { return player },
     get enabled() { return collecting },
     get unavailable() { return failed || !window.AudioContext },
-    changed(event: Event) {
-      player?.changed()
+    changed(event: Event, key: Volume) {
+      player?.changed(key)
       collect()
       unlock(event)
     },
@@ -67,7 +67,7 @@ export function startAudio(source: AudioSource) {
       return player?.regenerate()
     },
     async preload() {
-      if (preferences.volume || preferences.music) await load()
+      if (preferences.volume || preferences.ambience || preferences.music) await load()
     },
   }
 }

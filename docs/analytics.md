@@ -38,7 +38,7 @@ See the [shared schema](../src/analytics-schema.ts) for allowed properties and v
 | `combat_totals` | Summons, losses, hits, kills and buildings destroyed since the last flush. Sum deltas, never saved kingdom totals. |
 | `performance_sample` | Frames, elapsed milliseconds and FPS over 30 seconds of play or at least five seconds before pause. |
 | `play_time` | Additional active milliseconds. Excludes pauses, background time and the paused overview. |
-| `audio_changed` | Committed effects or music slider change in Settings, including zero percent. Excludes defaults and restored values. |
+| `audio_changed` | Committed effects, ambience or music slider change in Settings, including zero percent. Excludes defaults and restored values. |
 | `music_regenerated` | Each accepted Regenerate music action. The event excludes the music and its seed. |
 | `game_paused` | The simulation stops running, including automatic pauses. |
 | `game_resumed` | The simulation resumes after a pause. |

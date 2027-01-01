@@ -1,4 +1,4 @@
-import { metropolisSize } from './settlement-size.ts'
+import { giantReserve, metropolisSize } from './settlement-size.ts'
 import { identity, mix } from './campaign-base.ts'
 import { random } from '../random.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
@@ -39,7 +39,7 @@ export function settlementLand(sites: WorldSite[], roads: Omit<WorldRoad, 'piece
     ({ a: points[i], b, radius: 540 }))), 0)
   const rock = ridgeTerrain(ridges)
   const { reserve } = metropolisSize(relief.layout)
-  const nearby = segmentIndex(sites.map(a => ({ a, b: a, radius: a.kind === 'Metropolis' ? reserve : 710 })), 0)
+  const nearby = segmentIndex(sites.map(a => ({ a, b: a, radius: a.giant ? giantReserve : a.kind === 'Metropolis' ? reserve : 710 })), 0)
   const branches: Segment[] = []
   const occupied = segmentIndex<Segment>([], 64)
   for (const site of candidates) {

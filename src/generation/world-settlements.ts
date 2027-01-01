@@ -31,7 +31,7 @@ export type WorldBattle = {
   rating?: number
   water: ReturnType<typeof districtWater>
   origin: Point
-  towns: readonly Pick<WorldSite, 'x' | 'y' | 'kind' | 'town'>[]
+  towns: readonly Pick<WorldSite, 'x' | 'y' | 'kind' | 'town' | 'giant' | 'landmark' | 'wards'>[]
   environment: string
   // Trees and shorelines use the original road clearances, just as in districtCells.
   regional?: ReturnType<WorldSurface['nearbyRoads']>

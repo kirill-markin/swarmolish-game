@@ -14,7 +14,7 @@ import { assignPatrols, productionPlots } from './settlement-ground.ts'
 import { landscape } from './terrain.ts'
 import { resolveSettings } from './dimensions.ts'
 import { choose, levelRoll, levelVersion, materialHp, settle, type LevelSetting } from './level-recipe.ts'
-import { defenseTier, metropolisCapacity } from './settlement-size.ts'
+import { cityCapacity, defenseTier } from './settlement-size.ts'
 import { reserveYards } from './settlement-lots.ts'
 import type { settlementPlan } from './settlement-plan.ts'
 import type { WorldSite } from './world-network.ts'
@@ -383,10 +383,13 @@ export function campaignDefenses(site: WorldSite, plan: ReturnType<typeof settle
   const roll = levelRoll(seed, number)
   const settings = resolveSettings(number, roll)
   const size = districtSizes[scale]
-  const limit = cityWall && isGrandMetropolis(cityWall) ? metropolisCapacity : size.max
+  const large = cityWall && isGrandMetropolis(cityWall)
+  const limit = large ? cityCapacity(site)
+    : site.wards && scale === 'citadel' ? 190 : site.wards && scale === 'city' ? 110 : size.max
+  const minimum = site.giant ? 500 : site.wards && scale === 'city' ? size.max : size.min
   const capacity = Math.min(limit, lots.length + 1)
   const target = site.town ? Math.min(capacity, Math.ceil(site.town.level * .7))
-    : capacity <= size.min ? capacity : size.min + roll(capacity - size.min + 1)
+    : capacity <= minimum ? capacity : minimum + roll(capacity - minimum + 1)
   // Large parcels come first in the planner's seeded order. The keep has its own site.
   const occupied = lots.slice(0, target - 1)
   const farm = scale === 'farm', village = scale === 'village'
@@ -420,7 +423,10 @@ export function campaignDefenses(site: WorldSite, plan: ReturnType<typeof settle
   const defenders = Array.from({ length: guardCount }, (_, i) => ({
     creature: settlementUnit(race, rotation[i % rotation.length]),
   }))
-  if (metropolis) defenders.unshift({ creature: settlementUnit(race, unit.legendary) })
+  if (metropolis) {
+    const guardians = Array.from({ length: site.giant ? 2 : 1 }, () => ({ creature: settlementUnit(race, unit.legendary) }))
+    defenders.unshift(...guardians)
+  }
   const guards = streetPosts(plan, defenders, level)
   const choices: OutpostSpec[] = []
   function add(job: OutpostJob, count: number) {

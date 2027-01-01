@@ -14,6 +14,7 @@ import type { BattleGround, RecordedDistrict } from './world-settlements.ts'
 import type { WorldPlan, WorldRoad, WorldSite } from './world-network.ts'
 
 export type { Location }
+export type GuardianParcel = { radius: number, edges: Int32Array, contains: ReturnType<typeof indexLand> }
 type Plan = Pick<WorldPlan, 'sites' | 'capital' | 'crossings'> & { roads: Pick<WorldRoad, 'a' | 'b'>[] }
 type Progress = Pick<CampaignProgress, 'mode' | 'layout' | 'battle' | 'scars' | 'towns' | 'owned' | 'rewards'>
 export type Area = Point & { radius: number }
@@ -27,15 +28,16 @@ function rebuildRadius(before: Size, after: Size) {
 export function campaignSites(plan: Plan, holdings?: () => Territory | undefined) {
   const { sites, capital } = plan
   const restored = new Map(sites.map(site => [site.id, site]))
-  const guardians = new Map<number, { edges: Int32Array, contains: ReturnType<typeof indexLand> }>()
+  const guardians = new Map<number, GuardianParcel>()
   function guardianParcel(site: Location) {
     if (site.kind !== 'Metropolis' || site.town) return
     const saved = guardians.get(site.id)
     if (saved) return saved
-    const local = sites.filter(s => (s.x - site.x) ** 2 + (s.y - site.y) ** 2 <= (2 * parcelRadius) ** 2)
+    const radius = parcelRadius(restored.get(site.id)!)
+    const local = sites.filter(s => (s.x - site.x) ** 2 + (s.y - site.y) ** 2 <= (radius + parcelRadius(s)) ** 2)
     const { edges } = territoryPath(local, new Set([site.id]))
     if (!edges) throw new RangeError(`Missing territory for Metropolis ${site.id}`)
-    const parcel = { edges, contains: indexLand(edges) }
+    const parcel = { radius, edges, contains: indexLand(edges) }
     guardians.set(site.id, parcel)
     return parcel
   }

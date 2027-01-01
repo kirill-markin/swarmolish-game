@@ -116,11 +116,12 @@ test('city guardians cross the keep for a distant wall attack and return to patr
 
 const archerSlot = armySlot('humans', unit.archer)
 
-function guardianBattle(race, wizard) {
+function guardianBattle(race, wizard, ...otherPosts) {
   const creature = settlementUnit(race, unit.legendary)
   const roster = [armySlot('humans', unit.worker), archerSlot]
   const level = resolveBattleInput({ ...arena('humans', {}), race, roster, width: 3000,
-    buildings: [{ x: -230, y: -145, kind: 'hut', maxHp: 1200 }], guards: [{ x: 0, y: 0, creature }],
+    buildings: [{ x: -230, y: -145, kind: 'hut', maxHp: 1200 }],
+    guards: [{ x: 0, y: 0, creature }, ...otherPosts.map(p => ({ ...p, creature }))],
     abilities: new Set(['magicalPresenceII']) }, roster)
   level.guardianTerritory = Int32Array.of(650, -200, 2400, -200, 2400, -200, 2400, 200,
     2400, 200, 650, 200, 650, 200, 650, -200)
@@ -132,6 +133,25 @@ function guardianBattle(race, wizard) {
   const battle = createBattleHorde(level, 1, defenses, summons, { x: 1000, y: 0 })
   return { battle, summons, creature }
 }
+
+test('giant city guardians split between the wizard and the largest assault through a reload', () => {
+  for (const race of ['humans', 'demons']) {
+    const create = () => guardianBattle(race, { x: 0, y: 0 }, { x: 0, y: 70 })
+    const { battle } = create()
+    assert.ok(battle.spawn({ x: -180, y: -145 }))
+    for (const x of [720, 760]) assert.ok(battle.spawn({ x, y: 70 }))
+    const [hunter, responder] = advance(battle, 60).guards
+    assert.ok(hunter.x < -25 && responder.x > 25, race)
+    const { battle: resumed } = create()
+    resumed.restore(structuredClone(battle.save()))
+    const [chasing, defending] = advance(resumed, 30).guards
+    assert.ok(chasing.x < hunter.x && defending.x > responder.x, race)
+    resumed.select(archerSlot)
+    for (const x of [-220, -200, -180, -160]) assert.ok(resumed.spawn({ x, y: 70 }))
+    const shifted = advance(resumed, 125).guards[1]
+    assert.ok(shifted.x < defending.x, race)
+  }
+})
 
 test('one soldier sustains a cross-border hunt until recall, then wizard re-entry restarts it', () => {
   for (const race of ['humans', 'demons']) {

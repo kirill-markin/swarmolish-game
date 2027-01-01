@@ -326,10 +326,9 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
       if (!battle.hunt?.active) continue
       const level = battle.military.bounds
       const { width, height } = level.district ?? level
-      for (const guard of battle.hunt.guardians) {
-        if (guard.hp && (Math.abs(guard.x) > width / 2 || Math.abs(guard.y) > height / 2)) {
-          (snapshot.roamingGuardians ??= []).push({ id, x: x + guard.x, y: y + guard.y })
-        }
+      const guard = battle.hunt.hunter
+      if (Math.abs(guard.x) > width / 2 || Math.abs(guard.y) > height / 2) {
+        (snapshot.roamingGuardians ??= []).push({ id, x: x + guard.x, y: y + guard.y })
       }
     }
     if (visible !== 0) snapshot.district = active[0]?.id

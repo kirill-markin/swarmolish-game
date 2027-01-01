@@ -7,10 +7,12 @@
 }
 .bestiary-sections {
   grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  overflow: auto;
   gap: 4px;
 }
+.bestiary-sections button { flex: 1 0 auto; white-space: nowrap; }
 .bestiary-sections button, .bestiary-index label {
   display: flex;
   align-items: center;
@@ -51,7 +53,6 @@
 }
 @media (max-width: 760px) {
   .bestiary { gap: 6px; }
-  .bestiary-sections { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .bestiary-sections button { font-size: clamp(17px, 4.8vw, 21px); padding: 3px; }
 }
 @media (max-width: 560px) {
@@ -60,6 +61,6 @@
   .bestiary-index label { flex: none; margin: 0; }
 }
 @media (max-height: 480px) {
-  .bestiary-sections { display: flex; overflow: auto; }
-  .bestiary-sections button { flex: 1 0 auto; min-height: 34px; }
+  .bestiary-sections { flex-wrap: nowrap; }
+  .bestiary-sections button { min-height: 34px; }
 }

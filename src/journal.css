@@ -21,10 +21,23 @@
   gap: 12px;
   margin-bottom: 16px;
 }
-#journal-title { font-size: clamp(28px, 5vw, 44px); }
+#journal-title { font-size: clamp(28px, 5vw, 44px); overflow-wrap: normal; }
 #close-journal { justify-self: end; }
-.journal-tabs { display: flex; gap: 10px; }
-.journal-tabs button { height: 44px; flex: 1; padding-inline: clamp(12px, 3vw, 32px); }
+.journal-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  overflow: auto;
+  /* Leave room for the onboarding outline. */
+  margin: -8px;
+  padding: 8px;
+}
+.journal-tabs button {
+  flex: 1 0 auto;
+  white-space: nowrap;
+  height: 44px;
+  padding-inline: clamp(12px, 3vw, 32px);
+}
 .journal-tabs [aria-selected=true], #quest-list [aria-pressed=true] {
   border-color: #ffda75;
   color: #ffda75;

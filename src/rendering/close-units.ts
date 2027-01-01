@@ -120,6 +120,7 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram,
   function structure(page: Structure, time: number) {
     visiblePages.add(page.row)
     preparePage(page, time)
+    return entries.get(page.row)!.ready !== undefined
   }
 
   function preparePage(page: Structure, time: number) {
@@ -232,7 +233,7 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram,
       }
       // Short flashes can finish before the first upload. Warm those pages
       // at inspection zoom without spending texture slots until they appear.
-      structures = inspectStructures(frame, viewport, time, structure, label, spellsOnly)
+      structures = inspectStructures(frame, viewport, time, structure, label, spellsOnly, density)
       waiting ||= structures.indexing
       for (const page of structures.warm) preparePage(page, time)
     }
@@ -278,7 +279,7 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram,
       const starter = 'race' in entry && sheets[Number(entry.race === 'demons')].starter
       if (starter && 'art' in entry && entry.art !== 'worker') continue
       if (entry.ready === undefined) {
-        waiting ||= entry.failed === undefined
+        waiting ||= entry.failed === undefined && ('art' in entry || !entry.magic)
         continue
       }
       if ('art' in entry && entry.art === 'wizard') troops.push(entry)
@@ -298,6 +299,8 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram,
       entry.revealed = entry.ready
     }
     fadeDetails(active, time, waiting)
+    // An impact can finish during a terrain fade. Swap its complete texture at once.
+    for (const entry of active) if (!('art' in entry) && entry.magic) entry.weight = 1
     if (active.length <= closeBatch) bind(active)
   }
 

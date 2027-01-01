@@ -1,4 +1,5 @@
 import { writeFile } from 'node:fs/promises'
+import { buildSpellDetails } from './spell-detail.ts'
 import { largeMagicStrip, magicStrip } from './magic-strip.ts'
 import { paintRings, ring } from '../src/rendering/effects.ts'
 import { greatSpellScale } from '../src/rendering/magic-tiles.ts'
@@ -56,7 +57,7 @@ function page(name: string, strips: Strip[], scale: number) {
 }
 
 export async function buildEffects(output: URL, save: (name: string, canvas: OffscreenCanvas) => Promise<void>) {
-  const layout: Record<string, number[]> = {}
+  const { layout, base, close, magic } = await buildSpellDetails(save)
   async function bake(name: string, strips: Strip[], scale = closeScale) {
     const { canvas, table } = page(name, strips, scale)
     layout[name] = table
@@ -70,8 +71,8 @@ export async function buildEffects(output: URL, save: (name: string, canvas: Off
     u: i % 6 * ring.width, v: ring.v + Math.floor(i / 6) * ring.height, width: ring.width, height: ring.height,
   }))
   await bake('strikes', [{ tiles: rings, paint: paintRings }])
-  await bake('magic', [await magicStrip(closeScale)])
-  await bake('great-spells', [await largeMagicStrip(greatSpellScale)], greatSpellScale)
+  await bake('magic', [await magicStrip(closeScale, close, magic)])
+  await bake('great-spells', [largeMagicStrip(close)], greatSpellScale)
   await bake('combat', [
     ...await battleArt(closeScale),
     { tiles: row(impact.u, impact.v, impact.size, impact.frames), paint: paintFlashes },
@@ -86,4 +87,5 @@ export async function buildEffects(output: URL, save: (name: string, canvas: Off
     paint: paintSummon,
   }])
   await writeFile(new URL('shared-architecture.json', output), JSON.stringify(layout))
+  return magicStrip(1, base, magic)
 }

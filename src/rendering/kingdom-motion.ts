@@ -23,12 +23,19 @@ export function kingdomMotion(kind: Ceremony, race: Race, t: number, stamp: Stam
     // Let rooftops show through the solid center of the lava pool.
     stamp(light, x, y - size * offset, size, clamp(opacity) * (light === 'lava' ? .74 : 1))
   }
+  function burst(y: number, radius: number, progress: number) {
+    const glow = Math.sin(Math.PI * progress)
+    for (let i = 0; i < 8; i++) {
+      const a = i * tau / 8 + progress * .65
+      const r = ease(progress) * radius * (i % 2 ? .6 : 1)
+      stamp('star', Math.cos(a) * r, y + Math.sin(a) * r * projection, 36 * glow, glow)
+    }
+  }
   const demons = race === 'demons'
   const gate = demons ? 'infernalGate' : 'pillar'
   const rim = demons ? 'lava' : 'presence'
   const reveal = ease(t * 3)
   const fade = clamp((1 - t) * 3)
-  const flash = Math.sin(Math.PI * clamp(t * 1.6))
   let radius = 174 * reveal
   if (kind === 'depart' || kind === 'teleport') {
     const scale = kind === 'depart' ? 1 - t ** 2 : reveal
@@ -37,7 +44,7 @@ export function kingdomMotion(kind: Ceremony, race: Race, t: number, stamp: Stam
   } else if (kind === 'secondLife') {
     ground('presence', 0, 0, 440 * reveal, fade)
     ground('resurrection', 0, 0, 265 * reveal, fade)
-    stamp('star', 0, -180 * ease(t * 1.4), 108 * flash, flash)
+    burst(-180 * ease(t * 1.4), 88, clamp(t * 1.6))
   } else if (kind === 'capital') {
     ground('presence', 0, 0, 464 * reveal, fade)
     for (const i of [-1, 0, 1]) {
@@ -48,7 +55,7 @@ export function kingdomMotion(kind: Ceremony, race: Race, t: number, stamp: Stam
     const gap = 152 - 80 * ease(t * 2)
     ground('lava', gap, 0, 154 + 85 * reveal, fade)
     ground('presence', -gap, 0, 170 + 96 * reveal, fade)
-    stamp('star', 0, -30, 124 * Math.sin(Math.PI * clamp((t - .2) * 2)), fade)
+    burst(-30, 68, clamp((t - .2) * 2))
   } else if (kind === 'convert') {
     const change = ease((t - .25) * 2)
     const old = 1 - ease(t * 2)
@@ -67,7 +74,7 @@ export function kingdomMotion(kind: Ceremony, race: Race, t: number, stamp: Stam
       }
     } else {
       ground(gate, 0, 0, 236 * reveal, fade)
-      if (kind === 'autoFound') stamp('star', 0, -192 * (1 - reveal), 152 * flash, flash)
+      if (kind === 'autoFound') burst(-192 * (1 - reveal), 128, clamp(t * 1.6))
     }
   }
 

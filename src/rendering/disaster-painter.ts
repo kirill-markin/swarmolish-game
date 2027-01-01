@@ -4,6 +4,7 @@ import type { DisasterWindow } from './disaster-window.ts'
 import { projection } from '../world-core.ts'
 import type { Point } from '../world.ts'
 
+export const disasterStages = 8
 // Cell index and vertical contact point, shared with the atlas baker.
 const tall = 3 / 4, low = 5 / 8, middle = 1 / 2
 export const disasterCells = {
@@ -22,7 +23,7 @@ export function disasterPainter(context: CanvasRenderingContext2D, sheet: ImageB
   center: Scar, meteors: readonly Scar[], traces: readonly Point[]) {
   const { spell: kind, radius } = center
   const [row, anchor] = disasterCells[kind]
-  const side = detail.width / 4
+  const side = detail.width / disasterStages
   let detailScale = 1
 
   // Keep the large silhouette as a translucent backdrop when its source pixels
@@ -42,13 +43,13 @@ export function disasterPainter(context: CanvasRenderingContext2D, sheet: ImageB
     context.drawImage(sheet, u, v, cell, cell, x - size / 2, y - size * pivot, size, size)
   }
 
-  // The new four-frame strips share a ground contact, including when reversed
-  // horizontally. Only the accretion disk wraps around to its first frame.
+  // Only the accretion disk wraps. An impact can reach its final tick
+  // exactly, including when a camera move repaints the same frame.
   function action(x: number, y: number, size: number, phase: number, opacity: number) {
     if (opacity <= 0 || size <= 0) return
-    const frame = Math.floor(phase * 4)
-    const blend = kind === 'blackHole' || frame === 3 ? 0 : clamp((phase * 4 - frame - .7) / .3)
-    const current = frame % 4
+    const cursor = (kind === 'blackHole' ? phase % 1 : clamp(phase)) * disasterStages
+    const current = Math.min(disasterStages - 1, Math.floor(cursor))
+    const blend = kind === 'blackHole' || current === disasterStages - 1 ? 0 : clamp((cursor - current - .66) / .34)
     const left = x - size / 2, top = y - size * anchor
     const alpha = clamp(opacity) * coverage(size, side)
     context.globalAlpha = alpha * (1 - blend)
@@ -184,6 +185,10 @@ export function disasterPainter(context: CanvasRenderingContext2D, sheet: ImageB
       const size = meteor.radius * 480 / radius
       if (age < .14) {
         const travel = 1 - (age / .14) ** 1.5
+        // The meteor can start well above the crop. Its light arrives first.
+        const glow = clamp(age * 35) * (.8 - .55 * travel)
+        stamp('dust', x, y, size * (.35 + .52 * travel), glow)
+        if (detailScale > 3) stamp('dust', x, y, size * (.08 + .14 * travel), glow * clamp((detailScale - 3) / 4))
         stamp('meteor', x + size * .26 + Math.min(180, 246 - x - size * .65) * travel,
           y - size * .24 - Math.min(290, 406 + y - size * .6) * travel, size, age * 25)
       } else {
@@ -214,7 +219,7 @@ export function disasterPainter(context: CanvasRenderingContext2D, sheet: ImageB
     }
     stamp('flash', 0, 0, size, 2 - t * 10)
     stamp('plume', 0, 0, size, Math.min(10 * t - 1, 2.8 - t * 10))
-    action(0, -150 * Math.max(0, t - .64), size, Math.min(.99, t * 1.25), Math.min(t * 10 - 1.8, 8.5 - t * 10))
+    action(0, -150 * Math.max(0, t - .64), size, (t - .18) / .67, Math.min(t * 10 - 1.8, 8.5 - t * 10))
     stamp('ash', 0, -150 * Math.max(0, t - .64), size, 10 * t - 7.5)
     stamp('dust', 0, 0, 552 * ease(t * 2), 1 - t * 1.5)
     groundBursts(crop, t)

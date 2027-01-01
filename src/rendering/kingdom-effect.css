@@ -9,7 +9,7 @@
 .kingdom-effect canvas { position: absolute; width: 100%; translate: -50% -66.6667%; }
 .kingdom-effect svg {
   position: absolute;
-  width: 23%;
+  width: min(23%, 114 * var(--screen-pixel));
   aspect-ratio: 1;
   translate: -50% -180%;
   filter: drop-shadow(0 2px 1px #35142499);

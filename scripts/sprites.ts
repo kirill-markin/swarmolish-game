@@ -3,7 +3,6 @@ import { settlementAtlas } from './settlement-atlas.ts'
 import { portraitAtlas } from './portrait-atlas.ts'
 import { disasterDetail } from './disaster-detail.ts'
 import { disasterAtlas } from './disaster-atlas.ts'
-import { magicStrip } from './magic-strip.ts'
 import { writeFile } from 'node:fs/promises'
 import { Canvas } from '@napi-rs/canvas'
 import sharp from 'sharp'
@@ -53,7 +52,7 @@ async function writeSheet(output: URL, name: string, canvas: OffscreenCanvas,
   let sheet = sharp(data, { raw })
   const opening = name === 'first' || name.endsWith('-start')
   const destruction = shadow || name.endsWith('-damage-effects-architecture')
-  const combat = name === 'shared-combat-architecture' || name === 'shared-magic-architecture' || name === 'shared-great-spells-architecture'
+  const combat = name.startsWith('shared-spell-') || name === 'shared-combat-architecture' || name === 'shared-magic-architecture' || name === 'shared-great-spells-architecture'
   if (opening || destruction || combat || name.endsWith('-site-motion-architecture')) {
     // Leave room for exact shadow and edge alpha values in the larger keep palettes.
     const quality = name.includes('-keep-') ? 53 : destruction ? 56 : 78
@@ -111,16 +110,16 @@ export async function renderSprites(output: URL) {
   await save('kingdom-emblems', await kingdomAtlas())
   await save('recall', await recallAtlas())
   await save('settlements', await settlementAtlas())
-  await save('disasters', await disasterAtlas())
-  await save('disaster-detail', await disasterDetail())
+  const disasters = await disasterAtlas()
+  await save('disasters', disasters)
+  await save('disaster-detail', await disasterDetail(disasters))
   await save('wizard-fall', await wizardFallAtlas())
   const poses = await wizardAtlas(1)
   await save('wizard', poses)
   const wizard = packClose(await wizardAtlas(closeScale), 'wizard', closeScale)
   await save('wizard-close', wizard.canvas)
   await writeFile(new URL('wizard-close.json', output), JSON.stringify(wizard.layout))
-  await buildEffects(output, save)
-  const battle = [await magicStrip(1), ...await battleArt(1)]
+  const battle = [await buildEffects(output, save), ...await battleArt(1)]
   for (const catalog of Object.values(unitCatalogs)) {
     const { race } = catalog
     const art = await artwork(catalog)

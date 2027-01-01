@@ -27,6 +27,7 @@ import { buildingCatalogs } from '../src/content/buildings.ts'
 import { materialId } from '../src/content/materials.ts'
 import { settlementUnit } from '../src/content/creatures.ts'
 import { drawMapMagic } from '../src/rendering/magic.ts'
+import { sigilX } from '../src/rendering/magic-tiles.ts'
 import { drawHealth, drawLabels, drawMagic, hoverChanged, previewDefenses, projectSites, spellStatus } from '../src/later-battle-ui.ts'
 import { armySlot, unit, unitCatalogs } from '../src/content/units.ts'
 import { generateLevel } from '../src/generation/level.ts'
@@ -2808,6 +2809,31 @@ test('idle Peasants can look around when standing but hold their facing when a w
   }
   assert.ok(resumed)
   assert.ok(turned)
+})
+
+test('ice and time markers keep moving on the overview until the spell ends', () => {
+  const start = { x: 0, y: 0, tick: 0, until: 180 }
+  for (const field of [
+    { ...start, kind: 'timeStop', radius: 175 },
+    { ...start, kind: 'iceWall', radius: 7, end: { x: 96, y: -84 } },
+  ]) {
+    function paint(tick, zoom, reduced, effects) {
+      const view = { cx: 300, cy: 200, w: 600, h: 400, zoom }
+      const labels = []
+      drawMapMagic(view, [field], tick, reduced, effects, labels, { x: view.w, y: 0 })
+      return labels
+    }
+    const near = paint(45, .2, false, true)
+    const far = paint(45, .05, false, true)
+    assert.equal(far.at(-6), sigilX.star)
+    assert.equal(near.at(-4) * .2, far.at(-4) * .05)
+    const later = paint(90, .05, false, true)
+    assert.ok(far.at(-8) + far.at(-4) / 2 > later.at(-8) + later.at(-4) / 2)
+    for (const [reduced, effects] of [[true, true], [false, false]]) {
+      assert.deepEqual(paint(45, .05, reduced, effects), paint(90, .05, reduced, effects))
+    }
+    assert.deepEqual(paint(field.until, .05, false, true), [])
+  }
 })
 
 test('spells use world coordinates and one clock across empty land, captured districts and reload', { timeout: 5000 }, async t => {

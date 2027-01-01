@@ -7,9 +7,10 @@ import type { Site } from './site-art.ts'
 const tau = 2 * Math.PI
 const clamp = (x: number) => Math.min(1, Math.max(0, x))
 type MapFields = Pick<GameSnapshot, 'tick' | 'magic' | 'worldMagic' | 'summonTick'>
+type MagicView = View & { zoom?: number }
 
 // Overview sprites use the same local poses and clock, omitting subpixel debris.
-export function drawMapMagic(view: View, fields: readonly MagicEffect[], clock: number, reduced: boolean,
+export function drawMapMagic(view: MagicView, fields: readonly MagicEffect[], clock: number, reduced: boolean,
   effects: boolean, labels: number[], upperRight: Point) {
   const tick = Math.floor(clock)
   drawMagic(view, { tick, magic: fields }, [], clock - tick, 0, reduced, effects, labels, upperRight, undefined)
@@ -18,12 +19,14 @@ export function drawMapMagic(view: View, fields: readonly MagicEffect[], clock: 
 // Tactical footprints and warnings share the scaled label pass, underneath HP bars.
 // The simulation sends one record per field, independent of how many troops it hits.
 export function drawMagic(
-  view: View, now: GameSnapshot | MapFields, sites: readonly Site[], alpha: number, idleTicks: number, reduced: boolean,
+  view: MagicView, now: GameSnapshot | MapFields, sites: readonly Site[], alpha: number, idleTicks: number, reduced: boolean,
   effects: boolean, labels: number[], upperRight: Point, origin: Point | undefined, density = 1,
 ) {
   const tick = now.tick + alpha + idleTicks
   const ornaments = effects && !reduced
   const particles = ornaments && 'effects' in now
+  // The overview strip has stars but no particle row. Keep the moving highlight legible at icon scale.
+  const sparkSize = view.zoom ? 11 / view.zoom : 14
   const phase = ornaments ? (now.summonTick === undefined ? tick : now.summonTick + alpha) / 7 : 0
   // Signed screen dimensions mirror a painted streak without changing its atlas address.
   function stamp(kind: Sigil | Mote, x: number, y: number, width: number, height: number) {
@@ -174,6 +177,11 @@ export function drawMagic(
             stamp('shard', x + dx * t, y + dy * t - size * .35 - lift * 19, shard, shard)
           }
         }
+        if (ornaments) {
+          const t = .5 - .5 * Math.cos(age * Math.PI / 45)
+          const shine = sparkSize * (.85 + .15 * Math.cos(age * .4))
+          stamp('star', x + dx * t, y + dy * t - r * 1.35, shine, shine)
+        }
         break
       }
       case 'protectiveDome': {
@@ -224,12 +232,12 @@ export function drawMagic(
         if (kind === 'portal') {
           sparks(x, y, r, 6)
           drift('glint', x, y, r * .7, 37)
-        } else if (particles) {
+        } else if (ornaments) {
           // A single circuit of the dial counts down the remaining freeze.
-          for (let i = 0; i < 4; i++) {
+          for (let i = 0; i < (particles ? 4 : 1); i++) {
             const a = (progress - .25 - i / 48) * tau
-            const jewel = 32 - i * 5
-            stamp('jewel', x + r * Math.cos(a), y + r * Math.sin(a) * projection, jewel, jewel)
+            const size = particles ? 32 - i * 5 : sparkSize
+            stamp(particles ? 'jewel' : 'star', x + r * Math.cos(a), y + r * Math.sin(a) * projection, size, size)
           }
         }
         break

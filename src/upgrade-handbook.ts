@@ -1,11 +1,13 @@
-import { races, type Race } from './content/races.ts'
+import * as text from './locale/en/upgrades.ts'
+import { raceName, unitName, spellText } from './locale/en/content.ts'
+import type { Race } from './content/races.ts'
 import { unitJob } from './content/unit-jobs.ts'
 import { armyUnit, unitFor } from './content/units.ts'
 import { emblem } from './emblems.ts'
 import { contextualDamageRows, recallCard, renderCard, spellRows, unitFigure, unitRows } from './handbook.ts'
 import type { Row } from './handbook-damage.ts'
 import { armyFor, plans, trainUnit, type Rewards, type TreeNode } from './progression.ts'
-import { abilityLabels, spells, upgrades } from './progression-labels.ts'
+import { abilityLabels, upgrades } from './progression-labels.ts'
 import type { recallSkills } from './recall.ts'
 
 const dialog = document.querySelector<HTMLDialogElement>('#handbook')!
@@ -24,7 +26,7 @@ export function openRecall(tool: keyof typeof recallSkills) {
 
 export function openUpgrade(primary: Race, purchased: Rewards, { reward, cost }: TreeNode, status: string) {
   const army = armyFor(plans[primary], purchased)
-  const rows: Row[] = [['Cost', cost === 1 ? '1 point' : cost + ' points']]
+  const rows: Row[] = [[text.cost, text.price(cost)]]
   const art = document.createElement('div')
   art.className = 'upgrade-art'
   art.ariaHidden = 'true'
@@ -33,28 +35,28 @@ export function openUpgrade(primary: Race, purchased: Rewards, { reward, cost }:
     const base = unitFor(race, id)
     const troop = { race, id, side: 'player', stats: trainUnit(base, army.upgrades) } as const
     art.append(unitFigure(race, id))
-    rows.push(['World limit by rank', base.summonLimits?.join(' → ') ?? 'Unlimited'])
+    rows.push([text.limitByRank, base.summonLimits?.join(' → ') ?? text.unlimited])
     const rank = army.unitRanks[reward.troop]
-    if (base.summonLimits && rank) rows.push(['Current limit', String(base.summonLimits[rank - 1])])
+    if (base.summonLimits && rank) rows.push([text.currentLimit, String(base.summonLimits[rank - 1])])
     rows.push(...unitRows(troop), ...contextualDamageRows(troop, { army }))
-    renderCard(entry, { name: base.name, category: `${races[race].name} · ${status}`, description: unitJob(race, id), rows })
+    renderCard(entry, { name: unitName(base), category: text.withDetail(raceName(race), status), description: unitJob(race, id), rows })
   } else {
     art.insertAdjacentHTML('beforeend', emblem(reward.id))
-    const { name, effect } = reward.kind === 'spell' ? spells[reward.id]
+    const { name, effect } = reward.kind === 'spell' ? spellText(reward.id)
       : reward.kind === 'ability' ? abilityLabels[reward.id] : upgrades[reward.id]
     let category: string
     if (reward.kind === 'training') {
       const { owner, value, step, trait } = upgrades[reward.id]
       category = owner
-      if (!trait) rows.push(['Training step', String(step)], ['After training', value(step)])
+      if (!trait) rows.push([text.trainingStep, String(step)], [text.afterTraining, value(step)])
     } else if (reward.kind === 'spell') {
-      category = 'Spell'
+      category = text.spell
       rows.push(...spellRows(reward.id, army))
     } else {
-      category = 'Wizard passive'
-      rows.push(['Activation', 'Automatic · no hotbar slot needed'])
+      category = text.passive
+      rows.push([text.activation, text.automatic])
     }
-    renderCard(entry, { name, category: `${category} · ${status}`, description: effect, rows })
+    renderCard(entry, { name, category: text.withDetail(category, status), description: effect, rows })
   }
   entry.prepend(art)
   showEntry()

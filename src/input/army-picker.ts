@@ -1,4 +1,5 @@
-import { races } from '../content/races.ts'
+import { raceName } from '../locale/en/content.ts'
+import { activeSkillsTitle, assignShortcut, passiveDescription, passiveSkillsTitle } from '../locale/en/skills.ts'
 import { armyRaces, armyUnit } from '../content/units.ts'
 import { emblem } from '../emblems.ts'
 import type { Ability, Upgrade } from '../progression.ts'
@@ -10,7 +11,9 @@ import './army-picker.css'
 export function renderArmy(list: HTMLElement, army: Army, display: (action: Action) => { name: string, icon: Element },
   bind: (button: HTMLButtonElement, action: Action) => void, inspect: (action: Action) => void) {
   const buttons = new Map<Action, HTMLButtonElement>()
-  list.innerHTML = '<p>Drag an icon to a shortcut. Drag it off the bar to clear it.</p>'
+  const note = document.createElement('p')
+  note.textContent = assignShortcut
+  list.replaceChildren(note)
 
   function section(title: string, note?: string) {
     const heading = document.createElement('h3')
@@ -48,13 +51,13 @@ export function renderArmy(list: HTMLElement, army: Army, display: (action: Acti
     }
   }
   for (const race of armyRaces[army.playerRace]) {
-    group(races[race].name, army.roster.filter(id => armyUnit(army.playerRace, id).race === race))
+    group(raceName(race), army.roster.filter(id => armyUnit(army.playerRace, id).race === race))
   }
-  group('Active skills', activeSkills(army))
+  group(activeSkillsTitle, activeSkills(army))
 
   const training = learnedTraining(army.upgrades)
   if (army.abilities.size || training.length) {
-    const grid = section('Passive skills', 'Always active. No shortcut needed.')
+    const grid = section(passiveSkillsTitle, passiveDescription)
     function passive(id: Ability | Upgrade, name: string, effect: string) {
       const entry = document.createElement('div')
       entry.className = 'passive'

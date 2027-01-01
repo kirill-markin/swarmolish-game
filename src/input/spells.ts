@@ -1,3 +1,5 @@
+import { spellText } from '../locale/en/content.ts'
+import { spellEffect } from '../locale/en/skills.ts'
 import { emblem } from '../emblems.ts'
 import type { Ranks, Spell } from '../progression.ts'
 import { isLegendary, spellCatalog, spellStats, spellStatus as charges } from '../content/spells.ts'
@@ -8,10 +10,9 @@ import type { Army } from './hotbar-layout.ts'
 export { isLegendary }
 
 export function spellDetails(id: Spell, ranks?: Ranks) {
-  const { name, effect } = spellCatalog[id]
+  const { name, effect } = spellText(id)
   const { cooldown, duration } = spellStats(id, ranks)
-  const timing = duration ? `${duration}s · ` : ''
-  return { name, effect: `${effect} ${timing}${cooldown}s cooldown`, icon: emblem(id) }
+  return { name, effect: spellEffect(effect, duration, cooldown), icon: emblem(id) }
 }
 
 export function spellStatus(id: Spell, frame: GameSnapshot | undefined, army?: Pick<Army, 'abilities' | 'upgrades'>) {

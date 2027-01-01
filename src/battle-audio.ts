@@ -1,3 +1,4 @@
+import { audioResource } from './locale/en/loading.ts'
 import { preferences } from './preferences.ts'
 import { lazy } from './lazy.ts'
 import type { BattleSounds, Camera, createBattleSounds } from './audio.ts'
@@ -5,12 +6,12 @@ import type { GameSnapshot, Point } from './world.ts'
 import type { Calm } from './warm-up.ts'
 
 export function bindBattleAudio(camera: () => Camera, district: (id: number) => Point) {
-  let mute: HTMLInputElement | undefined
+  let disableMute: (() => void) | undefined
   let failed = false
   let context: AudioContext | undefined
   let sounds: ReturnType<typeof createBattleSounds> | undefined
   let pending: BattleSounds[] | undefined
-  const preload = lazy('battle sounds', async () => {
+  const preload = lazy(audioResource, async () => {
     const { createBattleSounds } = await import('./audio.ts')
     const player = sounds = createBattleSounds(camera)
     if (pending && context) player.damage(context, pending)
@@ -22,17 +23,14 @@ export function bindBattleAudio(camera: () => Camera, district: (id: number) => 
     console.warn('Battle sounds unavailable', error)
     pending = undefined
     failed = true
-    disableMute()
+    disableMute?.()
   }
 
-  function disableMute() {
-    if (!mute) return
-    mute.checked = mute.disabled = true
-    mute.title = 'Audio unavailable'
-  }
-
-  function bindMute(checkbox: HTMLInputElement) {
-    mute = checkbox
+  function bindMute(checkbox: HTMLInputElement, unavailableTitle: string) {
+    disableMute = () => {
+      checkbox.checked = checkbox.disabled = true
+      checkbox.title = unavailableTitle
+    }
     checkbox.checked = preferences.mute
     if (failed) disableMute()
     checkbox.onchange = event => {

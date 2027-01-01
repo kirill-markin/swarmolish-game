@@ -1,3 +1,5 @@
+import { sectorNames } from './locale/en/upgrades.ts'
+import { raceName } from './locale/en/content.ts'
 import { isLegendary } from './content/spells.ts'
 import type { Race } from './content/races.ts'
 import { rewardKey, type Ability } from './progression.ts'
@@ -8,9 +10,9 @@ import { clusters, type Placement } from './upgrade-coordinates.ts'
 export type Marker = { key: string, at: Point, radius: number, ultimate: boolean }
 export type Edge = { from: string, to: string, via: Point[] }
 export const sectors = [
-  ['destruction', 'Destruction'], ['support', 'Support & Control'], ['humans', 'Humans'],
-  ['technocrats', 'Technocrats'], ['insects', 'Insects'], ['undead', 'Undead'], ['magic', 'Magical Creatures'],
-  ['demons', 'Demons'],
+  ['destruction', sectorNames.destruction], ['support', sectorNames.support], ['humans', raceName('humans')],
+  ['technocrats', sectorNames.technocrats], ['insects', sectorNames.insects], ['undead', sectorNames.undead], ['magic', sectorNames.magic],
+  ['demons', raceName('demons')],
 ] as const
 export const sectorAngle = 360 / sectors.length
 export const sectorBearing = (index: number) => (index - .5) * sectorAngle - 90

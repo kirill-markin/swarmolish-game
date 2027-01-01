@@ -1,3 +1,8 @@
+import { mapHint } from './map-objectives.ts'
+import {
+  atlasControls, homeLabel, needFireball, returnTo, settlementLabel, showKingdom, zoomInLabel, zoomOutLabel,
+} from './locale/en/map.ts'
+import { formatNumber } from './locale/en/format.ts'
 import type { Scar } from './generation/scars.ts'
 import { restoreCamera, saveCamera } from './input/camera-save.ts'
 import { bindWizard, type WizardControls } from './input/wizard.ts'
@@ -5,10 +10,8 @@ import { bindPause } from './input/pause.ts'
 import { paintWizardRange, paintWizardTarget } from './rendering/wizard-range.ts'
 import { bindKingdomDialog } from './kingdom-dialog.ts'
 import type { KingdomStats } from './kingdom-stats.ts'
-import { biomeFor } from './content/biomes.ts'
 import type { GameCommand } from './simulation/worker-protocol.ts'
 import type { PlayerColor } from './content/player-color.ts'
-import { races } from './content/races.ts'
 import type { Kingdom, Location } from './generation/campaign.ts'
 import type { WorldLayout } from './generation/campaign-base.ts'
 import { districtBounds, settlement } from './generation/settlement-size.ts'
@@ -34,7 +37,7 @@ import './input/spell-aim.css'
 
 const campaign = document.querySelector<HTMLElement>('#campaign')!
 campaign.innerHTML = `
-  <div id="atlas" hidden aria-label="Use WASD, arrow keys or a middle mouse drag to pan. On a touchscreen or trackpad, slide two fingers to pan. Pinch or use the mouse wheel to zoom. Home shows all captured settlements or the capital before your first capture.">
+  <div id="atlas" hidden aria-label="${atlasControls}">
     <div id="plane">
       <div id="lands" aria-hidden="true"></div>
       <svg id="territory" aria-hidden="true">
@@ -48,15 +51,15 @@ campaign.innerHTML = `
     </div>
   </div>
   <div id="upgrade-notice" class="panel" role="status" hidden>
-    Buy Fireball before drawing soldiers near enemy settlements.
+    ${needFireball}
   </div>
   <div id="scout" class="panel" hidden></div>
   <div class="map-tools" hidden>
-    <button id="home" class="panel" aria-label="Return home">
+    <button id="home" class="panel" aria-label="${homeLabel}">
       <svg class="home-icon" viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M9 0h2v3h6v6h3v2h-3v6h-6v3H9v-3H3v-6H0V9h3V3h6zM5 5v10h10V5zM8 8h4v4H8z"/></svg>
     </button>
-    <button id="farther" class="panel" aria-label="Zoom out">−</button>
-    <button id="closer" class="panel" aria-label="Zoom in">+</button>
+    <button id="farther" class="panel" aria-label="${zoomOutLabel}">−</button>
+    <button id="closer" class="panel" aria-label="${zoomInLabel}">+</button>
   </div>
 `
 const surface = campaign.querySelector<HTMLElement>('#atlas')!
@@ -98,6 +101,7 @@ const field = campaign.querySelector<HTMLElement>('#battle-layer')!
 const ground = document.querySelector<HTMLCanvasElement>('#ground')!
 const actors = document.querySelector<HTMLCanvasElement>('#actors')!
 
+export { switchDebugFaction } from './debug-faction.ts'
 export { battleAutosave } from './battle-autosave.ts'
 
 export type WorldMap = ReturnType<typeof bindCampaign>
@@ -124,8 +128,8 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       hideNotice = window.setTimeout(() => { notice.hidden = true }, 3200)
     }
     return true
-  }, send, name => {
-    stats.summon(name)
+  }, send, contentId => {
+    stats.summon(contentId)
     updateKingdom()
   }, grid)
   strays.setWizard(wizard.point)
@@ -172,17 +176,15 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     button.style.top = site.y * projection + 'px'
     button.dataset.site = String(site.id)
     button.dataset.scale = scale
-    const state = taken ? 'In your kingdom' : 'Zoom in to draw troops'
-    const title = site.name + ' · ' + (site.id === capital.id ? 'Clearing' : site.kind)
-    const info = ' · ' + races[site.race].name + ' · ' + biomeFor(site.biome).name + ' · ' + state
+    const clearing = site.id === capital.id
     const label = document.createElement('span')
     label.innerHTML = `<strong>…</strong><span>${site.name}</span>`
     button.append(marker(site), label)
-    button.ariaLabel = title + info
+    button.ariaLabel = settlementLabel(site, clearing, taken)
     function showRating(value: number) {
       button.dataset.difficulty = String(value)
-      button.ariaLabel = title + ' · Difficulty ' + value + info
-      label.firstElementChild!.textContent = String(value)
+      button.ariaLabel = settlementLabel(site, clearing, taken, value)
+      label.firstElementChild!.textContent = formatNumber(value)
       if (button.isConnected && button.classList.contains('hovered')) summary.textContent = button.ariaLabel
     }
     let requested = false
@@ -459,7 +461,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     targets = new Set(world ? [...world.frontier(owned)].map(s => s.id) : [capital.id])
     settlements.replaceChildren()
     buttons.clear()
-    home.title = home.ariaLabel = owned.size ? 'Show your kingdom' : 'Return to ' + capital.name
+    home.title = home.ariaLabel = owned.size ? showKingdom : returnTo(capital.name)
     if (!campaign.hidden) draw(view)
   }
 
@@ -475,6 +477,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       camera.jump({ x: wizard.point.x, y: wizard.point.y * projection,
         zoom: Math.min(.2, innerWidth * .42 / reach, innerHeight * .7 / reach) })
     },
+    mapHint,
     bindDebug(actions: DebugActions) {
       return bindDebug({
         ...actions, worldSeed: capital.seed, sites: () => world?.plan.sites, report,

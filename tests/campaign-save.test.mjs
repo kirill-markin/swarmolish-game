@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { campaignCodec, campaignVersion, catalogVersion, InvalidCampaignSave } from '../src/campaign-codec.ts'
-import { assign, restoreSlots, saveBindings, shortcutForCode, shortcuts } from '../src/input/hotbar-layout.ts'
+import { keyCommand } from '../src/input/commands.ts'
+import { assign, restoreSlots, saveBindings, shortcuts } from '../src/input/hotbar-layout.ts'
 import { freshCampaign } from '../src/campaign-save.ts'
 import { nearEnemy, onboardingControls, restoreOnboardings, saveOnboardings, skippedOnboardings } from '../src/onboarding.ts'
 import { defaultPlayerColor } from '../src/content/player-color.ts'
@@ -160,14 +161,21 @@ test('campaigns skip only recorded lessons and manual choices survive reopening'
   assert.throws(() => campaignCodec.decode({ ...saved, onboardings: { zoom: 'false' } }), InvalidCampaignSave)
 })
 
-test('only left-hand shortcuts select tools, leaving movement and Army & Skills alone', () => {
+test('keyboard commands use hotbar slots and leave movement and modified keys alone', () => {
   for (const prefix of ['Digit', 'Numpad']) {
-    for (const key of '12345') assert.equal(shortcutForCode(prefix + key), key)
-    for (const key of '67890') assert.equal(shortcutForCode(prefix + key), undefined)
+    for (const key of '12345') assert.deepEqual(keyCommand({ code: prefix + key }), { slot: Number(key) - 1 })
+    for (const key of '67890') assert.equal(keyCommand({ code: prefix + key }), undefined)
   }
-  for (const key of 'QERFZXCV') assert.equal(shortcutForCode('Key' + key), key)
-  for (const key of 'WASDB') assert.equal(shortcutForCode('Key' + key), undefined)
-  assert.equal(shortcutForCode('F1'), undefined)
+  let slot = 5
+  for (const key of 'QERFZXCV') assert.deepEqual(keyCommand({ code: 'Key' + key }), { slot: slot++ })
+  for (const key of 'WASD') assert.equal(keyCommand({ code: 'Key' + key }), undefined)
+  assert.equal(keyCommand({ code: 'F1' }), undefined)
+  assert.equal(keyCommand({ code: 'KeyB' }), 'army')
+  assert.equal(keyCommand({ code: 'Space' }), 'pause')
+  assert.equal(keyCommand({ code: 'Escape' }), 'menu')
+  for (const modifier of ['repeat', 'shiftKey', 'metaKey', 'ctrlKey', 'altKey']) {
+    assert.equal(keyCommand({ code: 'Space', [modifier]: true }), undefined)
+  }
 })
 
 test('hotbar keeps swaps and cleared slots across reload, including both recall skills and spells', () => {

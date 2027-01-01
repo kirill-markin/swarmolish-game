@@ -1,9 +1,10 @@
 import { track } from './analytics.ts'
 import { CampaignConflict } from './campaign-save.ts'
+import * as text from './locale/en/menu.ts'
 import { lazy } from './lazy.ts'
 import type { exportSave, prepareImport } from './save-file.ts'
 
-const loadFiles = lazy('save file tools', () => import('./save-file.ts'))
+const loadFiles = lazy(text.saveTools, () => import('./save-file.ts'))
 
 export type SaveAccess = {
   storage: Parameters<typeof exportSave>[0]
@@ -65,11 +66,11 @@ async function showFileDialog(access: SaveAccess, file?: File) {
   dialog.setAttribute('aria-labelledby', 'file-title')
   dialog.setAttribute('aria-describedby', 'file-preview')
   dialog.innerHTML = `
-    <h2 id="file-title">${file ? 'Import save' : 'Export save'}</h2>
-    <p id="file-preview" role="status">${file ? 'Checking file…' : 'Preparing save…'}</p>
+    <h2 id="file-title">${file ? text.importTitle : text.exportTitle}</h2>
+    <p id="file-preview" role="status">${file ? text.checking : text.preparing}</p>
     <form class="menu-actions" method="dialog">
-      <button class="panel" autofocus>Cancel</button>
-      <button id="${file ? 'confirm-import' : 'download-save'}" class="panel" type="button" disabled>${file ? 'Replace save' : 'Download'}</button>
+      <button class="panel" autofocus>${text.cancel}</button>
+      <button id="${file ? 'confirm-import' : 'download-save'}" class="panel" type="button" disabled>${file ? text.replace : text.download}</button>
     </form>
   `
   const preview = dialog.querySelector('#file-preview')!
@@ -85,11 +86,11 @@ async function showFileDialog(access: SaveAccess, file?: File) {
   function fail(error: unknown) {
     track('game_error', { kind: file ? 'import' : 'export' })
     console.error('Cannot transfer game progress.', { error })
-    preview.textContent = error instanceof CampaignConflict ? 'Progress changed in another tab. Reload and try again.'
-      : error instanceof DOMException && error.name === 'QuotaExceededError' ? 'Browser storage is full. Free up some space and try again.'
-      : error instanceof Error && error.message ? error.message : 'Could not transfer progress. Try again.'
+    preview.textContent = error instanceof CampaignConflict ? text.transferConflict
+      : error instanceof DOMException && error.name === 'QuotaExceededError' ? text.storageFull
+      : error instanceof Error && error.message ? error.message : text.transferFailed
     cancel.disabled = false
-    cancel.textContent = 'Close'
+    cancel.textContent = text.close
     action.disabled = true
     cancel.focus()
   }
@@ -102,21 +103,16 @@ async function showFileDialog(access: SaveAccess, file?: File) {
       dialog.addEventListener('close', () => controller.abort(), { once: true })
       const { campaign, savedAt, apply } = await prepareImport(file, controller.signal)
       if (!dialog.open) return
-      preview.textContent = [
-        'This replaces your progress and statistics in this browser. The game will reload.',
-        '',
-        'Saved ' + new Date(savedAt).toLocaleString(),
-        `Settlements: ${campaign.owned.length} · Upgrade points: ${campaign.points}`,
-      ].join('\n')
+      preview.textContent = text.importPreview(savedAt, campaign.owned.length, campaign.points)
       action.onclick = () => {
         action.disabled = cancel.disabled = true
-        preview.textContent = 'Restoring save…'
+        preview.textContent = text.restoring
         void restore(access, apply).catch(fail)
       }
     } else {
       cancel.disabled = true
       const blob = await snapshot(access, exportSave)
-      preview.textContent = 'Your campaign, troops, battles and statistics are ready. Import the file in another browser to continue playing there.'
+      preview.textContent = text.exportReady
       action.onclick = () => {
         try {
           download(blob)

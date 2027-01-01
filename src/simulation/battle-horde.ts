@@ -1,4 +1,4 @@
-import { addCount, type Counts, type Stat } from '../kingdom-stats.ts'
+import { addCount, type Counts, type HitKind, type Stat } from '../battle-counts.ts'
 import { rank } from '../content/training.ts'
 import { fireballScatter } from '../fireball.ts'
 import type { Spell } from '../progression.ts'
@@ -67,8 +67,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   const home = origin ?? { x: 0, y: 0 }
   const worldPoint = (x: number, y: number) => ({ x: home.x + x, y: home.y + y })
   const inRange = (x: number, y: number) => !summons?.wizard || inWizardRange(summons.wizard, worldPoint(x, y), level.abilities)
-  function record(stat: Stat, name: string) {
-    if (summons) addCount(summons.changes, stat + ':' + name, 1)
+  function record<S extends Stat>(stat: S, id: S extends 'hits' ? HitKind : number) {
+    if (summons) addCount(summons.changes, stat + ':' + id, 1)
   }
 
   if (defenses) level = defenses.withRecruitSlots(level)
@@ -235,7 +235,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     return occupants ? occupants.grid.within(occupants.units, p.x, p.y, range, 'body').map(i => buildings.length + i / 2) : []
   }
 
-  function combatHit(k: number, damage: number, from: Point, kind: 'melee' | 'blast' | 'arrow' | 'fire') {
+  function combatHit(k: number, damage: number, from: Point, kind: HitKind) {
     const p = point(k)
     if (!p) return
     if (k < 0) hurt(tracked.get(k)!, damage)
@@ -257,7 +257,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       gate: (slot, x, y) => {
         if (!arrive(x, y, { slot, flying: false })) return false
         summonedAt.set(troopIds[count - 1], tick)
-        record('summoned', level.unitSpecs.player[slot]!.name)
+        record('summoned', level.unitSpecs.player[slot]!.contentId)
         if (summons) addCount(summons.changes, 'army', 1)
         return true
       },
@@ -421,7 +421,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     return !barriers || barriers.clearPath(x, y, from, 0)
   }
 
-  function specAt(i: number): BattleUnit {
+  function specAt(i: number) {
     return level.unitSpecs.player[units[i + 5] as UnitSlot]!
   }
 
@@ -683,7 +683,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     }
     const i = enlist(selected, x, y)
     summonedAt.set(troopIds[i / stride], tick)
-    record('summoned', spec.name)
+    record('summoned', spec.contentId)
     if (summons) addCount(summons.changes, 'army', 1)
     if (sample.automatic === 'flank') effects.push({ kind: 'wideBrush', x, y, tick })
     if (cooldown) spawnReadyAt[selected] = (summons?.tick ?? tick) + cooldown
@@ -901,7 +901,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     if (!magic?.raised(troopIds[index])) colossi?.death(handles[index] || noTarget, units[i], units[i + 1])
     casualties++
     if (magic && !magic.raised(troopIds[index]) && spec.art !== 'legendary') magic.remember(removalPose(i), spec.id)
-    record('fallen', spec.name)
+    record('fallen', spec.contentId)
     if (level.abilities?.has('bloodSacrifice') && !magic?.raised(troopIds[index])) sacrificeLosses++
     if (summons) addCount(summons.changes, 'army', -1)
     const blast = combatRole(spec) === role.demolition
@@ -1078,7 +1078,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     if (k < buildings.length) {
       hp[k] -= loss
       if (!hp[k]) {
-        record('destroyed', level.sites[k].name)
+        record('destroyed', level.sites[k].contentId)
         impact('collapse', buildings[k].x, buildings[k].y)
         if (k === fort?.keep) barriers!.collapse('keep')
         else routes?.invalidate(k)
@@ -1093,7 +1093,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
         const spec = settlementSpecs[index]
         colossi?.death(k, g.x, g.y)
         if (magic && spec.art !== 'legendary') magic.rememberEnemy(g, spec)
-        record('killed', spec.name)
+        record('killed', spec.contentId)
         if (level.abilities?.has('soulHarvest')) harvestedKills++
         const blast = combatRole(spec) === role.demolition
         if (blast) specialists!.death(k, role.demolition, g.x, g.y, spec.powers[0])

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{lang}}">
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -32,10 +32,10 @@
   <body>
     <canvas id="ground" aria-hidden="true"></canvas>
     <canvas id="actors" aria-hidden="true"></canvas>
-    <div id="game" inert aria-label="Battlefield. Use number keys to select a tool. Draw to summon troops or drag to erase them. Destroy all enemy buildings and defeat all guards."></div>
+    <div id="game" inert aria-label="{{battlefield}}"></div>
     <header>
       <h1>Swarm<span>olish</span></h1>
-      <button class="kingdom panel" aria-label="My Kingdom" aria-haspopup="dialog" aria-controls="kingdom"></button>
+      <button class="kingdom panel" aria-label="{{kingdom}}" aria-haspopup="dialog" aria-controls="kingdom"></button>
       <div class="game-actions">
         <button id="upgrades" class="panel" aria-haspopup="dialog" aria-controls="training">
           <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -48,9 +48,9 @@
               <path fill="#80ffdb" d="M10 12l2 3-2 2-2-2z"/>
             </g>
           </svg>
-          Upgrades <span id="points"></span>
+          {{upgrades}} <span id="points"></span>
         </button>
-        <button id="gear" class="panel" title="Game menu (Esc)" aria-label="Game menu" aria-haspopup="dialog" aria-controls="menu">
+        <button id="gear" class="panel" title="{{menuShortcut}}" aria-label="{{menu}}" aria-haspopup="dialog" aria-controls="menu">
           <svg viewBox="0 0 20 20" aria-hidden="true">
             <path fill="currentColor" fill-rule="evenodd" d="M8 1h4v3h2V3h3v3h-1v2h3v4h-3v2h1v3h-3v-1h-2v3H8v-3H6v1H3v-3h1v-2H1V8h3V6H3V3h3v1h2zM8 7v1H7v4h1v1h4v-1h1V8h-1V7z"/>
           </svg>
@@ -58,34 +58,34 @@
       </div>
     </header>
     <dialog id="phone-notice" class="panel notice" aria-labelledby="phone-title" aria-describedby="phone-description">
-      <h2 id="phone-title">Give your army more room!</h2>
+      <h2 id="phone-title">{{phoneTitle}}</h2>
       <div id="phone-description">
-        <p>You can play on your phone, but Swarmolish is much more fun on a bigger screen.</p>
-        <p>We recommend playing on a desktop or laptop. A tablet works great too!</p>
+        <p>{{phoneDescription}}</p>
+        <p>{{phoneRecommendation}}</p>
       </div>
-      <form method="dialog"><button class="panel" autofocus>OK</button></form>
+      <form method="dialog"><button class="panel" autofocus>{{ok}}</button></form>
     </dialog>
-    <dialog id="wizard-fall" aria-label="Your wizard has fallen" closedby="none">
+    <dialog id="wizard-fall" aria-label="{{fallen}}" closedby="none">
       <canvas aria-hidden="true"></canvas>
     </dialog>
     <dialog id="defeat" class="panel notice" aria-labelledby="defeat-title" aria-describedby="defeat-description" closedby="none">
-      <h2 id="defeat-title">You lost</h2>
+      <h2 id="defeat-title">{{defeatTitle}}</h2>
       <div id="defeat-description">
-        <p>Your wizard has fallen.</p>
-        <p>Starting over resets all progress and statistics on a new map.</p>
+        <p>{{defeatMessage}}</p>
+        <p>{{resetNotice}}</p>
       </div>
-      <button id="start-over" class="panel" autofocus>Start over</button>
+      <button id="start-over" class="panel" autofocus>{{restart}}</button>
       <p class="save-status" data-save-status role="status"></p>
     </dialog>
     <dialog id="kingdom" class="panel" aria-labelledby="kingdom-title" closedby="any"></dialog>
     <dialog id="menu" class="panel" aria-labelledby="menu-title" closedby="any">
       <div class="menu-heading">
-        <h2 id="menu-title" tabindex="-1" autofocus>Settings</h2>
-        <form method="dialog"><button class="panel dialog-close" aria-label="Close game menu">×</button></form>
+        <h2 id="menu-title" tabindex="-1" autofocus>{{settings}}</h2>
+        <form method="dialog"><button class="panel dialog-close" aria-label="{{closeMenu}}">×</button></form>
       </div>
       <div id="menu-body">
         <p class="save-status" data-save-status role="status"></p>
-        <p id="menu-load" role="status">Loading settings…</p>
+        <p id="menu-load" role="status">{{loading}}</p>
       </div>
     </dialog>
     <dialog id="advanced" class="panel" aria-labelledby="advanced-title" closedby="any">
@@ -100,9 +100,9 @@
             <path fill="currentColor" fill-rule="evenodd" d="M5 0h6v1h2v2h2v2h1v6h-1v2h-2v2h-2v1H5v-1H3v-2H1v-2H0V5h1V3h2V1h2zM7 3v2h2V3zm-1 4v1h1v4H6v1h4v-1H9V7z"/>
           </svg>
         </button>
-        <button id="open-army" class="panel" aria-haspopup="dialog" aria-controls="army-picker" aria-keyshortcuts="B">Army &amp; Skills <kbd>B</kbd></button>
+        <button id="open-army" class="panel" aria-haspopup="dialog" aria-controls="army-picker" aria-keyshortcuts="B">{{army}} <kbd>B</kbd></button>
       </div>
-      <div id="brush-slots" role="group" aria-label="Hotbar. Drag icons to change shortcuts.">
+      <div id="brush-slots" role="group" aria-label="{{hotbar}}">
         <div>
           <button class="panel" data-slot="1"></button>
           <button class="panel" data-slot="2"></button>
@@ -132,26 +132,26 @@
     </div>
     <dialog id="army-picker" aria-labelledby="army-title" closedby="any">
       <div class="menu-heading">
-        <h2 id="army-title">Army &amp; Skills</h2>
-        <form method="dialog"><button id="close-army" class="panel dialog-close" aria-label="Close Army &amp; Skills" autofocus>×</button></form>
+        <h2 id="army-title">{{army}}</h2>
+        <form method="dialog"><button id="close-army" class="panel dialog-close" aria-label="{{closeArmy}}" autofocus>×</button></form>
       </div>
       <p id="army-status" role="status"></p>
       <div id="army-list"></div>
     </dialog>
     <dialog id="handbook" aria-labelledby="handbook-title" closedby="closerequest">
       <div class="menu-heading">
-        <h2 id="handbook-title">Field handbook</h2>
-        <button id="close-handbook" class="panel dialog-close" aria-label="Close handbook" autofocus>×</button>
+        <h2 id="handbook-title">{{handbook}}</h2>
+        <button id="close-handbook" class="panel dialog-close" aria-label="{{closeHandbook}}" autofocus>×</button>
       </div>
       <p id="handbook-status" role="status"></p>
-      <div id="handbook-entry" role="region" aria-label="Entry details"></div>
+      <div id="handbook-entry" role="region" aria-label="{{details}}"></div>
     </dialog>
     <div id="hint" class="panel" data-demo="draw" hidden>
       <svg id="lesson-check" viewBox="0 0 16 16" aria-hidden="true">
         <path fill="#73ffbb" d="M2 7h2v2h2v1h1V8h2V6h2V4h3v3h-2v2h-2v2H8v2H5v-1H4v-1H2z"/>
       </svg>
       <div>
-        <span id="action">Draw a line of soldiers</span>
+        <span id="action">{{draw}}</span>
         <small id="objective"></small>
       </div>
       <div id="demo">
@@ -174,10 +174,10 @@
         <div id="fingers"></div>
         <svg id="buy-demo" aria-hidden="true" viewBox="0 0 20 20"><use href="#upgrade-icon"/></svg>
         <div id="fireball-demo" aria-hidden="true"></div>
-        <progress id="zoom-progress" aria-label="Zoom out to world overview" value="0"></progress>
+        <progress id="zoom-progress" aria-label="{{zoomOut}}" value="0"></progress>
       </div>
     </div>
-    <section id="campaign" aria-label="World map" hidden></section>
+    <section id="campaign" aria-label="{{map}}" hidden></section>
     <script>
       document.addEventListener('contextmenu', event => event.preventDefault(), true)
       document.addEventListener('keydown', event => {
@@ -200,9 +200,9 @@
     <div id="cursor"></div>
     <div id="notification" class="panel" hidden>
       <span role="status"></span>
-      <button class="panel" type="button" aria-label="Dismiss notification">×</button>
+      <button class="panel" type="button" aria-label="{{dismiss}}">×</button>
     </div>
-    <div id="saving" hidden role="img" aria-label="Saving campaign">
+    <div id="saving" hidden role="img" aria-label="{{saving}}">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path fill="#442949" stroke="#ffda80" stroke-width=".8" d="M1 21h4v-1h3v1h5v2H1z"/>
         <g>
@@ -216,23 +216,23 @@
     </div>
     <div id="save-status" class="save-status panel">
       <span data-save-status role="status"></span>
-      <button id="reload-campaign" class="panel" type="button" hidden>Reload game</button>
+      <button id="reload-campaign" class="panel" type="button" hidden>{{reload}}</button>
     </div>
     <div id="error" hidden>
       <div id="error-message" role="alert"></div>
-      <button id="retry-battle" class="panel" type="button" aria-describedby="error-message" hidden>Retry battle</button>
-      <button id="reload-game" class="panel" type="button" aria-describedby="error-message">Reload game</button>
+      <button id="retry-battle" class="panel" type="button" aria-describedby="error-message" hidden>{{retry}}</button>
+      <button id="reload-game" class="panel" type="button" aria-describedby="error-message">{{reload}}</button>
     </div>
     <script>
       // Recovery must work even when the entry module itself fails to download.
       for (const button of document.querySelectorAll('#reload-game, #reload-campaign')) {
         button.onclick = () => {
-          if (confirm('Reload the game from the last save? You may lose the last few seconds.')) location.reload()
+          if (confirm({{js.confirmReload}})) location.reload()
         }
       }
       window.addEventListener('error', event => {
         if (!(event.target instanceof HTMLScriptElement) || event.target.type !== 'module') return
-        document.querySelector('#error-message').textContent = 'Could not load the game. Check your connection.'
+        document.querySelector('#error-message').textContent = {{js.loadError}}
         document.querySelector('#error').hidden = false
       }, true)
     </script>

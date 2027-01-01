@@ -1,3 +1,4 @@
+import type { CampaignTransaction } from './campaign-storage.ts'
 import { spellIds } from './content/spells.ts'
 import { InvalidCampaignSave, UnsupportedCampaignSave, object, whole, type CampaignRecord } from './campaign-codec.ts'
 import type { SimulationSave } from './simulation/worker-save.ts'
@@ -16,7 +17,7 @@ export type Header = Omit<LiveBattle, 'simulation'> & {
   revision: number
   simulation: Omit<SimulationSave, 'encounters' | 'conditions'>
 }
-type District = { battle: SavedHorde, condition?: BuildingCondition }
+export type District = { battle: SavedHorde, condition?: BuildingCondition }
 
 export function validateBattleHeader({ simulation, country, erased }: Pick<Header, 'simulation' | 'country' | 'erased'>) {
   if (!simulation || !Array.isArray(simulation.sites)
@@ -34,7 +35,7 @@ export function validateBattleHeader({ simulation, country, erased }: Pick<Heade
   }
 }
 
-export function readBattles(store: IDBObjectStore, header: Header, campaign: CampaignRecord): LiveBattle {
+export function readBattles(store: CampaignTransaction, header: Header, campaign: CampaignRecord): LiveBattle {
   const { simulation, country, erased } = header
   if (header.version > 1) throw new UnsupportedCampaignSave()
   if (header.version !== 1 || header.runId !== campaign.runId || !whole(header.revision, 0, campaign.revision)) {
@@ -49,22 +50,20 @@ export function readBattles(store: IDBObjectStore, header: Header, campaign: Cam
   const encounters: SimulationSave['encounters'] = new Map()
   const conditions: SimulationSave['conditions'] = new Map()
   for (const id of simulation.sites) {
-    const read: IDBRequest<District> = store.get(id)
-    read.onsuccess = () => {
-      if (!read.result) return store.transaction.abort()
-      encounters.set(id, read.result.battle)
-      if (read.result.condition) conditions.set(id, read.result.condition)
-    }
+    store.readDistrict(id, ({ battle, condition }) => {
+      encounters.set(id, battle)
+      if (condition) conditions.set(id, condition)
+    })
   }
   return { simulation: { ...simulation, encounters, conditions }, country, erased }
 }
 
-export function writeBattles(store: IDBObjectStore, previous: readonly number[], live: LiveBattle, runId: string, revision: number) {
+export function writeBattles(store: CampaignTransaction, previous: readonly number[], live: LiveBattle, runId: string, revision: number) {
   const { encounters, conditions, ...simulation } = live.simulation
   const retained = new Set(simulation.sites)
-  for (const id of previous) if (!retained.has(id)) store.delete(id)
+  for (const id of previous) if (!retained.has(id)) store.deleteDistrict(id)
   for (const [id, battle] of encounters) {
-    store.put({ battle, condition: conditions.get(id) } satisfies District, id)
+    store.saveDistrict(id, { battle, condition: conditions.get(id) })
   }
-  store.put({ version: 1, runId, revision, simulation, country: live.country, erased: live.erased } satisfies Header, 'live')
+  store.saveHeader({ version: 1, runId, revision, simulation, country: live.country, erased: live.erased })
 }

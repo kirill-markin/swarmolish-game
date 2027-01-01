@@ -554,7 +554,7 @@ test('open-country Fireball releases casualties once and keeps survivors wounded
   ]))
   const [west, east, mobile, shore, safe] = strays.troops
   const losses = strays.fireball(center, 36, 100, fireballKnockback)
-  assert.deepEqual([...losses], [['fallen:Archer', 2]])
+  assert.deepEqual([...losses], [['fallen:15602', 2]])
   assert.deepEqual([west.blastAngle, east.blastAngle], [Math.PI, 0])
   assert.ok(mobile.y > 20 && mobile.y <= 20 + idleRadius)
   assert.equal(shore.y, -20)
@@ -563,7 +563,7 @@ test('open-country Fireball releases casualties once and keeps survivors wounded
   assert.deepEqual(commands.filter(cmd => cmd.type === 'leave-country').map(cmd => cmd.id).sort(), [west.id, east.id])
   const restored = load(strays.save())
   assert.equal(restored.troops.length, 3)
-  assert.deepEqual([...restored.fireball(shore, 1, 40, 0)], [['fallen:Shieldbearer', 1]])
+  assert.deepEqual([...restored.fireball(shore, 1, 40, 0)], [['fallen:10863', 1]])
   restored.regroup(() => true)
   const join = commands.at(-1)
   assert.equal(join.type, 'join')

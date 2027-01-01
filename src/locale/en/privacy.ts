@@ -1,0 +1,5 @@
+export const title = 'Privacy'
+export const sharing = 'Share gameplay stats'
+export const notice = 'Share gameplay, performance and error stats using a random browser ID? Swarmolish keeps them until manually deleted.'
+export const decline = 'No thanks'
+export const allow = 'Allow'

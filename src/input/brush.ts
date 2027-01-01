@@ -1,4 +1,5 @@
 import { lineLength } from '../lesson.ts'
+import { recall } from '../locale/en/tools.ts'
 import { eraserRadius, projection, type Brush, type Point, type Tool, type View } from '../world.ts'
 
 export type BrushCommand = Brush | { type: 'select', tool: Tool } | { type: 'stop' } | { type: 'end' }
@@ -30,10 +31,13 @@ export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: (
   function refresh() {
     if (tool === undefined || !hovered) return
     const next = preview(hovered)
-    const action = brushAction(next)
+    const hint = brushAction(next)
+    const erasing = tool === 'eraser' && !hint
+    const action = erasing ? recall : hint
     defense = typeof next === 'string' ? undefined : next
     if (cursor.dataset.action !== action) cursor.dataset.action = action
-    const size = 2 * (action === 'Recall' ? eraserRadius : footprint()) * innerWidth / getView().w
+    cursor.classList.toggle('recall', erasing)
+    const size = 2 * (erasing ? eraserRadius : footprint()) * innerWidth / getView().w
     cursor.style.width = size + 'px'
     cursor.style.height = size * projection + 'px'
   }
@@ -48,7 +52,7 @@ export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: (
   }
   // Measure from the first open ground so blocked strokes and small shakes do not count as a line.
   function measure(p: Point) {
-    if (brushAction(preview(p))) return
+    if (tool === 'eraser' || brushAction(preview(p))) return
     start ??= p
     if (Math.hypot(p.x - start.x, p.y - start.y) >= lineLength) onLine()
   }

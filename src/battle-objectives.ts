@@ -1,3 +1,4 @@
+import { captureSettlement, chooseUnit, dragToDraw, dragToRecall, drawLine, recallSoldiers, selectRecall, zoomToDraw } from './locale/en/lessons.ts'
 import { drawGoal, eraseGoal } from './lesson.ts'
 import type { Lesson } from './onboarding.ts'
 
@@ -8,38 +9,18 @@ export type Hint = {
   progress?: { value: number, goal: number }
 }
 
-type LessonContext = { playing: boolean, drawing: boolean, erasing: boolean, points: number, aimingFireball: boolean, drawn: number, erased: number }
+export type OpeningLesson = 'draw' | 'erase' | 'capture'
 
-export function onboardingHint(step: Lesson, { playing, drawing, erasing, points, aimingFireball, drawn, erased }: LessonContext): Hint {
-  const touch = matchMedia('(pointer: coarse)').matches
+export function openingHint(step: OpeningLesson, playing: boolean, drawing: boolean, erasing: boolean, drawn: number, erased: number): Hint {
   switch (step) {
     case 'draw':
-      if (!playing) return { demo: 'closer', action: 'Zoom in to draw a line', detail: '' }
-      if (!drawing) return { action: 'Select a unit to draw', detail: 'Choose a unit on the bar or in Army & Skills' }
-      return { action: 'Draw a line of soldiers', detail: 'Drag on open ground',
+      if (!playing) return { demo: 'closer', action: zoomToDraw, detail: '' }
+      if (!drawing) return chooseUnit
+      return { action: drawLine, detail: dragToDraw,
         progress: { value: Math.min(drawn, drawGoal), goal: drawGoal } }
     case 'erase':
-      return { action: 'Recall your soldiers', detail: erasing ? 'Drag over your troops' : 'Select Recall',
+      return { action: recallSoldiers, detail: erasing ? dragToRecall : selectRecall,
         progress: { value: erased, goal: eraseGoal } }
-    case 'capture': return { action: 'Capture a settlement', detail: 'Destroy every building and defeat every guard' }
-    case 'zoom': return { action: 'Zoom all the way out', detail: touch ? 'Pinch inward or tap −' : 'Pinch inward, wheel down or press −' }
-    case 'home': return { action: 'Return home', detail: touch ? 'Tap Home at the bottom right' : 'Click Home at the bottom right' }
-    case 'wizard': return { action: 'Move your wizard', detail: 'Drag your wizard to the highlighted area' }
-    case 'village': return playing
-      ? { demo: 'capture', action: 'Capture the village', detail: 'Attack the hut, windmill and guards to the west' }
-      : { demo: 'closer', action: 'Capture the village', detail: 'Zoom in on the village west of home' }
-    case 'pan': return touch
-      ? { action: 'Move the map', detail: 'Drag with two fingers' }
-      : { action: 'Move with WASD', detail: 'Or slide two fingers on the trackpad' }
-    case 'upgrade': return points
-      ? { action: 'Buy Fireball', detail: 'Open Upgrades at the top right' }
-      : { demo: 'capture', action: 'Capture a settlement to earn points', detail: '' }
-    case 'selectFireball':
-    case 'castFireball':
-      if (!playing) return { demo: 'closer', action: 'Zoom in to use Fireball', detail: touch ? 'Spread fingers or tap +' : 'Spread fingers, wheel up or press +' }
-      if (step === 'selectFireball' || !aimingFireball) {
-        return { demo: 'selectFireball', action: 'Select Fireball', detail: 'Use the bar or Army & Skills' }
-      }
-      return { action: 'Cast Fireball', detail: `${touch ? 'Tap' : 'Click'} inside the circle. Allies take damage too!` }
+    case 'capture': return captureSettlement
   }
 }

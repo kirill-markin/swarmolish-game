@@ -1,3 +1,4 @@
+import { wizardDestination, wizardMove, wizardName } from '../locale/en/map.ts'
 import { projection, type Point } from '../world.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
 import type { Scar } from '../generation/scars.ts'
@@ -28,7 +29,7 @@ export function bindWizard(surface: HTMLElement, { pose, order, route, moved, no
   magic.innerHTML = `<path id="wizard-target-arrow" display="none" d="M-12 -20H-5V-36H5V-20H12L0 -6Z"/>
     <g id="journey"><polyline id="trail"/><use href="#trail"/><g/></g>
     <g id="destination">
-      <title>Drag to change destination. Shift-drag to add a stop.</title>
+      <title>${wizardDestination}</title>
       <ellipse rx="20" ry="32" stroke="none" pointer-events="all"/>
       <circle id="arcs" r="14" pathLength="100"/>
       <use href="#arcs"/><use href="#arcs"/>
@@ -222,7 +223,7 @@ export function bindWizard(surface: HTMLElement, { pose, order, route, moved, no
     },
     setMovable(allowed: boolean) {
       handle.disabled = !allowed
-      handle.title = handle.ariaLabel = allowed ? 'Drag to move your wizard' : 'Wizard'
+      handle.title = handle.ariaLabel = allowed ? wizardMove : wizardName
       if (!allowed && (drag || trip.goal)) {
         trip.clear()
         stops.replaceChildren()

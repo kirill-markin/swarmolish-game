@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { legacyTotals, readTotals } from '../src/stat-content.ts'
+import { buildingCatalogs } from '../src/content/buildings.ts'
 import { unitCatalogs } from '../src/content/units.ts'
 import { createGameMetrics } from '../src/game-metrics.ts'
 import { createKingdomStats } from '../src/kingdom-stats.ts'
@@ -9,15 +11,15 @@ test('battle metrics count each delta once and exclude paused frames', () => {
   const metrics = createGameMetrics((name, data) => events.push({ name, data }), active => playing.push(active))
   const stats = createKingdomStats(undefined, metrics.observe)
   metrics.ready(false)
-  stats.summon('Imp')
-  stats.receive(new Map([['army', 50], ['summoned:Imp', 49], ['destroyed:Hut', 2]]))
-  for (const { order } of Object.values(unitCatalogs)) for (const { name } of order) stats.summon(name)
+  stats.summon(18792)
+  stats.receive(new Map([['army', 50], ['summoned:18792', 49], ['destroyed:1723', 2]]))
+  for (const { order } of Object.values(unitCatalogs)) for (const { contentId } of order) stats.summon(contentId)
   metrics.ready(false)
   for (let time = 0; time <= 30_000; time += 20) metrics.frame(time)
   metrics.playing(false)
   metrics.frame(90_000)
   metrics.playing(true)
-  stats.receive(new Map([['destroyed:Hut', 1]]))
+  stats.receive(new Map([['destroyed:1723', 1]]))
   metrics.playing(false)
 
   const data = name => events.filter(event => event.name === name).map(event => event.data)
@@ -38,13 +40,24 @@ test('opting in starts a clean window during a running battle', () => {
   const events = []
   const metrics = createGameMetrics((name, data) => events.push([name, data]), () => {})
   metrics.ready(false)
-  metrics.observe('summoned:Imp', 42)
+  metrics.observe('summoned:18792', 42)
   metrics.frame(0)
   metrics.frame(6500)
   events.length = 0
   metrics.reset()
-  metrics.observe('summoned:Imp', 1)
+  metrics.observe('summoned:18792', 1)
   metrics.frame(7100)
   metrics.playing(false)
-  assert.deepEqual(events, [['army_drawn', {}], ['combat_totals', { counts: { 'summoned:Imp': 1 } }]])
+  assert.deepEqual(events, [['army_drawn', {}], ['combat_totals', { counts: { 'summoned:18792': 1 } }]])
+})
+
+test('legacy aliases preserve combat totals across all catalogs and mixed save formats', () => {
+  const local = new Map([['hits:fire', 1], ['summoned:Imp:custom', 3]])
+  for (const { order } of Object.values(unitCatalogs)) for (const spec of order) local.set('summoned:' + spec.contentId, 1)
+  for (const { byId } of Object.values(buildingCatalogs)) for (const spec of byId.values()) local.set('destroyed:' + spec.contentId, 1)
+  const wire = legacyTotals([...local, ['summoned:Imp', 2]])
+  assert.equal(wire.get('summoned:Imp'), 3)
+  assert.equal(wire.get('destroyed:Hut'), 1)
+  local.set('summoned:18792', 3)
+  assert.deepEqual(readTotals(wire), local)
 })

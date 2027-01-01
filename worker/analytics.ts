@@ -1,3 +1,4 @@
+import { analyticsPlatform, website } from '../src/platforms.ts'
 import { warnIfNearlyFull } from './analytics-storage.ts'
 import { parseBatch, type AnalyticsEvent } from '../src/analytics-schema.ts'
 
@@ -12,8 +13,6 @@ export type AnalyticsEnv = {
   ANALYTICS_LIMIT?: { limit(input: { key: string }): Promise<{ success: boolean }> }
 }
 
-const website = 'https://swarmolish.com'
-const itch = new Set(['https://html-classic.itch.zone', 'https://html.itch.zone'])
 const batchBytes = 32 * 1024
 const eventBytes = 2048
 const day = 86_400_000
@@ -70,7 +69,8 @@ export async function analytics(request: EdgeRequest, env: AnalyticsEnv): Promis
   const headers = new Headers({ 'Cache-Control': 'no-store', Vary: 'Origin' })
   const status = (code: number) => new Response(null, { status: code, headers })
   const origin = request.headers.get('Origin') ?? (config && request.method === 'GET' ? website : '')
-  if (url.origin !== website || origin !== website && !itch.has(origin)) return status(403)
+  const platform = analyticsPlatform(origin)
+  if (url.origin !== website || !platform) return status(403)
   headers.set('Access-Control-Allow-Origin', origin)
   const method = config ? 'GET' : 'POST'
   if (request.method === 'OPTIONS') {
@@ -106,7 +106,6 @@ export async function analytics(request: EdgeRequest, env: AnalyticsEnv): Promis
       return status(400)
     }
     if (!events) return status(413)
-    const platform = origin === website ? 'website' : 'itch'
     if (events.some(event => event.platform !== platform)) return status(403)
     if (events.some(event => encoder.encode(JSON.stringify(event)).length > eventBytes)) return status(413)
     await db.prepare(insertEvents).bind(Date.now(), JSON.stringify(events)).run()

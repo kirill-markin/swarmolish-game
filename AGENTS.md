@@ -38,6 +38,7 @@ Put subsystem rules in the relevant guide and link new guides here.
 
 | Guide | Read when changing | Source area (current or planned) |
 |---|---|---|
+| [Platforms and localization](docs/platforms.md) | Build capabilities, content IDs, local counters, controls and player-facing text | `src/platforms.ts`, `src/locale/`, `src/input/commands.ts` |
 | [Game analytics](docs/analytics.md) | Player actions, metrics, privacy, event delivery and querying D1 | `src/analytics*.ts`, `src/game-metrics.ts`, `worker/`, `reports/` |
 | [Portable saves](docs/save-files.md) | Campaign persistence, battle checkpoints, import and export | `src/campaign-save.ts`, `src/save-file*.ts`, `src/live-save.ts` |
 | [Game design](docs/game-design.md) | Session goals, unit and building balance, difficulty and progression | `src/content/` |

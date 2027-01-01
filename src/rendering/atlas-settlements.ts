@@ -1,3 +1,4 @@
+import { markersResource } from '../locale/en/loading.ts'
 import type { Location } from '../generation/campaign.ts'
 import atlas from '../generated/settlements.webp.ts'
 import { lazy } from '../lazy.ts'
@@ -8,7 +9,7 @@ const columns: Record<Location['kind'], number> = {
 
 export const settlementSheet = `url("${atlas}")`
 
-export const warmMarkers = lazy('settlement icons', async () => {
+export const warmMarkers = lazy(markersResource, async () => {
   const image = new Image()
   image.src = atlas
   await image.decode()

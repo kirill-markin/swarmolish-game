@@ -226,7 +226,7 @@ Each faction has one roster for both armies. [Starting guards](../src/generation
 
 Make the target priority readable from the skyline. Give each building one primary job and a distinct silhouette at battle zoom. Concentrate firepower in towers, fortified walls and strongholds. A player who takes out the towers should be able to exploit the gap. Keep cities dense and satisfying to demolish.
 
-Use **wood and stone** for new buildings and fortifications. Wood burns and falls to basic troops. Stone resists fire and ordinary weapons. Use siege attacks or destructive magic against it. Give important stone structures more health. Keep gates, wall towers, multiple rings, moats and bridges as separate obstacles with distinct approaches.
+Use **wood and stone** for new buildings and fortifications. Wood burns and falls to basic troops. Stone resists fire and ordinary weapons. Use siege attacks or destructive magic against it. Give important stone structures more health. Keep gates, staffed battlements, multiple rings, moats and bridges as separate obstacles with distinct approaches.
 
 ### Seven Human and eight Demon buildings
 

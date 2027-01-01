@@ -5,9 +5,9 @@ import { sheetImage } from './artwork.mjs'
 import { Canvas, Path2D } from '@napi-rs/canvas'
 import { buildingShadow } from '../scripts/structure-shadows.ts'
 import { enclose, originalFortProfile } from '../src/fort.ts'
-import { citySections, districtAt, outside } from '../src/city-wall.ts'
+import { citySections } from '../src/city-wall.ts'
 import { createDefenses } from '../src/rendering/defenses.ts'
-import { cityGate, cityTile } from '../src/rendering/city-art.ts'
+import { cityGate } from '../src/rendering/city-art.ts'
 import { fortPoses, fortTile } from '../src/rendering/fort-art.ts'
 import { bolt } from '../src/content/battle-rules.ts'
 import { standFrame } from '../src/rendering/troop.ts'
@@ -105,11 +105,11 @@ test('building and prop contacts keep their depth within a single pixel row', ()
   }
 })
 
-test('lower wall sections cover their neighbors on all four city faces and beside the keep gate', async () => {
+test('lower walls cover ordinary joins while the nearer gatepost stays visible on both slopes', async () => {
   const sheet = await sheetImage('humans')
   const pixel = new Canvas(1, 1).getContext('2d')
   const keep = { x: 0, y: 0, maxHp: 32, material: 'wood' }
-  function checkJoin(sprites, x, y) {
+  function join(sprites, x, y) {
     const pair = sprites.filter(s => {
       if (s.depth === -Infinity || x < s.x || x >= s.x + s.w || y < s.y || y >= s.y + s.h) return false
       pixel.clearRect(0, 0, 1, 1)
@@ -117,16 +117,21 @@ test('lower wall sections cover their neighbors on all four city faces and besid
       return pixel.getImageData(0, 0, 1, 1).data[3] === 255
     })
     assert.equal(pair.length, 2)
-    assert.ok(pair[0].y < pair[1].y, `rear section covers the front at ${x}, ${y}`)
+    return pair
   }
   for (const [profile, rise] of [[2, 9], [3, 12]]) {
-    const cityWall = { profile, center: keep, columns: 8, rows: 8, gates: [19], posts: [27],
+    const cityWall = { profile, center: keep, columns: 8, rows: 8, gates: [13, 18], posts: [27],
       material: materialId.wood, maxHp: 6, gateMaxHp: 6 }
     const city = settlementSprites({ race: 'humans', buildings: [], towers: [], cityWall }, undefined)
     const fort = enclose(keep, 0, 0, 20, profile)
     const castle = settlementSprites({ race: 'humans', buildings: [keep], towers: [], fort }, undefined)
-    for (const x of [-96, 96]) for (const y of [-4 * rise, 4 * rise]) checkJoin(city, x, y - 8)
-    checkJoin(castle, -48, 3 * rise - 8)
+    for (const x of [-96, 96]) for (const y of [-4 * rise, 4 * rise]) {
+      const [back, front] = join(city, x, y - 8)
+      assert.ok(back.y < front.y, `rear section covers the front at ${x}, ${y}`)
+    }
+    for (const [wall, post] of [join(castle, -48, 3 * rise - 8), join(city, -48, 6 * rise - 8), join(city, 48, 6 * rise - 8)]) {
+      assert.ok(post.y < wall.y, 'the nearer wall covers the round gatepost')
+    }
   }
 })
 
@@ -157,18 +162,52 @@ test('diagonal sentries leave the near parapet intact and stand in front of the 
   }
 })
 
-test('all eight wall faces place the tower outside and keep its section as the target', () => {
+test('ordinary firing posts use archers on all eight faces with one wall sprite per section', () => {
   const cityWall = { profile: 3, center: { x: 0, y: 0 }, columns: 9, rows: 9, cuts: [3, 3, 3, 3],
     gates: [], posts: [1, 4, 7, 10, 14, 17, 20, 23], material: materialId.stone, maxHp: 10, gateMaxHp: 6 }
   const defenses = createDefenses({ race: 'humans', cityWall })
-  const frames = [4, 5].map(kind => cityTile('stone', kind, 0))
-  const towers = []
-  defenses.draw(undefined, undefined, 0, true, () => {}, (index, x, y, u, v, w) => {
-    if (!frames.some(frame => frame.u === u && frame.v === v)) return
-    assert.equal(districtAt(cityWall, x + w / 2, (y + 48) / projection), outside)
-    towers.push(index)
+  const sections = citySections(cityWall)
+  const frames = []
+  defenses.draw(undefined, undefined, 0, true, () => {}, (index, x, y, u, v) => {
+    const section = sections[index]
+    if (section.post && !section.straight) {
+      const face = Number(section.vertical) + (section.side.startsWith('n') ? 2 : 0)
+      assert.deepEqual({ u, v }, fortPoses('stone', 4 + face)[0])
+    }
+    frames.push(index)
   })
-  assert.deepEqual(towers, cityWall.posts)
+  assert.deepEqual(frames, sections.map(s => s.index))
+  assert.equal(defenses.sentryCount, 4)
+})
+
+test('straight gates clear the road when opened and lose both posts on breach', async () => {
+  const cityWall = { profile: 3, center: { x: 0, y: 0 }, columns: 9, rows: 9, cuts: [3, 3, 3, 3],
+    gates: [4, 10, 17, 23], posts: [], material: materialId.stone, maxHp: 10, gateMaxHp: 6 }
+  const sections = citySections(cityWall)
+  const defenses = createDefenses({ race: 'humans', cityWall })
+  const sheet = await sheetImage('humans')
+  const ctx = new Canvas(64, 80).getContext('2d')
+  for (const index of cityWall.gates) {
+    const gate = sections[index]
+    function render(hp, open) {
+      ctx.clearRect(0, 0, 64, 80)
+      const state = { cityWall: { hp: sections.map(() => hp), open: sections.map(() => open) } }
+      defenses.draw(undefined, state, 0, true, () => {}, (i, x, y, u, v, w, h, depth) => {
+        if (i === index && depth !== undefined) ctx.drawImage(sheet, u, v, w, h, x - gate.x + 32, y - gate.y * projection + 56, w, h)
+      })
+    }
+    const solid = (x, y) => ctx.getImageData(32 + x, 56 + y, 1, 1).data[3] > 0
+    render(6, false)
+    assert.ok(solid(0, -4))
+    render(6, true)
+    assert.ok(!solid(0, -4))
+    for (const sign of [-1, 1]) {
+      if (gate.vertical) assert.ok(solid(gate.side === 'ne' ? 10 : -10, sign * 12 - 4))
+      else assert.ok(solid(sign * 24, -4))
+    }
+    render(0, false)
+    assert.ok(!ctx.getImageData(0, 0, 64, 80).data.some(Boolean))
+  }
 })
 
 test('straight sentries stay planted behind the near wall and above visible decks until destroyed', () => {
@@ -189,9 +228,8 @@ test('straight sentries stay planted behind the near wall and above visible deck
       defenses.draw(view, now, 0, true, () => {}, (index, x, y, u, v, w, h, depth) => {
         if (index === post.index && depth !== undefined) walls.push(depth)
       })
-      assert.equal(walls.length, life ? 2 : 0)
-      const [tower, wall] = walls
-      if (life && side === 'se') assert.ok(tower > wall)
+      assert.equal(walls.length, life ? 1 : 0)
+      const [wall] = walls
       for (const [tick, expected] of [[0, sentryShot], [3, sentryShot + 1], [7, standFrame]]) {
         defenses.drawSentries(view, { ...now, tick }, (x, depth, elevation, facing, frame) => {
           assert.equal(frame, expected)
@@ -212,7 +250,7 @@ test('preview gates cross a keep, street stall and coarse terrain at their proje
   globalThis.document = { createElement: () => Object.assign(new Canvas(1, 1), { style: {} }) }
   globalThis.Path2D = Path2D
   t.after(() => { delete globalThis.document; delete globalThis.Path2D; delete globalThis.OffscreenCanvas })
-  const cityWall = { profile: 3, center: { x: 68, y: 145 }, columns: 5, rows: 5, gates: [2, 7], posts: [],
+  const cityWall = { profile: 3, center: { x: 68, y: 136 }, columns: 5, rows: 5, gates: [2, 7], posts: [],
     material: materialId.stone, maxHp: 6, gateMaxHp: 6 }
   const level = { race: 'humans', x: 16, y: 50, cityWall, towers: [],
     buildings: [{ x: 128, y: 45, maxHp: 32, material: 'stone' }],
@@ -362,7 +400,7 @@ test('street furniture touches its dark ground strip and gate openings stay clea
         for (let k = 3; k < data.length; k += 4) darkest = Math.max(darkest, data[k])
         assert.ok(darkest >= 100 && darkest < 180, race + ' missing or contaminated shadow at ' + [u, v])
       }
-      for (const { u, v, left, height } of [gate, fort[9], fort[10], city[cityGate], city[cityGate + 1]]) {
+      for (const { u, v, left, height } of [gate, fort[9], fort[10], ...city.slice(cityGate)]) {
         ctx.clearRect(0, 0, 64, 64)
         ctx.drawImage(sheet, u + left - 4, v, 8, height, 0, 0, 8, height)
         const { data } = ctx.getImageData(0, 0, 8, height)

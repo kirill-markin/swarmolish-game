@@ -1,7 +1,7 @@
 import type { StagingView } from './frame.ts'
 import { bolt } from '../content/battle-rules.ts'
 import { direction } from '../facing.ts'
-import { citySections, perimeterGeometry, type CitySection } from '../city-wall.ts'
+import { citySections, perimeterGeometry } from '../city-wall.ts'
 import { diagonalStep, fortGeometry } from '../fort.ts'
 import { materialFor, type MaterialRecipe } from '../content/materials.ts'
 import { fortMaterial, projection, type Bolt, type BuildingCondition, type GameSnapshot, type Level } from '../world.ts'
@@ -18,10 +18,11 @@ type Condition = BuildingCondition & Partial<Pick<GameSnapshot, 'tick' | 'bolts'
 type Sprite = (index: number, x: number, y: number, u: number, v: number, w: number, h: number, depth?: number, slope?: number) => void
 type Cast = (x: number, y: number, shadow: Shadow) => void
 
-// Ground offsets follow each local face, including recessed runs. Straight
-// bevels inherit the preceding side. Keep the horizontal sentry clear on the right.
-const diagonalTowers = { ne: [8, -8], se: [8, 8], sw: [-8, 8], nw: [-8, -8] }
-const straightTowers = { ne: [10, 0], se: [-10, 12], sw: [-10, 0], nw: [-10, -12] }
+// The round posts project past the ends of the wall span. Bring the whole
+// gate forward so the next battlement clears the nearer post on either slope.
+function diagonalGate(x: number, y: number, vertical: boolean) {
+  return { x: x + (vertical ? 3 : -3), y: y + 6 }
+}
 
 function shotPose(shot: Bolt | undefined, tick: number | undefined) {
   const age = shot && tick !== undefined ? tick + bolt.flightTicks - shot.impact : Infinity
@@ -32,23 +33,13 @@ function volley(now: Condition | undefined, x: number, y: number) {
   return shotPose(now?.bolts?.find(b => b.x === x && b.y === y), now?.tick)
 }
 
-function wallTower({ side, straight }: CitySection, material: MaterialRecipe) {
-  const [dx, dy] = (straight ? straightTowers : diagonalTowers)[side]
-  const kind = dx > 0 ? 5 : 4
-  return {
-    dx, dy: dy * projection,
-    frames: [0, 1, 2].map(stage => cityTile(material, kind, stage)),
-    shadow: defenseShadows[material].city[kind],
-  }
-}
-
-// The same indices as the simulation: keep walls, keep gate, then clockwise city slots.
 export function createDefenses(level: Layout) {
   const { fort, cityWall, race } = level
   const keepCount = fort ? fort.walls.length + 1 : 0
   const wall = fort && materialFor(fortMaterial(race, fort, 'rampart')).art
   const entry = fort && materialFor(fortMaterial(race, fort, 'gate')).art
   const pieces = fort && wall && entry ? fortArt(fort, level.buildings[fort.keep], wall, entry).map(piece => {
+    if (piece.kind >= 9) return { ...piece, ...diagonalGate(piece.x, piece.y, piece.kind === 10) }
     if (!cityWall?.bastion || piece.kind >= 4) return piece
     const kind = piece.kind + 4
     return { ...piece, kind, frames: fortPoses(wall, kind) }
@@ -61,20 +52,19 @@ export function createDefenses(level: Layout) {
     const { vertical, side, post, gate } = section
     const direction = Number(vertical)
     const reverse = side === 'ne' || side === 'nw'
-    const tower = post && !gate && !section.archer ? wallTower(section, material) : undefined
-    const kind = direction + (gate ? cityGate : Number(reverse) * 2 + (section.archer ? 4 : 0))
+    const kind = direction + Number(reverse) * 2 + (gate ? cityGate : section.archer ? 4 : 0)
     const frames = fortPoses(gate ? 'wood' : material, section.archer ? kind : direction)
     if (!section.archer) for (let i = 0; i < 3; i++) frames[i] = cityTile(material, kind, i)
-    const closed = gate && [0, 1, 2].map(i => cityTile(material, kind + 2, i))
-    const parapet = cityWall.bastion && section.straight && post && !vertical && !reverse
-    return { ...section, frames, closed, kind, reverse, parapet, tower, art: material, motion: gate && gateMotion(), shadows: defenseShadows[material] }
+    const parapet = section.straight && post && !vertical && !reverse
+    const position = gate && !section.straight && diagonalGate(section.x, section.y, vertical)
+    return { ...section, ...position, frames, kind, reverse, parapet, art: material, motion: gate && gateMotion(), shadows: defenseShadows[material] }
   }) : []
   const geometry = fortGeometry(fort)
   const keepSlope = geometry.diagonal ? geometry.stepY / diagonalStep : 0
   const citySlope = perimeterGeometry(cityWall).stepY / diagonalStep
   const cityBase = cityWall?.profile === 3 ? sideBase : legacySideBase
   const count = keepCount + city.length
-  const sentries = cityWall?.bastion ? city.filter(w => w.straight && w.post) : []
+  const sentries = city.filter(w => w.straight && w.post && !w.gate)
   const breaches: number[] = []
   let session: number | undefined
   const bars: number[] = []
@@ -115,12 +105,42 @@ export function createDefenses(level: Layout) {
       else if (breaches[index] === Infinity) breaches[index] = time
       return reduced ? rubble : Math.min(rubble, 3 + Math.floor((time - breaches[index]) / 90))
     }
-    function slide(index: number, x: number, base: number, slope: number, stage: number, frame: number, material: MaterialRecipe, keep: boolean) {
-      const bastion = keep && !!shutter && slope !== 0
-      cast(x, Math.round(base), slidingShadow(slope, material, bastion, frame))
-      const { u, v } = slidingPanel(slope, bastion ? material : undefined, stage, frame)
-      sprite(index, x - gateSize / 2, Math.round(base) - gateTop, u, v, gateSize, gateSize,
-        base + wallBase, slope * (keep ? keepSlope : citySlope))
+    function doorPanel(opening: number, index: number, x: number, base: number, slope: number, stage: number, material: MaterialRecipe, posts: Shadow) {
+      const keep = index < keepCount
+      const armor = keep && slope ? shutter : undefined
+      const angle = slope * (keep ? keepSlope : citySlope)
+      const y = Math.round(base)
+      if (opening === openGate) {
+        cast(x, y, posts)
+      } else if (opening) {
+        cast(x, y, slidingShadow(slope, material, !!armor, opening))
+        const { u, v } = slidingPanel(slope, armor ? material : undefined, stage, opening)
+        sprite(index, x - gateSize / 2, y - gateTop, u, v, gateSize, gateSize, base + wallBase, angle)
+      } else {
+        cast(x, y, defenseShadows[material].doors[slope ? Number(slope < 0) : 2])
+        const { u, v } = armor ? armor[stage] : gatePanel(slope, stage)
+        sprite(index, x - 32, y - 48, u, v, fortTile, fortTile, base + wallBase, angle)
+      }
+    }
+    function straightGate(section: typeof city[number], target: number, x: number, base: number, stage: number, opening: number) {
+      const { vertical, reverse, art, shadows } = section
+      const y = Math.round(base)
+      if (!vertical) doorPanel(opening, target, x, base + 2, 0, stage, art, shadows.gate)
+      else if (opening < openGate) {
+        // Edge-on, the timber shutter slides behind the far post.
+        const travel = Math.round(2 * cityBase * opening / openGate)
+        const { u, v } = straightTile('wood', true, reverse, stage)
+        cast(x, y - travel, (reverse ? defenseShadows.wood.reverse : defenseShadows.wood.straight)[1])
+        sprite(target, x - 32, y - 40 - travel, u, v, wallTile, wallTile, base + cityBase - travel)
+      }
+      for (const sign of [-1, 1]) {
+        const kind = 4 + Number(vertical ? sign > 0 : reverse)
+        const { u, v } = cityTile(art, kind, stage)
+        const tx = x + (vertical ? (reverse ? 1 : -1) * (sign === 1 ? 12 : 9) : sign * 22)
+        const dy = vertical ? cityBase * sign : 2
+        if (vertical) cast(tx, y + dy, shadows.city[kind])
+        sprite(target, tx - 32, y + dy - 48, u, v, fortTile, fortTile, base + dy + wallBase)
+      }
     }
     if (fort && wall && entry) {
       const gate = now?.keepGate
@@ -128,19 +148,6 @@ export function createDefenses(level: Layout) {
       const wallLife = (index: number) => captured ? 0 : now?.wallHp[index] ?? fort.maxHp
       const gateMax = gate?.maxHp ?? 1
       const opening = keepMotion(gate?.open !== false, time, fresh || reduced || breaches[fort.walls.length] !== Infinity)
-      function keepDoor(index: number, x: number, base: number, slope: number, stage: number, material: MaterialRecipe) {
-        const shadows = defenseShadows[material]
-        const d = slope ? Number(slope < 0) : 2
-        if (opening === openGate) {
-          cast(x, Math.round(base), slope ? shadows.fort[9 + d] : shadows.gate)
-        } else if (opening) {
-          slide(index, x, base, slope, stage, opening, material, true)
-        } else {
-          cast(x, Math.round(base), shadows.doors[d])
-          const { u, v } = shutter ? shutter[stage] : gatePanel(slope, stage)
-          sprite(index, x - 32, Math.round(base) - 48, u, v, fortTile, fortTile, base + wallBase, slope * keepSlope)
-        }
-      }
       if (pieces.length) {
         for (const piece of pieces) {
           const { kind, index, frames } = piece
@@ -152,7 +159,7 @@ export function createDefenses(level: Layout) {
           const hp = door ? gateLife : wallLife(index)
           const stage = pose(index, hp, door ? gateMax : fort.maxHp, x, corner ? undefined : y - (door ? 48 : 37))
           if (hp) {
-            if (door) keepDoor(index, x, base, slope, stage, entry)
+            if (door) doorPanel(opening, index, x, base, slope, stage, entry, defenseShadows[entry].fort[kind])
             else cast(x, y, defenseShadows[wall].fort[kind])
           }
           const shot = hp && kind >= 4 && kind < 8 ? volley(now, piece.x, piece.y) : undefined
@@ -180,7 +187,7 @@ export function createDefenses(level: Layout) {
         const x = Math.round(cx + fort.gate.x), y = Math.round(base)
         const stage = pose(i, gateLife, gateMax, x, y - 41)
         if (gateLife) {
-          keepDoor(i, x, base, 0, stage, entry)
+          doorPanel(opening, i, x, base, 0, stage, entry, defenseShadows[entry].gate)
           if (opening === openGate) {
             sprite(i, x - 32, y + wallBase, door.u, door.gate + gateHeight, wallTile, wallTile - gateHeight)
           }
@@ -189,38 +196,36 @@ export function createDefenses(level: Layout) {
       }
     }
     for (const section of city) {
-      const { index, vertical, maxHp, frames, closed, shadows, kind, tower } = section
+      const { index, vertical, maxHp, frames, shadows, kind } = section
       const base = cy + section.y * projection
       const x = Math.round(cx + section.x), y = Math.round(base)
       const hp = captured ? 0 : now ? now.cityWall!.hp[index] : maxHp
-      const open = now ? now.cityWall!.open[index] : !!closed
+      const open = now ? now.cityWall!.open[index] : !!section.gate
       const target = keepCount + index
       const opening = section.motion?.(!!open, time, fresh || reduced || breaches[target] !== Infinity) ?? openGate
-      const visible = !view || view.uncropped || (x + 32 > 0 && x - 32 < view.w && y + 16 > 0 && y - 48 < view.h)
-      const top = tower ? y + tower.dy - 42 : y - (closed || section.post ? 42 : 31)
-      const stage = pose(target, hp, maxHp, x + (tower?.dx ?? 0), visible ? top : undefined)
+      const offset = section.gate && section.straight && vertical ? -cityBase : 0
+      const visible = !view || view.uncropped || (x + 32 > 0 && x - 32 < view.w && y + 16 > 0 && y + offset - 48 < view.h)
+      const top = y + offset - (section.gate || section.post ? 42 : 31)
+      const stage = pose(target, hp, maxHp, x, visible ? top : undefined)
       if (!visible) continue
-      if (hp && tower) {
-        const tx = x + tower.dx, ty = y + tower.dy
-        const { u, v } = tower.frames[stage]
-        cast(tx, ty, tower.shadow)
-        sprite(target, tx - 32, ty - 48, u, v, fortTile, fortTile, base + tower.dy + 3)
-      }
       if (section.straight) {
         const { reverse } = section
+        if (hp && section.gate) {
+          straightGate(section, target, x, base, stage, opening)
+          continue
+        }
         const { u, v } = straightTile(section.art, vertical, reverse, stage)
         if (hp) cast(x, y, (reverse ? shadows.reverse : shadows.straight)[Number(vertical)])
         const depth = base + (vertical ? cityBase : wallBase)
         sprite(target, x - 32, y - 40, u, v, wallTile, wallTile, hp ? depth : undefined)
         continue
       }
-      if (hp && opening > 0 && opening < openGate) {
-        slide(target, x, base, vertical ? -1 : 1, 0, opening, section.art, false)
-      } else if (hp) cast(x, y, section.archer ? shadows.fort[kind] : shadows.city[closed && !opening ? kind + 2 : kind])
+      const slope = vertical ? -1 : 1
+      if (hp && section.gate) doorPanel(opening, target, x, base, slope, stage, section.art, shadows.city[kind])
+      else if (hp) cast(x, y, section.archer ? shadows.fort[kind] : shadows.city[kind])
       const shot = hp && section.archer ? volley(now, section.x, section.y) : undefined
-      const { u, v } = shot !== undefined ? firingPost(section.art, kind - 4, stage, shot)
-        : hp && closed && !opening ? closed[stage] : frames[stage]
-      sprite(target, x - 32, y - 48, u, v, fortTile, fortTile, hp ? base + wallBase : undefined, hp ? (vertical ? -citySlope : citySlope) : 0)
+      const { u, v } = shot !== undefined ? firingPost(section.art, kind - 4, stage, shot) : frames[stage]
+      sprite(target, x - 32, y - 48, u, v, fortTile, fortTile, hp ? base + wallBase : undefined, hp ? slope * citySlope : 0)
     }
   }
 
@@ -228,8 +233,8 @@ export function createDefenses(level: Layout) {
     for (let i = 0; i < bars.length; i += 3) bar(bars[i], bars[i + 1], bars[i + 2])
   }
 
-  // Four corners on diagonal keeps, a panel or bridge at the keep gate,
-  // and a second sprite for each city tower or moving gate.
-  const sprites = count + (pieces.length ? 5 : fort ? 1 : 0) + city.filter(section => section.tower || section.gate).length
+  const sprites = city.reduce((total, section) => {
+    return total + (section.gate ? section.straight ? 3 : 2 : 1)
+  }, keepCount + (pieces.length ? 5 : fort ? 1 : 0))
   return { draw, drawSentries, sentryCount: sentries.length, health, count, sprites }
 }

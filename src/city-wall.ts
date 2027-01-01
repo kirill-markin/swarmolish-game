@@ -290,12 +290,9 @@ export function citySections(city: CityWall): CitySection[] {
   const outer = sideStart(city, 4)
   const beltStart = outer + wardCount(city.growthSide)
   const middle = city.bastion ? beltGates(city) : undefined
-  let previous: Segment | undefined
   const sections = Array.from({ length: mainSections(city) }, (_, index): CitySection => {
     const point = citySectionAt(city, index)
     const post = city.posts.includes(index)
-    const archer = city.bastion && post && !point.straight && previous?.side === point.side && !previous.straight
-    previous = point
     const ward = index >= outer ? city.ward : undefined
     const divider = index >= beltStart
     const entrance = divider && middle ? middle.indexOf(index - beltStart)
@@ -305,14 +302,14 @@ export function citySections(city: CityWall): CitySection[] {
     const zones = divider ? north | south : half | (ward ? core : outside)
     const max = ward?.maxHp ?? city.maxHp
     return {
-      ...point, profile: city.profile ?? 2, zones, post, ...(archer && { archer: true as const }), material: ward?.material ?? city.material,
+      ...point, profile: city.profile ?? 2, zones, post, ...(post && !point.straight && !gate && { archer: true as const }), material: ward?.material ?? city.material,
       ...(gate && { gate }), maxHp: gate ? ward ? Math.floor(max * .56) : city.gateMaxHp : max,
     }
   })
   if (city.outwork) {
     for (const section of citySections(city.outwork)) {
       sections.push({ ...section, index: sections.length, zones: outside | outwork,
-        ...(section.gate && { gate: 'secondary' }), ...(section.post && { archer: true }) })
+        ...(section.gate && { gate: 'secondary' }) })
     }
   }
   return sections

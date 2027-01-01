@@ -6,7 +6,7 @@ WITH sessions AS (
          COUNT(*) FILTER (WHERE event_type = 'game_paused') AS pauses,
          COUNT(*) FILTER (WHERE event_type = 'game_resumed') AS resumes,
          SUM(CASE WHEN event_type = 'play_time' THEN properties ->> '$.activeMs' ELSE 0 END) AS active_ms
-  FROM events
+  FROM player_events
   WHERE event_type IN ('game_opened', 'game_ready', 'play_time', 'game_paused', 'game_resumed')
   GROUP BY platform, player_id, session_id, device, game_version, source
   HAVING imported IS NOT NULL

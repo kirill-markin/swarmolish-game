@@ -57,6 +57,7 @@ function hitSound(kind: number | undefined, arrow: boolean, surface: DamageTarge
 type Slots = Partial<Record<UnitSlot, number>>
 export type Summons = {
   changes: Counts, tick: number, ready: Slots, reserved: Slots, deployed: Slots, castAt: Partial<Record<Spell, number>>
+  brushErasures?: number
   wizard?: Point
   wizardLife?: WizardLife
   worldMagic?: import('./world-magic.ts').SpellField[]
@@ -341,11 +342,12 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   }
 
   function raid(module: typeof Defenses, view: View) {
-    if (!awaitingRaid) return
+    if (!awaitingRaid) return false
     prepareRaid(module)
     guardState!.enterClearing(tick, units, view, nav.reachableApproach)
     rallyUntil = tick + 42
     awaitingRaid = false
+    return true
   }
 
   function equip(next: BattleInput, session: number, module?: typeof Defenses) {
@@ -955,6 +957,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     if (!inRange(x, y)) return false
     const nearby = grid.within(units, x, y, eraserRadius)
     erasedByBrush += nearby.length
+    if (summons && nearby.length) summons.brushErasures = (summons.brushErasures ?? 0) + nearby.length
     return vanishAll(nearby)
   }
 
@@ -1787,7 +1790,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       if (cleared) return
     }
     // Resolve support after damage so demolition on a deployment or repair tick wins.
-    if (alarm?.advance(tick, units, count) === 'peace' && isVictory({ hp, guards })) settle()
+    if (alarm?.advance(tick, units, count) === 'victory') settle()
     if (defenses && tick % repairInterval === 0) {
       repairs = defenses.repairBuildings(level, buildings, hp, repairBudget, tick)
       heals = defenses.healGuards(level, hp, guards, restoreDefender, tick)
@@ -2218,6 +2221,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     canSummon, spawn, erase, recallAll, raid, select, cast, advance, inspect, condition, snapshot, setSounds, equip, expand, settle, arrive, regroup, targetGap, targetBounds, dismissDistant,
     brushWidth: () => selected === undefined ? 0 : brushSpread(level.abilities, level.unitSpecs.player[selected]!.body.radius),
     get count() { return count },
+    observeAttempts: alarm?.observeAttempts,
     get wartime() { return alarm?.wartime ?? false },
     get warChangedAt() { return alarm?.changedAt },
     get touched() { return magic?.active || alarm?.wartime || count > 0 || casualties > 0 || hits > 0 || (!awaitingRaid && isClearing(level)) },

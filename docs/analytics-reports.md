@@ -23,17 +23,21 @@ The default window is the last 24 hours. Supply a UTC date (`YYYY-MM-DD`) for on
 
 Give the [SQL reader](../scripts/analytics-query.ts) a dedicated [Cloudflare token with D1 Read](https://developers.cloudflare.com/api/d1/methods/query/) for the target account. Inject it as `SWARMOLISH_D1_READ_TOKEN` alongside `CLOUDFLARE_ACCOUNT_ID` in the process environment. The database defaults to the `ANALYTICS` binding in [wrangler.jsonc](../wrangler.jsonc). Set `SWARMOLISH_D1_DATABASE_ID` to target a different database.
 
-Standard reports include every collection mode. To split observed active play by mode, group events as below. Use `AND collection_mode = 'explicit'` for explicit opt-ins only. A player can appear in more than one group.
+Use [`player_events` and `player_openings`](../migrations/0004_playtest_telemetry.sql) for player questions. All standard reports exclude test traffic before computing first visits or retention. They pool collection modes. Add `AND collection_mode = 'explicit'` for explicit opt-ins only. A player can appear in more than one group.
+
+For QA only, the raw `events` table and `openings` view include tests. Select test events with `WHERE (is_test = 1 OR source = 'kirill_test')` to include earlier tagged visits. The flag applies to events, so the same browser can also have ordinary sessions. Cloudflare traffic includes test requests.
 
 ```sh
 node --env-file="$(git rev-parse --path-format=absolute --git-common-dir)/../.env.analytics" scripts/analytics-query.ts sessions
 
 npm run --silent analytics:query -- sessions
+npm run --silent analytics:query -- attempts
+npm run --silent analytics:query -- delivery
 npm run --silent analytics:query -- retention 365
 npm run --silent analytics:query -- retention 365 2
 npm run --silent analytics:query <<'SQL'
 SELECT platform, collection_mode, COUNT(DISTINCT player_id) AS active_players
-FROM events
+FROM player_events
 WHERE event_type = 'play_time' AND properties ->> '$.activeMs' > 0
   AND occurred_at >= 1000 * unixepoch('now', '-7 days')
 GROUP BY platform, collection_mode
@@ -49,9 +53,11 @@ For custom questions, pipe one `SELECT` or `WITH` query without internal semicol
 | [sessions](../reports/sessions.sql) | Opens and active time by distribution channel, source, device, build and save status. A reload starts another session. Average active seconds includes idle opens. A restored save does not establish a repeat visitor. |
 | [retention](../reports/retention.sql) | Each player joins a platform cohort on their first observed day of active play. A return requires active play on the exact UTC day. Excludes imported sessions and return days still in progress. Deleting earlier activity can move players to a later cohort. |
 | [onboarding](../reports/onboarding.sql) | Independent milestones in the first observed session when that session started a fresh campaign. Times measure wall time from opening among those reaching each milestone. |
-| [lessons](../reports/lessons.sql) | First completions, wall time between them and last observed lesson per new session. A last lesson can reflect finishing, skipping, an open tab or lost data. |
-| [gameplay](../reports/gameplay.sql) | Lesson completions, captures by difficulty, points earned and spent, balances, upgrades, spells, deaths, save transfers, music regenerations and average volume after slider changes by channel. |
+| [lessons](../reports/lessons.sql) | First fresh sessions with a start, skip or completion (`reached`) for each lesson. These can overlap. Times and `last_observed` use first completions. `no_completed_lesson` counts sessions without any completion. Starts and skips require v4. |
+| [gameplay](../reports/gameplay.sql) | Tutorial activity, menus, pause and reset reasons, backgrounding, economy, captures, spells, deaths, save transfers and audio changes. For camera activity and erasures, read the summed counters. `actions` counts event rows. |
+| [attempts](../reports/attempts.sql) | Pair a start with the next outcome for the same player, campaign and site across reloads. Count retries and group by the starting build and site. A start without an end before the next start is unfinished. Late arrivals, lost events and changes in tracking can affect counts. |
 | [combat](../reports/combat.sql) | Sums incremental counters by action and unit or building. |
 | [health](../reports/health.sql) | Errors and time-weighted FPS across all play, including errors without an opening event. |
+| [delivery](../reports/delivery.sql) | Missing and repeated sequence numbers per build across v4 sessions, including sessions missing their opening. A gap can close when a retry arrives. A lost tail or entirely missing session is undetectable. |
 
-Use `imported = 0` for ordinary campaigns. The [openings view](../migrations/0001_analytics.sql) supplies that marker per session. A save import action belongs to the source session and the loaded campaign starts a new session. Reports other than health require a recorded opening. Lost batches and late arrivals can change the counts. Unique player totals across groups overlap.
+Use `imported = 0` for ordinary campaigns. A save import action belongs to the source session and the loaded campaign starts a new session. Reports other than health and delivery require a recorded opening. Unique player totals across groups overlap.

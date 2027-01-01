@@ -4,6 +4,7 @@ type Values<T extends Fields> = { [K in keyof T]: T[K] extends Check<infer V> ? 
 
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const integer = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0
+const positive = (v: unknown): v is number => integer(v) && v > 0
 const flag = (v: unknown): v is boolean => typeof v === 'boolean'
 const matches = (pattern: RegExp): Check<string> => (v): v is string => typeof v === 'string' && pattern.test(v)
 const oneOf = <const T extends string>(...options: T[]): Check<T> =>
@@ -13,7 +14,7 @@ const counts = (v: unknown): v is Record<string, number> => {
   if (!object(v)) return false
   const entries = Object.entries(v)
   return entries.length > 0 && entries.length <= 12 && entries.every(([key, n]) =>
-    /^(summoned|fallen|hits|killed|destroyed):[A-Za-z0-9 ’'-]{1,48}$/.test(key) && integer(n) && n > 0)
+    /^(summoned|fallen|hits|killed|destroyed):[A-Za-z0-9 ’'-]{1,48}$/.test(key) && positive(n))
 }
 
 const legacyEnvelope = {
@@ -27,22 +28,34 @@ const legacyEnvelope = {
   source: matches(/^[a-z0-9_-]{1,40}$/),
 }
 
-const envelope = {
+const v3Envelope = {
   ...legacyEnvelope,
   schema_version: (v: unknown): v is 3 => v === 3,
   collection_mode: oneOf('explicit', 'automatic'),
 }
 
+const envelope = {
+  ...v3Envelope,
+  schema_version: (v: unknown): v is 4 => v === 4,
+  is_test: flag,
+  event_seq: positive,
+}
+
+const lesson = oneOf('draw', 'erase', 'capture', 'upgrade', 'selectFireball', 'castFireball',
+  'pan', 'zoom', 'home', 'wizard', 'village')
+const settlement = {
+  site: integer, kind: matches(/^(Farmstead|Village|Town|City|Castle|Stronghold|Fortress|Citadel|Metropolis|Outpost)$/),
+  difficulty: integer,
+}
+
 // The same definitions type game calls and validate untrusted JSON in the Worker.
-const events = {
+const legacyEvents = {
   game_opened: { returning: flag, imported: flag },
   game_ready: { loadMs: integer },
   army_drawn: {},
   building_destroyed: {},
-  lesson_completed: { lesson: oneOf('draw', 'erase', 'capture', 'upgrade', 'selectFireball', 'castFireball',
-    'pan', 'zoom', 'home', 'wizard', 'village') },
-  settlement_captured: { site: integer, kind: matches(/^(Farmstead|Village|Town|City|Castle|Stronghold|Fortress|Citadel|Metropolis|Outpost)$/),
-    difficulty: integer, points: integer, balance: integer },
+  lesson_completed: { lesson },
+  settlement_captured: { ...settlement, points: integer, balance: integer },
   upgrade_purchased: { kind: oneOf('unit', 'ability', 'training', 'spell'), reward: matches(/^[A-Za-z0-9.-]{1,72}$/), cost: integer },
   spell_cast: { spell: matches(/^[a-zA-Z]{1,32}$/) },
   wizard_died: { owned: integer },
@@ -58,15 +71,31 @@ const events = {
   save_exported: {},
 }
 
-export type EventName = keyof typeof events
-type Payloads = {
-  [K in EventName]: keyof typeof events[K] extends never ? Record<string, never> : Values<typeof events[K]>
+const events = {
+  ...legacyEvents,
+  game_paused: { reason: oneOf('manual', 'background', 'menu', 'overview', 'transition', 'defeat', 'welcome', 'other') },
+  campaign_reset: { reason: oneOf('settings', 'defeat') },
+  lesson_started: { lesson },
+  lesson_skipped: { lesson },
+  menu_opened: { menu: oneOf('settings', 'kingdom', 'upgrades', 'handbook', 'army') },
+  troops_erased: { count: positive },
+  session_backgrounded: {},
+  camera_activity: { pans: integer, zooms: integer, overviewEntries: integer },
+  settlement_attempt_started: settlement,
+  settlement_attempt_ended: { site: integer, outcome: oneOf('victory', 'retreat') },
 }
-export type TrackArgs = { [K in EventName]: [K, Payloads[K]] }[EventName]
-export type EventContext = Omit<Values<typeof envelope>, 'event_id' | 'occurred_at'>
-export type AnalyticsEvent = (Values<typeof envelope> | Values<typeof legacyEnvelope>) & {
-  [K in EventName]: { event_type: K, properties: Payloads[K] }
-}[EventName]
+
+type Properties<T extends Fields> = keyof T extends never ? Record<string, never> : Values<T>
+type Payload<T extends Record<string, Fields>> = {
+  [K in keyof T]: { event_type: K, properties: Properties<T[K]> }
+}[keyof T]
+export type EventName = keyof typeof events
+export type PauseReason = Values<typeof events.game_paused>['reason']
+export type TrackArgs = { [K in EventName]: [K, Properties<typeof events[K]>] }[EventName]
+export type EventContext = Omit<Values<typeof envelope>, 'event_id' | 'occurred_at' | 'event_seq'>
+export type AnalyticsEvent =
+  | (Values<typeof envelope> & Payload<typeof events>)
+  | ((Values<typeof v3Envelope> | Values<typeof legacyEnvelope>) & Payload<typeof legacyEvents>)
 
 function validFields(value: Record<string, unknown>, fields: Fields, extra: number) {
   return Object.keys(value).length === Object.keys(fields).length + extra
@@ -77,10 +106,14 @@ export function parseBatch(value: unknown): AnalyticsEvent[] {
   const now = Date.now()
   if (!Array.isArray(value) || !value.length || value.length > 20) throw new Error('Invalid batch size')
   for (const item of value) {
-    if (!object(item) || !validFields(item, item.schema_version === 3 ? envelope : legacyEnvelope, 2)
+    if (!object(item)) throw new Error('Invalid game event')
+    const version = item.schema_version
+    const fields = version === 4 ? envelope : version === 3 ? v3Envelope : legacyEnvelope
+    const catalog: Record<string, Fields> = version === 4 ? events : legacyEvents
+    if (!validFields(item, fields, 2)
       || typeof item.occurred_at !== 'number' || item.occurred_at < now - 86_400_000 || item.occurred_at > now + 60_000
-      || typeof item.event_type !== 'string' || !Object.hasOwn(events, item.event_type)
-      || !object(item.properties) || !validFields(item.properties, events[item.event_type as EventName], 0)) {
+      || typeof item.event_type !== 'string' || !Object.hasOwn(catalog, item.event_type)
+      || !object(item.properties) || !validFields(item.properties, catalog[item.event_type], 0)) {
       throw new Error('Invalid game event')
     }
   }

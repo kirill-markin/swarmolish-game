@@ -3,6 +3,7 @@ import { levelViewport, projection, pursuitRadius, type Level, type Point, type 
 import { wizardTargetRadius } from '../wizard.ts'
 import { bindHomeHint } from './home-hint.ts'
 import { bindWheelGesture } from './wheel.ts'
+import { countCameraAction } from '../camera-metrics.ts'
 
 export type AtlasView = Point & { zoom: number }
 export type AtlasBounds = { left: number, top: number, right: number, bottom: number }
@@ -285,7 +286,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     } else {
       const gap = Math.log(target / view.zoom)
       const zoom = Math.abs(gap) < .002 ? target : view.zoom * Math.exp(gap * ease)
-      if (zoom !== view.zoom) view = zoomAt(view, anchor, anchor, zoom / view.zoom)
+      if (zoom !== view.zoom) applyManualZoom(zoomAt(view, anchor, anchor, zoom / view.zoom))
       view = {
         x: clampPosition(view.x + (vx * dt + scrollX) / zoom),
         y: clampPosition(view.y + (vy * dt + scrollY) / zoom),
@@ -314,6 +315,10 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     flight = undefined
     zoomingOut = false
   }
+  function applyManualZoom(next: AtlasView) {
+    if (atDrawingScale(view.zoom) && !atDrawingScale(next.zoom)) countCameraAction('overviewEntries')
+    view = next
+  }
   function zoom(factor: number, point: Point) {
     if (paused() || !controls.zoom) return
     if (flight) clearMotion()
@@ -323,9 +328,14 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     target = next
     anchor = point
     navigate()
+    return true
+  }
+  function stepZoom(factor: number, event?: KeyboardEvent) {
+    if (zoom(factor, center) && !event?.repeat) countCameraAction('zooms')
   }
   const pointer = (e: MouseEvent) => ({ x: e.clientX - innerWidth / 2, y: e.clientY - innerHeight / 2 })
   const wheelGesture = bindWheelGesture()
+  let countedGesture = 0
   function wheel(e: WheelEvent) {
     if (paused()) return
     const { deltaMode, deltaX, deltaY } = e
@@ -344,11 +354,15 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
       scrollY += deltaY
       onInput('pan')
       navigate()
-      return
+    } else {
+      scrollX = scrollY = 0
+      const delta = deltaY * (deltaMode === 0 ? 1 : 16)
+      if (!zoom(Math.exp(-delta * (motion === 'pinch' ? .009 : .0016)), pointer(e))) return
     }
-    scrollX = scrollY = 0
-    const delta = deltaY * (deltaMode === 0 ? 1 : 16)
-    zoom(Math.exp(-delta * (motion === 'pinch' ? .009 : .0016)), pointer(e))
+    if (countedGesture !== wheelGesture.gesture) {
+      countedGesture = wheelGesture.gesture
+      countCameraAction(motion === 'pan' ? 'pans' : 'zooms')
+    }
   }
   surface.addEventListener('wheel', e => {
     e.preventDefault()
@@ -369,7 +383,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   const wizard = surface.querySelector<HTMLElement>('#wizard')!
   function startGesture() {
     const previous: TouchGesture = gesture()
-    return { previous, pan: controls.pan, pending: false }
+    return { previous, pan: controls.pan, pending: false, counted: false }
   }
   let pairStart: ReturnType<typeof startGesture> | undefined
   // Finger events arrive separately. Apply both together at paint time or before the pair breaks up.
@@ -389,7 +403,11 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     if (!controls[next.mode] || (next.mode === 'pan' && !pair.pan)) return
     anchor = next.anchor
     if (next.view.zoom !== view.zoom) zoomingOut = next.view.zoom < view.zoom
-    view = next.view
+    if (!pair.counted && (next.mode === 'pan' || next.view.zoom !== view.zoom)) {
+      pair.counted = true
+      countCameraAction(next.mode === 'pan' ? 'pans' : 'zooms')
+    }
+    applyManualZoom(next.view)
     target = view.zoom
     if (started && next.mode === 'pan') onInput('pan')
   }
@@ -437,8 +455,10 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     if (!touch) {
       if (controls.pan && e.pointerType === 'mouse') {
         const edge = (v: number, max: number) => v < 10 ? -1 : v >= max - 10 ? 1 : 0
+        const atEdge = edgeX || edgeY
         edgeX = edge(e.clientX, innerWidth)
         edgeY = edge(e.clientY, innerHeight)
+        if (!atEdge && (edgeX || edgeY)) countCameraAction('pans')
         if (edgeX || edgeY) navigate()
       }
       return
@@ -456,6 +476,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     const p = pointer(e)
     if (!dragged && Math.hypot(touch.point.x - p.x, touch.point.y - p.y) < 5) return
     if (!controls.pan && !(controls.zoom && touches.size > 1)) return
+    if (!dragged) countCameraAction('pans')
     dragged = true
     if (!surface.hasPointerCapture(e.pointerId)) surface.setPointerCapture(e.pointerId)
     touch.capture = surface
@@ -534,8 +555,8 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     schedule()
   }
   homeButton.onclick = home
-  closer.onclick = () => zoom(1.25, center)
-  farther.onclick = () => zoom(.8, center)
+  closer.onclick = () => stepZoom(1.25)
+  farther.onclick = () => stepZoom(.8)
   window.addEventListener('keydown', e => {
     if (paused() || e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLInputElement) return
     const key = e.code
@@ -544,6 +565,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
       if (flight) clearMotion()
       anchor = center
       if (!e.repeat) {
+        if (!keys.size) countCameraAction('pans')
         keys.add(key)
         onInput('pan')
       }
@@ -551,8 +573,8 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     } else if (key === 'Home') {
       if (!e.repeat) home()
     }
-    else if (key === 'Equal' || key === 'NumpadAdd') zoom(1.25, center)
-    else if (key === 'Minus' || key === 'NumpadSubtract') zoom(.8, center)
+    else if (key === 'Equal' || key === 'NumpadAdd') stepZoom(1.25, e)
+    else if (key === 'Minus' || key === 'NumpadSubtract') stepZoom(.8, e)
     else return
     e.preventDefault()
   })

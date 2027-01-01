@@ -17,6 +17,7 @@ A new player should be able to draw troops within these times.
 
 ## Optimizations
 
+- Use native module preloading for the opening, campaign, save restoration and analytics. Keep other JavaScript dependency lists out of the opening scripts. Those screens load their imports on demand or during warm-up. Vite still loads each screen’s CSS before showing it.
 - [Warm-up](../src/warm-up.ts) prepares the likely next battle and full sprite sheets in small steps. Each step waits until the game has focus and frames are steady.
 - Use the small [Recall sheet](../scripts/emblem-atlas.ts) for the opening shortcuts and lesson. Share the full [emblem sheet](../src/emblems.ts) across spells, the upgrade tree and the handbook.
 - [Settlement icons](../src/rendering/atlas-settlements.ts) share one sheet decoded during idle time before the first zoom out. CSS selects each miniature and draws its pennant.

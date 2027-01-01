@@ -1,8 +1,12 @@
+import type { Lesson } from './onboarding.ts'
+import type { PauseReason } from './analytics-schema.ts'
 import { addCount, type Counts } from './battle-counts.ts'
 
 // Only deltas from this page belong here. The saved kingdom can span many sessions.
-export function createGameMetrics(track: typeof import('./analytics.ts').track, setPlaying: (playing: boolean) => void) {
+export function createGameMetrics(track: typeof import('./analytics.ts').track, setPlaying: typeof import('./analytics.ts').setPlaying) {
   const counts: Counts = new Map()
+  let erased = 0
+  let lesson: Lesson | undefined
   let drawn = false
   let destroyed = false
   let active: boolean | undefined
@@ -10,7 +14,17 @@ export function createGameMetrics(track: typeof import('./analytics.ts').track, 
   let elapsedMs = 0
   let frames = 0
 
+  function showLesson(next: Lesson | undefined) {
+    if (lesson === next) return
+    lesson = next
+    if (lesson) track('lesson_started', { lesson })
+  }
+
   function flush() {
+    if (erased) {
+      track('troops_erased', { count: erased })
+      erased = 0
+    }
     if (!counts.size) return
     const entries = [...counts]
     for (let i = 0; i < entries.length; i += 12) {
@@ -31,11 +45,11 @@ export function createGameMetrics(track: typeof import('./analytics.ts').track, 
     }
   }
 
-  function playing(next: boolean) {
+  function playing(next: boolean, reason?: PauseReason) {
     if (active === next) return
     active = next
     if (!next) sample()
-    setPlaying(next)
+    setPlaying(next, reason)
   }
 
   function ready(paused: boolean) {
@@ -56,6 +70,8 @@ export function createGameMetrics(track: typeof import('./analytics.ts').track, 
   }
 
   function reset() {
+    erased = 0
+    if (lesson) track('lesson_started', { lesson })
     counts.clear()
     drawn = false
     destroyed = false
@@ -70,5 +86,5 @@ export function createGameMetrics(track: typeof import('./analytics.ts').track, 
     if (elapsedMs >= 30_000) sample()
   }
 
-  return { observe, ready, playing, frame, flush, reset }
+  return { observe, ready, playing, frame, flush, reset, showLesson, erase(count: number) { erased += count } }
 }

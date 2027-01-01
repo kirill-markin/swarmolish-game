@@ -5,13 +5,13 @@ import { stepMs } from '../world-core.ts'
 import type { GameSnapshot, Level, Point } from '../world.ts'
 import { createBattleHorde, extendField, recoveryDelay, type Summons } from './battle-horde.ts'
 import { needsDefenses, type GameCommand } from './worker-protocol.ts'
-import type { SimulationCommand, SimulationReply } from './worker-save.ts'
+import type { Attempt, SimulationCommand, SimulationReply } from './worker-save.ts'
 import { createStroke } from './stroke.ts'
 
 // The Vite worker build supplies the hashed module path.
 declare const __SWARMOLISH_DEFENSE_CHUNK__: string
 type Defenses = typeof import('./defenses.ts')
-export type SimulationFrame = GameSnapshot & { casts?: Spell[] }
+export type SimulationFrame = GameSnapshot & { casts?: Spell[], attempts?: Attempt[], brushErasures?: number }
 let defenses: Defenses | undefined
 let saves: ReturnType<Defenses['battleSaves']> | undefined
 let preparing = false
@@ -138,6 +138,11 @@ function flush(): void {
     catastrophe = undefined
   }
   if (summons.changes.size) snapshot.changes = summons.changes
+  if (summons.brushErasures) {
+    snapshot.brushErasures = summons.brushErasures
+    summons.brushErasures = 0
+  }
+  if (saves?.attempts.length) snapshot.attempts = saves.attempts.splice(0)
   postMessage(snapshot, { transfer })
   summons.changes.clear()
   pending++
@@ -307,7 +312,10 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
     case 'raid': {
       if (!defenses) throw new Error('Prepare defenses before starting the raid.')
       const clearing = region ? encounters.get(0) : horde
-      clearing?.raid(defenses, data.view)
+      if (clearing?.raid(defenses, data.view)) {
+        saves!.attempts.push({ site: 0, outcome: 'started' })
+        dirty = true
+      }
       break
     }
     case 'summon': {
@@ -360,7 +368,7 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
     case 'pause':
       paused = true
       stroke?.stop()
-      if (data.request !== undefined || summons.changes.size) {
+      if (data.request !== undefined || summons.changes.size || summons.brushErasures || saves?.attempts.length) {
         pause = data
         flush()
       }

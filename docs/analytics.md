@@ -19,6 +19,13 @@ The [D1 migration](../migrations/0001_analytics.sql) defines `events` and the pe
 - A random player ID persists in the browser's storage partition. Each load with sharing enabled or new opt-in starts a session. A campaign ID survives reloads until reset, import or opt-out. Clearing storage or switching browser, device or embed can create a new player. [Save files](save-files.md) contain none of these IDs. Restoring a campaign is distinct from returning on a later day.
 - Each event carries platform, build revision, approximate device class and source. Use short channel labels such as `?utm_source=reddit`. Otherwise the client categorizes known referrers or uses the distribution channel. Never use a personal identifier in a campaign link.
 - From schema v3, [`collection_mode`](../migrations/0003_collection_mode.sql) records how sharing was enabled for that event. `explicit` means the player opted in through the welcome dialog or Settings, including a remembered choice. `automatic` means the regional default applied. Versions 1 and 2 have `unknown`. Standard reports pool all modes. Group or filter events by mode when needed. A mode can change across sessions and does not establish a player's location.
+- From [schema v4](../migrations/0004_playtest_telemetry.sql), `event_seq` starts at 1 per session and increases before queuing each event. Use it for within-session order. Retries preserve it. The [delivery report](../reports/delivery.sql) detects gaps up to the last received number. It cannot detect missing tails or whole sessions. Earlier events have no sequence number.
+
+## Test traffic
+
+Use `?analytics=off` for routine tests. It takes precedence for this page and leaves the stored mode intact. To check collection itself, open `?analytics=test` in a dedicated browser profile. This marks events with `is_test=1` on this and future loads in the same storage partition until `?analytics=normal`. It never overrides consent, Global Privacy Control, WebDriver or platform restrictions. Already open pages retain their mode.
+
+Use `player_events` and `player_openings` for player reports. They exclude flagged events and the legacy source `kirill_test` even in normal mode. Use raw `events` and `openings` to inspect tests. Tests share the daily limit. No old rows are relabeled.
 
 ## Event catalog
 
@@ -26,22 +33,31 @@ See the [shared schema](../src/analytics-schema.ts) for allowed properties and v
 
 | Event | What counts |
 | --- | --- |
-| `game_opened` | Session start stamped with page load time, including whether the game restored a campaign and whether it came from an import. |
+| `game_opened` | Session start stamped with page load time. `returning` means a stored campaign was loaded, even just after a reset. `imported` identifies imported campaigns. |
+| `campaign_reset` | A successful reset from Settings or defeat, recorded under the old campaign before reload. The next campaign gets a new ID. |
 | `game_ready` | Milliseconds from page load until the battle first accepts input. |
 | `army_drawn` | First observed summon in the session. |
 | `building_destroyed` | First observed building destruction in the session. |
+| `lesson_started` | A tutorial step is shown or already active when sharing begins. Repainting the same hint does not count. |
+| `lesson_skipped` | A pending step is disabled. Skip all counts each pending step, including unseen ones. |
 | `lesson_completed` | A pending tutorial step completes. |
+| `settlement_attempt_started` | A settlement raises the alarm, the opening raid begins or a catastrophe strikes a peaceful site. Resuming an active battle after a pause, camera move or reload keeps the same attempt. |
+| `settlement_attempt_ended` | Capture means victory. An alarm ending after 120 simulated seconds without hostility counts as retreat if the site survives. Another alarm starts a retry. The [attempts report](../reports/attempts.sql) leaves unmatched starts unfinished. |
 | `settlement_captured` | Site, kind, current difficulty (zero means unrated), points earned and new balance. |
 | `upgrade_purchased` | Confirmed purchase with upgrade type, reward and cost. |
 | `spell_cast` | The simulation accepts a cast. |
 | `wizard_died` | Wizard death and number of settlements owned at death. |
 | `combat_totals` | Summons, losses, hits, kills and buildings destroyed since the last flush. Sum deltas, never saved kingdom totals. |
+| `troops_erased` | Number of troops removed by the eraser since the last flush, including troops outside settlements. |
+| `camera_activity` | Counts of manual pan and zoom gestures and crossings into overview since the last flush. Excludes automatic flights and coordinates. |
 | `performance_sample` | Frames, elapsed milliseconds and FPS over 30 seconds of play or at least five seconds before pause. |
 | `play_time` | Additional active milliseconds. Excludes pauses, background time and the paused overview. |
 | `audio_changed` | Committed effects, ambience or music slider change in Settings, including zero percent. Excludes defaults and restored values. |
 | `music_regenerated` | Each accepted Regenerate music action. The event excludes the music and its seed. |
-| `game_paused` | The simulation stops running, including automatic pauses. |
+| `menu_opened` | Settings, kingdom, upgrades, handbook or army picker opens. |
+| `game_paused` | The simulation stops. From v4 the reason is manual, background, menu, overview, transition, defeat, welcome or other. |
 | `game_resumed` | The simulation resumes after a pause. |
+| `session_backgrounded` | Best-effort signal once per transition to hidden or page hide. The player can return within the same session. |
 | `game_error` | A categorized failure during load, save, rendering, worker execution, runtime, import or export. |
 | `save_imported` | The replacement transaction succeeds, recorded in the source session before reload. |
 | `save_exported` | The game requests a download. Completion is unknown. |
@@ -60,7 +76,7 @@ The [Worker](../worker/analytics.ts) uses Cloudflare location metadata for `GET 
 
 The [welcome dialog](../src/analytics-choice.ts) pauses the battle only when a choice is needed. Play requires acceptance of the Terms of Use. Sharing is separate and unchecked. Only an explicit opt-in starts identification and sending in these regions. The browser remembers terms acceptance and the sharing decision separately. A new opt-in resets combat counters. Settings provides the [terms and privacy policy](../src/locale/en/legal.ts) and a sharing control when collection is available. Switching off stops collection, drops the queue and removes browser IDs. Global Privacy Control disables collection.
 
-[Delivery](../src/analytics-delivery.ts) keeps a bounded memory queue, sends ten events at a time with keepalive, and retries transient failures twice with the same IDs. Hiding the page and importing a file trigger immediate delivery. The [Worker](../worker/analytics.ts) checks origin, method, content, timestamps and the full batch. A single insert deduplicates retries. [Wrangler](../wrangler.jsonc) configures the limiter, D1 binding and daily cleanup. The daily limit of 10,000 new events resets at midnight UTC. Check the control row before interpreting a sudden drop.
+[Delivery](../src/analytics-delivery.ts) keeps a bounded memory queue, sends ten events at a time with keepalive, and retries transient failures twice with the same IDs. Hiding the page, resetting a campaign and importing a file trigger immediate delivery. The [Worker](../worker/analytics.ts) checks origin, method, content, timestamps and the full batch. A single insert deduplicates retries. [Wrangler](../wrangler.jsonc) configures the limiter, D1 binding and daily cleanup. The daily limit of 10,000 new events resets at midnight UTC. Check the control row before interpreting a sudden drop.
 
 ## Retention and storage
 

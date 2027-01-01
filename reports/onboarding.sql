@@ -1,6 +1,6 @@
 WITH visits AS (
   SELECT *, ROW_NUMBER() OVER (PARTITION BY platform, player_id ORDER BY opened_at, session_id) AS visit
-  FROM openings
+  FROM player_openings
 ),
 starts AS (
   SELECT platform, player_id,
@@ -11,7 +11,7 @@ starts AS (
          COUNT(*) FILTER (WHERE event_type = 'settlement_captured') AS captures,
          COUNT(*) FILTER (WHERE event_type = 'upgrade_purchased') AS upgrades,
          opened_at
-  FROM visits JOIN events USING (platform, player_id, session_id)
+  FROM visits JOIN player_events USING (platform, player_id, session_id)
   WHERE visit = 1 AND imported = 0 AND returning_player = 0
   GROUP BY platform, player_id, opened_at
 )

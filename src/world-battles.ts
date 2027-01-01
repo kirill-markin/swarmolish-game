@@ -385,6 +385,6 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
     }
   }
 
-  return { move, suspend, disconnect, detachRegion, draw, nearest, sample, select, endStroke, cancelStroke, cancel, record, present, districts, frame: districtFrame,
+  return { move, suspend, disconnect, detachRegion, draw, nearest, sample, select, endStroke, cancelStroke, cancel, record, present, districts, byId, frame: districtFrame,
     get connected() { return connected || wanted.length > 0 } }
 }

@@ -1,7 +1,7 @@
-import type { AnalyticsEvent, TrackArgs } from './analytics-schema.ts'
+import type { AnalyticsEvent, PauseReason, TrackArgs } from './analytics-schema.ts'
 
 export type Fact = Pick<AnalyticsEvent, 'event_type' | 'properties' | 'occurred_at'>
-export type Sink = { accept(fact: Fact): void, playing(active: boolean): void, stop(): void }
+export type Sink = { accept(fact: Fact): void, playing(active: boolean, reason?: PauseReason): void, stop(): void }
 
 let backlog: Fact[] = []
 let sink: Sink | undefined
@@ -17,9 +17,9 @@ export function track(...[event_type, properties]: TrackArgs) {
   if (event_type === 'game_ready' || event_type === 'game_error') load?.()
 }
 
-export function setPlaying(next: boolean) {
+export function setPlaying(next: boolean, reason?: PauseReason) {
   active = next
-  sink?.playing(next)
+  sink?.playing(next, reason)
 }
 
 export function disableAnalytics() {

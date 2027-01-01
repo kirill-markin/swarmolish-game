@@ -1,3 +1,4 @@
+import { track } from './analytics.ts'
 import * as text from './locale/en/upgrades.ts'
 import { raceName, unitName, spellText } from './locale/en/content.ts'
 import type { Race } from './content/races.ts'
@@ -16,6 +17,7 @@ const entry = document.querySelector<HTMLElement>('#handbook-entry')!
 function showEntry() {
   dialog.querySelector('#handbook-status')!.textContent = ''
   dialog.showModal()
+  track('menu_opened', { menu: 'handbook' })
   entry.scrollTop = 0
 }
 

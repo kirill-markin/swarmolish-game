@@ -20,10 +20,12 @@ export function trackpadScroll(e: ScrollEvent) {
 export function bindWheelGesture() {
   let motion: Motion | undefined
   let last = 0
+  let gesture = 0
 
   function read(e: ScrollEvent): Motion | undefined {
     // Wheel events have no end phase. Only accepted samples extend a gesture.
     if (e.timeStamp - last >= 120) motion = undefined
+    const previous = motion
     const ticks = wheelTicks(e)
     const scroll = trackpadScroll(e)
     if (e.ctrlKey) {
@@ -37,9 +39,10 @@ export function bindWheelGesture() {
       const notch = ticks ? ticks % 120 === 0 : e.deltaY % 40 === 0
       motion ??= scroll && (e.deltaX || !notch) ? 'pan' : 'wheel'
     }
+    if (previous !== motion) gesture++
     last = e.timeStamp
     return motion
   }
 
-  return { read, reset() { motion = undefined } }
+  return { read, reset() { motion = undefined }, get gesture() { return gesture } }
 }

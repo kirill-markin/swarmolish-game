@@ -1,7 +1,7 @@
 WITH days(n) AS (SELECT 1 UNION SELECT 7 UNION SELECT 30 UNION SELECT CAST(?1 AS INTEGER)),
 active AS (
   SELECT DISTINCT platform, player_id, occurred_at / 86400000 AS day
-  FROM events JOIN openings USING (platform, player_id, session_id)
+  FROM player_events JOIN player_openings USING (platform, player_id, session_id)
   WHERE imported = 0 AND event_type = 'play_time' AND properties ->> '$.activeMs' > 0
 ),
 cohorts AS (

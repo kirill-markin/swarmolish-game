@@ -109,6 +109,39 @@ test('production requests validate the full batch before writing and respect pri
   assert.equal(await post(headers, [event]), 429)
 })
 
+test('sequenced batches keep tests queryable but out of player events and openings', async t => {
+  const { db, env } = collector(t, 60)
+  const headers = { origin: website, 'CF-Connecting-IP': '192.0.2.1' }
+  const post = batch => archive.fetch(new Request(endpoint, { method: 'POST', headers, body: JSON.stringify(batch) }), env)
+  const legacy = {
+    schema_version: 3, collection_mode: 'explicit', event_id: crypto.randomUUID(), occurred_at: Date.now(),
+    player_id: crypto.randomUUID(), session_id: crypto.randomUUID(), campaign_id: crypto.randomUUID(),
+    platform: 'website', game_version: 'abc123456789', device: 'desktop', source: 'kirill_test',
+    event_type: 'game_opened', properties: { returning: false, imported: false },
+  }
+  const opening = { ...legacy, schema_version: 4, session_id: crypto.randomUUID(), event_id: crypto.randomUUID(),
+    is_test: false, event_seq: 1, source: 'direct' }
+  const testOpen = { ...opening, session_id: crypto.randomUUID(), event_id: crypto.randomUUID(), is_test: true }
+  const pause = { ...opening, event_id: crypto.randomUUID(), event_seq: 3, event_type: 'game_paused', properties: { reason: 'menu' } }
+  const legacyPause = { ...legacy, event_id: crypto.randomUUID(), event_type: 'game_paused', properties: {} }
+  for (const invalid of [
+    { ...pause, event_seq: 0 }, { ...pause, event_seq: 1.5 }, { ...pause, is_test: 1 },
+    { ...pause, properties: {} }, { ...pause, properties: { reason: 'unbounded' } },
+    { ...legacyPause, properties: pause.properties }, { ...legacyPause, event_type: 'session_backgrounded' },
+  ]) {
+    assert.equal((await post([opening, invalid])).status, 400)
+  }
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM events').get().n, 0)
+  const batch = [legacy, legacyPause, testOpen, pause, opening]
+  assert.equal((await post(batch)).status, 204)
+  assert.equal((await post(batch)).status, 204)
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM events').get().n, 5)
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM openings').get().n, 3)
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM player_openings').get().n, 1)
+  const rows = db.prepare('SELECT event_seq FROM player_events ORDER BY event_seq').all()
+  assert.deepEqual(rows.map(row => row.event_seq), [1, 3])
+})
+
 test('only legacy events expire while deduplication and daily quotas apply to all versions', t => {
   const db = database(t)
   db.exec('UPDATE analytics_control SET daily_limit = 2')

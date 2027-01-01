@@ -57,9 +57,18 @@ export function createMusic(context: AudioContext, output: AudioNode) {
   let piece = compose(), bar = piece.nextBar()
   let step = 0, next = context.currentTime + .06
   let timer: number
-  let celebrationEnds = 0, fadeEnd = 0
+  let celebrationEnds = 0, transitionEnds = 0
 
   function playStep() {
+    if (step === bar.melody.length) {
+      // Wait until the next downbeat enters the scheduler, so a manual skip during the rest takes only one style.
+      if (bar.final) {
+        piece = compose()
+        transitionEnds = next
+      }
+      bar = piece.nextBar()
+      step = 0
+    }
     const { pulse, pitch, style } = piece
     const { root, melody } = bar
     if (!step) {
@@ -76,7 +85,7 @@ export function createMusic(context: AudioContext, output: AudioNode) {
     const degree = melody[step]
     if (degree !== null && next >= celebrationEnds) {
       let end = step + 1
-      while (end < 6 && melody[end] === null) end++
+      while (end < melody.length && melody[end] === null) end++
       const lead = leads[bar.lead]
       const hz = pitch(root + degree) * (lead === strings ? 1 : 2)
       const length = pulse * (end - step - .08)
@@ -85,11 +94,7 @@ export function createMusic(context: AudioContext, output: AudioNode) {
       if (lead === veil) note(veil, next + .025, hz * .993, length, .023)
     }
     next += pulse
-    if (++step === 6) {
-      step = 0
-      next += bar.rest * pulse
-      bar = piece.nextBar()
-    }
+    if (++step === melody.length) next += bar.rest * pulse
   }
 
   // The timer only fills the lookahead window. Let the audio clock time
@@ -112,13 +117,13 @@ export function createMusic(context: AudioContext, output: AudioNode) {
 
   function regenerate(): boolean {
     const now = context.currentTime
-    if (now < fadeEnd) return false
+    if (now < transitionEnds) return false
     window.clearTimeout(timer)
     next = now + .1
-    fadeEnd = next + .06
+    transitionEnds = next + .06
     fader.gain.setValueAtTime(1, now)
     fader.gain.linearRampToValueAtTime(0, next)
-    fader.gain.linearRampToValueAtTime(1, fadeEnd)
+    fader.gain.linearRampToValueAtTime(1, transitionEnds)
     // Cancel queued notes immediately. Let shorter notes finish inside the fade.
     for (const [source, { start, end }] of active) {
       if (start > now) source.stop(now)

@@ -21,6 +21,7 @@ import { pendingTerritoryBounds, territoryPath } from '../src/rendering/territor
 import { paintWizardRange, paintWizardTarget } from '../src/rendering/wizard-range.ts'
 import { approachDepth, depthScale, packDepth, terrainDepth } from '../src/rendering/atlas-depth.ts'
 import { actorDensity, atlasStep, atlasTileLevel, atlasTileSize, battleDensity, coversScreen, fineTerrainStep, overviewStep, tileKey, tileRange, tileStep, worldTileApron } from '../src/rendering/atlas-tiles.ts'
+import { fadeDetails } from '../src/rendering/detail-fade.ts'
 import { canopyTile, groundCenter, ridgeHeight, treeWidth, treeTile } from '../src/rendering/landscape-layout.ts'
 import { atlasPlan, materializeWorld, planWorld, worldSurface } from '../src/generation/world-network.ts'
 import { defenseTier, districtBounds } from '../src/generation/settlement-size.ts'
@@ -2688,6 +2689,27 @@ test('zoom lesson tracks the current scale in both directions up to the world ov
   const progress = zoom => zoomOutProgress(zoom, limits)
   assert.deepEqual([8, 2, .5, 2, .125, limits.min].map(progress), [0, .25, .5, .25, .75, 1])
   assert.ok(progress(limits.min * 1.001) < 1)
+})
+
+test('visible sheets reveal together without resetting older detail or waiting indefinitely', () => {
+  const archer = { ready: 10, weight: 0 }
+  const wall = { ready: 100, weight: 0 }
+  fadeDetails([archer], 10, true)
+  fadeDetails([archer, wall], 100, true)
+  assert.equal(archer.weight, 0)
+  fadeDetails([archer, wall], 130, false)
+  fadeDetails([archer, wall], 210, false)
+  assert.equal(archer.weight, .5)
+  assert.equal(wall.weight, archer.weight)
+
+  const house = { ready: 240, weight: 0 }
+  const visible = [archer, wall, house]
+  fadeDetails(visible, 240, true)
+  fadeDetails(visible, 460, true)
+  assert.equal(archer.weight, 1)
+  assert.equal(house.weight, 0)
+  fadeDetails(visible, 620, true)
+  assert.equal(house.weight, 1)
 })
 
 test('the opening uses close detail only when the clearing fits between the controls', () => {

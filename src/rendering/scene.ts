@@ -583,7 +583,8 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
   function draw(view: View, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number, world?: {
     district?: number, idleSince?: number, hoveredSite?: number, outer?: Float32Array, density?: number, atlasTerrain?: boolean, screen?: View, country?: OpenCountry, neighbors?: () => void
   }) {
-    shared.magnify(view, world?.screen, world?.screen ? world.density ?? 1 : 1, !!world?.atlasTerrain)
+    const terrainDensity = world?.screen ? world.density ?? 1 : 1
+    shared.magnify(view, world?.screen, terrainDensity, !!world?.atlasTerrain)
     if (!shared.atlasTerrain) drawGround(view, time)
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
     const { bars, hits, labels } = shared
@@ -596,7 +597,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       drawing().drawLabels(bars, hits, zoom, shared.density, reducedMotion.matches, labels)
     }
     fieldFrame = shared.compose(shared.layers, labels)
-    shared.close?.prepare(time, shared.density, unitTextures, shared.inspecting ? fieldFrame : undefined)
+    shared.close?.prepare(time, shared.density, unitTextures, shared.inspecting ? fieldFrame : undefined, terrainDensity)
     paint(fieldFrame, world?.outer)
   }
 

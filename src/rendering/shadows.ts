@@ -39,7 +39,7 @@ export function siteShadow(recipe: SiteRecipe | 'keep', material: MaterialRecipe
   const variants = authoredSites.length + 1
   const i = row < variants ? row * materialRecipes.length + materialRecipes.indexOf(material)
     : variants * materialRecipes.length + row - variants
-  return tile(i % 8 * 162, archerY + Math.floor(i / 8) * 54, 162, 54, 62, 17)
+  return tile(i % 8 * 162, archerY + Math.floor(i / 8) * 76, 162, 76, 72, 29)
 }
 
 export function paintShadows({ ctx, scale }: ReturnType<typeof pixels>) {

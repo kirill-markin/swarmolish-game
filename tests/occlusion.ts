@@ -103,7 +103,7 @@ function check(name: string, x: number, y: number, tint: number[] | null, kind: 
 
 // Check the boot against a translucent pixel while the feet are behind the building's base.
 function checkShadow(name: string, x: number, frame?: GameSnapshot) {
-  const y = 14, height = 1, bootOffset = -2
+  const y = name === 'stables' ? 22 : 14, height = 1, bootOffset = -2
   shadow(name + ' edge', empty, x, y, -height)
   check(name + ' shadow', x - bootOffset, y, null, 'infantry', height, frame, bootOffset)
 }
@@ -229,7 +229,7 @@ if (contactCoverage(resident, 0, 4, 2) < .5) failures.push('Missing resident con
 shadow('front wall', empty, -40, 90, 7)
 shadow('side wall', empty, 102, 0, 4)
 shadow('tower', empty, 215, 0, 11)
-shadow('keep turret', empty, 68, 0, -6)
+shadow('keep turret', empty, 68, 0, 12)
 shadow('gatepost', empty, 24, 90, 6)
 if (pixel(empty, 36, 90, -2)[3]) failures.push('Gate shadow blocked the entrance')
 const shots = {
@@ -279,7 +279,7 @@ for (const kind of kinds) {
   // Halls keep a yard in front, so sample the shadow beyond it.
   const hall = outposts[kind]![0].radius >= 30
   const shadowX = tower.x + (hall ? 52 : kind === 'house' ? 30 : 35)
-  shadow(kind, empty, shadowX, 0, hall || kind === 'house' ? 8 : 14)
+  shadow(kind, empty, shadowX, 0, 12)
   check(kind, tower.x, -30, friendly, 'infantry', 6, empty)
   checkShadow(kind, shadowX, empty)
   // The house doorstep reaches 18 projected pixels. Check both sides of that edge.

@@ -1699,7 +1699,7 @@ async function handoffWorker(t, health, spells) {
   const send = command => worker.postMessage(command)
   const roster = [armySlot('humans', unit.worker)]
   const arena = hutBattle()
-  const sites = health.map((_, i) => ({ id: i + 1, x: i * 4000, y: 0 }))
+  const sites = health.map((_, i) => ({ id: i + 1, x: i * 4000, y: 0, difficulty: 2 }))
   const entries = sites.map(({ id }) => {
     const buildings = arena.buildings.map(b => ({ ...b, maxHp: health[id - 1], garrison: undefined }))
     const level = resolveBattleInput({ ...arena, buildings, terrain: undefined, roster, spells }, roster)
@@ -1728,40 +1728,76 @@ async function handoffWorker(t, health, spells) {
   return { worker, sites, send, next, recycle, visit, attack, level: entries[0].level, blockPublication, fight }
 }
 
-test('the last recall frees sleeping districts and preserves unfinished fights across saves', () => {
+test('distant armies release their grids and Recall All preserves unfinished fights across saves', () => {
   const summons = { tick: 0, changes: new Map(), ready: {}, reserved: {}, deployed: {}, castAt: {} }
   const input = resolveCatalogBattle(barracks(), unitCatalogs.humans, [unit.worker, unit.infantry])
   const create = () => createBattleHorde(input, 1, defenses, summons)
   const primary = create(), fight = create(), captured = create()
   const live = new Map([[1, primary], [2, fight], [3, captured]])
   const saves = defenses.battleSaves(defenses, live, summons)
-  for (const battle of [fight, captured]) assert.ok(battle.spawn({ x: -75, y: 0 }))
+  for (const battle of [fight, captured]) {
+    battle.select(unit.infantry)
+    assert.ok(battle.spawn({ x: -75, y: 0 }))
+  }
   captured.settle()
   fight.advance()
   saves.compact(primary, [{ battle: primary }])
-  assert.equal(live.size, 3)
-  assert.equal(saves.save().army, 2)
-  fight.recallAll()
-  captured.recallAll()
-  saves.compact(primary, [{ battle: primary }])
   assert.deepEqual([...live.keys()], [1])
+  assert.equal(saves.save().army, 2)
+  assert.equal(saves.dismiss(), 2)
+  assert.equal(summons.deployed[unit.infantry], 0)
   const saved = saves.save()
   assert.deepEqual(saved.sites, [2])
   assert.equal(saved.army, 0)
-  assert.deepEqual(saved.encounters.get(2), fight.save())
+  assert.equal(saved.encounters.get(2).dismissed, 1)
   const conquered = create()
   saves.resume(3, conquered)
   assert.ok(conquered.cleared)
   const resumed = create()
   saves.resume(2, resumed)
   live.set(2, resumed)
-  assert.equal(saves.save().encounters.size, 0)
+  fight.recallAll()
+  assert.deepEqual(saves.save().encounters.get(2), fight.save())
   for (let i = 0; i < input.towerRules[0].recruitTicks; i++) {
     resumed.advance()
     fight.advance()
   }
   assert.equal(livingGuardCount(resumed.snapshot()), 1)
   assert.deepEqual(resumed.save(), fight.save())
+})
+
+test('raising a town on sleeping ruins and upgrading it replaces the garrison but keeps the army exactly once', () => {
+  const summons = { tick: 0, changes: new Map(), ready: {}, reserved: {}, deployed: {}, castAt: {} }
+  const create = level => createBattleHorde(resolveCatalogBattle(level, unitCatalogs.humans, [unit.worker, unit.infantry]), 1, defenses, summons)
+  const primary = create(barracks()), ruins = create(barracks())
+  const live = new Map([[1, primary], [2, ruins]])
+  const saves = defenses.battleSaves(defenses, live, summons)
+  ruins.select(unit.infantry)
+  assert.ok(ruins.spawn({ x: -75, y: 0 }))
+  ruins.settle()
+  saves.compact(primary, [{ battle: primary }])
+  const army = saves.save().encounters.get(2)
+  for (const level of [1, 2]) {
+    const town = { id: 2, race: 'humans', level }
+    const next = create({ ...barracks(), town, guards: Array.from({ length: level }, (_, i) =>
+      ({ creature: settlementUnit('humans', unit.worker), x: 80, y: i * 50 })) })
+    saves.rebuild(2, next)
+    live.set(2, next)
+    assert.equal(next.cleared, false)
+    assert.equal(livingGuardCount(next.snapshot()), level)
+    assert.equal(summons.deployed[unit.infantry], 1)
+    const saved = saves.save()
+    assert.equal(saved.army, 1)
+    const district = saved.encounters.get(2)
+    assert.deepEqual(district.town, town)
+    assert.deepEqual(district.health, army.health)
+    assert.deepEqual(district.troopIds, army.troopIds)
+    assert.deepEqual(district.hp, [1])
+    assert.equal(saves.save().encounters.size, 0)
+  }
+  saves.compact(primary, [{ battle: primary }])
+  assert.equal(saves.dismiss(), 1)
+  assert.deepEqual(saves.save().sites, [])
 })
 
 test('a fresh worker restores active and sleeping armies and exports only changed districts', { timeout: 5000 }, async t => {
@@ -1789,7 +1825,7 @@ test('a fresh worker restores active and sleeping armies and exports only change
   assert.ok(damaged)
   first.send({ type: 'save' })
   const { state } = await first.next()
-  assert.deepEqual(state.sites, [1, 2])
+  assert.deepEqual(new Set(state.sites), new Set([1, 2]))
   assert.equal(state.army, 2)
   assert.deepEqual(state.conditions.get(1).hp, damaged.hp)
 
@@ -2012,6 +2048,62 @@ test('a castle and a bombard tower can each aim at and hit the wizard alone', ()
     assert.ok(wizardLife.hp < wizardMaxHp)
     assert.equal(battle.count, 0)
   }
+})
+
+test('raising a friendly town preserves survivors and moves a wounded country troop clear of its new hut', { timeout: 5000 }, async t => {
+  const { send, next, recycle, visit, attack, sites, level } = await handoffWorker(t, [500, 500])
+  visit([1])
+  recycle(await next())
+  attack(1)
+  const placed = await next()
+  const survivor = placed.troopIds[0]
+  recycle(placed)
+  send({ type: 'settle', site: 1 })
+  recycle(await next())
+  visit([2])
+  recycle(await next())
+  send({ type: 'pause' })
+  visit([])
+  recycle(await next())
+  const town = { id: 1, race: 'humans', level: 1 }
+  const hut = { ...level.buildings[0], x: 55, y: 0 }
+  const entry = { id: 1, level: { ...level, town, buildings: [hut] }, captured: false }
+  const troops = [{ id: 45, slot: level.starter, x: 55, y: 0, damage: 1 }]
+  send({ type: 'rebuild', origin: sites[0], entry, troops, sessionId: 7 })
+  const moved = await next()
+  assert.deepEqual(moved.joined, [45])
+  assert.deepEqual(moved.changes, new Map([['army', 1]]))
+  recycle(moved)
+  send({ type: 'region', sites: [sites[0]], add: [entry], sessionId: 7 })
+  const townFrame = await next()
+  assert.equal(townFrame.troopIds[0], survivor)
+  assert.equal(townFrame.hp[0], hut.maxHp)
+  assert.equal(townFrame.count, 2)
+  assert.equal(townFrame.wartime, false)
+  assert.equal(townFrame.captures, undefined)
+  const body = level.unitSpecs.player[level.starter].body
+  for (const i of [0, stride]) {
+    assert.ok(Math.hypot(townFrame.data[i] - hut.x, townFrame.data[i + 1]) >= body.radius + level.sites[0].radius)
+  }
+  recycle(townFrame)
+  send({ type: 'save' })
+  const { state } = await next()
+  assert.equal(state.army, 2)
+  assert.deepEqual([...state.encounters.get(1).health], [body.maxHp, body.maxHp - 1])
+
+  // Upgrading the current camera anchor must retain the expanded approach through load.
+  visit([])
+  recycle(await next())
+  const field = { width: level.width + 256, height: level.height + 256 }
+  const grown = { ...entry.level, town: { ...town, level: 2 } }
+  send({ type: 'rebuild', origin: sites[0], entry: { ...entry, level: grown, field }, troops: [], sessionId: 7 })
+  recycle(await next())
+  send({ type: 'load', site: 1, origin: sites[0], level: grown, paused: true, sessionId: 8 })
+  recycle(await next())
+  send({ type: 'save' })
+  const upgraded = (await next()).state
+  assert.equal(upgraded.army, 2)
+  assert.equal(upgraded.encounters.get(1).width, field.width)
 })
 
 test('the wizard limits strokes and dissolves departing troops even when their district sleeps', { timeout: 5000 }, async t => {
@@ -2923,7 +3015,7 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   assert.deepEqual(alone.neighbors, [])
   assert.equal(stats.alive, line.count + other.count)
   await tick()
-  const back = await frame({ ...region, sites: [east, west], add: [] })
+  const back = await frame({ ...region, sites: [east, west], add: [entry(east, 5000)] })
   assert.equal(back.tick, other.tick)
   assert.deepEqual(back.data, other.data)
   assert.equal(back.neighbors[0].frame.tick, line.tick + 1)

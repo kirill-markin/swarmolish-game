@@ -3,7 +3,7 @@ import type { UnitSlot } from './content/units.ts'
 import { identity } from './generation/campaign-base.ts'
 import { openingSize, worldVersion } from './generation/opening-level.ts'
 import { materializeWorld, planWorld } from './generation/world-network.ts'
-import { approachGround, worldDistrict } from './generation/world-settlements.ts'
+import { applyTown, approachGround, worldDistrict } from './generation/world-settlements.ts'
 import { validateBattleHeader } from './live-save.ts'
 import { armyFor, spellIds } from './progression.ts'
 import { restoreBattleArena } from './restore-battle-checkpoint.ts'
@@ -53,6 +53,12 @@ export function checkSave({ campaign, live }: SaveData) {
   if ((checkpoint !== null && !sites.has(checkpoint)) || campaign.owned.some(({ col, row }) => !sites.has(identity(col, row)))) {
     invalidSave('A saved settlement is missing from this world.')
   }
+  const world = materializeWorld({ ...plan, scars })
+  for (const town of campaign.towns ?? []) {
+    const site = sites.get(town.id)
+    if (!site) invalidSave('A rebuilt settlement is missing from this world.')
+    applyTown(world, site, town)
+  }
   if (!live) return
   validateBattleHeader(live)
   const { country, simulation } = live
@@ -67,7 +73,7 @@ export function checkSave({ campaign, live }: SaveData) {
   if (worldMagic !== undefined && (!Array.isArray(worldMagic) || !worldMagic.every(validField))) {
     invalidSave('Invalid world spell.')
   }
-  const army = armyFor(campaign.rewards)
+  const army = armyFor(campaign.rewards, campaign.towns)
   if (country.length % 6 || !country.every(Number.isFinite)) invalidSave('Invalid open-country formation.')
   for (let i = 0; i < country.length; i += 6) {
     if (!army.unitRanks[country[i + 2] as UnitSlot] || !whole(country[i + 5], 0, Number.MAX_SAFE_INTEGER)) {
@@ -76,7 +82,6 @@ export function checkSave({ campaign, live }: SaveData) {
   }
 
   // Rehearse a real restore for every district, including sleeping battles, before replacing any local data.
-  const world = materializeWorld({ ...plan, scars })
   const recorded = arena?.terrain && checkpoint !== null ? { ...arena, id: checkpoint, terrain: arena.terrain } : undefined
   const summons: Summons = { ...simulation, changes: new Map(), deployed: {}, reserved: {} }
   let alive = 0

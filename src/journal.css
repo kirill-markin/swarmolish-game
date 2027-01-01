@@ -85,6 +85,46 @@
 #kingdom details div { padding: 4px 21px 6px 1.8em; color: #e7bd82; font-size: .9em; text-transform: capitalize; }
 #kingdom p { color: #ffb1a4; font-size: .85em; }
 
+#towns {
+  min-width: 0;
+  background: #211928;
+  padding: clamp(12px, 2vw, 22px);
+  border-radius: 4px;
+}
+.town-heading, .town-summary { display: flex; align-items: center; gap: 12px; }
+.town-heading { flex-wrap: wrap; justify-content: space-between; gap: 4px; }
+#town-picker {
+  margin: 10px 0;
+  width: 100%;
+  font: inherit;
+  height: 44px;
+  padding: 0 8px;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+#town-actions { display: grid; gap: 12px; text-align: center; }
+.town-summary { justify-content: center; }
+.town-summary h3 { margin: 0 0 8px; color: #ffda75; font-size: 1.3em; font-weight: normal; }
+.town-summary .settlement-icon { position: static; translate: none; width: min(28%, 120px); }
+#town-actions button { min-height: 44px; height: auto; padding: 8px; flex-direction: column; }
+#town-focus { width: 100%; }
+#town-actions button[data-action=raise]:enabled { color: #79ffca; border-color: #69c797; }
+#town-actions button:disabled { cursor: default; background: #302734; transform: none; color: #cbb8ac; border-color: #67504b; }
+#town-actions button span { color: #e7bd82; font-size: .85em; }
+.town-bonuses { margin-top: 20px; border-top: 2px solid #584243; padding-top: 14px; font-size: .92em; }
+.town-bonuses small { margin-bottom: 8px; }
+.town-bonuses b { display: block; margin-block: 4px; }
+@media (min-width: 860px) {
+  #kingdom:not([hidden]):has(#towns) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+    align-items: start;
+    width: min(1160px, 100% - 2 * var(--gutter));
+  }
+  #towns + div .kingdom-now { margin-top: 0; }
+}
+
 #journal-quests {
   display: grid;
   grid-template-columns: minmax(240px, min(34%, 420px)) 1fr;

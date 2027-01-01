@@ -90,7 +90,7 @@ export function bindWizard(surface: HTMLElement, { pose, order, route, moved, no
     }))
     if (trip.path.length) trail.setAttribute('points', [...trip.path, point].map(p => `${p.x},${p.y}`).join(' '))
     else trail.points.clear()
-    position(view, detailed)
+    if (view) position(view, detailed)
   }
   let drag: { id: number, append: boolean, startX: number, startY: number, x: number, y: number } | undefined
   let target: Point | undefined
@@ -214,19 +214,26 @@ export function bindWizard(surface: HTMLElement, { pose, order, route, moved, no
     pose.frame = frame
     pose.strideTips = trip.walking ? strideTips[frame] : undefined
   }
+
+  function teleport({ x, y }: Point) {
+    trip.clear()
+    point = { x, y }
+    pose.x = x
+    pose.y = y
+    pose.frame = 0
+    pose.strideTips = undefined
+    cancel()
+    drawTrail()
+    moved(point, false)
+  }
+
   return {
-    position, tick,
+    position, tick, teleport,
     relocate(to: Point, lake: Scar) {
       // The trail runs backwards from its destination. Keep routes clear of the new lake.
       if (point === to && trip.goal === trip.stops.at(-1) && !trip.path.some((vertex, i, path) =>
         distanceToSegmentSquared(lake, vertex, path[i + 1] ?? point) <= lake.radius ** 2)) return
-      trip.clear()
-      point = to
-      pose.x = to.x
-      pose.y = to.y
-      cancel()
-      drawTrail()
-      moved(to, false)
+      teleport(to)
     },
     get point() { return point },
     atTarget: () => !!target && inside(target, point),

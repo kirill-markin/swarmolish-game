@@ -1,18 +1,18 @@
 import { openStorage, predictScreen, forgetScreen, type CampaignTransaction } from './campaign-storage.ts'
 import type { Header, LiveBattle } from './live-save.ts'
-import {
-  campaignCodec, InvalidCampaignSave,
-  type BattleArena, type CampaignProgress, type CampaignRecord, type DecodedCampaign,
-} from './campaign-codec.ts'
+import type { BattleArena, CampaignProgress, CampaignRecord, DecodedCampaign, campaignCodec } from './campaign-codec.ts'
+import { assertCompatible, encodeHeader, InvalidCampaignSave, whole } from './campaign-format.ts'
 import { defaultPlayerColor } from './content/player-color.ts'
+import { armyUnitFor } from './content/units.ts'
 import { defaultMode, gameModes, type GameMode } from './game-mode.ts'
 import { latestLayout } from './generation/campaign-base.ts'
 import { impReward, openingMilestones } from './progression.ts'
 import type { Level } from './world.ts'
 
-export { InvalidCampaignSave, UnsupportedCampaignSave, type CampaignProgress } from './campaign-codec.ts'
+export { InvalidCampaignSave, UnsupportedCampaignSave } from './campaign-format.ts'
+export type { CampaignProgress } from './campaign-codec.ts'
 
-type CampaignLoad = { needs: 'arena' | 'live' } | {
+type CampaignLoad = { needs: 'codec' | 'arena' | 'live' } | {
   initial: CampaignRecord | InvalidCampaignSave
   malformed?: unknown
   arena?: Level
@@ -47,9 +47,9 @@ function resetRun(seed: number, mode: GameMode): CampaignRecord {
   return newRun(freshCampaign(seed, false, mode))
 }
 
-function readSave(value: unknown): DecodedCampaign | InvalidCampaignSave {
+function readSave(codec: typeof campaignCodec, value: unknown): DecodedCampaign | InvalidCampaignSave {
   try {
-    return campaignCodec.decode(value)
+    return codec.decode(value)
   } catch (error) {
     if (error instanceof InvalidCampaignSave) return error
     throw error
@@ -94,7 +94,7 @@ function sameCampaignSnapshot(snapshot: unknown, current: unknown): boolean {
 }
 
 export function assertCampaignReset(snapshot: unknown, current: unknown): void {
-  campaignCodec.assertCompatible(current)
+  assertCompatible(current)
   if (!sameCampaignSnapshot(snapshot, current)) changedCampaign()
 }
 
@@ -106,22 +106,27 @@ function nextRevision(revision: number): number {
 export async function openCampaign(seed: number, selectedMode?: GameMode) {
   const mode = selectedMode ?? defaultMode
   const db = await openStorage()
+  let codec: typeof campaignCodec | undefined
   let arenas: typeof import('./restore-battle-checkpoint.ts') | undefined
   let liveCodec: typeof import('./live-save.ts') | undefined
   // The shared stamp protects both writers without reading the full arena on each autosave.
   let stamp: string | undefined
   let imported = false
+  async function loadCodec() {
+    return codec ??= (await import('./campaign-codec.ts')).campaignCodec
+  }
   function load() {
     return db.transaction<CampaignLoad>('load', (store, record, currentStamp, header, fromFile) => {
       stamp = currentStamp
       imported = fromFile === true
       if (record) {
+        if (!codec) return { needs: 'codec' }
         const value: unknown = record.value
         function malformed(error: InvalidCampaignSave): CampaignLoad {
           if (!sameCampaignSnapshot(value, value)) throw error
           return { initial: error, malformed: value, source: 'saved' }
         }
-        const decoded = readSave(value)
+        const decoded = readSave(codec, value)
         if (decoded instanceof InvalidCampaignSave) return malformed(decoded)
         const initial = decoded.campaign
         let arena: Level | undefined
@@ -146,22 +151,25 @@ export async function openCampaign(seed: number, selectedMode?: GameMode) {
         }
         if (decoded.rewrite) {
           // Invalidate both writers in older tabs without marking the live wizard state stale.
-          store.saveCampaign(campaignCodec.encode(initial))
+          store.saveCampaign(codec.encode(initial))
           stamp = newId()
           store.saveStamp(stamp)
         }
         return { initial, arena, live, source: 'saved' }
       }
+      if (!whole(seed, 0, 0xffffffff)) throw new InvalidCampaignSave('Invalid campaign seed.')
       const first = resetRun(seed, mode)
-      store.saveCampaign(campaignCodec.encode(first))
+      store.saveCampaign({ ...encodeHeader(first), rewards: [armyUnitFor(impReward.troop).contentId] })
       return { initial: first, source: 'new' }
     })
   }
   async function loadProgress() {
+    if (!db.created) await loadCodec()
     let loaded = await load()
     // Await imports outside the transaction, then reread the latest record.
     while ('needs' in loaded) {
-      if (loaded.needs === 'live') liveCodec = await import('./live-save.ts')
+      if (loaded.needs === 'codec') await loadCodec()
+      else if (loaded.needs === 'live') liveCodec = await import('./live-save.ts')
       else arenas = await import('./restore-battle-checkpoint.ts')
       loaded = await load()
     }
@@ -182,7 +190,7 @@ export async function openCampaign(seed: number, selectedMode?: GameMode) {
         assertCampaignReset(malformed, record.value)
         store.clear()
         store.saveStamp(newId())
-        store.saveCampaign(campaignCodec.encode(resetRun(seed, mode)))
+        store.saveCampaign(codec!.encode(resetRun(seed, mode)))
       }).then(forgetScreen),
     }
   }
@@ -202,10 +210,11 @@ export async function openCampaign(seed: number, selectedMode?: GameMode) {
     return operation
   }
 
-  function withCampaign<T>(key: 'current' | 'load', action: (store: CampaignTransaction, current: CampaignRecord, header?: Header) => T) {
+  async function withCampaign<T>(key: 'current' | 'load', action: (store: CampaignTransaction, current: CampaignRecord, header?: Header) => T) {
+    const active = await loadCodec()
     return db.transaction(key, (store, record, currentStamp, header) => {
       if (stamp !== currentStamp) changedCampaign()
-      const current = record && readSave(record.value)
+      const current = record && readSave(active, record.value)
       if (!current || current instanceof InvalidCampaignSave || current.rewrite
         || current.campaign.runId !== runId || current.campaign.revision !== revision) changedCampaign()
       return action(store, current.campaign, header)
@@ -222,7 +231,7 @@ export async function openCampaign(seed: number, selectedMode?: GameMode) {
         if (imported && update.runId === runId) store.markImported()
       } else if (snapshot) liveCodec!.writeBattles(store, sites, snapshot, runId, update.revision)
       store.saveStamp(nextStamp)
-      store.saveCampaign(campaignCodec.encode(update))
+      store.saveCampaign(codec!.encode(update))
       return update
     })
     if (snapshot) sites = snapshot.simulation.sites

@@ -71,7 +71,7 @@ export function worldTrees(world: WorldSurface, left: number, top: number, right
   const result: WorldTree[] = []
   // The raid starts beyond the saved grid, so its entire approach must use the same grove.
   const opening = crop && crop.origin.x === 0 && crop.origin.y === 0 && crop.version >= 18 ? crop.version : version
-  if (left < clearingGrove.width && top < clearingGrove.height &&
+  if (!world.clearing?.town && left < clearingGrove.width && top < clearingGrove.height &&
     right > -clearingGrove.width && bottom > -clearingGrove.height) {
     const legacy = crop && crop.version < 18 && version >= 18 ? crop : undefined
     for (const era of legacy ? [version, legacy.version] : [opening]) {

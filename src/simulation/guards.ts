@@ -18,7 +18,9 @@ import type { SettlementUnit } from '../content/creatures.ts'
 import type { Power } from '../content/units.ts'
 import { idleRadius, idleStep, nextActivity, postWalk, restPose, type Activity, type Walk } from './idle.ts'
 import { canAttack } from '../content/battle-rules.ts'
-import { allyNotice, combatRole, front, quickWindup, role, screens } from './tactics.ts'
+import { allyNotice, combatRole, front, quickWindup, role, screens, type createConditions } from './tactics.ts'
+import { rank } from '../content/training.ts'
+import { foreignPost, opponent, skirmishTarget, type Opponent } from './skirmish.ts'
 
 export { reserveTicks } from '../content/battle-rules.ts'
 
@@ -52,7 +54,7 @@ const postAngles = [0, ...Array.from({ length: 12 }, (_, i) => (i + 1) * Math.PI
 
 type ClearOfEnemies = (x: number, y: number, size: number, self: GuardSnapshot) => boolean
 
-type GuardState = { -readonly [Key in keyof GuardSnapshot]: GuardSnapshot[Key] }
+type GuardState = { -readonly [Key in keyof GuardSnapshot]: GuardSnapshot[Key] } & { lastStandUsed?: boolean }
 
 const outward = { ne: -Math.PI / 4, se: Math.PI / 4, sw: 3 * Math.PI / 4, nw: -3 * Math.PI / 4 }
 
@@ -142,6 +144,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
 
   const shields = settlement.flatMap((spec, i) => combatRole(spec) === role.shieldbearer ? [i] : [])
   const locked = new Int32Array(guards.length).fill(noTarget)
+  const opponents = new Map<number, Opponent>()
   const backing = new Uint8Array(guards.length)
   const mixedPowers = new Map<number, PowerCycle>()
   const patrolEnds = new Uint8Array(guards.length)
@@ -314,6 +317,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
         for (const ally of active) if (locked[ally] === target) locked[ally] = noTarget
       }
       // The horde holds a reference to this slot in its list of objectives.
+      delete g.lastStandUsed
       Object.assign(g, guardState(home, tick), door)
       if (powers.length > 1) mixedPowers.set(index, powerCycle(powers))
       occupancy?.insert(index)
@@ -340,6 +344,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     restUntil[index] = 0
     marchFacing[index] = NaN
     locked[index] = noTarget
+    opponents.delete(foreignPost + index)
     backing[index] = patrolEnds[index] = 0
     landings[index] = undefined
     mixedPowers.delete(index)
@@ -354,14 +359,14 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     return remaining
   }
 
-  function screenGuard(target: number, x: number, y: number): number {
+  function screenGuard(target: number, x: number, y: number, coverWidth: number): number {
     const index = target - level.sites.length
     const goal = guards[index]
     if (!shields.length || goal.airborne || combatRole(settlement[index]) === role.shieldbearer) return target
     for (const j of shields) {
       const cover = guards[j]
       if (!cover.hp || cover.airborne || (cover.x - goal.x) ** 2 + (cover.y - goal.y) ** 2 > 23 ** 2
-        || !screens(x, y, goal.x, goal.y, cover.x, cover.y, cover.facing, 7)) continue
+        || !screens(x, y, goal.x, goal.y, cover.x, cover.y, cover.facing, 7 + 2 * coverWidth)) continue
       return level.sites.length + j
     }
     return target
@@ -388,6 +393,8 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     const ready = Array.from(reserves.values(), site => site.ready)
     return {
       slots, ready, active: active.slice(), powers: saveCycles(mixedPowers), locked: locked.slice(), backing: backing.slice(),
+      ...(level.town && { maxHp: settlement.map(spec => spec.body.maxHp) }),
+      ...(opponents.size && { opponents: new Map(opponents) }),
       patrolEnds: patrolEnds.slice(), restUntil: restUntil.slice(), marchFacing: marchFacing.slice(), turnTicks: turnTicks.slice(),
       landings: landings.slice(), recruitPosts: recruitPosts.slice(), activities: activities.slice(),
       raid: raid && { view: raid.view, offsets: raid.offsets.slice() },
@@ -396,6 +403,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
 
   function restore(saved: ReturnType<typeof save>) {
     if (saved.slots.length !== guards.length || saved.ready.length !== reserves.size
+      || (saved.maxHp && (!level.town || saved.maxHp.length !== guards.length || saved.maxHp.some(n => !Number.isSafeInteger(n) || n < 1)))
       || saved.patrolEnds.length !== guards.length || saved.patrolEnds.some((end, i) => end >= (level.guards[i].patrol?.length ?? 1))
       || saved.active.some(i => !saved.slots[i]) || new Set(saved.active).size !== saved.active.length) {
       throw new RangeError('Saved defenders do not match this settlement.')
@@ -404,11 +412,14 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
       if (g) {
         const powers = settlement[i].powers
         const cycle = saved.powers.get(i)
-        if (!(g.hp >= 0 && g.hp <= settlement[i].body.maxHp && Number.isFinite(g.x) && Number.isFinite(g.y))
+        const maxHp = settlement[i].body.maxHp
+        const original = level.town && saved.maxHp ? saved.maxHp[i] : maxHp
+        if (!(g.hp >= 0 && g.hp <= original && Number.isFinite(g.x) && Number.isFinite(g.y))
           || (g.hp && powers.length > 1 && (!cycle || cycle.readyAt.length !== powers.length || !powers[cycle.index]))) {
           throw new RangeError('Invalid saved defender.')
         }
         Object.assign(guards[i], g)
+        if (original !== maxHp) guards[i].hp = Math.ceil(g.hp * maxHp / original)
       }
       landings[i] = saved.landings[i]
       recruitPosts[i] = saved.recruitPosts[i]
@@ -424,6 +435,15 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     mixedPowers.clear()
     for (const [index, cycle] of saved.powers) mixedPowers.set(index, cycle)
     locked.set(saved.locked)
+    opponents.clear()
+    if (saved.opponents) {
+      for (const [key, post] of saved.opponents) {
+        if (!Number.isInteger(key) || key < foreignPost || key >= foreignPost + guards.length ||
+          !Number.isFinite(post.x) || !Number.isFinite(post.y) || !Number.isInteger(post.index) || post.index < 0 ||
+          !Number.isInteger(post.spawnedAt) || post.spawnedAt < 0) throw new RangeError('Invalid saved guard target.')
+        opponents.set(key, post)
+      }
+    }
     backing.set(saved.backing)
     patrolEnds.set(saved.patrolEnds)
     restUntil.set(saved.restUntil)
@@ -434,7 +454,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
   }
 
   return {
-    guards, mobilized, locked, backing, landings, mixedPowers, patrolEnds, activities, sentries, postFacing, blockedExit, recruitPosts,
+    guards, mobilized, locked, opponents, backing, landings, mixedPowers, patrolEnds, activities, sentries, postFacing, blockedExit, recruitPosts,
     restUntil, marchFacing, turnTicks,
     recruitDoor: (tower: number) => reserves.get(tower)!.door,
     get occupancy() { return active.length ? occupancy ??= indexGuards() : undefined },
@@ -447,6 +467,8 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
 export type AllyFilter = (x: number, y: number, size: number, hurt: boolean) => boolean
 
 export type GuardActions = {
+  readonly neighbors: readonly District[]
+  readonly timers: ReturnType<typeof createConditions>['timers']
   readonly attackerCount: number
   readonly wizardOffset: number
   stomp: (index: number, previous: number, phase: number) => void
@@ -482,7 +504,33 @@ export function advanceGuards(
   units: Float32Array, grid: ReturnType<typeof createGrid>, actions: GuardActions, tick: number, attackers: number,
 ): void {
   const { guards, locked, backing, landings, mixedPowers, patrolEnds } = state
-  const { ground, clear, land, airborne, priority, paceFor, cue, visible, track, handle, troopRadius, healingBudget, point, size, wounded, approach, reachable, pace, flightLanding, dryLanding, apply } = actions
+  const { ground, clear, land, priority, paceFor, cue, visible, track, handle, troopRadius, healingBudget, wounded, approach, reachable, pace, flightLanding, dryLanding } = actions
+  const friendly = !!level.town
+  const rivals = actions.neighbors
+  const external = (key: number) => opponent(state.opponents.get(key), rivals)
+  const size = (key: number) => key < foreignPost ? actions.size(key) : external(key)?.spec.body.radius ?? 0
+  const airborne = (key: number) => key < foreignPost ? actions.airborne(key) : !!external(key)?.guard.airborne
+  function point(key: number) {
+    if (key < foreignPost) return actions.point(key)
+    const foe = external(key)
+    if (foe) return { x: foe.guard.x + foe.district.x, y: foe.guard.y + foe.district.y }
+  }
+  function apply(k: number, power: Power, target: number, goal: Point | undefined) {
+    if (target < foreignPost) return actions.apply(k, power, target, goal)
+    const foe = external(target)
+    if (foe && power.shape !== 'heal') {
+      const { district, guard, index } = foe
+      const { x, y, facing } = guards[k]
+      const from = { x: x - district.x, y: y - district.y }
+      if (!guard.airborne && !district.military.visible(guard, from.x, from.y)) return
+      const kind = combatRole(specs[k])
+      district.military.strikeGuard(index, power, from, kind, {
+        owner: level.sites.length + k, timers: actions.timers, friendly, offset: district,
+        radius: specs[k].body.radius, facing, tick,
+      })
+      if (kind === role.demolition) actions.apply(k, power, noTarget, undefined)
+    }
+  }
 
   // Fill the outside of the fan first so later recruits can still walk straight out.
   function recruitPost(k: number, post: PostBounds, tower: number): Point | undefined {
@@ -533,7 +581,7 @@ export function advanceGuards(
   }
 
   function preferredTarget(kind: number, gap: number, target: number): boolean {
-    return prefersTarget(kind) && priority(kind, gap, actions.troopOffset(target)) > 0
+    return target < foreignPost && prefersTarget(kind) && priority(kind, gap, actions.troopOffset(target)) > 0
   }
 
   // Only one defender covers a whole metropolis. Check occupied slots five times a
@@ -706,7 +754,7 @@ export function advanceGuards(
     const { body, behavior, appearance, movement, powers } = specs[k]
     const flying = movement.kind === 'flight'
     const colossal = specs[k].art === 'legendary'
-    const speedFactor = paceFor(k)
+    let speedFactor = paceFor(k)
     const kind = combatRole(specs[k])
     const mixed = powers.length > 1 ? mixedPowers.get(k)! : undefined
     const edge = body.radius + 2 * radius
@@ -754,9 +802,18 @@ export function advanceGuards(
 
     const exit = recruit && state.blockedExit(g.x, g.y, body.radius)
     // Recruited medics hold their posts between attacks instead of trailing healthy allies back into the exit.
-    const target = mixed ? locked[k] : power.shape === 'heal'
+    let target = mixed ? locked[k] : power.shape === 'heal'
       ? ally(k, g.x, g.y, recruit && (!attackers || exit) ? (_x, _y, _size, hurt) => hurt : undefined)
       : colossal ? invader(k, power) : nearestEnemy(k, power, station)
+    if (target === noTarget && rivals.length && power.shape !== 'heal') {
+      const watch = specs === state.mobilized ? station : g
+      target = skirmishTarget(rivals, state.opponents, k, g, level.unitSpecs.settlement[k], power, watch, actions.engage, visible)
+    }
+    if (target < foreignPost && state.opponents.size) state.opponents.delete(foreignPost + k)
+    if (target >= foreignPost && friendly && kind === role.hellhound && rank(level.upgrades, 'demons.fast.sprint')) {
+      const foe = external(target)
+      if (foe && foe.guard.hp < foe.spec.body.maxHp) speedFactor *= 1.5
+    }
     const goal = point(target)
     if (!mixed && locked[k] !== target) {
       locked[k] = target
@@ -909,6 +966,7 @@ export function advanceGuards(
       distance = Math.hypot(tx, ty)
       if (!distance) {
         if (landing) {
+          if (friendly && kind === role.harpy && g.airborne) actions.timers.dives.set(level.sites.length + k, tick + 30)
           g.airborne = false
           if (goal || !mixed) landings[k] = undefined
           if (mixed) mixed.landingSearch = landingSearch()
@@ -918,6 +976,7 @@ export function advanceGuards(
     }
     if (!distance) {
       if (g.airborne && freeGround(g.x, g.y)) {
+        if (friendly && kind === role.harpy) actions.timers.dives.set(level.sites.length + k, tick + 30)
         g.airborne = false
         landings[k] = undefined
       }
@@ -962,6 +1021,7 @@ export function advanceGuards(
       g.runPhase = advanceRun(phase, retreat ? -Math.hypot(x - g.x, y - g.y) : step, specs[k].runPhasePerUnit)
       if (flying) {
         const inFlight = g.airborne
+        if (friendly && kind === role.harpy && inFlight && !above) actions.timers.dives.set(level.sites.length + k, tick + 30)
         g.airborne = above
         if (!g.airborne) {
           if (goal || !mixed || !landing) landings[k] = undefined

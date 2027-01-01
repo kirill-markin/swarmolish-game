@@ -616,6 +616,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     const close = shared.inspecting ? shared.close : undefined
     const snap = (value: number) => Math.round(value * density) / density
     const { data, count, hp, guards, deaths, erasures } = now
+    const defenderTeam = battlefield.town ? faction.player : faction.enemy
     const victory = isVictory(now)
     const combat = idleSince === undefined && !victory
     if (sessionId !== now.sessionId) {
@@ -791,7 +792,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     if (now.powerImpacts) for (const effect of now.powerImpacts) {
       if (effect.faction === faction.player || effect.upfield) {
         drawSweep(effect, ringFrame(impactTick - effect.tick, { impactTick: 0 }), effect.radius,
-          view.cy + effect.feetY * projection, effect.faction, effect.upfield)
+          view.cy + effect.feetY * projection, effect.faction === faction.player ? faction.player : defenderTeam, effect.upfield)
       }
     }
     const animate = effects && !reducedMotion.matches
@@ -847,16 +848,16 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     for (let i = 0; i < deaths.length; i += deathStride) {
       const age = now.tick - deaths[i + 3] + (idleSince !== undefined ? extraTicks : alpha)
       if (age >= deathTicks) continue
-      const enemy = deaths[i + 2] === faction.enemy
+      const guard = deaths[i + 2] === faction.enemy
       const index = i / deathStride
       const unit = now.deathUnits?.[index]
       const spec = unit === undefined ? undefined
-        : enemy ? now.unitSpecs?.settlement[unit] : now.unitSpecs?.player[unit as UnitSlot]
+        : guard ? now.unitSpecs?.settlement[unit] : now.unitSpecs?.player[unit as UnitSlot]
       const art = spec && (spec.art ?? unitFor(spec.race, spec.id).art)
       const x = snap(view.cx + deaths[i]), y = view.cy + deaths[i + 1] * projection
       const facing = now.deathPoses?.[index * deathPoseStride] ?? Math.PI / 4
       const elevation = fallingElevation(now.deathPoses?.[index * deathPoseStride + 1] ?? 0, age)
-      const team = deaths[i + 2] as Faction
+      const team = guard ? defenderTeam : faction.player
       if (spec && art) {
         drawDeath(art, spec.race, spec.reinforced ? reinforced : team, x, y, facing, elevation, age, !!(deaths[i + 4] & fireballScatter))
       }
@@ -876,10 +877,10 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       const feet = view.cy + (prev.y + (current.y - prev.y) * alpha) * projection
       defender.y = snap(feet)
       const { x, y, creature } = defender
-      const { id, race, powers, movement, faction: team } = creature
+      const { id, race, powers, movement } = creature
       const power = powers[current.powerIndex ?? 0]
       const elevation = unitElevation(movement, current.airborne) + (lifted?.get(i) ?? 0)
-      if (combat && creature.art !== 'legendary' && power.shape === 'forwardCircle' && Math.sin(current.facing) < 0) drawStrike(current, current.attackTick, power, feet, team, powers.length > 1)
+      if (combat && creature.art !== 'legendary' && power.shape === 'forwardCircle' && Math.sin(current.facing) < 0) drawStrike(current, current.attackTick, power, feet, defenderTeam, powers.length > 1)
       const d = direction(current.facing)
       const art = creature.art ?? unitFor(race, id).art
       let frame = unitAnimationFrame(idleSince === undefined ? current
@@ -890,7 +891,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       if (!count && !elevation && !battlefield.guards[current.template ?? i].patrol && current.runPhase < 0 && current.attackTick < 0) {
         frame = relaxedFrame(frame, current.rest)
       }
-      drawBody(art, d, frame, x, feet, elevation, race, team, stomachs?.get(i) ?? 0, -i - 1)
+      drawBody(art, d, frame, x, feet, elevation, race, creature.reinforced ? reinforced : defenderTeam, stomachs?.get(i) ?? 0, -i - 1)
       if (art === 'legendary') aura(race, x, feet, elevation, current.runPhase, current.facing)
     }
     defenses?.drawSentries(view, now, (x, y, height, d, frame) =>
@@ -1024,7 +1025,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       }
     }
     defenses?.health((x, bottom, fraction) => {
-      shared.bars.push({ kind: 'wall', x, bottom, fraction, team: faction.enemy })
+      shared.bars.push({ kind: 'wall', x, bottom, fraction, team: defenderTeam })
     })
     for (let i = 0; i < guards.length; i++) {
       const state = guards[i]
@@ -1032,13 +1033,13 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       const { powers } = defenders[i].creature
       const power = powers[state.powerIndex ?? 0]
       if (defenders[i].creature.art !== 'legendary' && power.shape === 'forwardCircle' && Math.sin(state.facing) >= 0) {
-        drawStrike(state, state.attackTick, power, defenders[i].y, faction.enemy, powers.length > 1)
+        drawStrike(state, state.attackTick, power, defenders[i].y, defenderTeam, powers.length > 1)
       }
     }
     if (now.powerImpacts) for (const effect of now.powerImpacts) {
       if (effect.faction === faction.enemy && !effect.upfield) {
         drawSweep(effect, ringFrame(impactTick - effect.tick, { impactTick: 0 }), effect.radius,
-          view.cy + effect.feetY * projection, effect.faction, false)
+          view.cy + effect.feetY * projection, defenderTeam, false)
       }
     }
     for (const shot of now.shells) {
@@ -1060,7 +1061,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
         fraction, team: spec?.faction ?? faction.player, poseHeight: height })
     }
     if (sites.length || guards.length) {
-      drawing().drawHealth(now, sites, defenders, barUntil, shared.bars, hoveredSite, lifted)
+      drawing().drawHealth(now, sites, defenders, barUntil, shared.bars, hoveredSite, lifted, defenderTeam)
     }
     if (sites.length || now.effects.length || now.magic?.length || now.worldMagic?.length || now.colossi?.length || now.meals?.length || now.siteEffects?.length) {
       drawing().drawMagic(view, now, sites, alpha, extraTicks, reducedMotion.matches, effects, shared.labels, shared.upperRight, country?.origin)

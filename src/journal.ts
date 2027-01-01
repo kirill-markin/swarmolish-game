@@ -1,6 +1,10 @@
 import { track } from './analytics.ts'
+import type { WorldMap } from './campaign.ts'
+import type { Location } from './generation/campaign-base.ts'
+import type { KingdomControls } from './journal-controls.ts'
 import { journalTabs, type JournalTab } from './journal-tabs.ts'
 import { renderKingdom } from './kingdom-dialog.ts'
+import { renderTowns } from './town-dialog.ts'
 import type { KingdomStats } from './kingdom-stats.ts'
 import { kingdomTitle } from './locale/en/kingdom.ts'
 import { title as upgradeTitle } from './locale/en/upgrades.ts'
@@ -13,7 +17,7 @@ import { campaignQuests, subtaskLabel, type Quest, type TrackedQuest } from './q
 import { marker, settlementSheet } from './rendering/atlas-settlements.ts'
 import './journal.css'
 
-type JournalState = Readonly<{ available: boolean, completed: boolean, tracked: TrackedQuest }>
+type JournalState = Readonly<{ available: boolean, completed: boolean, tracked: TrackedQuest, town?: number }>
 
 function renderQuests(panel: HTMLElement, state: JournalState, onStar: (tracked: TrackedQuest) => void) {
   if (!state.available) {
@@ -79,7 +83,9 @@ type JournalActions = {
   army: () => Army
   prepareTree: () => Promise<() => void>
   stats: KingdomStats
-  settlements: number
+  owned: ReadonlyMap<number, Location>
+  kingdom: KingdomControls
+  worldMap: () => Promise<WorldMap>
   strays: () => number
   changeStar: (tracked: TrackedQuest) => void
   fail: (error: Error) => void
@@ -112,6 +118,35 @@ export function renderJournal(dialog: HTMLDialogElement, initial: JournalTab, st
   let selected: JournalTab | undefined
   let loading = false
   let ready = false
+  let town = state.town
+
+  function openKingdom() {
+    const { panel } = kingdom
+    const stats = document.createElement('div')
+    renderKingdom(stats, actions.stats, actions.owned.size, actions.strays())
+    panel.replaceChildren(stats)
+    panel.scrollTop = 0
+    if (!actions.owned.size) return
+    const towns = document.createElement('article')
+    towns.id = 'towns'
+    towns.textContent = text.loadingSettlements
+    panel.prepend(towns)
+    void actions.worldMap().then(() => {
+      if (!dialog.open || !towns.isConnected || panel.hidden) return
+      renderTowns(towns, actions.owned, town, {
+        state: actions.kingdom.state,
+        select(id) { town = id },
+        focus(id) {
+          dialog.close()
+          actions.kingdom.focus(id)
+        },
+        cast(action) {
+          dialog.close()
+          void actions.kingdom.cast(action).catch(actions.fail)
+        },
+      })
+    }).catch(actions.fail)
+  }
 
   function guideLesson(step: Lesson | undefined) {
     lesson = step
@@ -154,9 +189,7 @@ export function renderJournal(dialog: HTMLDialogElement, initial: JournalTab, st
     }
     guideLesson(lesson)
     if (tab === 'upgrades') openTree()
-    if (tab === 'kingdom' && !kingdom.panel.hasChildNodes()) {
-      renderKingdom(kingdom.panel, actions.stats, actions.settlements, actions.strays())
-    }
+    if (tab === 'kingdom') openKingdom()
     if (tab === 'bestiary' && !bestiary.panel.hasChildNodes()) renderBestiary(bestiary.panel, actions.army())
   }
 

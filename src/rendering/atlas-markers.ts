@@ -1,4 +1,6 @@
 import type { WorldSite } from '../generation/world-network.ts'
+import { settlement } from '../generation/settlement-size.ts'
+import { townKind } from '../generation/town.ts'
 import { segmentIndex } from '../generation/world-grid.ts'
 import { projection } from '../world-core.ts'
 
@@ -8,7 +10,15 @@ const smallestWidth = 26
 const largestWidth = 80
 const clearance = 20
 
-export function markerLayout(sites: readonly WorldSite[]) {
+type MarkerSite = Pick<WorldSite, 'id' | 'x' | 'y' | 'seed' | 'difficulty' | 'footprint' | 'race' | 'kind' | 'town'>
+
+export function ownedMarker(site: MarkerSite) {
+  const { town } = site
+  const kind = town ? townKind(town.level) : 'Farmstead'
+  return { ...site, ...settlement(kind), race: town?.race ?? site.race, difficulty: town?.level ?? 0 }
+}
+
+export function markerLayout(sites: readonly MarkerSite[]) {
   const landmarks = sites.filter(site => !markerZoom[site.footprint.scale])
   // Keep the whole map on one scale while the planner is still rating landmarks.
   const rated = landmarks.every(site => site.difficulty > 0)

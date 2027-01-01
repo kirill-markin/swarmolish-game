@@ -12,8 +12,8 @@ import type { Army } from './input/hotbar-layout.ts'
 import * as text from './locale/en/bestiary.ts'
 import { buildingName, raceName, spellText, unitName } from './locale/en/content.ts'
 import * as facts from './locale/en/handbook.ts'
-import { abilityLabels, limitByRank, passive } from './locale/en/upgrades.ts'
-import { trainUnit, type Ability } from './progression.ts'
+import { abilityLabels, limitByRank, passive, sectorNames } from './locale/en/upgrades.ts'
+import { isKingdomMagic, trainedLimits, trainUnit, type Ability } from './progression.ts'
 import { marker, settlementSheet } from './rendering/atlas-settlements.ts'
 import { magicRange, wizardHealth } from './wizard.ts'
 import { stepMs } from './world-core.ts'
@@ -49,9 +49,9 @@ function entries(section: Category, army: Army): Entry[] {
   const category = text.categories[section]
   switch (section) {
     case 'creatures': return armyRaces.flatMap(race => unitCatalogs[race].order.map(unit => {
-      const figure = { race, id: unit.slot, side: 'player', stats: trainUnit(unit, army.upgrades) } as const
+      const figure = { race, id: unit.slot, side: 'player', stats: trainUnit(unit, army.upgrades, army.bonuses) } as const
       const rows = unitRows(figure)
-      rows.unshift([limitByRank, unit.summonLimits?.join(' → ') ?? facts.unlimited])
+      rows.unshift([limitByRank, trainedLimits(unit, army.bonuses)?.join(' → ') ?? facts.unlimited])
       return { name: unitName(unit), category: raceName(race), description: unitJob(race, unit.slot), figure, rows }
     }))
     case 'spells': return (Object.keys(spellIds) as Spell[]).map(spell => {
@@ -75,7 +75,8 @@ function entries(section: Category, army: Army): Entry[] {
       ...text.topics.map(([name, description]) => ({ name, category, description, rows: [] })),
       recallCard('eraser'), recallCard('recallAll'),
       ...(Object.keys(abilityLabels) as Ability[]).map(id => ({
-        name: abilityLabels[id].name, description: abilityLabels[id].effect, icon: emblem(id), category: passive, rows: [],
+        name: abilityLabels[id].name, description: abilityLabels[id].effect, icon: emblem(id),
+        category: isKingdomMagic(id) ? sectorNames.kingdom : passive, rows: [],
       })),
     ]
   }

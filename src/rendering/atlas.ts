@@ -1,4 +1,5 @@
 import { touches, type Scar } from '../generation/scars.ts'
+import type { Town } from '../kingdom.ts'
 import { projection } from '../world-core.ts'
 import { mix, type WorldLayout } from '../generation/campaign-base.ts'
 import type { Kingdom } from '../generation/campaign.ts'
@@ -536,13 +537,13 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     layer.querySelector('.atlas-sketch.capital')?.remove()
   }
 
-  function scar(impact: Scar) {
+  function invalidate(area: { x: number, y: number, radius: number }, update: { scar: Scar } | { town: Town }) {
     hideOpening()
     function affected({ size, left, top }: Tile) {
       const step = tileStep(size)
       if (step >= overviewStep) return false
       const pad = worldTileApron * step
-      return touches(impact, left - pad, (top - pad) / projection, left + size + pad, (top + size + pad) / projection)
+      return touches(area, left - pad, (top - pad) / projection, left + size + pad, (top + size + pad) / projection)
     }
     const first = workers.keys().next().value
     for (const [worker, tile] of workers) {
@@ -550,7 +551,7 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
         invalidated.add(worker)
         worker.postMessage('cancel')
       }
-      worker.postMessage({ scar: impact, overview: worker === first })
+      worker.postMessage({ ...update, overview: worker === first })
     }
     for (const [id, { tile, result }] of waiting) {
       if (!affected(tile)) continue
@@ -569,9 +570,15 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
 
   workers.set(startWorker(), undefined)
   return {
-    scar,
-    connect(connect: Kingdom['connectPainter'], hasImpacts: boolean) {
-      if (hasImpacts) hideOpening()
+    scar: (scar: Scar, area: { x: number, y: number, radius: number }) => invalidate(area, { scar }),
+    rebuild(town: Town, area: { x: number, y: number, radius: number }) {
+      artBySite.delete(town.id)
+      districts.delete(town.id)
+      changed.delete(town.id)
+      invalidate(area, { town })
+    },
+    connect(connect: Kingdom['connectPainter'], altered: boolean) {
+      if (altered) hideOpening()
       connectPainter = connect
       for (const worker of workers.keys()) connect(worker)
       paintNext()

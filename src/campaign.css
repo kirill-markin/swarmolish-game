@@ -380,7 +380,7 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
 }
 .location span span { padding: 0 4px; }
 .remote:not(.hovered) span span, .overview .captured:not(.hovered) span span { display: none; }
-.captured strong { background: #4a3544; color: var(--player-color); }
+.captured strong { padding-inline: 3px; background: #4a3544; color: var(--player-color); }
 .captured > span { color: var(--player-color); }
 #settlements .reachable { z-index: 1; }
 .reachable .settlement-icon { --marker-shadow: drop-shadow(0 0 3px #fff3ae); }
@@ -406,7 +406,7 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
 #settlements .location[data-scale=citadel] { z-index: 2; }
 #settlements .location[data-scale=metropolis] { z-index: 3; }
 #settlements .location.hovered { z-index: 4; }
-.regional #settlements .location:has(.clearing) { z-index: 5; }
+.regional #settlements .location[data-site="0"] { z-index: 5; }
 .regional #settlements .location[aria-describedby=tracked-quest] { z-index: 6; }
 .location.hovered .settlement-icon { --marker-shadow: drop-shadow(0 0 2px white); }
 .location.hovered > span { outline: 1px solid white; }

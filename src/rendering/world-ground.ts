@@ -1,4 +1,6 @@
 import { impactAt } from '../generation/impact-terrain.ts'
+import type { Town } from '../kingdom.ts'
+import type { Scar } from '../generation/scars.ts'
 import { lastCoveringImpact, paintImpacts } from './impact-ground.ts'
 import { terrainShadows } from './grove-shadows.ts'
 import { groveKey, paintInspection, patches, type Inspection, type Pages } from './inspection.ts'
@@ -15,7 +17,7 @@ import { districtBounds } from '../generation/settlement-size.ts'
 import { unitInterval } from '../generation/world-relief.ts'
 import { groveClearance, groveSpacing, worldTrees, type GroveCrop } from '../generation/world-trees.ts'
 import { firstBattle, worldVersion } from '../generation/opening-level.ts'
-import { atlasDistricts, atlasNetworks, cacheDistricts, districtGrove, type StreetNetwork, type WorldBattle } from '../generation/world-settlements.ts'
+import { applyTown, atlasDistricts, atlasNetworks, cacheDistricts, districtGrove, type StreetNetwork, type WorldBattle } from '../generation/world-settlements.ts'
 import { projection, type Level } from '../world.ts'
 import { packDepth } from './atlas-depth.ts'
 import { districtStep, fineTerrainStep, overviewStep, worldTileApron } from './atlas-tiles.ts'
@@ -493,15 +495,17 @@ export function* paintAtlasSketch(seed: number, layout: WorldLayout) {
 
 export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
   const world = materializeWorld(plan)
-  const district = cacheDistricts(world)
+  let district = cacheDistricts(world)
   const routes = atlasNetworks(world)
-  const connected = plan.sites.filter(site => site.id || site.id === plan.recorded?.id)
-  const regions = connected.map(site => {
-    const bounds = site.id === plan.recorded?.id ? plan.recorded : districtBounds(site)
-    return { site, ...groundCenter(bounds) }
-  })
+  function regionsForWorld() {
+    return world.sites.filter(site => site.id || site.town || site.id === world.recorded?.id).map(site => {
+      const bounds = site.id === world.recorded?.id ? world.recorded : districtBounds(site)
+      return { site, ...groundCenter(bounds) }
+    })
+  }
+  let regions = regionsForWorld()
   function distantLines() {
-    const networks = connected.map(routes)
+    const networks = regions.map(({ site }) => routes(site))
     const cuts: RoadCut[] = networks.map(n => recordedBounds(n) ?? { origin: n.origin, edge: n.edge })
     const lines = plan.roads.flatMap(({ points }) => regionalLines(points, cuts))
     const saved = networks.find(n => 'samples' in n.footpaths)
@@ -524,12 +528,42 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
   }
   let lines: ReturnType<typeof distantLines> | undefined
   const { recorded } = plan
-  const origin = recorded && connected.find(site => site.id === recorded.id)
-  const crop = recorded && origin && recorded.version >= 16 ? {
+  const origin = recorded && world.sites.find(site => site.id === recorded.id)
+  let crop = recorded && origin && recorded.version >= 16 ? {
     ...savedRoadBounds(plan.seed, origin, recorded),
     version: recorded.version, cells: recorded.terrain.cells,
   } : undefined
-  const { terrainTile, noise } = worldPainter(world, sheet, bridgeRuns(world.roads.flatMap(road => road.pieces)), crop)
+  const bridges = bridgeRuns(world.roads.flatMap(road => road.pieces))
+  let { terrainTile, noise } = worldPainter(world, sheet, bridges, crop)
+  function refreshDistricts() {
+    district = cacheDistricts(world)
+    regions = regionsForWorld()
+    lines = undefined
+    if (crop && !world.recorded) {
+      crop = undefined
+      terrainTile = worldPainter(world, sheet, bridges, crop).terrainTile
+      baseMap = undefined
+    }
+  }
+  function rebuild(town: Town) {
+    const site = world.sites.find(s => s.id === town.id)
+    if (!site) throw new RangeError(`Settlement ${town.id} is outside the atlas.`)
+    applyTown(world, site, town)
+    routes.invalidate(site.id)
+    refreshDistricts()
+  }
+  function scar(impact: Scar) {
+    world.impacts.add(impact)
+    let changed = false
+    for (const site of world.sites) {
+      if ((!site.town && world.recorded?.id !== site.id) || !world.impacts.lost.has(site.id)) continue
+      if (world.recorded?.id === site.id) world.recorded = undefined
+      applyTown(world, site, undefined)
+      routes.invalidate(site.id)
+      changed = true
+    }
+    if (changed) refreshDistricts()
+  }
 
   // At these scales a sample can skip an entire river or road. Trace their centerlines instead.
   function drawRoutes(canvas: OffscreenCanvas, left: number, top: number, step: number) {
@@ -572,12 +606,10 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
     const w = Math.ceil(worldWidth / (2 * overviewStep))
     const h = Math.ceil(worldHeight * projection / (2 * overviewStep))
     const left = center.x - w * overviewStep, top = center.y - h * overviewStep
-    if (!baseMap) {
-      baseMap = terrainTile(left, top, 2 * w, 2 * h, overviewStep, []).finish().canvas
-      drawRoutes(baseMap, left, top, overviewStep)
-    }
+    baseMap ??= terrainTile(left, top, 2 * w, 2 * h, overviewStep, []).finish().canvas
     const { canvas, ctx } = pixels(2 * w, 2 * h)
     ctx.drawImage(baseMap, 0, 0)
+    drawRoutes(canvas, left, top, overviewStep)
     const areas = world.impacts.crop(left, top / projection, left + canvas.width * overviewStep, (top + canvas.height * overviewStep) / projection)
     paintImpacts(canvas, areas, left, top, overviewStep, noise)
     return canvas
@@ -694,7 +726,7 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
   function tile(left: number, top: number, resolution: number, step: number) {
     return prepareTile(left, top, resolution, step).draw()
   }
-  return { prepareTile, tile, oceanTile, overview, center, scar: world.impacts.add }
+  return { prepareTile, tile, oceanTile, overview, center, rebuild, scar }
 }
 
 export function worldBattleGround(level: Level) {

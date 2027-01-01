@@ -7,11 +7,14 @@ import { radius } from '../world-core.ts'
 import type { Bolt, Point } from '../world.ts'
 import type { createGrid } from './grid.ts'
 import type { TowerMagic } from './site-tactics.ts'
+import type { BorderDefense } from './border-defense.ts'
 
 type Post = Point & {
   target: number, garrison: Garrison, height: number, alive: () => boolean, ready: number, suppressedUntil: number
   beam: boolean, lock: number, intensity: number
 }
+
+const noTroops: readonly number[] = []
 
 export function createArchery(
   level: BattleInput, hp: readonly number[], barriers: Barriers, grid: ReturnType<typeof createGrid>,
@@ -20,7 +23,7 @@ export function createArchery(
     pace: (x: number, y: number) => number, movementTicks: (handle: number, tick: number, ticks: number) => number,
     elevationOf: (offset: number) => number, offset: (handle: number) => number | undefined,
   },
-  towerMagic: TowerMagic, beam: (site: number, tick: number, point: Point, intensity: number) => void,
+  towerMagic: TowerMagic, beam: (site: number, tick: number, point: Point, intensity: number) => void, border: BorderDefense,
 ) {
   const posts: Post[] = []
   const bolts: Bolt[] = []
@@ -66,7 +69,7 @@ export function createArchery(
       }
       if (magic?.intercept(shot, { x: toX, y: toY })) continue
       let victim = -1, nearest = Infinity
-      for (const i of grid.within(units, toX, toY, bolt.hitRadius - radius, 'body')) {
+      for (const i of level.town ? noTroops : grid.within(units, toX, toY, bolt.hitRadius - radius, 'body')) {
         if (grid.inAir(i) !== !!elevation) continue
         const distance = (units[i] - toX) ** 2 + (units[i + 1] - toY) ** 2
         if (distance < nearest) {
@@ -75,6 +78,7 @@ export function createArchery(
         }
       }
       if (victim >= 0) hurt(victim, x, y)
+      else if (border.active) border.nearest(toX, toY, bolt.hitRadius, !!elevation)?.hit(shot)
     }
     bolts.length = count
 
@@ -92,7 +96,7 @@ export function createArchery(
           post.intensity = post.lock = 0
           i = undefined
           let nearest = Infinity
-          for (const target of grid.within(units, x, y, range)) {
+          for (const target of level.town ? noTroops : grid.within(units, x, y, range)) {
             const distance = (units[target] - x) ** 2 + (units[target + 1] - y) ** 2
             if (distance < nearest) {
               nearest = distance
@@ -100,6 +104,13 @@ export function createArchery(
             }
           }
           if (i === undefined) {
+            const guard = border.active && border.nearest(x, y, range)
+            if (guard) {
+              post.ready = tick + 5
+              beam(post.target, tick, { x: guard.x, y: guard.y }, 1)
+              guard.hit(post, 4)
+              continue
+            }
             post.ready = tick + 4
             continue
           }
@@ -112,8 +123,14 @@ export function createArchery(
         sear(i, 4 * post.intensity)
         continue
       }
-      const targets = grid.within(units, x, y, range)
+      const targets = level.town ? noTroops : grid.within(units, x, y, range)
       if (!targets.length) {
+        const guard = border.active && border.nearest(x, y, range)
+        if (guard) {
+          bolts.push({ x, y, height, impact: tick + bolt.flightTicks, toX: guard.x, toY: guard.y, elevation: guard.elevation })
+          post.ready = tick + reloadTicks
+          continue
+        }
         post.ready = tick + 4
         continue
       }

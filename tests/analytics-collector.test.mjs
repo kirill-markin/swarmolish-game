@@ -274,6 +274,7 @@ test('playtest reports combine v7 and v8 openings while the collector enforces e
     player_id: crypto.randomUUID(), session_id: crypto.randomUUID(), campaign_id: crypto.randomUUID(),
     platform: 'website', game_version: 'abc123456789', device: 'desktop', source: 'reddit',
   }
+  const town = { kind: 'raise', site: 0, faction: 'demons', level: 8, cost: 3, balance: 12 }
   const batch = [
     ['game_opened', { returning: false, imported: false, campaign: 'jan', medium: 'social', content: 'post_3' }],
     ['control_used', { method: 'touch' }], ['control_used', { method: 'keyboard' }],
@@ -284,6 +285,13 @@ test('playtest reports combine v7 and v8 openings while the collector enforces e
     ['combat_totals', { counts: { 'damage:Imp': 7, 'kills:Imp': 1, 'killed:Peasant': 1 } }],
     ['upgrade_purchased', { reward: 'fireball', kind: 'spell', cost: 1, balance: 0 }],
     ['session_snapshot', { screen: 'battle', owned: 1, points: 0, questTracked: false, lesson: 'none', lastAction: 'draw' }],
+    ['settlement_captured', { kind: 'City', site: 18, difficulty: 62, points: 16, balance: 16 }],
+    ['upgrade_purchased', { reward: 'raiseSettlement', kind: 'ability', cost: 1, balance: 15 }],
+    ['settlement_focused', { site: 0 }],
+    ['kingdom_action', town],
+    ['kingdom_action', { ...town, kind: 'found', site: 18, level: 1, cost: 1, balance: 11 }],
+    ['kingdom_action', { ...town, kind: 'convert', faction: 'humans', cost: 0, balance: 11 }],
+    ['kingdom_action', { ...town, kind: 'teleport', faction: 'humans', cost: 0, balance: 11 }],
   ].map(([event_type, properties], i) => ({ ...base, event_type, properties, event_seq: i + 1, event_id: crypto.randomUUID() }))
   const legacy = { ...batch[0], schema_version: 7, session_id: crypto.randomUUID(), event_id: crypto.randomUUID(),
     properties: { ...batch[0].properties, faction: 'demons' } }
@@ -293,6 +301,10 @@ test('playtest reports combine v7 and v8 openings while the collector enforces e
     { ...batch[3], schema_version: 6 }, { ...batch[7], schema_version: 6 },
     { ...batch[4], properties: { counts: { 'spell:range': 0 } } },
     { ...batch[4], properties: { counts: { 'unsupported:reason': 1 } } },
+    { ...batch.at(-1), schema_version: 7 },
+    { ...batch.at(-1), properties: { ...town, level: 0 } },
+    { ...batch.at(-1), properties: { ...town, kind: 'unknown' } },
+    { ...batch.at(-1), properties: { ...town, faction: 'unknown' } },
   ]) assert.equal((await post([batch[1], invalid])).status, 400)
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM events').get().n, 0)
   assert.equal((await post([legacy, ...batch])).status, 204)
@@ -305,6 +317,12 @@ test('playtest reports combine v7 and v8 openings while the collector enforces e
   const brush = rows.find(r => r.event_type === 'brush_totals')
   assert.deepEqual([brush.strokes, brush.avg_stroke_ms, brush.troops_per_stroke, brush.empty_strokes], [4, 450, 2.5, 2])
   assert.equal(rows.find(r => r.kind === 'spell').avg_balance_after_purchase, 0)
+  assert.equal(rows.find(r => r.kind === 'City').points_earned, 16)
+  assert.equal(rows.find(r => r.reward === 'raiseSettlement').points_spent, 1)
+  const raise = rows.find(r => r.kind === 'raise')
+  assert.deepEqual([raise.town_faction, raise.town_level, raise.points_spent, raise.avg_balance_after_kingdom_action],
+    ['demons', 8, 3, 12])
+  assert.equal(rows.find(r => r.kind === 'teleport').points_spent, 0)
   assert.equal(report('combat').find(r => r.counter === 'damage:Imp').total, 7)
   assert.equal(report('acquisition')[0].content, 'post_3')
 })

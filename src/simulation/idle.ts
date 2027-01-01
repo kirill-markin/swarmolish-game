@@ -1,4 +1,4 @@
-import { mix } from '../generation/campaign-base.ts'
+import { mix } from '../random.ts'
 import { rest, type Rest } from '../world-core.ts'
 import type { Point } from '../world.ts'
 

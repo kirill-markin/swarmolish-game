@@ -47,7 +47,11 @@ Metropolises grow on widely spaced road hubs with room for an extended gate dist
 
 In Campaign, the western village is an exception to the usual building counts. A wooden hut and a [distant windmill](../src/generation/settlement-plan.ts) with grain fields share a small Human guard. Free Play uses the usual village lots.
 
-Building counts include the central stronghold and suburbs. Terrain and available parcels constrain each roll. See the [placement budgets](../src/generation/level.ts).
+For [Kingdom Magic](game-design.md#kingdom-magic), derive the [growth ceiling](../src/generation/town.ts) from the original site, terrain and space between neighbors. A small settlement can have room to grow beyond its initial scale. Reserve Metropolis growth for sites with a Metropolis footprint. New [terrain impacts](../src/generation/impact-terrain.ts) protect the full growth area of surviving settlements. Older lakes keep their shoreline and limit expansion where necessary.
+
+On each raise or conversion, regenerate the district from the versioned world seed, site ID, faction and level. Use the same streets, lot and defense generators for both sides. The opening clearing and western village scripts apply only before rebuilding. Preserve the site center, geography and regional roads. Replace local streets, buildings and garrisons together across the atlas, battle and navigation grids. Move the wizard and summoned troops off blocked ground. Save no construction history.
+
+Initial enemy building counts include the central stronghold and suburbs. Terrain and available parcels constrain each roll. Rebuilt settlements use their current level. See the [placement budgets](../src/generation/level.ts).
 
 | Scale | Map labels | Buildings |
 |---|---|---:|

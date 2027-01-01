@@ -56,6 +56,20 @@ test('v5 saves keep the starter, removed shortcuts and fifth-capture reward with
   }
 })
 
+test('towns require captured sites and old campaigns keep their ruins', () => {
+  const { campaign } = reopen({ ...midgame, version: 6 }, campaignCodec)
+  assert.equal(campaign.towns, undefined)
+  const town = [0, 52749, 4]
+  const built = { ...midgame, towns: [town], conversionReady: 3700 }
+  const restored = reopen(built, campaignCodec)
+  assert.deepEqual(restored.canonical, built)
+  assert.deepEqual(restored.campaign.towns, [{ id: 0, race: 'humans', level: 4 }])
+  for (const towns of [[town, town], [[1, 52749, 1]], [[0, 0, 1]], [[0, 52749, 0]]]) {
+    assert.throws(() => campaignCodec.decode({ ...built, towns }), InvalidCampaignSave)
+  }
+  assert.throws(() => campaignCodec.decode({ ...built, conversionReady: -1 }), InvalidCampaignSave)
+})
+
 test('mixed armies, one-time training nodes, both colossi and all wizard skills survive a reload', () => {
   for (const first of ['humans', 'demons']) {
     const recruits = ['humans', 'demons'].flatMap(race => unitCatalogs[race].order

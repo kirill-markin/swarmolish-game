@@ -2,7 +2,8 @@ import type { Magic } from './spell-effects.ts'
 import type { UnitSlot } from '../content/units.ts'
 import type { Point } from '../world.ts'
 import { stride } from '../world-core.ts'
-import { inWizardRange } from '../wizard.ts'
+import { magicRange } from '../wizard.ts'
+import type { Presence } from '../town-presence.ts'
 import type { Summons } from './battle-horde.ts'
 import type { BattleInput } from './battle-input.ts'
 import type * as Defenses from './defenses.ts'
@@ -75,7 +76,8 @@ export function saveBattle(state: LiveBattle, counters: Counters) {
   return {
     colossi: state.colossi?.save(),
     formations: !counters.cleared ? state.formations?.save(count, counters.tick) : undefined,
-    ...counters, seed: level.seed, version: level.version, width: level.width, home: { x: home.x, y: home.y }, dismissed: 0,
+    ...counters, ...(level.town && { town: level.town }), seed: level.seed, version: level.version, width: level.width,
+    home: { x: home.x, y: home.y }, dismissed: 0,
     maxHp: Object.fromEntries(Object.values(level.unitSpecs.player).flatMap(spec => spec ? [[spec.id, spec.body.maxHp]] : [])),
     units: state.units.slice(0, count * stride), troopIds: state.troopIds.slice(0, count), health: state.health.slice(0, count),
     handles: state.handles.slice(0, count), shields: state.shields.slice(0, count), targets: state.targets.slice(0, count),
@@ -96,17 +98,35 @@ export function savedCount(saved: SavedHorde): number {
   return saved.health.length - saved.dismissed
 }
 
+// Sleeping troops don't move. Once all survivors have a town, wizard steps can skip the whole group.
+const sheltered = new WeakMap<Presence, WeakSet<SavedHorde>>()
+
 // Tombstone sleeping troops until the grid is rebuilt. This keeps targeting handles stable across repeated dismissals.
-export function dismissSaved(saved: SavedHorde, wizard?: Point, deployed?: Summons['deployed'], abilities?: BattleInput['abilities']): number {
+export function dismissSaved(saved: SavedHorde, wizard?: Point, deployed?: Summons['deployed'], abilities?: BattleInput['abilities'], presence?: Presence): number {
   if (!savedCount(saved)) return 0
+  if (wizard && presence && sheltered.get(presence)?.has(saved)) return 0
+  let needsWizard = false
+  const reach = magicRange(abilities) ** 2
   const before = saved.dismissed
   for (let k = 0; k < saved.health.length; k++) {
     if (!saved.health[k]) continue
     const i = k * stride
-    if (wizard && inWizardRange(wizard, { x: saved.home.x + saved.units[i], y: saved.home.y + saved.units[i + 1] }, abilities)) continue
+    if (wizard) {
+      const x = saved.home.x + saved.units[i], y = saved.home.y + saved.units[i + 1]
+      if (presence?.covers(x, y)) continue
+      if ((x - wizard.x) ** 2 + (y - wizard.y) ** 2 <= reach) {
+        needsWizard = true
+        continue
+      }
+    }
     if (deployed) deployed[saved.units[i + 5] as UnitSlot]!--
     saved.health[k] = 0
     saved.dismissed++
+  }
+  if (wizard && presence && !needsWizard) {
+    let groups = sheltered.get(presence)
+    if (!groups) sheltered.set(presence, groups = new WeakSet())
+    groups.add(saved)
   }
   return saved.dismissed - before
 }
@@ -119,6 +139,7 @@ export function resumeBattle(state: LiveBattle, saved: SavedHorde) {
   const { level, hp, home } = state
   const count = saved.health.length
   if (state.count || saved.seed !== level.seed || saved.version !== level.version
+    || saved.town?.id !== level.town?.id || saved.town?.race !== level.town?.race || saved.town?.level !== level.town?.level
     || saved.home.x !== home.x || saved.home.y !== home.y || !Number.isSafeInteger(saved.tick) || saved.tick < 0
     || saved.hp.length !== hp.length || saved.healingBudget.length !== state.healingBudget.length
     || saved.repairBudget.length !== hp.length || saved.units.length !== count * stride
@@ -147,7 +168,11 @@ export function resumeBattle(state: LiveBattle, saved: SavedHorde) {
     hp[i] = saved.hp[i]
     state.repairBudget[i] = saved.repairBudget[i]
   }
-  for (const [i, budget] of saved.healingBudget.entries()) state.healingBudget[i] = budget
+  for (const [i, budget] of saved.healingBudget.entries()) {
+    const previous = saved.guards?.maxHp?.[i]
+    const current = state.healingBudget[i]
+    state.healingBudget[i] = previous && previous !== current ? Math.ceil(budget * current / previous) : budget
+  }
   for (const i of saved.airborne) state.airborne.add(i)
   copyMap(state.landings, saved.landings)
   copyMap(state.mixedPowers, saved.mixedPowers)

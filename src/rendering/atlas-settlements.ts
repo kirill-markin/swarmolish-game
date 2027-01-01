@@ -16,11 +16,11 @@ export const warmMarkers = lazy(markersResource, async () => {
   return image
 })
 
-export function marker({ id, kind, race }: Pick<Location, 'kind' | 'race'> & { id?: number }) {
+export function marker({ kind, race }: Pick<Location, 'race'> & { kind: Location['kind'] | 'Clearing' }) {
   const icon = document.createElement('i')
   icon.className = 'settlement-icon'
   icon.setAttribute('aria-hidden', 'true')
-  if (id === 0) icon.classList.add('clearing')
+  if (kind === 'Clearing') icon.classList.add('clearing')
   else icon.style.backgroundPosition = `${columns[kind] * 100 / 9}% ${race === 'humans' ? 0 : 100}%`
   return icon
 }

@@ -1,6 +1,8 @@
 import { hitBy, touches, type Scar } from './scars.ts'
 import { pursuitRadius } from '../world-core.ts'
 import type { CampaignProgress } from '../campaign-codec.ts'
+import type { Town } from '../kingdom.ts'
+import { townPresence } from '../town-presence.ts'
 import { LoadError } from '../lazy.ts'
 import type { Territory } from '../rendering/territory.ts'
 import type { Level, Point } from '../world.ts'
@@ -12,7 +14,14 @@ import type { WorldPlan, WorldRoad, WorldSite } from './world-network.ts'
 
 export type { Location }
 type Plan = Pick<WorldPlan, 'sites' | 'capital' | 'crossings'> & { roads: Pick<WorldRoad, 'a' | 'b'>[] }
-type Progress = Pick<CampaignProgress, 'mode' | 'layout' | 'battle' | 'scars'>
+type Progress = Pick<CampaignProgress, 'mode' | 'layout' | 'battle' | 'scars' | 'towns'>
+type Area = Point & { radius: number }
+type Size = Pick<Level, 'width' | 'height'>
+
+// A change can affect road aprons and tree cover beyond both the old and new corners.
+function rebuildRadius(before: Size, after: Size) {
+  return Math.max(Math.hypot(before.width, before.height), Math.hypot(after.width, after.height)) / 2 + 512
+}
 
 export function campaignSites(plan: Plan) {
   const { sites, capital } = plan
@@ -32,6 +41,8 @@ export function campaignSites(plan: Plan) {
   }
   return {
     at: (col: number, row: number) => restored.get(identity(col, row)),
+    byId: (id: number) => restored.get(id),
+    townPresence: (towns: readonly Town[]) => townPresence(towns, restored),
     frontier,
   }
 }
@@ -53,6 +64,8 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
   const walks = new Map<number, ReturnType<typeof deferred<Point[]>>>()
   const approaches = new Map<number, ReturnType<typeof deferred<BattleGround>>>()
   const borders = new Map<number, ReturnType<typeof deferred<Territory>>>()
+  let rebuilding: ReturnType<typeof deferred<Level>> | undefined
+  let revision = 0
   let sequence = 0
   let failure: LoadError | undefined
   worker.onerror = event => {
@@ -60,6 +73,7 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     worker.terminate()
     failure = new LoadError(event.message || 'The world planner could not start.')
     ready.reject(failure)
+    rebuilding?.reject(failure)
     for (const request of pending.values()) request.reject(failure)
     pending.clear()
     for (const request of ratings.values()) request.reject(failure)
@@ -78,22 +92,43 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
   worker.onmessage = event => ready.resolve(event.data)
   const { layout } = progress
   const scars = [...(progress.scars ?? [])]
-  worker.postMessage({ seed, layout, mode: progress.mode, scars })
+  worker.postMessage({ seed, layout, mode: progress.mode, scars, towns: progress.towns })
   const { lost, ...plan } = await ready.promise
   const campaign = campaignSites(plan)
   const sizes = new Map(plan.sites.map(site => [site.id, districtBounds(site)]))
+  function remember(id: number, level: Level) {
+    sizes.set(id, { width: level.width, height: level.height })
+    if (cache.size >= 48) cache.delete(cache.keys().next().value!)
+    cache.set(id, level)
+  }
   if (arena?.terrain && progress.battle) {
     const { col, row } = progress.battle
     const site = campaign.at(col, row)
-    if (site) {
+    if (site && !site.town) {
       sizes.set(site.id, { width: arena.width, height: arena.height })
       worker.postMessage({ recorded: { ...arena, id: site.id, terrain: arena.terrain } satisfies RecordedDistrict })
     }
   }
-  worker.onmessage = ({ data }: MessageEvent<{ id: number, level: Level, revision: number } | { probe: number, open: boolean }
+  worker.onmessage = ({ data }: MessageEvent<{ id: number, level: Level, revision: number, difficulty: number } | { probe: number, open: boolean }
+    | { town: Town, level: Level } | { town: Town, error: string }
     | { listen: number, scene: Soundscape }
     | { id: number, difficulty: number } | { walk: number, path: Point[] }
     | { approach: number, ground: BattleGround } | { border: number, territory: Territory }>) => {
+    if ('town' in data) {
+      const request = rebuilding!
+      rebuilding = undefined
+      if ('error' in data) return request.reject(new RangeError(data.error))
+      const { town, level } = data
+      const site = campaign.byId(town.id)!
+      const prior = sizes.get(site.id)!
+      site.town = town
+      site.difficulty = town.level
+      const area = { x: site.x, y: site.y, radius: rebuildRadius(prior, level) }
+      change = { id: site.id, area, affected: invalidate(area) }
+      remember(site.id, level)
+      request.resolve(level)
+      return
+    }
     if ('listen' in data) {
       listeners.get(data.listen)!.resolve(data.scene)
       listeners.delete(data.listen)
@@ -109,7 +144,7 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
       borders.delete(data.border)
       return
     }
-    if ('difficulty' in data) {
+    if ('difficulty' in data && !('level' in data)) {
       ratings.get(data.id)!.resolve(data.difficulty)
       ratings.delete(data.id)
       return
@@ -125,13 +160,12 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
       return
     }
     const { id, level } = data
-    if (data.revision !== scars.length) {
+    if (data.revision !== revision) {
       worker.postMessage(id)
       return
     }
-    sizes.set(id, { width: level.width, height: level.height })
-    if (cache.size >= 48) cache.delete(cache.keys().next().value!)
-    cache.set(id, level)
+    campaign.byId(id)!.difficulty = data.difficulty
+    remember(id, level)
     pending.get(id)!.resolve(level)
     pending.delete(id)
   }
@@ -167,7 +201,7 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     worker.postMessage({ probe, point, radius })
     return response.promise
   }
-  async function requestWalk(from: Point, to: Point | { lessonStart: Point } | { refuge: Scar }) {
+  async function requestWalk(from: Point, to: Point | { lessonStart: Point } | { refuge: Scar } | { landing: Point }) {
     if (failure) throw failure
     const walk = ++sequence
     const response = deferred<Point[]>()
@@ -179,6 +213,12 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     if (impact.spell !== 'moonfall' || !hitBy(impact, from.x, from.y)) return from
     const [safe] = await requestWalk(from, { refuge: impact })
     if (!safe) throw new RangeError('There is no dry ground for the wizard near this impact.')
+    return safe
+  }
+  async function wizardLanding({ x, y }: Point) {
+    const point = { x, y }
+    const [safe] = await requestWalk(point, { landing: point })
+    if (!safe) throw new RangeError('No safe landing for the wizard near this settlement.')
     return safe
   }
   const wizardRoute = (from: Point, to: Point) => requestWalk(from, to)
@@ -208,6 +248,7 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     return site.difficulty
   }
   async function district(site: Location) {
+    if (rebuilding) await rebuilding.promise
     const cached = cache.get(site.id)
     if (cached) {
       cache.delete(site.id)
@@ -230,26 +271,57 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     worker.postMessage(port1, [port1])
     painter.postMessage(port2, [port2])
   }
-  function scar(impact: Scar) {
-    scars.push(impact)
+  function invalidate(area: Area) {
     const affected: number[] = []
     for (const site of plan.sites) {
       const { id, x, y } = site
-      if (hitBy(impact, x, y)) lost.add(id)
       const { width, height } = sizes.get(id)!
       const dx = width / 2 + pursuitRadius, dy = height / 2 + pursuitRadius
-      if (touches(impact, x - dx, y - dy, x + dx, y + dy)) {
+      if (touches(area, x - dx, y - dy, x + dx, y + dy)) {
         affected.push(id)
         cache.delete(id)
         prepared.delete(id)
       }
     }
-    worker.postMessage({ scar: impact })
     return affected
+  }
+  let change: { id: number, area: Area, affected: number[] } | undefined
+  function townChange(id: number) {
+    if (change?.id !== id) throw new RangeError('No matching settlement rebuild.')
+    return change
+  }
+  function rebuild(town: Town) {
+    if (failure) throw failure
+    if (rebuilding) throw new Error('Already rebuilding a settlement.')
+    if (!campaign.byId(town.id) || lost.has(town.id)) throw new RangeError('Settlement outside playable land.')
+    rebuilding = deferred<Level>()
+    revision++
+    worker.postMessage({ town })
+    return rebuilding.promise
+  }
+  function scar(impact: Scar) {
+    scars.push(impact)
+    revision++
+    const area = { x: impact.x, y: impact.y, radius: impact.radius }
+    for (const site of plan.sites) {
+      if (!hitBy(impact, site.x, site.y)) continue
+      lost.add(site.id)
+      if (!site.town) continue
+      delete site.town
+      const prior = sizes.get(site.id)!
+      const next = districtBounds(site)
+      sizes.set(site.id, next)
+      const distance = Math.hypot(impact.x - site.x, impact.y - site.y)
+      area.radius = Math.max(area.radius, distance + rebuildRadius(prior, next))
+    }
+    const affected = invalidate(area)
+    worker.postMessage({ scar: impact })
+    return { affected, area }
   }
   const scarred = (site: Pick<Location, 'id'>) => lost.has(site.id)
   const bounds = (site: Location) => sizes.get(site.id)!
-  return { seed, plan, bounds, scars, scar, scarred, wizardRefuge, capital: plan.capital, rate, district, approach, openGround, soundscape, wizardRoute, wizardTarget, border, connectPainter, ...campaign }
+  return { seed, plan, bounds, scars, scar, scarred, wizardRefuge, wizardLanding, capital: plan.capital, rate, district, approach, openGround, soundscape, wizardRoute, wizardTarget, border, connectPainter,
+    rebuild, affectedByTown: (id: number) => townChange(id).affected, townArea: (id: number) => townChange(id).area, ...campaign }
 }
 
 export type Kingdom = Awaited<ReturnType<typeof createKingdom>>

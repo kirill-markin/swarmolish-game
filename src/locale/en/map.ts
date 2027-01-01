@@ -11,11 +11,18 @@ export const zoomInLabel = 'Zoom in'
 export const showKingdom = 'Show your kingdom'
 export const returnTo = (capital: string) => 'Return to ' + capital
 
-export function settlementLabel(site: Location, clearing: boolean, taken: boolean, difficulty?: number) {
-  const title = site.name + ' · ' + (clearing ? 'Clearing' : site.kind)
-  const rating = difficulty === undefined ? '' : ' · Difficulty ' + formatNumber(difficulty)
-  const state = taken ? 'In your kingdom' : 'Zoom in to draw troops'
-  return title + rating + ' · ' + raceName(site.race) + ' · ' + biomeFor(site.biome).name + ' · ' + state
+export function mapLevel(level: number, capacity?: number) {
+  return capacity === undefined ? formatNumber(level) : formatNumber(level) + '/' + formatNumber(capacity)
+}
+
+export function settlementLabel(site: Location, kind: Location['kind'] | 'Clearing', taken: boolean, capacity: number | undefined, level?: number) {
+  const ruins = taken && !site.town
+  const title = site.name + ' · ' + (ruins ? 'Ruins' : kind)
+  const rating = level === undefined ? '' : ' · Level ' + formatNumber(level)
+  const potential = capacity === undefined ? '' : ' · Build up to level ' + formatNumber(capacity)
+  const race = ruins ? '' : ' · ' + raceName(site.town?.race ?? site.race)
+  const state = taken ? 'Manage in My Kingdom' : 'Zoom in to draw troops'
+  return title + rating + potential + race + ' · ' + biomeFor(site.biome).name + ' · ' + state
 }
 
 export const wizardDestination = 'Drag to change destination. Shift-drag to add a stop.'

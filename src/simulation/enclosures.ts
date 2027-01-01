@@ -30,7 +30,8 @@ function keepGate(level: Level): Wall {
 export function protectedBrush(level: Level, frame: GameSnapshot | undefined, x: number, y: number, size: number) {
   const { fort, cityWall } = level
   if (fort && frame?.hp[fort.keep] !== 0 && protectedGround(level, x, y, size)) {
-    if (!frame?.keepGate?.breached) return true
+    if (!frame?.keepGate) return !level.town
+    if (!level.town && !frame.keepGate.breached) return true
     const geometry = fortGeometry(fort)
     if (fort.walls.some((w, i) => frame.wallHp[i] && overlaps(w, x, y, size, geometry))
       || (frame.keepGate.hp && !frame.keepGate.open && overlaps(keepGate(level), x, y, size, geometry))) return true
@@ -39,7 +40,7 @@ export function protectedBrush(level: Level, frame: GameSnapshot | undefined, x:
     const city = frame?.cityWall
     const access = city?.access ?? (city?.breached ? outside | north : outside)
     const zones = cityZones(cityWall, x, y, size)
-    if (zones & ~access) return true
+    if (!level.town && zones & ~access) return true
     if (!city || zones === outside || (insideCity(cityWall, x, y, size) && wardClearance(cityWall, x, y) >= size)) return false
     return citySections(cityWall).some((w, i) => city.hp[i] && !city.open[i] && overlaps(w, x, y, size, sectionGeometry(w)))
   }
@@ -177,6 +178,7 @@ export function createBarriers(level: BattleInput, invalidate: (section?: Point)
   }
 
   function localProtection(x: number, y: number, size: number): boolean {
+    if (level.town) return false
     return !!((fort && !breached.keep && protectedGround(level, x, y, size))
       || (cityWall && (cityZones(cityWall, x, y, size) & ~access)))
   }

@@ -4,6 +4,8 @@ import { Canvas } from '@napi-rs/canvas'
 import { ground } from '../src/content/ground.ts'
 import { soundscape } from '../src/generation/soundscape.ts'
 import { hitBy, validScars } from '../src/generation/scars.ts'
+import { impactTerrain } from '../src/generation/impact-terrain.ts'
+import { townCapacity } from '../src/generation/town.ts'
 import { wizardRefuge } from '../src/generation/wizard-route.ts'
 import { atlasPlan, materializeWorld, planWorld } from '../src/generation/world-network.ts'
 import { approachGround, openCountryGround, wizardGround, worldDistrict } from '../src/generation/world-settlements.ts'
@@ -12,6 +14,22 @@ import { canopyWidth, landscapeHeight, paintLandmarks } from '../src/rendering/l
 import { pixels } from '../src/rendering/pixels.ts'
 import { paintWorldAtlas } from '../src/rendering/world-ground.ts'
 import { cellAt, walkable } from '../src/terrain.ts'
+
+test('legacy lakes constrain growth while new lakes reserve the same shore before and after rebuilding', () => {
+  const farm = { id: 2, x: 0, y: 0, kind: 'Farmstead', footprint: { scale: 'farm', radius: 96 }, potential: 64 }
+  const lake = { x: 700, y: 0, radius: 400, spell: 'moonfall' }
+  const old = { ...farm }
+  assert.ok(impactTerrain([old], [lake]).at(400, 0, 0))
+  assert.equal(townCapacity(old), 2)
+  const fresh = { ...lake, reserveGrowth: true }
+  const town = { id: farm.id, race: 'humans', level: 64 }
+  for (const site of [farm, { ...farm, town }]) {
+    const terrain = impactTerrain([site], [fresh])
+    assert.equal(townCapacity(site), 64)
+    assert.equal(terrain.at(400, 0, 0), undefined)
+    assert.ok(terrain.at(600, 0, 0))
+  }
+})
 
 test('Moonfall cuts roads, submerges three sites and persists at every zoom without flooding neighboring towns', t => {
   const previous = globalThis.OffscreenCanvas

@@ -7,15 +7,19 @@ import type { PlayerColor } from './content/player-color.ts'
 import { races, type Race } from './content/races.ts'
 import { armySlot, armyUnit, unitCatalogs, type UnitCatalog } from './content/units.ts'
 import { gameModes, isGameMode, type GameMode } from './game-mode.ts'
-import { isCampaignLayout, type WorldLayout, type Location } from './generation/campaign-base.ts'
+import { identity, isCampaignLayout, type WorldLayout, type Location } from './generation/campaign-base.ts'
+import { maxTownLevel } from './generation/town.ts'
+import type { Town } from './kingdom.ts'
 import {
   abilityIds, openingMilestones, spellIds,
   type Ability, type OpeningMilestone, type Reward, type Rewards, type Spell,
 } from './progression.ts'
+import { arenaVersion, campaignVersion, catalogVersion, assertCompatible, encodeHeader, invalidSave, object, whole } from './campaign-format.ts'
+
+export { arenaVersion, campaignVersion, catalogVersion, InvalidCampaignSave, UnsupportedCampaignSave, invalidSave, object, whole } from './campaign-format.ts'
 
 type SavedOnboardings = Partial<Record<Exclude<Lesson, 'draw'>, boolean>>
 type Settlement = Pick<Location, 'col' | 'row'>
-export const arenaVersion = 11
 export const compactArenaLimits = { side: 1536, keeps: 32, towers: 64, guards: 128, plots: 64 } as const
 export type BattleArena = Readonly<Settlement & {
   version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | typeof arenaVersion
@@ -32,6 +36,8 @@ export type CampaignProgress = Readonly<{
   playerColor: PlayerColor
   openingMilestone: OpeningMilestone
   owned: readonly Settlement[]
+  towns?: readonly Town[]
+  conversionReady?: number
   lastVictory: Settlement | null
   battle: Settlement | null
   battleArena?: BattleArena
@@ -47,32 +53,12 @@ export type CampaignProgress = Readonly<{
 
 export type CampaignRecord = CampaignProgress & Readonly<{ runId: string, revision: number }>
 export type DecodedCampaign = Readonly<{ campaign: CampaignRecord, rewrite: boolean }>
-export const campaignVersion = 6
-export const catalogVersion = 5
-type EncodedCampaign = Omit<CampaignRecord, 'mode' | 'rewards'> & {
+type EncodedCampaign = Omit<CampaignRecord, 'mode' | 'rewards' | 'towns'> & {
   mode?: GameMode
   version: typeof campaignVersion
   catalogVersion: number
+  towns?: readonly [id: number, race: number, level: number][]
   rewards: readonly (number | string)[]
-}
-
-export class InvalidCampaignSave extends Error {}
-export class UnsupportedCampaignSave extends Error {
-  constructor() {
-    super('This campaign needs a newer game version. Update or reload the game to continue.')
-  }
-}
-
-export function invalidSave(reason: string): never {
-  throw new InvalidCampaignSave(reason)
-}
-
-export function object(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
-
-export function whole(value: unknown, min: number, max: number): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max
 }
 
 function isArenaVersion(value: unknown): value is BattleArena['version'] {
@@ -97,16 +83,23 @@ for (const race of Object.keys(races) as Race[]) {
   raceById.set(contentId, race)
 }
 
-function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
-  function assertCompatible(value: unknown): void {
-    if (!object(value)) return
-    if (whole(value.version, campaignVersion + 1, Number.MAX_SAFE_INTEGER)
-      || whole(value.catalogVersion, catalogVersion + 1, Number.MAX_SAFE_INTEGER)
-      || (object(value.battleArena) && whole(value.battleArena.version, arenaVersion + 1, Number.MAX_SAFE_INTEGER))) {
-      throw new UnsupportedCampaignSave()
+function readTowns(value: unknown, captured: ReadonlySet<number>, battle: Settlement | null): Town[] {
+  if (!Array.isArray(value) || value.length > captured.size) invalidSave('Invalid saved settlements.')
+  const seen = new Set<number>()
+  return Array.from(value, entry => {
+    if (!Array.isArray(entry) || entry.length !== 3) invalidSave('Invalid saved settlement.')
+    const [id, faction, level] = entry
+    const race = raceById.get(faction)
+    if (!race || !whole(id, 0, Number.MAX_SAFE_INTEGER) || !whole(level, 1, maxTownLevel)
+      || !captured.has(id) || seen.has(id) || (battle && identity(battle.col, battle.row) === id)) {
+      invalidSave('Invalid saved settlement or territory.')
     }
-  }
+    seen.add(id)
+    return { id, race, level }
+  })
+}
 
+function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
   const owners = new Map<number, UnitCatalog>()
   for (const catalog of Object.values(catalogs)) {
     for (const id of catalog.content.keys()) {
@@ -139,7 +132,7 @@ function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
 
   function decode(value: unknown): DecodedCampaign {
     assertCompatible(value)
-    if (!object(value) || (value.version !== 5 && value.version !== campaignVersion) || value.catalogVersion !== catalogVersion) {
+    if (!object(value) || !whole(value.version, 5, campaignVersion) || value.catalogVersion !== catalogVersion) {
       invalidSave('The saved campaign has invalid version fields.')
     }
     const { seed, layout, points, lineDrawn, runId, revision, playerColor, openingMilestone } = value
@@ -196,15 +189,20 @@ function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
       invalidSave('The saved campaign has an invalid tracked quest.')
     }
     const owned = Array.from(value.owned, settlement)
-    const key = ({ col, row }: Settlement) => `${col},${row}`
+    const key = ({ col, row }: Settlement) => identity(col, row)
     const captured = new Set(owned.map(key))
     const lastVictory = value.lastVictory === null ? null : settlement(value.lastVictory)
     const battle = value.battle === null ? null : settlement(value.battle)
-    if (!gameModes[mode].raid && !captured.has('0,0')) invalidSave('A peaceful start requires an owned capital.')
+    if (!gameModes[mode].raid && !captured.has(0)) invalidSave('A peaceful start requires an owned capital.')
     if (captured.size !== owned.length || (lastVictory
       ? !captured.has(key(lastVictory))
       : owned.length > 0)) {
       invalidSave('The saved campaign has inconsistent territory progress.')
+    }
+    const towns = value.towns === undefined ? undefined : readTowns(value.towns, captured, battle)
+    const { conversionReady } = value
+    if (conversionReady !== undefined && !whole(conversionReady, 0, Number.MAX_SAFE_INTEGER)) {
+      invalidSave('Invalid settlement conversion cooldown.')
     }
     let battleArena: BattleArena | undefined
     if (Object.hasOwn(value, 'battleArena')) {
@@ -224,7 +222,7 @@ function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
       // V5 omitted the free troop and keyed its shortcut by -1, even when removed.
       const race = value.race === null ? 'demons' : typeof value.race === 'number' && raceById.get(value.race)
       if (!race || (value.race === null && (owned.length || points || openingMilestone !== openingMilestones.unspent
-        || !battle || key(battle) !== '0,0' || battleArena || ids.length))) invalidSave('Invalid saved starting faction.')
+        || !battle || key(battle) !== 0 || battleArena || ids.length))) invalidSave('Invalid saved starting faction.')
       const catalog = catalogs[race]
       const starter = catalog.bySlot.get(catalog.opening.starter)!.contentId
       ids = [starter, ...ids]
@@ -260,6 +258,8 @@ function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
       campaign: {
         runId, revision, mode, seed, layout, points, playerColor: playerColor as PlayerColor,
         openingMilestone: milestone, owned, lastVictory, battle, lineDrawn, rewards,
+        ...(towns && { towns }),
+        ...(conversionReady !== undefined && { conversionReady }),
         ...(onboardings && { onboardings }),
         ...(trackedQuest && { trackedQuest }),
         ...(wizard && { wizard }),
@@ -274,14 +274,15 @@ function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
   }
 
   function encode(campaign: CampaignRecord): EncodedCampaign {
-    const { rewards, seed, layout, points, playerColor, openingMilestone, owned, lastVictory, battle, battleArena, lineDrawn, runId, revision } = campaign
+    const { rewards, battleArena } = campaign
     function recruitId(reward: Extract<Reward, { kind: 'unit' }>) {
       const owner = armyUnit(reward.troop)
       return catalogs[owner.race].bySlot.get(owner.slot)?.contentId
     }
     const encoded: EncodedCampaign = {
-      version: campaignVersion, catalogVersion, runId, revision, seed, layout, points, playerColor, openingMilestone,
-      ...(campaign.mode !== 'campaign' && { mode: campaign.mode }),
+      ...encodeHeader(campaign),
+      ...(campaign.towns && { towns: campaign.towns.map(({ id, race: faction, level }): [number, number, number] => [id, races[faction].contentId, level]) }),
+      ...(campaign.conversionReady !== undefined && { conversionReady: campaign.conversionReady }),
       ...(campaign.wizard && { wizard: campaign.wizard }),
       ...(campaign.phoenixUsed !== undefined && { phoenixUsed: campaign.phoenixUsed }),
       ...(campaign.scars && { scars: campaign.scars }),
@@ -289,7 +290,7 @@ function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
       ...(campaign.hotbar && { hotbar: campaign.hotbar }),
       ...(campaign.trackedQuest && { trackedQuest: campaign.trackedQuest }),
       ...(campaign.onboardings && { onboardings: campaign.onboardings }),
-      owned, lastVictory, battle, lineDrawn, ...(battleArena !== undefined && { battleArena }),
+      ...(battleArena !== undefined && { battleArena }),
       rewards: rewards.map(reward => {
         const id = reward.kind === 'unit' ? recruitId(reward)
           : reward.kind === 'ability' ? abilityIds[reward.id]

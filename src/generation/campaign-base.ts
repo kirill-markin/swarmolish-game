@@ -1,7 +1,8 @@
 import { biomeFor, biomeId, type BiomeProfile } from '../content/biomes.ts'
 import { interpolate } from '../contour.ts'
-import { random } from '../random.ts'
+import { mix, random } from '../random.ts'
 import type { Level, Point } from '../world.ts'
+import type { Town } from '../kingdom.ts'
 
 export const latestLayout = 9
 export type WorldLayout = 3 | 4 | 5 | 6 | 7 | 8 | typeof latestLayout
@@ -11,6 +12,7 @@ export function isCampaignLayout(value: unknown): value is WorldLayout {
 }
 
 export type Location = Pick<Level, 'seed' | 'race' | 'biome'> & Point & {
+  town?: Town
   id: number
   col: number
   row: number
@@ -26,11 +28,7 @@ export function identity(col: number, row: number) {
   return (x + y) * (x + y + 1) / 2 + y
 }
 
-export function mix(n: number) {
-  n = Math.imul(n ^ n >>> 16, 0x7feb352d)
-  n = Math.imul(n ^ n >>> 15, 0x846ca68b)
-  return (n ^ n >>> 16) >>> 0
-}
+export { mix }
 
 export function campaignRelief(seed: number) {
   const sample = (x: number, y: number) => mix(seed ^ Math.imul(374761393, x) ^ Math.imul(668265263, y)) / 2 ** 31 - 1

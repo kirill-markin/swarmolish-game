@@ -146,17 +146,19 @@ const v6Events = {
 const actions = ['wizard:requested', 'wizard:unreachable', 'wizard:limit', 'spell:range',
   'spell:cooldown', 'spell:zoom', 'spell:locked', 'spell:loading', 'upgrade:funds'] as const
 const action = oneOf(...actions)
-export const isLastAction = oneOf(...actions, 'none', 'draw', 'camera', 'erase', 'menu_opened', 'tool_selected',
+const v7Actions = [...actions, 'none', 'draw', 'camera', 'erase', 'menu_opened', 'tool_selected',
   'spell_cast', 'upgrade_purchased', 'wizard_order', 'quest_tracking_changed', 'quest_target_focused',
-  'journal_tab_selected', 'bestiary_category_selected', 'save_imported', 'save_exported', 'campaign_reset')
+  'journal_tab_selected', 'bestiary_category_selected', 'save_imported', 'save_exported', 'campaign_reset'] as const
+export const isLastAction = oneOf(...v7Actions, 'kingdom_action', 'settlement_focused')
 export type Action = typeof actions[number]
 export type LastAction = typeof isLastAction extends Check<infer V> ? V : never
 const tag = matches(/^[a-z0-9_-]{0,40}$/)
+const faction = oneOf('demons', 'humans')
 const opening = { ...legacyEvents.game_opened, medium: tag, campaign: tag, content: tag }
 const v7Events = {
   ...v6Events,
-  game_opened: { ...opening, faction: oneOf('demons', 'humans') },
-  session_snapshot: { ...v5Events.session_snapshot, lastAction: isLastAction },
+  game_opened: { ...opening, faction },
+  session_snapshot: { ...v5Events.session_snapshot, lastAction: oneOf(...v7Actions) },
   upgrade_purchased: { ...legacyEvents.upgrade_purchased, balance: integer },
   combat_totals: { counts: counters(key => combatKey(key) || /^(damage|kills):[A-Za-z0-9 ’'-]{1,48}$/.test(key)) },
   action_totals: { counts: counters(action) },
@@ -167,7 +169,14 @@ const v7Events = {
   control_used: { method: oneOf('keyboard', 'mouse', 'pen', 'touch') },
 }
 
-const events = { ...v7Events, game_opened: opening }
+const events = {
+  ...v7Events,
+  game_opened: opening,
+  session_snapshot: { ...v5Events.session_snapshot, lastAction: isLastAction },
+  kingdom_action: { kind: oneOf('found', 'raise', 'convert', 'teleport'), site: integer, faction,
+    level: positive, cost: integer, balance: integer },
+  settlement_focused: { site: integer },
+}
 
 type Properties<T extends Fields> = keyof T extends never ? Record<string, never> : Values<T>
 type Payload<T extends Record<string, Fields>> = {

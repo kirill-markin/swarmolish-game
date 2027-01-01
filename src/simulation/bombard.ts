@@ -2,10 +2,13 @@ import type { BattleInput } from './battle-input.ts'
 import type { Point, Shell } from '../world.ts'
 import type { createGrid } from './grid.ts'
 import type { TowerMagic } from './site-tactics.ts'
+import type { BorderDefense } from './border-defense.ts'
+
+const noTroops: readonly number[] = []
 
 export function createBattery(level: BattleInput, grid: ReturnType<typeof createGrid>, towerMagic: TowerMagic,
   blast: (point: Point, radius: number, damage: number) => void,
-  lava: (site: number, tick: number, point: Point, radius: number) => void) {
+  lava: (site: number, tick: number, point: Point, radius: number) => void, border: BorderDefense) {
   const batteries = level.towers.map((_, i) => level.towerRules[i].bombard)
   const ready = level.towers.map(() => 0)
   const shells: Shell[] = []
@@ -46,7 +49,7 @@ export function createBattery(level: BattleInput, grid: ReturnType<typeof create
       const { x, y } = level.towers[tower]
       let target = -1
       let nearest = Infinity
-      for (const i of grid.within(units, x, y, bombard.range)) {
+      for (const i of level.town ? noTroops : grid.within(units, x, y, bombard.range)) {
         if (grid.inAir(i)) continue
         const d = (units[i] - x) ** 2 + (units[i + 1] - y) ** 2
         if (d < nearest) {
@@ -55,6 +58,12 @@ export function createBattery(level: BattleInput, grid: ReturnType<typeof create
         }
       }
       if (target < 0) {
+        const guard = border.active && border.nearest(x, y, bombard.range, false)
+        if (guard) {
+          shells.push({ tower, x: guard.x, y: guard.y, impact: tick + bombard.flightTicks })
+          ready[tower] = tick + bombard.reloadTicks
+          continue
+        }
         ready[tower] = tick + 4
         continue
       }

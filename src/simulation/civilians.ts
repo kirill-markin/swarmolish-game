@@ -2,7 +2,9 @@ import { districtAt } from '../city-wall.ts'
 import { fortPoint, overlaps, protectedGround, worldPoint, type Wall } from '../fort.ts'
 import { random } from '../random.ts'
 import { advanceRun } from '../world-core.ts'
-import type { CivilianSnapshot, Point, Repair, Site } from '../world.ts'
+import type { CivilianSnapshot, GuardSnapshot, Point, Repair, Site } from '../world.ts'
+import type { Attack } from '../content/units.ts'
+import type { BorderGuard } from './specialists.ts'
 import type { BattleInput } from './battle-input.ts'
 import { civilianRepairs, type RepairJob } from './defense-support.ts'
 import type { Barriers, Section } from './enclosures.ts'
@@ -19,7 +21,14 @@ const runSpeed = 1.8
 const reach = size + 5
 
 type Troops = { grid: Pick<ReturnType<typeof createGrid>, 'within'>, units: Float32Array, count: number }
-type Military = Troops & { defenders?: Troops, bounds: Pick<BattleInput, 'width' | 'height'> }
+type Military = Troops & {
+  defenders?: Troops, bounds: Pick<BattleInput, 'width' | 'height'>
+  friendly: boolean, guards: readonly GuardSnapshot[], specs: BattleInput['unitSpecs']['settlement']
+  alert: () => void
+  strikeGuard: (index: number, attack: Attack, from: Point, role: number, source: BorderGuard) => void
+  towerHit: (index: number, from: Point, amount?: number) => void
+  visible: (from: Point, x: number, y: number) => boolean
+}
 export type District = Point & { military: Military }
 type Junction = Point & { id: number, exits: Junction[] }
 type Resident = { -readonly [K in keyof CivilianSnapshot]: CivilianSnapshot[K] } & {
@@ -163,17 +172,25 @@ export function createCivilians(level: BattleInput, buildings: readonly Site[], 
     return killed
   }
 
+  function hostileGuards(other: Military) {
+    return military.friendly !== other.friendly ? other.defenders : undefined
+  }
+
   function nearest(p: Point, range: number) {
     let best = Infinity, found: Point | undefined
-    for (const district of districts) {
-      if (!district.military.count || !nearby(district, p, range)) continue
-      const { military: { grid, units }, x, y } = district
+    function consider({ grid, units }: Troops, { x, y }: District) {
       for (const i of grid.within(units, p.x - x, p.y - y, range, 'body')) {
         const d = (units[i] + x - p.x) ** 2 + (units[i + 1] + y - p.y) ** 2
         if (d >= best) continue
         best = d
         found = { x: units[i] + x, y: units[i + 1] + y }
       }
+    }
+    for (const district of districts) {
+      if (!nearby(district, p, range)) continue
+      if (!military.friendly && district.military.count) consider(district.military, district)
+      const guards = hostileGuards(district.military)
+      if (guards) consider(guards, district)
     }
     return found
   }
@@ -307,7 +324,7 @@ export function createCivilians(level: BattleInput, buildings: readonly Site[], 
 
   function advance(tick: number, wartime: boolean, repairs: readonly Repair[]) {
     if (wartime && tick % 30 === 1) work.refresh()
-    const enemies = districts.some(d => d.military.count)
+    const enemies = districts.some(d => !military.friendly && d.military.count || hostileGuards(d.military))
     for (const [id, p] of people.entries()) {
       if (p.diedAt !== undefined) {
         if (!wartime) {

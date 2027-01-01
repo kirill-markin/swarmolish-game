@@ -27,9 +27,10 @@ type Campaign = {
 export async function resolveCatastrophe(spell: Spell, target: Point, radius: number, campaign: Campaign) {
   if (!isLegendary(spell)) throw new RangeError('Only legendary spells can reshape the world.')
   const { world, atlas, field, simulation, army, stats, disasters, frame } = campaign
-  const impact: Scar = { spell, x: target.x, y: target.y, radius }
+  const impact: Scar = { spell, x: target.x, y: target.y, radius, reserveGrowth: true }
   const sites = world.plan.sites.filter(site => hitBy(impact, site.x, site.y))
-  const refuge = await world.wizardRefuge(impact, atlas.wizard.point)
+  const [refuge] = await Promise.all([world.wizardRefuge(impact, atlas.wizard.point),
+    ...sites.filter(site => !site.town).map(site => world.rate(site))])
   const timing = spellStats(spell, army.upgrades)
   playDisaster(spell, target, radius, timing, disasters)
   campaign.sound?.(target, radius, (context, output) => {
@@ -47,9 +48,9 @@ export async function resolveCatastrophe(spell: Spell, target: Point, radius: nu
   atlas.strays.resettle(result.survivors)
   for (const [slot, count] of result.losses) losses.set(slot, (losses.get(slot) ?? 0) + count)
   stats.receive(new Map([...losses].map(([slot, count]) => ['fallen:' + armyUnitFor(slot).contentId, count])))
-  const affected = world.scar(impact)
+  const { affected, area } = world.scar(impact)
   for (const id of affected) field.districts.delete(id)
-  atlas.scar(impact)
+  atlas.scar(impact, area)
   if (spell === 'moonfall') atlas.wizard.relocate(refuge, impact)
   return { sites, affected }
 }

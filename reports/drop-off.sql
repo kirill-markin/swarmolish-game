@@ -3,7 +3,7 @@ WITH observations AS (
          event_seq, event_id, event_type, properties,
          CASE WHEN event_type = 'session_snapshot' THEN 'snapshot'
               WHEN event_type IN ('army_drawn', 'spell_cast', 'upgrade_purchased', 'menu_opened', 'menu_closed',
-                                  'tool_selected', 'lesson_skipped', 'journal_tab_selected',
+                                  'tool_selected', 'lesson_skipped', 'journal_tab_selected', 'kingdom_action', 'settlement_focused',
                                   'bestiary_category_selected', 'quest_tracking_changed', 'quest_target_focused',
                                   'audio_changed', 'music_regenerated', 'campaign_reset', 'save_imported', 'save_exported')
                 OR (event_type = 'wizard_order' AND properties ->> '$.outcome' IN ('accepted', 'added', 'replaced'))

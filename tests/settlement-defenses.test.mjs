@@ -21,6 +21,32 @@ function resume(level, battle) {
   return restored
 }
 
+test('a friendly settlement accepts summons inside its walls and fires only on the neighboring enemy patrol', () => {
+  const creature = settlementUnit('humans', unit.infantry)
+  const cityWall = { center: { x: 0, y: 0 }, columns: 10, rows: 10, profile: 3, gates: [35], posts: [],
+    material: materialId.stone, maxHp: 12, gateMaxHp: 2 }
+  const site = { ...town, town: { id: 8, race: 'humans', level: 32 }, cityWall,
+    towers: [{ buildingId: 2411, x: 0, y: 0, maxHp: 500 }], guards: [{ creature, x: -40, y: 0 }] }
+  const battle = createHorde(site, 1)
+  battle.select(unit.infantry)
+  assert.ok(battle.spawn({ x: 40, y: 0 }))
+  const peace = advance(battle, 80)
+  assert.equal(peace.wartime, false)
+  assert.ok(peace.civilians.length)
+  assert.deepEqual(peace.hp, [500])
+  assert.equal(peace.guards[0].hp, creature.body.maxHp)
+  assert.equal(peace.count, 1)
+  assert.equal(peace.bolts.length, 0)
+  assert.equal(battle.targetGap(0, 0), Infinity)
+  const rival = createHorde({ ...town, guards: [{ x: 0, y: 0, creature }] }, 2)
+  battle.connectNeighbors([{ military: rival.military, x: 300, y: 0 }])
+  const war = advance(battle, 32)
+  assert.ok(war.wartime && rival.wartime)
+  assert.ok(rival.snapshot().guards[0].hp < creature.body.maxHp)
+  assert.equal(war.count, 1)
+  assert.equal(war.guards[0].hp, creature.body.maxHp)
+})
+
 test('a gate guard resumes watching the approach after pursuing an attacker inside the walls', () => {
   const cityWall = { center: { x: 0, y: 0 }, columns: 10, rows: 10, profile: 3, gates: [35], posts: [],
     material: materialId.stone, maxHp: 12, gateMaxHp: 2 }

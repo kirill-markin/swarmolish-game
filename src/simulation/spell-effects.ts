@@ -78,6 +78,7 @@ export function createMagic(battle: SpellBattle) {
 
   function soldiers(field: Field) {
     const { level, guards } = battle
+    if (level.town) return
     for (const k of battle.nearby(field, field.radius)) {
       const index = k - buildings.length
       const g = guards[index]
@@ -99,6 +100,7 @@ export function createMagic(battle: SpellBattle) {
   }
 
   function structures(field: Field) {
+    if (battle.level.town) return
     const quake = field.kind === 'earthquake'
     const wave = (battle.tick - field.tick) / 15
     const damage = Math.floor(field.stats.damage * (wave + 1) / 4) - Math.floor(field.stats.damage * wave / 4)
@@ -127,6 +129,7 @@ export function createMagic(battle: SpellBattle) {
   }
 
   function crush(field: Field) {
+    if (battle.level.town) return
     let best = field.radius, target = -1, point: Point = field
     function consider(k: number, p: Point, size: number) {
       const gap = Math.hypot(p.x - field.x, p.y - field.y) - size

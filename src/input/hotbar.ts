@@ -8,7 +8,7 @@ import {
 import type { unitJob } from '../content/unit-jobs.ts'
 import { armyUnit, armyUnitFor, swapArmySlot, type UnitSlot } from '../content/units.ts'
 import { lazy } from '../lazy.ts'
-import type { Spell } from '../progression.ts'
+import { summonLimit, type Spell } from '../progression.ts'
 import { recallSkills } from '../recall.ts'
 import { bindDrag } from './hotbar-drag.ts'
 import type { ControlCommand } from './commands.ts'
@@ -171,7 +171,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     if (isSpell(tool)) return spells!.spellStatus(tool, frame, army)
     if (typeof tool !== 'number') return
     const spec = armyUnitFor(tool)
-    const limit = spec.summonLimits?.[army.unitRanks[tool]! - 1]
+    const limit = summonLimit(spec, army.unitRanks[tool]!, army.bonuses)
     if (!limit && !spec.spawnCooldownTicks) return
     const count = frame?.deployed?.[tool] ?? 0
     const seconds = spec.spawnCooldownTicks ? secondsLeft((frame?.spawnReadyAt?.[tool] ?? 0) - (frame?.summonTick ?? frame?.tick ?? 0)) : 0
@@ -192,8 +192,9 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     const full = status?.full
     button.classList.toggle('cooling', cooling || !!full)
     const timer = status?.seconds ? countdown(status.seconds) : ''
+    const capacity = status?.capacity
     button.querySelector('small')!.textContent = button.dataset.spell ? timer : button.dataset.slot
-      ? [timer, status?.capacity].filter(Boolean).join('\n') : text
+      ? [timer, capacity && capacity.length > 7 ? capacity.replace('/', '/\n') : capacity].filter(Boolean).join('\n') : text
     const { name, effect } = describe(tool)
     const label = full ? atLimit(text) : cooling ? coolingDown(text) : text
     button.dataset.tooltip = button.ariaLabel = [name, label].filter(Boolean).join(' · ')

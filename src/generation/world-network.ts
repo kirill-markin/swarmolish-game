@@ -19,6 +19,8 @@ import type { RecordedDistrict } from './world-settlements.ts'
 
 type Waters = ReturnType<typeof waterways>
 export type WorldSite = Location & {
+  potential?: number
+  floodedEdge?: true
   starterVillage?: true, outworkReserve?: number, bank?: Riverfront, cliff?: true, valley?: true,
   cell: number, environment: string, roadRadius: 11 | 15, footprint: SettlementFootprint
 }
@@ -364,8 +366,8 @@ export function planWorld(seed: number, layout: WorldLayout, options?: { mode: G
   const { gridIndex } = relief.grid
   const water = waterways(relief, grid, 0)
   const sites = settlements(relief, water, grid.heights, mode === 'campaign' ? opening : undefined)
-  const capital: WorldSite = { ...capitalSite(seed), ...settlement('Farmstead'), cell: gridIndex(0, 0), roadRadius: 11, environment: 'Grasslands' }
-  const exit: WorldSite = { ...capital, id: identity(-1, 0), col: -1, seed: mix(seed ^ 1),
+  const capital: WorldSite = { ...capitalSite(seed), ...settlement('Farmstead'), potential: 64, cell: gridIndex(0, 0), roadRadius: 11, environment: 'Grasslands' }
+  const exit: WorldSite = { ...capital, potential: 32, id: identity(-1, 0), col: -1, seed: mix(seed ^ 1),
     ...(gameModes[mode].starterVillage && { starterVillage: true }),
     ...westernVillage, cell: gridIndex(westernVillage.x, westernVillage.y), roadRadius: 15, name: 'Little ' + capital.name, ...settlement('Village'), difficulty: 2 }
   sites.unshift(exit)
@@ -375,8 +377,8 @@ export function planWorld(seed: number, layout: WorldLayout, options?: { mode: G
   sites.unshift(capital)
   routes.unshift({ a: capital, b: exit, points: westernTrail(seed) })
   const adjacent = neighbors(sites, routes)
-  for (const { site, kind, footprint } of rankSettlements(sites.slice(2), adjacent, spacing, relief, water, ridges)) {
-    Object.assign(site, { kind, footprint })
+  for (const { site, ...rank } of rankSettlements(sites.slice(2), adjacent, spacing, relief, water, ridges)) {
+    Object.assign(site, rank)
   }
   // Only extend the road cut into unclaimed space. Keep the existing settlement ranks and centers.
   for (const site of sites) {
@@ -466,7 +468,7 @@ export function townReach(layout: WorldLayout) {
   return metropolisSize(layout).reserve + shoreReach + townBlend
 }
 
-export function worldSurface(seed: number, pieces: readonly RoadPiece[], ridges: readonly Ridge[], grid: WaterGrid, sites: readonly Pick<WorldSite, 'x' | 'y' | 'kind'>[]) {
+export function worldSurface(seed: number, pieces: readonly RoadPiece[], ridges: readonly Ridge[], grid: WaterGrid, sites: readonly Pick<WorldSite, 'x' | 'y' | 'kind' | 'town'>[]) {
   const relief = campaignSurface(seed, grid)
   // Keep lakes and the coast outside the clearing. River channels can enter it.
   const { reserve } = metropolisSize(grid.layout)
@@ -541,7 +543,8 @@ export function worldSurface(seed: number, pieces: readonly RoadPiece[], ridges:
   const roadAt = (x: number, y: number) => segmentDepth(x, y, findRoad(x, y))
   const bridgeAt = (x: number, y: number) => segmentDepth(x, y, findBridge(x, y))
   const rockAt = ridgeTerrain(ridges)
-  return { seed, relief, water, fire, towns, nearbyRoads, findRoad, roadAt, bridgeAt, ridges, rockAt, indexAt: relief.grid.gridIndex }
+  const clearing = sites.find(site => !site.x && !site.y)
+  return { seed, relief, water, fire, towns, clearing, nearbyRoads, findRoad, roadAt, bridgeAt, ridges, rockAt, indexAt: relief.grid.gridIndex }
 }
 
 export type WorldSurface = ReturnType<typeof worldSurface>

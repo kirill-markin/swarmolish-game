@@ -1,11 +1,13 @@
 import { impactAt } from './impact-terrain.ts'
+import type { Town } from '../kingdom.ts'
+import { townCapacity } from './town.ts'
 import { beltBank, settlementMoat } from '../city-moat.ts'
 import { ground as terrainId } from '../content/ground.ts'
 import { materialId } from '../content/materials.ts'
 import { unitCatalogs } from '../content/units.ts'
 import { biomeFor } from '../content/biomes.ts'
-import { overlapsWater, protectedGround } from '../fort.ts'
-import { citySections, cityZones, north, outside, south } from '../city-wall.ts'
+import { overlaps, overlapsWater, protectedGround } from '../fort.ts'
+import { citySections, cityZones, north, outside, sectionGeometry, south } from '../city-wall.ts'
 import type { Ornament } from '../content/ornaments.ts'
 import { neighborhood, type PropBlock } from './neighborhood.ts'
 import { identity, type WorldLayout } from './campaign-base.ts'
@@ -19,16 +21,17 @@ import { projection, pursuitRadius, siteFootprint, siteSpec, towerSpec, type Lev
 import { groveClearance, groveSpacing, worldTrees, type GroundLot, type GroveCrop } from './world-trees.ts'
 import { roadSamples, segmentDepth, segmentIndex, worldStep, type Segment } from './world-grid.ts'
 import { worldCells } from './world-cells.ts'
-import { approachMargin, districtBounds } from './settlement-size.ts'
+import { approachMargin, builtSite, districtBounds } from './settlement-size.ts'
 import { districtWater } from './world-relief.ts'
 import type { Ridge } from './world-scenery.ts'
 import { townReach, type GeneratedWorld, type WorldSite, type WorldSurface } from './world-network.ts'
 
 export type WorldBattle = {
   seed: number
+  rating?: number
   water: ReturnType<typeof districtWater>
   origin: Point
-  towns: readonly Pick<WorldSite, 'x' | 'y' | 'kind'>[]
+  towns: readonly Pick<WorldSite, 'x' | 'y' | 'kind' | 'town'>[]
   environment: string
   // Trees and shorelines use the original road clearances, just as in districtCells.
   regional?: ReturnType<WorldSurface['nearbyRoads']>
@@ -115,7 +118,8 @@ function districtLots(site: WorldSite, level: Level, layout: WorldLayout) {
   return lots
 }
 
-function districtSource(world: GeneratedWorld, site: WorldSite, recorded: RecordedDistrict | undefined) {
+function districtSource(world: GeneratedWorld, source: WorldSite, recorded: RecordedDistrict | undefined) {
+  const site = builtSite(source)
   if (recorded?.id === site.id) return { level: recorded, streets: recorded.terrain.streets, occupied: [] }
   const plan = settlementPlan(world, site)
   if (recorded && !recorded.terrain.streets) {
@@ -132,10 +136,21 @@ function districtSource(world: GeneratedWorld, site: WorldSite, recorded: Record
 }
 
 // Count the initial district before patrols, terrain grids or live reinforcements.
-export function districtDifficulty(world: GeneratedWorld, site: WorldSite, recorded?: RecordedDistrict) {
+function fixedRating(site: WorldSite) {
+  if (site.town) return site.town.level
   if (site.id === 0) return 1
   if (site.id === identity(-1, 0)) return 2
-  const { level } = districtSource(world, site, recorded)
+}
+
+export function districtDifficulty(world: GeneratedWorld, site: WorldSite, recorded?: RecordedDistrict) {
+  return fixedRating(site) ?? layoutRating(districtSource(world, site, recorded).level)
+}
+
+export function districtRating(site: WorldSite, level: Level) {
+  return fixedRating(site) ?? level.terrain?.world?.rating ?? layoutRating(level)
+}
+
+function layoutRating(level: Level) {
   const { buildings, towers, guards, cityWall, fort } = level
   const frontline = unitCatalogs[level.race].opening.frontline
   const posts = guards.filter(g => g.reserveFor !== undefined || g.creature.id !== frontline)
@@ -167,18 +182,19 @@ function recordedNetwork(seed: number, site: WorldSite, level: RecordedDistrict)
 // Icon scales only need the road survey, never parcels, occupants or terrain cells.
 export function atlasNetworks(world: GeneratedWorld) {
   const routes = new Map<number, StreetNetwork>()
-  return (site: WorldSite) => {
+  function get(site: WorldSite) {
     let network = routes.get(site.id)
     if (!network) {
       if (world.recorded?.id === site.id) network = recordedNetwork(world.seed, site, world.recorded)
       else {
-        const { streets, edge } = settlementRoutes(world, site)
+        const { streets, edge } = settlementRoutes(world, builtSite(site))
         network = { id: site.id, origin: { x: site.x, y: site.y }, edge, streets, footpaths: { doors: [] } }
       }
       routes.set(site.id, network)
     }
     return network
   }
+  return Object.assign(get, { invalidate: (id: number) => routes.delete(id) })
 }
 
 function districtLayout(world: GeneratedWorld, site: WorldSite, recorded: RecordedDistrict | undefined) {
@@ -239,7 +255,7 @@ function groundFeatures(districts: readonly District[]) {
 
 function districtCache(world: GeneratedWorld, recorded: RecordedDistrict | undefined) {
   const layouts = new Map<number, District>()
-  const crops = world.sites.filter(site => site.id || site.id === recorded?.id).map(site => {
+  const crops = world.sites.filter(site => site.id || site.town || site.id === recorded?.id).map(site => {
     const { width, height } = site.id === recorded?.id ? recorded : districtBounds(site)
     return { site, width, height }
   })
@@ -275,6 +291,16 @@ function districtCache(world: GeneratedWorld, recorded: RecordedDistrict | undef
 
 const caches = new WeakMap<GeneratedWorld, ReturnType<typeof districtCache>>()
 
+export function applyTown(world: GeneratedWorld, site: WorldSite, town: Town | undefined) {
+  if (town) {
+    if (site.id !== town.id || world.impacts.lost.has(site.id) || !Number.isInteger(town.level)
+      || town.level < 1 || town.level > townCapacity(site)) throw new RangeError(`Invalid town at site ${site.id}`)
+    if (world.recorded?.id === site.id) world.recorded = undefined
+    site.town = town
+  } else delete site.town
+  caches.delete(world)
+}
+
 function districtsFor(world: GeneratedWorld, recorded: RecordedDistrict | undefined) {
   const cache = caches.get(world)
   if (cache && cache.recorded === recorded) return cache
@@ -293,6 +319,7 @@ export function wizardGround(world: GeneratedWorld, recorded: RecordedDistrict |
   const side = 2 * groveSpacing
   const bounds = { width: side, height: side }
   const pages = new Map<number, Ground[]>()
+  const walls = new WeakMap<Level, ReturnType<typeof citySections>>()
   function page(x: number, y: number) {
     const districts = nearby(x, y, side / 2, side / 2)
     const { lots, paths } = groundFeatures(districts)
@@ -303,11 +330,18 @@ export function wizardGround(world: GeneratedWorld, recorded: RecordedDistrict |
       if (site.id === recorded?.id) overlayCells(bounds, cells, recorded, recorded.terrain, dx, dy)
       if (Math.abs(dx) > level.width / 2 + side || Math.abs(dy) > level.height / 2 + side) continue
       const structures = lots.slice(0, level.buildings.length + level.towers.length)
+      let sections = walls.get(level)
+      if (level.town && level.cityWall && !sections) {
+        sections = citySections(level.cityWall).filter(wall => !wall.gate)
+        walls.set(level, sections)
+      }
+      const nearbyWalls = sections?.filter(wall => Math.abs(wall.x + dx) < side + 32 && Math.abs(wall.y + dy) < side + 32)
       for (let i = 0; i < cells.length; i++) {
         const { x: px, y: py } = center(bounds, i)
         const u = px - dx, v = py - dy
         if (protectedGround(level, u, v, tile) || (moat && overlapsWater(moat, u, v, tile))
-          || (level.cityWall && cityZones(level.cityWall, u, v, tile) !== outside)
+          || (nearbyWalls ? nearbyWalls.some(wall => overlaps(wall, u, v, tile / 2, sectionGeometry(wall)))
+            : level.cityWall && cityZones(level.cityWall, u, v, tile) !== outside)
           || structures.some(p => (p.x - x - px) ** 2 + (p.y - y - py) ** 2 < p.radius ** 2)) cells[i] = terrainId.cliff
       }
     }
@@ -454,7 +488,7 @@ export function approachGround(world: GeneratedWorld, site: WorldSite, arena: Ba
 }
 
 export function worldDistrict(world: GeneratedWorld, site: WorldSite, patrols = true, recorded?: RecordedDistrict): Level {
-  if (!site.id && site.id !== recorded?.id) return firstBattle(world.seed, world.relief.layout, world.mode)
+  if (!site.id && !site.town && site.id !== recorded?.id) return firstBattle(world.seed, world.relief.layout, world.mode)
   const home = districtsFor(world, recorded).layout(site)
   const { level, streets } = home
   const { width, height } = level
@@ -467,7 +501,7 @@ export function worldDistrict(world: GeneratedWorld, site: WorldSite, patrols = 
   const towns = world.sites.filter(s => Math.abs(s.x - site.x) < width / 2 + margin && Math.abs(s.y - site.y) < height / 2 + margin)
   const water = districtWater(world.drainage, site.x, site.y, width, height, world.relief.grid)
   const shared: WorldBattle = {
-    water, towns, seed: world.seed, origin: worldCenter, environment: site.environment, roads, ridges, lots, paths,
+    water, towns, seed: world.seed, rating: districtRating(site, level), origin: worldCenter, environment: site.environment, roads, ridges, lots, paths,
     regional: geometry.regional, networks: geometry.districts.map(d => d.network),
     grove: districtGrove(geometry.districts),
   }

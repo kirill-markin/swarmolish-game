@@ -44,10 +44,11 @@ import { roadSamples, segmentDepth, worldGrid } from '../src/generation/world-gr
 import { groveSpacing, worldTrees } from '../src/generation/world-trees.ts'
 import { hasSupportTarget } from '../src/generation/outskirts.ts'
 import { farmTrees, firstBattle, worldVersion } from '../src/generation/opening-level.ts'
-import { wizardLessonRoute, wizardRoute } from '../src/generation/wizard-route.ts'
+import { wizardLanding, wizardLessonRoute, wizardRoute } from '../src/generation/wizard-route.ts'
 import { compactWizardStart, wizardStart, openingWizard, wizardRadius, wizardTargetRadius, inWizardRange } from '../src/wizard.ts'
 import { generateLevel } from '../src/generation/level.ts'
-import { approachGround, atlasDistricts, atlasNetworks, cacheDistricts, districtDifficulty, openCountryGround, worldDistrict } from '../src/generation/world-settlements.ts'
+import { applyTown, approachGround, atlasDistricts, atlasNetworks, cacheDistricts, districtDifficulty, openCountryGround, worldDistrict } from '../src/generation/world-settlements.ts'
+import { townCapacity } from '../src/generation/town.ts'
 import { savedCamera } from '../src/input/camera-save.ts'
 import { atDrawingScale, atlasWindow, battleResumeView, battleView, battleWindow, capitalView, constrainView, defeatView, districtView, homeView, inBattleReach, openingLimits, fitAtlas, touchGesture, wizardLessonView, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
 import { createWizardJourney } from '../src/input/wizard-journey.ts'
@@ -566,6 +567,8 @@ test('open-country Fireball releases casualties once and keeps survivors wounded
   const restored = load(strays.save())
   assert.equal(restored.troops.length, 3)
   assert.deepEqual([...restored.fireball(shore, 1, 40, 0)], [['fallen:10863', 1]])
+  const displaced = restored.nearTown(center, { width: 64, height: 64 })
+  assert.deepEqual(displaced.map(t => [t.slot, t.damage, t.y]), [[infantry, 108, mobile.y]])
   restored.regroup(() => true)
   const join = commands.at(-1)
   assert.equal(join.type, 'join')
@@ -816,6 +819,36 @@ test('layout 3 keeps seeded road shoulders, bridge ends and roadside trees after
   const cells = id => worldDistrict(atlas, atlas.sites.find(s => s.id === id)).terrain.cells
   assert.equal(cells(185372)[239], ground.grass)
   assert.equal(cells(180528)[107], ground.tree)
+})
+
+test('a rebuilt clearing regenerates from the final town alone and keeps the original terrain and roads', () => {
+  const live = materializeWorld(structuredClone(atlasPlan(plan)))
+  const site = live.sites[0]
+  const start = { id: site.id, race: 'humans', level: 1 }
+  applyTown(live, site, start)
+  const hamlet = worldDistrict(live, site)
+  assert.equal(hamlet.buildings.length + hamlet.towers.length, 1)
+  assert.ok(hamlet.guards.length)
+  const { x, y } = hamlet.buildings[0]
+  const [landing] = finishRoute(wizardLanding(live, undefined, { x, y }))
+  assert.ok(landing && inWizardRange(landing, site))
+  assert.notDeepEqual(landing, { x, y })
+  assert.deepEqual(finishRoute(wizardLanding(live, undefined, landing)), [landing])
+  const town = { id: site.id, race: 'demons', level: townCapacity(site) }
+  applyTown(live, site, town)
+  const city = worldDistrict(live, site)
+  assert.equal(city.race, town.race)
+  assert.equal(districtDifficulty(live, site), town.level)
+  assert.ok(city.towers.length > 10)
+  assert.equal(city.biome, hamlet.biome)
+  assert.equal(site.kind, plan.capital.kind)
+  const restored = materializeWorld(structuredClone(atlasPlan(plan)))
+  applyTown(restored, restored.sites[0], town)
+  const regenerated = worldDistrict(restored, restored.sites[0])
+  assert.deepEqual(regenerated.towers, city.towers)
+  assert.deepEqual(regenerated.terrain.cells, city.terrain.cells)
+  assert.deepEqual(atlasNetworks(restored)(restored.sites[0]).streets, city.terrain.streets)
+  assert.throws(() => applyTown(live, site, { ...town, level: town.level * 2 }), /Invalid town/)
 })
 
 test('settlement ratings follow the occupied district and cannot change its defenses', () => {
@@ -2262,6 +2295,28 @@ function groveSheet() {
 function atlasPainter(recorded) {
   return paintWorldAtlas({ ...atlasPlan(plan), recorded }, groveSheet())
 }
+
+test('a live town rebuild paints the same capital streets and buildings as a reload', t => {
+  const previous = globalThis.OffscreenCanvas
+  globalThis.OffscreenCanvas = Canvas
+  t.after(() => { globalThis.OffscreenCanvas = previous })
+  const source = structuredClone(atlasPlan(plan))
+  const painter = paintWorldAtlas(source, groveSheet())
+  const near = atlas => atlas.tile(-64, -64, 128, 1)
+  const regional = atlas => atlas.tile(-512, -512, 128, 8).canvas.data()
+  assert.ok(!near(painter).settlements.some(s => s.id === 0))
+  painter.rebuild({ id: 0, race: 'humans', level: 1 })
+  assert.equal(near(painter).settlements.find(s => s.id === 0).race, 'humans')
+  regional(painter)
+  painter.rebuild({ id: 0, race: 'demons', level: 8 })
+  const reload = paintWorldAtlas(structuredClone(source), groveSheet())
+  const current = near(painter)
+  const expected = near(reload)
+  assert.equal(current.settlements.find(s => s.id === 0).race, 'demons')
+  assert.deepEqual(current.settlements, expected.settlements)
+  assert.deepEqual(current.canvas.data(), expected.canvas.data())
+  assert.deepEqual(regional(painter), regional(reload))
+})
 
 test('restoring patrols keeps the original grove roots and crown sizes', () => {
   const site = world.sites.find(s => s.id === 190264)

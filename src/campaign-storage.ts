@@ -1,4 +1,5 @@
-import { InvalidCampaignSave, UnsupportedCampaignSave, type campaignCodec, type CampaignProgress } from './campaign-codec.ts'
+import { InvalidCampaignSave, UnsupportedCampaignSave } from './campaign-format.ts'
+import type { campaignCodec, CampaignProgress } from './campaign-codec.ts'
 import { armyUnit } from './content/army-slots.ts'
 import { starterSlot } from './progression.ts'
 import type { District, Header } from './live-save.ts'
@@ -41,12 +42,13 @@ export function forgetScreen(): void {
   }
 }
 
-function openDatabase(): Promise<IDBDatabase> {
+function openDatabase(): Promise<{ db: IDBDatabase, created: boolean }> {
   return new Promise((resolve, reject) => {
     // Older clients must not open the database and reset a save format they cannot read.
     const request = indexedDB.open('swarmolish', 6)
-    let blocked = false
+    let blocked = false, created = false
     request.onupgradeneeded = event => {
+      created = true
       // Reset the pre-redesign campaign and its districts together, once per browser profile.
       if (event.oldVersion > 0 && event.oldVersion < 6) request.result.deleteObjectStore(storeName)
       if (event.oldVersion < 6) request.result.createObjectStore(storeName)
@@ -62,7 +64,7 @@ function openDatabase(): Promise<IDBDatabase> {
       const db = request.result
       db.onversionchange = () => db.close()
       if (blocked) db.close()
-      else resolve(db)
+      else resolve({ db, created })
     }
   })
 }
@@ -91,7 +93,7 @@ function campaignTransaction(store: IDBObjectStore, fail: (error: unknown) => vo
 }
 
 export async function openStorage() {
-  const db = await openDatabase()
+  const { db, created } = await openDatabase()
   // The result may include district maps populated by queued reads. Await the entire transaction.
   function transaction<T>(key: 'load' | 'current' | 'stamp', update: Update<T>) {
     return new Promise<T>((resolve, reject) => {
@@ -118,5 +120,5 @@ export async function openStorage() {
       }
     })
   }
-  return { transaction, close: () => db.close() }
+  return { transaction, created, close: () => db.close() }
 }

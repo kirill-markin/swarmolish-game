@@ -4,12 +4,17 @@ export type Placement = readonly [x: number, y: number, bend?: number | readonly
 type Cluster = readonly [anchor: Placement, ...chains: (readonly Placement[])[]]
 
 export const clusters: Readonly<Record<string, Readonly<Record<string, Cluster>>>> = {
+  kingdom: {
+    raiseSettlement: [[0, 284]],
+    transfiguration: [[148, 562, -72]],
+    teleport: [[-148, 562, 72]],
+  },
   destruction: {
     fireball: [[-110, -249],
       [[-112, -305, -13], [-123, -333, 3], [-145, -356, 3], [-173, -368, 3], [-204, -369, 3]],
       [[-117, -194, 13], [-138, -175, -6], [-166, -178, -6], [-182, -201, -6], [-175, -229, -6]],
       [[-60, -223, -13], [-37, -244, 3], [-25, -273, 3]],
-      [[-156, -285, 13]],
+      [[-156, -285, 10]],
       [[-64, -199, -13]],
     ],
     arrowStorm: [[-94, -443, 98],
@@ -18,7 +23,7 @@ export const clusters: Readonly<Record<string, Readonly<Record<string, Cluster>>
     ],
     giantsFist: [[-299, -410, -125],
       [[-251, -441, -13], [-251, -474, 8], [-277, -496, 8]],
-      [[-326, -357, 13], [-356, -366, -5], [-377, -390, -5]],
+      [[-326, -357, 13], [-354, -367, -5], [-377, -390, -5]],
     ],
     earthquake: [[-307, -563, -86],
       [[-288, -622, -13], [-294, -654, 7], [-321, -671, 7]],

@@ -9,6 +9,7 @@ import { createKingdomStats } from './kingdom-stats.ts'
 import { startAnalytics, setPlaying, track } from './analytics.ts'
 import { createGameMetrics } from './game-metrics.ts'
 import { preferences, restorePreferences } from './preferences.ts'
+import type { Town } from './kingdom.ts'
 import type { Race } from './content/races.ts'
 import { adjustDebugPoints, armyFor, bonusCapture, openingMilestones, starterSlot, victoryPoints, type Rewards } from './progression.ts'
 import { lazy, LoadError } from './lazy.ts'
@@ -143,6 +144,9 @@ restorePreferences()
 const progress = storage?.progress ?? freshCampaign(seed, false)
 const layout = progress.layout
 let scars = progress.scars
+let towns = progress.towns ?? []
+let conversionReady = progress.conversionReady ?? 0
+let townRevision = 0
 let pendingCatastrophe = false
 let needsSnapshot = false
 
@@ -151,7 +155,7 @@ let openingMilestone = progress.openingMilestone
 let upgradePoints = progress.points
 const loadKingdom = lazy(text.campaignResource, async () =>
   (await import('./generation/campaign.ts')).createKingdom(progress.seed, progress, storage?.arena))
-const existingKingdom = progress.owned.some(({ col, row }) => col || row) || progress.battle?.col || progress.battle?.row
+const existingKingdom = towns.length || progress.owned.some(({ col, row }) => col || row) || progress.battle?.col || progress.battle?.row
   ? await loadKingdom() : undefined
 const kingdom = existingKingdom ?? { seed: progress.seed, capital: capitalSite(progress.seed) }
 function restoreSite({ col, row }: Pick<Location, 'col' | 'row'>): Location {
@@ -163,6 +167,8 @@ const owned = new Map(progress.owned.map(coordinates => {
   const site = restoreSite(coordinates)
   return [site.id, site]
 }))
+let presence = existingKingdom?.townPresence(towns)
+let plannedWorld = existingKingdom
 let lastVictory = progress.lastVictory && restoreSite(progress.lastVictory)
 let site = progress.battle ? restoreSite(progress.battle) : lastVictory ?? kingdom.capital
 let pending = restoreOnboardings(progress)
@@ -214,13 +220,13 @@ function emptyDistrict({ seed, race, biome }: Location): Level {
 async function battleAt(destination: Location, beforeDispatch?: () => void): Promise<Level> {
   const { id } = destination
   if (scars?.length && (await loadKingdom()).scarred(destination)) return emptyDistrict(destination)
-  const generation = scars?.length
+  const generation = scars?.length, revision = townRevision
   const cached = restoredLayouts.get(id) ?? battles.get(id)
   if (cached) return cached
-  const world = id === 0 ? undefined : await loadKingdom()
+  const world = id === 0 && !destination.town ? undefined : await loadKingdom()
   beforeDispatch?.()
   const next = world ? await world.district(destination) : firstBattle(progress.seed, layout, progress.mode)
-  if (generation !== scars?.length) return battleAt(destination, beforeDispatch)
+  if (generation !== scars?.length || revision !== townRevision) return battleAt(destination, beforeDispatch)
   if (battles.size >= 8) battles.delete(battles.keys().next().value!)
   battles.set(id, next)
   return next
@@ -245,16 +251,17 @@ const gear = document.querySelector<HTMLButtonElement>('#gear')!
 let map: WorldMap | undefined
 let field: ReturnType<WorldMap['createBattlefield']> | undefined
 const mapScreen = lazy(text.mapResource, async () => {
-  const { bindCampaign, battleAutosave, switchDebugFaction, bindJournal } = await import('./campaign.ts')
+  const { bindCampaign, battleAutosave, switchDebugFaction, bindJournal, kingdomMagic } = await import('./campaign.ts')
   map = bindCampaign(kingdom.capital, layout, owned, progress.playerColor, () => level, moveCamera, () => stop(), report, completeLesson, send, stats, togglePause,
     { start, pose: wizardPose, order() {
       resumeForCommand()
       audio.player?.action('order')
     }, route: async (from, to) => (await loadKingdom()).wizardRoute(from, to),
-      moved: walkWizard, notice: notices.add })
+      moved: walkWizard, notice: notices.add }, id => journal!.openTown(id))
+  if (presence) map.strays.setPresence(presence)
   if (live) {
-    const savedArmy = armyFor(rewards)
-    map.strays.equip(savedArmy.roster[0], savedArmy.abilities, savedArmy.upgrades)
+    const savedArmy = armyFor(rewards, towns)
+    map.strays.equip(savedArmy.roster[0], savedArmy.abilities, savedArmy.upgrades, savedArmy.bonuses)
     map.strays.restore(live.country)
     map.restoreBuildings(live.simulation.conditions)
     live.country = new Float64Array()
@@ -274,11 +281,40 @@ const mapScreen = lazy(text.mapResource, async () => {
     if (current) autosave.observe(current)
   }
   journal = bindJournal(journalDialog, map, worldMap, stats, owned, gameModes[progress.mode].starterVillage,
-    () => armyFor(rewards), prepareTree, () => {
+    () => armyFor(rewards, towns), prepareTree, () => {
       syncBattlePause()
       field?.suspend()
       return simulation.drain()
-    }, resumeView, completeLesson, changeStar, report)
+    }, resumeView, completeLesson, changeStar, report, kingdomMagic({
+      map, owned, world: () => plannedWorld!, army: () => armyFor(rewards, towns),
+      progress: () => ({ towns, points: upgradePoints, conversionReady, tick: current?.summonTick ?? 0 }),
+      async begin(action) {
+        if (changing || !wizardHp || !current) {
+          notices.add(text.waitUpgrade)
+          return false
+        }
+        try {
+          await pauseForArmy()
+          await autosave?.hold()
+          if (action.kind !== 'teleport') {
+            await Promise.all([simulation.prepareDefenses(), laterBattleUi(), loadSheet(action.race)])
+          }
+          return true
+        } catch (error) {
+          autosave?.release()
+          finishArmyChange()
+          throw error
+        }
+      },
+      end() {
+        autosave?.release()
+        finishArmyChange()
+      },
+      rebuild: raiseTown,
+      async save() {
+        if (storage) await saveLiveProgress()
+      },
+    }))
   journal.showPoints(upgradePoints)
   journal.showQuest(trackedQuest)
   journal.showStep(controls.step)
@@ -296,6 +332,7 @@ const worldMap = lazy(text.worldResource, async () => {
   }
   field = atlas.createBattlefield({ world, scene, strays: atlas.strays, owned, restoredLayouts, send, source: battleAt, prepare,
     tool: () => selected, report, changed: syncBattlePause, checkpoint, capture })
+  plannedWorld = world
   atlas.connect(world)
   if (level && !owned.has(site.id)) void world.approach(site, level).catch(warnInAdvance)
   return atlas
@@ -766,7 +803,7 @@ function footprint(): number {
 
 function preview(point: Point): BrushPreview {
   const world = { x: point.x + site.x, y: point.y + site.y }
-  if (!inWizardRange(wizard, world, army.abilities)) return text.outOfRange
+  if (!inWizardRange(wizard, world, army.abilities) && !presence?.covers(world.x, world.y)) return text.outOfRange
   if (field?.connected) {
     const near = field.nearest(world)
     const district = near && field.districts.get(near.id)
@@ -926,7 +963,7 @@ function routeBrush(cmd: BrushCommand) {
   }
   const world = { x: cmd.x + site.x, y: cmd.y + site.y }
   if (cmd.type === 'down' || cmd.type === 'move') wand.cast(world, performance.now())
-  if (!inWizardRange(wizard, world, army.abilities)) {
+  if (!inWizardRange(wizard, world, army.abilities) && !presence?.covers(world.x, world.y)) {
     if (measurement) measurement.result.range = true
     if (strokeArea !== 'blocked') {
       notices.add(text.rangeError)
@@ -1014,7 +1051,10 @@ function setupDebug(atlas: WorldMap, switchDebugFaction: typeof import('./debug-
         atlas.refresh()
       }).catch(reason => report(reason))
     },
-    win: destination => {
+    win: async destination => {
+      if (owned.has(destination.id)) return
+      await (await loadKingdom()).rate(destination)
+      if (owned.has(destination.id)) return
       send({ type: 'settle', site: destination.id })
       capture(destination)
     },
@@ -1182,13 +1222,13 @@ async function requestBattle(source: (signal: AbortSignal) => Level | Promise<Le
     if (!next || signal.aborted) return false
     const worker = startSimulation()
     const loadout = equipped ?? rewards
-    const currentArmy = armyFor(loadout)
+    const currentArmy = armyFor(loadout, towns)
     const input = resolveBattleInput({ ...next, ...currentArmy }, currentArmy.roster)
     const art = battleArt(next, loadout, async () => {
       await new Promise(requestAnimationFrame)
       signal.throwIfAborted()
     })
-    const prepared = needsDefenses(input) || live && !sessionId
+    const prepared = needsDefenses(input) || (live || towns.length) && !sessionId
       ? Promise.all([art, worker.prepareDefenses(), live?.country.length && mapScreen()]).then(([art]) => art) : art
     const ready = await Promise.race([cancelled, prepared])
     if (!ready || signal.aborted) return false
@@ -1210,6 +1250,7 @@ async function restoreBattle(destination: Location, arena: Level | undefined) {
     const source = settlementSource(destination)
     await requestBattle(async signal => {
       if (!arena) arena = await source(signal)
+      else if (!destination.difficulty) await (await loadKingdom()).rate(destination)
       if (arena.version >= 16 && arena.version <= worldVersion && arena.terrain && !arena.terrain.world) {
         const planned = await source(signal)
         signal.throwIfAborted()
@@ -1218,7 +1259,7 @@ async function restoreBattle(destination: Location, arena: Level | undefined) {
         arena = restored
       }
       const saved = live?.simulation.encounters.get(destination.id)
-      if (saved && saved.width > arena.width && !owned.has(destination.id)) {
+      if (saved && saved.width > arena.width && (!owned.has(destination.id) || destination.town)) {
         const field = await (await loadKingdom()).approach(destination, arena)
         approaches.set(destination.id, { ...arena, ...field })
       }
@@ -1226,7 +1267,7 @@ async function restoreBattle(destination: Location, arena: Level | undefined) {
     }, (next, prepared) => {
       if (storage?.arena) restoredLayouts.set(site.id, next)
       if (live) {
-        simulation.send({ type: 'restore', state: live.simulation, captured: live.simulation.sites.filter(id => owned.has(id)) })
+        simulation.send({ type: 'restore', state: live.simulation, captured: live.simulation.sites.filter(id => owned.has(id) && !owned.get(id)?.town) })
         live.simulation.encounters.clear()
       }
       showBattle(next, prepared, 'load')
@@ -1244,7 +1285,7 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
   scene.setSheet(scenery)
   for (const page of units) scene.setUnits(page)
   stop()
-  map?.strays.equip(starter, currentArmy.abilities, currentArmy.upgrades)
+  map?.strays.equip(starter, currentArmy.abilities, currentArmy.upgrades, currentArmy.bonuses)
   if (army?.roster[0] !== starter) {
     const { race, slot } = armyUnit(starter)
     const sheet = portraits.find(page => page.race === race)!
@@ -1279,11 +1320,12 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
   }
   sessionId++
   workerPaused = battleBlocked() || nearby?.id !== site.id
+  if (sessionId === 1 && presence?.centers.length) send({ type: 'presence', centers: presence.centers })
   syncWizard(sessionId === 1 ? wizardHp : undefined, army.abilities)
   const approach = sessionId === 1 ? approaches.get(site.id) : undefined
   send({ type, sessionId, sounds: audio.enabled, origin: { x: site.x, y: site.y }, level: { ...input, roaming: true }, paused: workerPaused,
     field: approach && { width: approach.width, height: approach.height, terrain: approach.terrain },
-    site: site.id, captured: owned.has(site.id) })
+    site: site.id, captured: owned.has(site.id) && !input.town })
   if (previous) simulation.recycle(previous)
   if (current) simulation.recycle(current)
   previous = current = undefined
@@ -1312,7 +1354,7 @@ function saveProgress(battle: Location | null, snapshot?: LiveBattle) {
     mode: progress.mode, seed: kingdom.seed, layout, wizard, wizardHp, phoenixUsed, points: upgradePoints, rewards,
     playerColor: progress.playerColor, openingMilestone, trackedQuest, hotbar: hotbar.bindings, ...saveOnboardings(pending),
     owned: Array.from(owned.values(), coordinates), lastVictory: lastVictory && coordinates(lastVictory),
-    battle: battle && coordinates(battle), scars,
+    battle: battle && coordinates(battle), scars, towns, conversionReady,
   }, arena, snapshot).then(() => {
     if (snapshot) needsSnapshot = false
     if (saving === latestSave) saveIndicator.finish()
@@ -1442,14 +1484,14 @@ async function prepareTree() {
   const [{ showTree, portraits }, starter] = await Promise.all([upgradesScreen(), loadSheet(`${armyUnit(starterSlot(rewards)).race}-start`)])
   return () => {
     training.classList.toggle('teaching', pending.upgrade && upgradePoints > 0)
-    showTree(rewards, upgradePoints, openingMilestone, portraits, starter, notices.add, applyUpgrades, () => controls.step === 'closeUpgrades')
+    showTree(rewards, upgradePoints, openingMilestone, portraits, starter, notices.add, applyUpgrades, () => controls.step === 'closeUpgrades', towns)
   }
 }
 
 let celebrateCapture = false
 function claim(site: Location) {
   celebrateCapture = true
-  const points = victoryPoints(site, owned)
+  const points = victoryPoints(site, owned, towns)
   owned.set(site.id, site)
   upgradePoints += points
   track('settlement_attempt_ended', { site: site.id, outcome: 'victory' })
@@ -1486,6 +1528,37 @@ function capture(site: Location) {
   notices.add(text.capture(site.name, points))
 }
 
+function updateTowns(next: readonly Town[]) {
+  towns = next
+  const equipped = armyFor(rewards, towns)
+  map!.strays.equip(equipped.roster[0], equipped.abilities, equipped.upgrades, equipped.bonuses)
+  presence = plannedWorld!.townPresence(towns)
+  map!.strays.setPresence(presence)
+  send({ type: 'presence', centers: presence.centers })
+  return equipped
+}
+
+async function raiseTown(town: Town, next: Level, cost: number, ready: number) {
+  needsSnapshot = !!storage
+  townRevision++
+  const target = field!.byId.get(town.id)!
+  owned.set(town.id, target)
+  for (const id of plannedWorld!.affectedByTown(town.id)) {
+    battles.delete(id)
+    approaches.delete(id)
+  }
+  restoredLayouts.delete(town.id)
+  battles.set(town.id, next)
+  const equipped = updateTowns([...towns.filter(t => t.id !== town.id), town])
+  conversionReady = ready
+  upgradePoints -= cost
+  showPoints()
+  await field!.rebuild(target, next, equipped)
+  await simulation.drain()
+  if (site.id === target.id) site = target
+  await requestBattle(settlementSource(site), (arena, prepared) => showBattle(arena, prepared, 'load'))
+}
+
 async function castLegendary(spell: import('./content/spells.ts').Spell, target: Point, radius: number) {
   pendingCatastrophe = true
   try {
@@ -1510,6 +1583,12 @@ async function castLegendary(spell: import('./content/spells.ts').Spell, target:
     const captured = sites.filter(site => !owned.has(site.id))
     const before = upgradePoints
     for (const site of captured) claim(site)
+    const remaining = towns.filter(town => !world.scarred(town))
+    const townLost = remaining.length !== towns.length
+    if (townLost) {
+      updateTowns(remaining)
+      syncWizard()
+    }
     atlas.captureRegion(captured)
     if (captured.length) {
       showPoints()
@@ -1518,8 +1597,8 @@ async function castLegendary(spell: import('./content/spells.ts').Spell, target:
       notices.add(text.capture(title, points))
     }
     if (storage) await saveLiveProgress()
-    if (world.scarred(site)) {
-      await requestBattle(() => emptyDistrict(site),
+    if (townLost || world.scarred(site)) {
+      await requestBattle(() => world.scarred(site) ? emptyDistrict(site) : level,
         (next, prepared) => showBattle(next, prepared, 'load'))
     }
   } finally {
@@ -1685,7 +1764,7 @@ function receive(data: SimulationFrame) {
       moved()
     }
   }
-  autosave?.observe(data, previous)
+  autosave?.observe(data, previous, conversionReady)
   map?.rememberBuildings(site.id, data)
   if (!battleBlocked()) audio.player?.damage(data, site, previous, reducedMotion.matches)
   if (previous && previous.district !== data.district) {
@@ -1807,7 +1886,7 @@ function openWorld() {
     }
     const initial = screenView
     sizeField()
-    atlas.strays.equip(army.roster[0], army.abilities, army.upgrades)
+    atlas.strays.equip(army.roster[0], army.abilities, army.upgrades, army.bonuses)
     atlas.show(site, initial, view, earlyWheels.splice(0), storage)
     startRaid()
     connectWorld()

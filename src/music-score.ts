@@ -1,5 +1,8 @@
 import { random } from './random.ts'
 
+const phraseBars = 16, stepsPerBar = 6
+const minRest = 2, maxRest = 5
+
 // Scale degrees relative to the chord. A phrase keeps its contour when its rhythm changes.
 const calls = [[2, 4, 5, 4], [4, 3, 2, 0], [0, 2, 4, 3], [2, 3, 4, 6], [4, 2, 1, 2],
   [2, 4, 7, 6], [0, -1, 0, 2], [4, 5, 2, 3], [2, 1, -1, 0], [0, 4, 3, 1]]
@@ -38,6 +41,11 @@ export function createComposer(seed: number) {
     previous = style
     const tonic = pick([110, 123.47, 130.81, 146.83, 164.81])
     const pulse = style.pulse * (.94 + rand(13) / 100)
+    // Choose whole phrases that fit even with the shortest or longest possible rests.
+    const steps = phraseBars * stepsPerBar
+    const least = Math.ceil(180 / ((steps + minRest) * pulse))
+    const most = Math.floor(300 / ((steps + maxRest) * pulse))
+    const finalBar = phraseBars * (least + rand(most - least + 1))
     let progression = pick(changes), call = pick(calls), reply = pick(replies)
     let bar = 0, quiet = false
 
@@ -57,7 +65,7 @@ export function createComposer(seed: number) {
       const cadence = bar % 8 === 7
       const motif = bar % 2 ? reply : call
       const beats = pick(style.beats)
-      const melody = Array<number | null>(6).fill(null)
+      const melody = Array<number | null>(stepsPerBar).fill(null)
       if (cadence) melody[0] = pick([0, 0, 4])
       else if (bar % 4 !== 3 || rand(3)) {
         // The second call can turn downwards instead of retracing the first.
@@ -73,8 +81,8 @@ export function createComposer(seed: number) {
         ? pick([[1, 3], [1, 3, 5], [2, 5]]) : pick([[], [3], [5]])
       const drums = style.lead === 'strings' && !cadence && !quiet ? pick([[0, 3], [0, 3, 5], [0, 2, 3]]) : []
       bar++
-      const rest = bar % 16 === 0 ? 2 + rand(4) : 0
-      return { root, lead, melody, drone, cutoff, plucks, drums, rest }
+      const rest = bar % phraseBars === 0 ? minRest + rand(maxRest - minRest + 1) : 0
+      return { root, lead, melody, drone, cutoff, plucks, drums, rest, final: bar === finalBar }
     }
 
     return { style, pulse, pitch, nextBar }

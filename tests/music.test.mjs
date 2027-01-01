@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createComposer } from '../src/music-score.ts'
 
-test('a score evolves on its own sequence and regeneration cycles through different styles', () => {
+test('scores rotate at a phrase rest after 3–5 minutes and share the style cycle with manual regeneration', () => {
   const compose = createComposer(183)
   const replay = createComposer(183)
   const styles = new Set()
@@ -13,8 +13,22 @@ test('a score evolves on its own sequence and regeneration cycles through differ
     assert.notEqual(piece.style.lead, previous)
     previous = piece.style.lead
     styles.add(previous)
-    const bars = Array.from({ length: 32 }, piece.nextBar)
-    assert.deepEqual(bars, Array.from({ length: 32 }, repeat.nextBar))
+    const manual = i === 1
+    const bars = []
+    let seconds = 0
+    while (!bars.at(-1)?.final) {
+      const bar = piece.nextBar()
+      bars.push(bar)
+      seconds += (6 + bar.rest) * piece.pulse
+      assert.ok(seconds <= 300)
+      if (manual && bars.length === 19) break
+    }
+    if (!manual) {
+      assert.ok(seconds >= 180)
+      assert.equal(bars.length % 16, 0)
+      assert.ok(bars.at(-1).rest > 0)
+    }
+    assert.deepEqual(bars, Array.from({ length: bars.length }, repeat.nextBar))
     assert.notDeepEqual(bars.slice(0, 8).map(bar => bar.root), bars.slice(8, 16).map(bar => bar.root))
     if (i % 4 === 3) {
       assert.equal(styles.size, 4)

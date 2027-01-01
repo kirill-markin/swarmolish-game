@@ -75,8 +75,8 @@ export function saveBattle(state: LiveBattle, counters: Counters) {
   return {
     colossi: state.colossi?.save(),
     formations: !counters.cleared ? state.formations?.save(count, counters.tick) : undefined,
-    ...counters, seed: level.seed, version: level.version, width: level.width, race: level.playerRace, home: { x: home.x, y: home.y }, dismissed: 0,
-    starter: level.starter, maxHp: Object.fromEntries(Object.values(level.unitSpecs.player).flatMap(spec => spec ? [[spec.id, spec.body.maxHp]] : [])),
+    ...counters, seed: level.seed, version: level.version, width: level.width, home: { x: home.x, y: home.y }, dismissed: 0,
+    maxHp: Object.fromEntries(Object.values(level.unitSpecs.player).flatMap(spec => spec ? [[spec.id, spec.body.maxHp]] : [])),
     units: state.units.slice(0, count * stride), troopIds: state.troopIds.slice(0, count), health: state.health.slice(0, count),
     handles: state.handles.slice(0, count), shields: state.shields.slice(0, count), targets: state.targets.slice(0, count),
     movement: state.movement.slice(0, count), marchFacing: state.marchFacing.slice(0, count), turnTicks: state.turnTicks.slice(0, count),
@@ -128,11 +128,10 @@ export function resumeBattle(state: LiveBattle, saved: SavedHorde) {
     if (saved[key].length !== count) throw new RangeError('Invalid saved army length.')
     state[key].set(saved[key])
   }
-  const switched = saved.race !== level.playerRace
   for (let k = 0; k < count; k++) {
     const i = k * stride
     const slot = saved.units[i + 5] as UnitSlot
-    const spec = level.unitSpecs.player[switched && slot === saved.starter ? level.starter : slot]
+    const spec = level.unitSpecs.player[slot]
     const powers = saved.mixedPowers.get(i)
     if (!spec || !(saved.health[k] >= 0 && saved.health[k] <= saved.maxHp[slot])
       || !Number.isFinite(saved.units[i]) || !Number.isFinite(saved.units[i + 1])
@@ -141,11 +140,6 @@ export function resumeBattle(state: LiveBattle, saved: SavedHorde) {
     }
     if (spec.body.maxHp !== saved.maxHp[slot]) {
       state.health[k] = Math.ceil(saved.health[k] * spec.body.maxHp / saved.maxHp[slot])
-    }
-    if (switched) {
-      state.shields[k] = 0
-      state.units[i + 5] = spec.id
-      state.units[i + 4] = -1
     }
   }
   for (let i = 0; i < hp.length; i++) {
@@ -176,5 +170,5 @@ export function resumeBattle(state: LiveBattle, saved: SavedHorde) {
   if (saved.archery) state.archery!.restore(saved.archery)
   if (saved.battery) state.battery!.restore(saved.battery)
   if (saved.colossi) state.colossi!.restore(saved.colossi)
-  if (!switched && saved.formations) state.formations?.restore(saved.formations, state.units, count, saved.tick)
+  if (saved.formations) state.formations?.restore(saved.formations, state.units, count, saved.tick)
 }

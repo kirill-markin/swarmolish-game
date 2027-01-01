@@ -47,13 +47,13 @@ const server = await createServer({
         window.readme = {
           async prepareAttack() {
             await prepareCapture()
-            const recruits = [unit.archer, unit.fast, unit.infantry, unit.flier, unit.medic, unit.legendary]
+            const recruits = [unit.worker, unit.archer, unit.fast, unit.infantry, unit.flier, unit.medic, unit.legendary]
             const spells = ['fireball', 'healing', 'shockWave', 'tornado'] as const
             const choices: Rewards = [
               ...recruits.map(troop => ({ kind: 'unit' as const, troop })),
               ...spells.map(id => ({ kind: 'spell' as const, id })),
             ]
-            hotbar.bindings = saveBindings(armyFor(plans[race], choices), [
+            hotbar.bindings = saveBindings(armyFor(choices), [
               'eraser', unit.worker, unit.archer, unit.fast, unit.legendary,
               'recallAll', 'fireball', 'healing', 'shockWave',
               unit.flier, unit.infantry, unit.medic, 'tornado',
@@ -62,7 +62,7 @@ const server = await createServer({
           },
           async prepare() {
             await prepareCapture()
-            applyUpgrades([unit.archer, unit.fast].map(troop => ({ kind: 'unit', troop })), 0, openingMilestones.expeditionAvailable)
+            applyUpgrades([unit.worker, unit.archer, unit.fast].map(troop => ({ kind: 'unit', troop })), 0, openingMilestones.expeditionAvailable)
           },
           async town() {
             if (changing || !army.roster.includes(unit.legendary)) throw new Error('Run readme.prepareAttack() and wait for the Lord of the Inferno')

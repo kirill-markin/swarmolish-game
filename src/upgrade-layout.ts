@@ -1,7 +1,6 @@
 import { sectorNames } from './locale/en/upgrades.ts'
 import { raceName } from './locale/en/content.ts'
 import { isLegendary } from './content/spells.ts'
-import type { Race } from './content/races.ts'
 import { rewardKey, type Ability } from './progression.ts'
 import { campaignReward, trees, type Sector } from './upgrade-trees/index.ts'
 import type { Point } from './upgrade-trees/definition.ts'
@@ -46,7 +45,7 @@ function corners([x, y]: Point, [u, v]: Point, bend: Placement[2]): Point[] {
   return [[(x + u) / 2 + (y - v) * normal, (y + v) / 2 + (u - x) * normal]]
 }
 
-export function upgradeMap(primary: Race, sector: Sector) {
+export function upgradeMap(sector: Sector) {
   const wizard: Marker = { key: 'player', at: center, radius: 89 * scale, ultimate: false }
   const nodes: Marker[] = [wizard]
   const edges: Edge[] = []
@@ -63,7 +62,7 @@ export function upgradeMap(primary: Race, sector: Sector) {
   }
 
   function place(site: Site, parent: Marker, at: Point, radius: number, bend?: Placement[2]) {
-    const key = rewardKey(campaignReward(primary, sector, site.reward))
+    const key = rewardKey(campaignReward(sector, site.reward))
     const marker = { key, at, radius: radius * scale, ultimate: radius === 34 }
     edges.push({ from: parent.key, to: key, via: corners(parent.at, at, bend) })
     nodes.push(marker)

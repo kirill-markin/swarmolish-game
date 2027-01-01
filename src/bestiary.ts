@@ -46,10 +46,9 @@ function buildingEntry(race: Race, spec: BuildingSpec): Entry {
 }
 
 function entries(section: Category, army: Army): Entry[] {
-  const factions = armyRaces[army.playerRace]
   const category = text.categories[section]
   switch (section) {
-    case 'creatures': return factions.flatMap(race => unitCatalogs[race].order.map(unit => {
+    case 'creatures': return armyRaces.flatMap(race => unitCatalogs[race].order.map(unit => {
       const figure = { race, id: unit.slot, side: 'player', stats: trainUnit(unit, army.upgrades) } as const
       const rows = unitRows(figure)
       rows.unshift([limitByRank, unit.summonLimits?.join(' → ') ?? facts.unlimited])
@@ -59,14 +58,14 @@ function entries(section: Category, army: Army): Entry[] {
       const { name, effect } = spellText(spell)
       return { name, category, description: effect, icon: emblem(spell), rows: spellRows(spell, army) }
     })
-    case 'buildings': return factions.flatMap(race =>
+    case 'buildings': return armyRaces.flatMap(race =>
       Array.from(buildingCatalogs[race].byId.values(), spec => buildingEntry(race, spec)))
       .sort((a, b) => a.name.localeCompare(b.name))
     case 'settlements': return (Object.keys(text.settlements) as Kind[]).map(kind =>
       ({ name: kind, kind, category, description: text.settlements[kind], rows: [] }))
     case 'materials': return materialRecipes.map(recipe => {
       const material = materialFor(materialId[recipe])
-      const [, description] = buildingEffectivenessRow(material, army.playerRace)
+      const [, description] = buildingEffectivenessRow(material)
       return { name: facts.materialNames[recipe], category, description,
         rows: [[facts.ignition, material.ignition ? text.flammable : text.fireproof]] }
     })

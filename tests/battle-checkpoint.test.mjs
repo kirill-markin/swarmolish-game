@@ -7,7 +7,7 @@ import { cityClearance, citySectionAt, citySections, crossesCityWall, insideCity
 import { ground } from '../src/content/ground.ts'
 import { materialId } from '../src/content/materials.ts'
 import { races } from '../src/content/races.ts'
-import { unit } from '../src/content/units.ts'
+import { armySlot, unit } from '../src/content/units.ts'
 import { crossesWall, enclose, fortGeometry, initialFortOverlap, moatGeometry, originalFortProfile, protectedGround } from '../src/fort.ts'
 import { campaignSites } from '../src/generation/campaign.ts'
 import { generateLevel } from '../src/generation/level.ts'
@@ -16,7 +16,7 @@ import { productionPlots } from '../src/generation/settlement-ground.ts'
 import { planWorld } from '../src/generation/world-network.ts'
 import { createKingdomStats } from '../src/kingdom-stats.ts'
 import { onboardingControls, restoreOnboardings, skippedOnboardings } from '../src/onboarding.ts'
-import { armyFor, plans } from '../src/progression.ts'
+import { armyFor, impReward } from '../src/progression.ts'
 import { restoreBattleArena } from '../src/restore-battle-checkpoint.ts'
 import { applySave, exportSave } from '../src/save-file.ts'
 import { decodeSave } from '../src/save-file-codec.ts'
@@ -33,9 +33,9 @@ const capital = { col: 0, row: 0 }
 const settlement = world.sites[1]
 const destination = { col: settlement.col, row: settlement.row }
 
-function record(race) {
+function record() {
   return {
-    ...freshCampaign(seed, true), race, runId: 'published-run', revision: 12, points: 2,
+    ...freshCampaign(seed, true), runId: 'published-run', revision: 12, points: 2,
     owned: [capital], lastVictory: capital, battle: destination, playerColor: '#1234A9',
   }
 }
@@ -58,8 +58,8 @@ function withFootprints(level) {
     towers: level.towers.map((site, i) => withFootprint(site, i + level.buildings.length)) }
 }
 
-function startBattle(level, { catalog }, army) {
-  const input = resolveBattleInput({ ...level, ...army }, catalog, army.roster)
+function startBattle(level, army) {
+  const input = resolveBattleInput({ ...level, ...army }, army.roster)
   return createBattleHorde(input, 1, defenses)
 }
 
@@ -84,7 +84,7 @@ test('saved rectangular and oblique moats retain their walls and bridges', () =>
   const { keep, maxHp } = level.fort
   for (const profile of [originalFortProfile, 2]) {
     const fort = { ...level.fort, ...enclose(level.buildings[keep], keep, 36, maxHp, profile) }
-    const saved = reopened(record('humans'), { ...level, fort, guards: [], reserveTicks: level.towers.map(() => 0) })
+    const saved = reopened(record(), { ...level, fort, guards: [], reserveTicks: level.towers.map(() => 0) })
     assert.deepEqual(restoreBattleArena(saved.battleArena).fort, fort)
   }
 })
@@ -140,7 +140,7 @@ test('city sections stay indexed across gates and protect a separate perimeter a
 })
 
 test('large districts restore exact streets, plots, gates, posts and defenders without live siege state', () => {
-  const campaign = record('humans')
+  const campaign = record()
   const level = cityLevel()
   for (const material of [materialId.wood, materialId.stone]) {
     const cityWall = { ...level.cityWall, material }
@@ -232,11 +232,11 @@ test('a portable save keeps sleeping districts and counts, isolates identity and
   const network = t.mock.method(globalThis, 'fetch', async () => { throw new Error('Offline') })
   const source = await openCampaign(seed)
   const stats = createKingdomStats(source.runId)
-  const progress = { ...source.progress, race: 'demons', lineDrawn: true, points: 2 }
+  const progress = { ...source.progress, lineDrawn: true, points: 2 }
   const arena = firstBattle(seed, progress.layout)
-  const army = armyFor(plans.demons, [])
+  const army = armyFor([impReward])
   const summons = { tick: 23, ready: {}, changes: new Map(), reserved: {}, deployed: {}, castAt: { fireball: -10 } }
-  const input = resolveBattleInput({ ...arena, ...army }, plans.demons.catalog, army.roster)
+  const input = resolveBattleInput({ ...arena, ...army }, army.roster)
   const battle = createBattleHorde({ ...input, roaming: true }, 1, defenses, summons, { x: 0, y: 0 })
   assert.ok(battle.spawn({ x: -115, y: 0 }))
   const saves = defenses.battleSaves(defenses, new Map([[0, battle]]), summons)
@@ -257,7 +257,7 @@ test('a portable save keeps sleeping districts and counts, isolates identity and
   const save = await decodeSave(file)
   checkSave(save)
   await assert.rejects(decodeSave(file.slice(0, -4)), InvalidCampaignSave)
-  const future = new Blob([JSON.stringify({ ...JSON.parse(json), version: 2 })])
+  const future = new Blob([JSON.stringify({ ...JSON.parse(json), version: 3 })])
   await assert.rejects(decodeSave(await new Response(future.stream().pipeThrough(new CompressionStream('gzip'))).blob()), UnsupportedCampaignSave)
   const broken = structuredClone(save)
   broken.live.simulation.encounters.get(0).units = new Float32Array(0)
@@ -281,7 +281,7 @@ test('a portable save keeps sleeping districts and counts, isolates identity and
 })
 
 test('the redesigned roster starts a new campaign exactly once per database', async t => {
-  installCampaignStore(t, record('humans'), 5)
+  installCampaignStore(t, record(), 5)
   const first = await openCampaign(456)
   assert.deepEqual(first.progress, freshCampaign(456, false))
   const second = await openCampaign(789)
@@ -290,11 +290,11 @@ test('the redesigned roster starts a new campaign exactly once per database', as
 })
 
 test('a crater, spell cooldowns and erased districts commit together, including after a rejected write', async t => {
-  const progress = record('demons')
+  const progress = record()
   installCampaignStore(t, progress)
   const run = await openCampaign(seed)
   const simulation = { tick: 40, ready: {}, castAt: { fireball: -20 }, army: 0, sites: [5], conditions: new Map(),
-    encounters: new Map([[5, startBattle(fortified('humans'), plans.demons, armyFor(plans.demons, [])).save()]]) }
+    encounters: new Map([[5, startBattle(fortified('humans'), armyFor([impReward])).save()]]) }
   const before = { simulation, country: new Float64Array(), erased: 0 }
   await run.saveBattle(before)
   const next = { ...progress, battle: null, points: 3, owned: [...progress.owned, destination], lastVictory: destination,
@@ -322,8 +322,8 @@ test('Free Play opens peacefully with unrestricted controls and keeps its mode o
   assert.equal(progress.battle, null)
   assert.equal(progress.points, 0)
   const opening = firstBattle(seed, progress.layout, progress.mode)
-  const army = armyFor(plans[progress.race], progress.rewards)
-  const battle = createBattleHorde(resolveBattleInput({ ...opening, ...army }, plans[progress.race].catalog, army.roster), 1)
+  const army = armyFor(progress.rewards)
+  const battle = createBattleHorde(resolveBattleInput({ ...opening, ...army }, army.roster), 1)
   assert.equal(battle.snapshot().awaitingRaid, false)
   assert.equal(battle.cleared, true)
   const lessons = restoreOnboardings(progress)
@@ -340,12 +340,12 @@ test('Free Play opens peacefully with unrestricted controls and keeps its mode o
 })
 
 test('live districts survive campaign writes, replace only changed battles and cannot cross a reset', async t => {
-  installCampaignStore(t, record('demons'))
+  installCampaignStore(t, record())
   const first = await openCampaign(seed)
   const stale = await openCampaign(seed)
   const level = fortified('humans')
-  const army = armyFor(plans.demons, [])
-  const battle = startBattle(level, plans.demons, army)
+  const army = armyFor([impReward])
+  const battle = startBattle(level, army)
   const siege = battle.save()
   const country = new Float64Array([1, 2, army.roster[0], 1, 2, 1])
   const simulation = { tick: 40, ready: {}, castAt: {}, army: 0, sites: [5, 6], conditions: new Map(),
@@ -371,7 +371,7 @@ test('live districts survive campaign writes, replace only changed battles and c
 })
 
 test('an oversized city cannot replace a working checkpoint or poison the next queued save', async t => {
-  const progress = record('humans')
+  const progress = record()
   const store = installCampaignStore(t, progress)
   const campaign = await openCampaign(seed)
   const city = cityLevel()
@@ -391,7 +391,7 @@ test('an oversized city cannot replace a working checkpoint or poison the next q
 })
 
 test('defeat supersedes the battle checkpoint and survives queued saves until a full reset', async t => {
-  const progress = record('humans')
+  const progress = record()
   installCampaignStore(t, progress)
   const campaign = await openCampaign(seed)
   const city = cityLevel()
@@ -410,7 +410,7 @@ test('defeat supersedes the battle checkpoint and survives queued saves until a 
 
 test('city checkpoints reject malformed geometry, invalid links and excess counts', () => {
   const city = cityLevel()
-  const arena = reopened(record('humans'), city).battleArena
+  const arena = reopened(record(), city).battleArena
   const patrol = city.guards.findIndex(g => g.patrol)
   const gate = citySectionAt(city.cityWall, city.cityWall.gates[0])
   const displaced = structuredClone(arena)
@@ -471,9 +471,8 @@ test('a mill with open ground gets four distinct, reproducible plots', () => {
 test('both fortified battlefields keep their exact layout and occupants across generator changes and restart at tick zero', () => {
   for (const race of ['humans', 'demons']) {
     const original = fortified(race)
-    const plan = plans[race]
-    const army = armyFor(plan, [])
-    const battle = startBattle(original, plan, army)
+    const army = armyFor([impReward])
+    const battle = startBattle(original, army)
     battle.spawn(original.terrain.trail[0])
     battle.advance()
     const live = battle.snapshot()
@@ -483,7 +482,7 @@ test('both fortified battlefields keep their exact layout and occupants across g
     const { radius, height } = siteFootprint(main, siteSpec(original, 0))
     const custom = { ...main, footprint: { radius: radius - 1, height: height + 1 }, garrison: undefined }
     const field = { ...original, buildings: [custom, ...others] }
-    const saved = reopened(record(race), { ...field, actorState: live })
+    const saved = reopened(record(), { ...field, actorState: live })
 
     const changedGenerator = generateLevel(seed, 40, { race, biome: races[race].homeland, bearings: [{ x: 1, y: 1 }] })
     assert.notDeepEqual(changedGenerator.terrain.trail, original.terrain.trail)
@@ -496,8 +495,8 @@ test('both fortified battlefields keep their exact layout and occupants across g
     assert.ok(original.guards.some(({ reserveFor }) => reserveFor !== undefined))
     assert.ok(original.guards.some(({ patrol }) => patrol))
     assert.ok(original.terrain.paths.some(({ x, y }) => !Number.isInteger(x) || !Number.isInteger(y)))
-    const initial = startBattle(restarted, plan, armyFor(plan, saved.rewards)).snapshot()
-    assert.deepEqual(initial, startBattle(field, plan, army).snapshot())
+    const initial = startBattle(restarted, armyFor(saved.rewards)).snapshot()
+    assert.deepEqual(initial, startBattle(field, army).snapshot())
     assert.equal(initial.tick, 0)
     assert.equal(initial.count, 0)
   }
@@ -505,20 +504,21 @@ test('both fortified battlefields keep their exact layout and occupants across g
 
 test('reloading resumes an ice wall, queued echo, colossus and spell charges on the same tick', () => {
   for (const race of ['humans', 'demons']) {
-    const plan = plans[race]
-    const army = armyFor(plan, [
+    const colossus = armySlot(race, unit.legendary)
+    const army = armyFor([
+      impReward,
       { kind: 'spell', id: 'iceWall' }, { kind: 'spell', id: 'fireball' },
-      { kind: 'ability', id: 'magicReserve' }, { kind: 'ability', id: 'spellEcho' }, { kind: 'unit', troop: unit.legendary },
+      { kind: 'ability', id: 'magicReserve' }, { kind: 'ability', id: 'spellEcho' }, { kind: 'unit', troop: colossus },
     ])
     const level = fortified(race)
-    const battle = startBattle(level, plan, army)
-    battle.select(unit.legendary)
+    const battle = startBattle(level, army)
+    battle.select(colossus)
     assert.ok(level.terrain.trail.some(point => battle.spawn(point)))
     for (let i = 0; i < 32; i++) battle.advance()
     assert.ok(battle.cast('iceWall', { x: 0, y: 0 }, { x: 0, y: 65 }))
     assert.ok(battle.cast('fireball', level.buildings[0]))
     for (let i = 0; i < 3; i++) battle.advance()
-    const resumed = startBattle(level, plan, army)
+    const resumed = startBattle(level, army)
     resumed.restore(structuredClone(battle.save()))
     for (let i = 0; i < 20; i++) {
       resumed.advance()
@@ -535,7 +535,7 @@ test('a Hell Portal restores recruit links after the last tower and their traini
   const level = fortified('demons')
   const recruits = level.guards.filter(guard => guard.reserveFor >= level.towers.length)
   assert.ok(recruits.length)
-  const restored = restoreBattleArena(reopened(record('demons'), level).battleArena)
+  const restored = restoreBattleArena(reopened(record(), level).battleArena)
   for (const guard of recruits) {
     const { reserveFor } = guard
     assert.deepEqual(restored.guards.find(item => item.reserveFor === reserveFor), guard)
@@ -544,7 +544,7 @@ test('a Hell Portal restores recruit links after the last tower and their traini
 })
 
 test('future arena formats and stale confirmations cannot reset a saved battlefield', () => {
-  const campaign = record('humans')
+  const campaign = record()
   const battleArena = recordBattleArena(campaign, fortified('humans'))
   const saved = campaignCodec.encode({ ...campaign, battleArena })
   assert.throws(() => campaignCodec.decode({ ...saved, battle: capital }), InvalidCampaignSave)

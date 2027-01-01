@@ -8,11 +8,11 @@ import { armyUnit, armyUnitFor, unitFor } from './content/units.ts'
 import { unitJob } from './content/unit-jobs.ts'
 import { emblem } from './emblems.ts'
 import { openRecall, openUpgrade } from './upgrade-handbook.ts'
-import { rewardKey, type OpeningMilestone, type Reward, type Rewards } from './progression.ts'
+import { rewardKey, starterSlot, type OpeningMilestone, type Reward, type Rewards } from './progression.ts'
 import { abilityLabels, upgrades } from './progression-labels.ts'
 import { recallSkills } from './recall.ts'
 import { portrait, recruitDescription, type Portraits } from './roster.ts'
-import { campaignPlans, prepareUpgrades, routes } from './upgrade-draft.ts'
+import { prepareUpgrades, routes } from './upgrade-draft.ts'
 import { arrangeCaptions } from './input/upgrade-captions.ts'
 import { bindUpgradeCamera } from './input/upgrade-camera.ts'
 import { bindUpgradeCallout, type Entry } from './input/upgrade-callout.ts'
@@ -62,9 +62,9 @@ dialog.addEventListener('close', () => {
   buy.onclick = null
 })
 
-function describe(race: Race, reward: Reward) {
+function describe(reward: Reward) {
   if (reward.kind === 'unit') {
-    const unit = armyUnit(race, reward.troop)
+    const unit = armyUnit(reward.troop)
     const details = recruitDescription(unit.race, unit.slot, unitJob(unit.race, unit.slot))
     const limits = unitFor(unit.race, unit.slot).summonLimits
     return { ...details, effect: text.recruit(limits?.[0], details.effect) }
@@ -119,26 +119,26 @@ function tile(sector: HTMLElement, marker: Pick<Marker, 'at' | 'radius' | 'key'>
 }
 
 export function showTree(
-  race: Race, rewards: Rewards, points: number, milestone: OpeningMilestone,
+  rewards: Rewards, points: number, milestone: OpeningMilestone,
   portraits: Record<Race, Portraits>, starter: ImageBitmap,
   notify: (message: string, dialog: HTMLDialogElement) => void,
   savePurchase: (purchased: Rewards, balance: number, milestone: OpeningMilestone) => void,
   guideClose: () => boolean,
 ) {
-  tree.replaceChildren(seal(race, starter))
+  const freeUnit = starterSlot(rewards)
+  tree.replaceChildren(seal(armyUnit(freeUnit).race, starter))
   rimLabels()
   let purchased = rewards
   let unspent = points
   let openingMilestone = milestone
   let choices: Reward[] = []
-  const plan = campaignPlans[race]
   const entries = new Map<string, Entry>()
   const paths = new Map<string, SVGPathElement>()
-  const initial = routes(prepareUpgrades(plan, rewards, points, [], milestone).trees)
+  const initial = routes(prepareUpgrades(rewards, points, [], milestone).trees)
 
   function addIcon(button: HTMLButtonElement, reward: Reward) {
     if (reward.kind === 'unit') {
-      const unit = armyUnit(race, reward.troop)
+      const unit = armyUnit(reward.troop)
       button.prepend(portrait(portraits[unit.race], unit.slot))
     } else button.insertAdjacentHTML('afterbegin', emblem(reward.id))
   }
@@ -175,13 +175,13 @@ export function showTree(
     button.innerHTML = emblem(marker.key)
     register({ button, name, effect, status: text.learned, learned: true, details: () => openRecall(marker.key) })
   }
-  for (const branch of branches(race)) {
+  for (const branch of branches()) {
     const sector = document.createElement('div')
     sector.dataset.sector = branch
     sector.setAttribute('role', 'group')
     sector.ariaLabel = sectors.find(([id]) => id === branch)?.[1] ?? text.passives
     tree.append(sector)
-    const { nodes, edges } = upgradeMap(race, branch)
+    const { nodes, edges } = upgradeMap(branch)
     const markers = new Map(nodes.map(node => [node.key, node]))
     const lines = edges.map(({ from, to, via }) => {
       const start = markers.get(from)!.at
@@ -195,7 +195,7 @@ export function showTree(
       if (marker.key === 'player') continue
       const { node, parents } = initial.get(marker.key)!
       const { reward } = node
-      const { name, effect } = describe(race, reward)
+      const { name, effect } = describe(reward)
       const training = reward.kind === 'training' && upgrades[reward.id]
       const label = training && !training.trait ? training.value(training.step) : name
       const kind = reward.kind + (marker.ultimate ? ' ultimate' : training && training.trait ? ' trait' : '')
@@ -204,7 +204,7 @@ export function showTree(
       const entry: Entry = {
         button, name, effect, status: '', learned: false,
         parent: parents.length ? rewardKey(parents[0].reward) : undefined,
-        details: () => openUpgrade(race, purchased, node, entry.status),
+        details: () => openUpgrade(purchased, node, entry.status),
       }
       register(entry)
     }
@@ -234,7 +234,7 @@ export function showTree(
   }
 
   function render() {
-    const army = prepareUpgrades(plan, purchased, unspent, choices, openingMilestone)
+    const army = prepareUpgrades(purchased, unspent, choices, openingMilestone)
     choices = army.selected
     const cost = unspent - army.remaining
     counter.classList.toggle('has-points', army.remaining > 0)
@@ -247,7 +247,7 @@ export function showTree(
       const { button, name, effect } = entry
       const { reward, available, rank } = node
       const pending = selected.has(key)
-      const starter = reward.kind === 'unit' && reward.troop === plan.catalog.opening.starter
+      const starter = reward.kind === 'unit' && reward.troop === freeUnit
       const locked = !rank && parents.some(parent => !parent.rank)
       const price = text.price(node.cost)
       const state = pending ? 'selected' : rank ? 'learned' : available ? 'available' : 'locked'
@@ -295,7 +295,7 @@ export function showTree(
       let remaining = unspent
       for (const reward of army.selected) {
         const { cost } = byKey.get(rewardKey(reward))!.node
-        const id = reward.kind === 'unit' ? 'unit-' + armyUnitFor(race, reward.troop).contentId : reward.id
+        const id = reward.kind === 'unit' ? 'unit-' + armyUnitFor(reward.troop).contentId : reward.id
         remaining -= cost
         track('upgrade_purchased', { kind: reward.kind, reward: id, cost, balance: remaining })
       }

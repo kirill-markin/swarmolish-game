@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { citySections, insideCity } from '../src/city-wall.ts'
 import { materialId } from '../src/content/materials.ts'
+import { unitCatalogs } from '../src/content/units.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { stride } from '../src/world.ts'
 
@@ -12,9 +13,9 @@ test('a stalled Imp queue advances through a fresh breach', () => {
   const gate = citySections(cityWall)[cityWall.gates[0]]
   const hut = { ...center, kind: 'hut', maxHp: 1000 }
   const battle = createHorde({
-    seed: 42, version: 30, number: 8, width: 840, height: 720, race: 'humans', playerRace: 'demons',
+    seed: 42, version: 30, number: 8, width: 840, height: 720, race: 'humans',
     cityWall, buildings: [hut], towers: [], guards: [], roaming: true,
-  }, 1)
+  }, 1, unitCatalogs.demons)
   for (let x = 0; x < 20; x++) {
     for (let y = 0; y < 8; y++) assert.ok(battle.spawn({ x: gate.x + 98 + 6 * x, y: gate.y + 38 + 6 * y }))
   }

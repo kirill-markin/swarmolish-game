@@ -23,13 +23,12 @@ export function isSpell(action: Action): action is Spell {
   return isCast(action) && action !== 'recallAll'
 }
 
-// Nonpositive IDs follow the wizard's skills and starter across factions.
 export const recallAllId = -2
-function contentId(army: Army, action: Action) {
+function contentId(action: Action) {
   if (action === 'eraser') return 0
   if (action === 'recallAll') return recallAllId
   if (isSpell(action)) return spellIds[action]
-  return action === army.roster[0] ? -1 : armyUnitFor(army.playerRace, action).contentId
+  return armyUnitFor(action).contentId
 }
 
 export function activeSkills(army: Army): ActiveSkill[] {
@@ -42,14 +41,14 @@ function actions(army: Army): Action[] {
 
 export function saveBindings(army: Army, slots: Slots): Bindings {
   // A missing binding is a new unlock. An explicit -1 keeps a removed action off the bar.
-  return Object.fromEntries(actions(army).map(action => [contentId(army, action), slots.indexOf(action)]))
+  return Object.fromEntries(actions(army).map(action => [contentId(action), slots.indexOf(action)]))
 }
 
 export function restoreSlots(army: Army, bindings: Bindings | undefined): Slots {
   const slots = new Array<Action | undefined>(shortcuts.length).fill(undefined)
   const added: Action[] = []
   for (const action of actions(army)) {
-    const index = bindings?.[contentId(army, action)]
+    const index = bindings?.[contentId(action)]
     if (index === undefined) added.push(action)
     else if (index >= 0) slots[index] = action
   }

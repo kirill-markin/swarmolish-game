@@ -4,7 +4,7 @@ import { settlementUnit } from '../src/content/creatures.ts'
 import { unit, unitCatalogs } from '../src/content/units.ts'
 import { firstBattle } from '../src/generation/opening-level.ts'
 import { createBattleHorde } from '../src/simulation/battle-horde.ts'
-import { resolveBattleInput } from '../src/simulation/battle-input.ts'
+import { resolveCatalogBattle } from '../src/simulation/horde.ts'
 import * as defenses from '../src/simulation/defenses.ts'
 import { analyticsTotals } from '../src/stat-content.ts'
 
@@ -12,8 +12,8 @@ test('strikes attribute HP removed and kills, keeping spells and saved kingdom s
   const imp = settlementUnit('demons', unit.worker)
   const creature = { ...imp, body: { ...imp.body, maxHp: 1 } }
   for (const [slot, x] of [[unit.infantry, 14], [unit.archer, 90], [unit.worker, null]]) {
-    const level = resolveBattleInput({
-      ...firstBattle(42, 4), number: 2, terrain: undefined, playerRace: 'humans', roster: [slot],
+    const level = resolveCatalogBattle({
+      ...firstBattle(42, 4), number: 2, terrain: undefined, roster: [slot],
       guards: [{ creature, x: 0, y: 0 }], spells: new Set(['fireball']),
     }, unitCatalogs.humans, [slot])
     const summons = { tick: 0, changes: new Map(), output: new Map(), ready: {}, reserved: {}, deployed: {}, castAt: {} }

@@ -6,6 +6,7 @@ import type { createGuards } from './guards.ts'
 import { repairInterval } from './support-rules.ts'
 import type { Barriers } from './enclosures.ts'
 
+export { swapArmySlot } from '../content/army-slots.ts'
 export { createSpecialists } from './specialists.ts'
 export { createCivilians } from './civilians.ts'
 export { createColossi, lordAdvance, turnLord } from './colossi.ts'

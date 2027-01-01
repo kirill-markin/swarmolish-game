@@ -17,7 +17,7 @@ const post = { x: 130, y: 0 }
 const peasant = { ...post, creature: settlementUnit('humans', unit.worker) }
 const hall = { ...center, maxHp: 1200, material: 'wood', footprint: { radius: 16, height: 36 } }
 const level = {
-  seed: 12, version: 45, number: 4, width: 1600, height: 1200, race: 'humans', playerRace: 'demons',
+  seed: 12, version: 45, number: 4, width: 1600, height: 1200, race: 'humans',
   buildings: [hall], towers: [], guards: [peasant], spells: new Set(Object.keys(spellIds)),
 }
 
@@ -45,7 +45,7 @@ test('every tactical spell accepts empty ground and spends one charge without cr
 })
 
 test('a Fireball strikes both armies at impact, scattering the dead and sparing airborne troops', () => {
-  const battle = createHorde(level, 1)
+  const battle = createHorde(level, 1, unitCatalogs.demons)
   const target = { x: 120, y: 0 }
   assert.ok(battle.cast('fireball', target))
   const before = advance(battle, fireballFlightTicks - 1)
@@ -69,7 +69,7 @@ test('a Fireball strikes both armies at impact, scattering the dead and sparing 
 
 test('Fireball pushes survivors up to a wall and burning ground hurts both armies without a second push', () => {
   const guard = { ...post, creature: settlementUnit('humans', unit.infantry) }
-  const battle = createHorde({ ...level, guards: [guard], upgrades: { 'fireball.burningGround': 1 } }, 1)
+  const battle = createHorde({ ...level, guards: [guard], upgrades: { 'fireball.burningGround': 1 } }, 1, unitCatalogs.demons)
   assert.ok(battle.cast('iceWall', { x: 162, y: -50 }, { x: 162, y: 50 }))
   assert.ok(battle.cast('fireball', { x: 104, y: 0 }))
   const before = advance(battle, fireballFlightTicks - 1)
@@ -88,13 +88,13 @@ test('Fireball pushes survivors up to a wall and burning ground hurts both armie
 test('charged fireballs echo once and persist their pending impacts', () => {
   const local = { ...level, abilities: new Set(['spellEcho', 'magicReserve']),
     upgrades: { 'fireball.cooldown': 3, 'fireball.split': 1, 'fireball.burningGround': 1 } }
-  const first = createHorde(local, 1)
+  const first = createHorde(local, 1, unitCatalogs.demons)
   assert.ok(first.cast('fireball', center))
   assert.ok(first.cast('fireball', post))
   assert.equal(first.cast('fireball', center), false)
   assert.equal(first.cast('moonfall', center), false)
   const saved = first.save()
-  const restored = createHorde(local, 2)
+  const restored = createHorde(local, 2, unitCatalogs.demons)
   restored.restore(structuredClone(saved))
   const approach = advance(restored, fireballFlightTicks - 1)
   assert.equal(approach.magic.length, 2)
@@ -119,7 +119,7 @@ test('charged fireballs echo once and persist their pending impacts', () => {
 
 test('portal crosses the enclosure, ice blocks placement, earthquake breaches stone and spares troops', () => {
   const siege = { ...level, buildings: [{ ...hall, material: 'stone' }], fort: enclose(center, 0, 36, 250) }
-  const battle = createHorde(siege, 1)
+  const battle = createHorde(siege, 1, unitCatalogs.demons)
   const gap = { x: 40, y: 0 }
   assert.ok(!battle.spawn(gap))
   assert.ok(battle.cast('portal', gap))
@@ -137,7 +137,7 @@ test('portal crosses the enclosure, ice blocks placement, earthquake breaches st
 })
 
 test('shock wave displaces, time stop holds, resurrection consumes a body and its recruit expires', () => {
-  const battle = createHorde(level, 1)
+  const battle = createHorde(level, 1, unitCatalogs.demons)
   battle.cast('shockWave', { x: 125, y: 0 })
   const pushed = advance(battle, 1).guards[0].x
   assert.ok(pushed > post.x)
@@ -149,7 +149,7 @@ test('shock wave displaces, time stop holds, resurrection consumes a body and it
   assert.equal(battle.count, 1)
   const saved = battle.save()
   assert.equal(saved.magic.corpses.length, 0)
-  const restored = createHorde(level, 2)
+  const restored = createHorde(level, 2, unitCatalogs.demons)
   restored.restore(structuredClone(saved))
   assert.equal(advance(restored, 600).count, 0)
   assert.equal(restored.snapshot().casualties, 0)
@@ -163,7 +163,7 @@ test('one cast crossing a boundary spends one charge and awards both victories',
   const sites = [{ id: 1, x: -100, y: 0 }, { id: 2, x: 100, y: 0 }]
   const add = sites.map(({ id, x }) => ({
     id, level: resolveBattleInput({ ...level, guards: [], abilities: new Set(['magicReserve']), upgrades: { 'fireball.burningGround': 1 },
-      buildings: [{ ...hall, x: -.8 * x, maxHp: 10 }] }, unitCatalogs.demons, [unit.worker]),
+      buildings: [{ ...hall, x: -.8 * x, maxHp: 10 }] }, [unit.worker]),
   }))
   const region = defenses.battleRegion(new Map(), (entry, origin) =>
     createBattleHorde(entry.level, 1, defenses, summons, origin), summons)

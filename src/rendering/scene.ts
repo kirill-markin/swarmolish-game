@@ -827,7 +827,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     }
     for (const effect of erasures) {
       const spec = now.unitSpecs?.player[effect.kind]
-      const race = spec?.race ?? battlefield.playerRace ?? 'humans'
+      const race = spec?.race ?? 'humans'
       vanish(snap(view.cx + effect.x), view.cy + effect.y * projection, direction(effect.facing),
         now.tick - effect.tick + alpha + extraTicks, effect.elevation ?? 0, race, spec?.art ?? unitFor(race, effect.kind).art)
     }
@@ -907,7 +907,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       const x = snap(center)
       if (x < -margin || x >= view.w + margin) continue
       const angle = data[i + 2]
-      const race = spec?.race ?? battlefield.playerRace ?? 'humans'
+      const race = spec?.race ?? 'humans'
       const power = spec?.powers[now.playerPowerIndices?.[i] ?? 0] ?? (id === troop.archer ? archer : infantry).attacks[0]
       const team = spec?.faction ?? faction.player
       const elevation = unitElevation(spec?.movement, airborne?.has(i))
@@ -957,10 +957,10 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     }
     const countryStart = queued
     if (country) {
-      const { origin, race, troops } = country
+      const { origin, troops } = country
       const cx = view.cx - origin.x, cy = view.cy - origin.y * projection
-      const playerPage = Number(race === 'demons')
-      const starter = unitTextures[playerPage].starter && openingFrames[playerPage]
+      const wizardSheet = Number(unitTextures[1].starter)
+      const starter = unitTextures[wizardSheet].starter && openingFrames[wizardSheet]
       const animated = country.wizard && shared.prepareWizard(time)
       if (country.wizard && (animated || starter)) {
         const { x, y, facing, frame, castPhase } = country.wizard
@@ -974,7 +974,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
         }
         shadowStart -= 8
         if (!animated && starter) {
-          const base = (playerPage + 1) * unitPageWidth
+          const base = (wizardSheet + 1) * unitPageWidth
           write(instances, shadowStart, px, py + shadowOffset, base + starter.shadowU, starter.height, width, shadowRows, row, faction.player)
           actor(px, py, base + starter.wizardU, starter.height, width, height, row, faction.player)
         } else {
@@ -996,7 +996,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       for (const unit of troops) {
         const x = snap(cx + unit.x), y = cy + unit.y * projection
         if (x < -depthMargin || x >= view.w + depthMargin || y < -depthMargin || y >= view.h + depthMargin) continue
-        const troop = armyUnit(race, unit.slot)
+        const troop = armyUnit(unit.slot)
         const { art, powers, movement } = unitFor(troop.race, troop.slot)
         const elevation = unitElevation(movement, art === 'legendary')
         const team = now.unitSpecs?.player[unit.slot]?.reinforced ? reinforced : faction.player
@@ -1051,7 +1051,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     if (now.wounded) for (const { offset, fraction } of now.wounded) {
       const id = data[offset + 5] as UnitSlot
       const spec = now.unitSpecs?.player[id]
-      const race = spec?.race ?? battlefield.playerRace ?? 'humans'
+      const race = spec?.race ?? 'humans'
       const art = spec?.art ?? unitFor(race, id).art
       const height = poseHeight[race][art]
       const elevation = unitElevation(spec?.movement, airborne?.has(offset))

@@ -50,8 +50,8 @@ export function renderArmy(list: HTMLElement, army: Army, display: (action: Acti
       grid.append(entry)
     }
   }
-  for (const race of armyRaces[army.playerRace]) {
-    group(raceName(race), army.roster.filter(id => armyUnit(army.playerRace, id).race === race))
+  for (const race of armyRaces) {
+    group(raceName(race), army.roster.filter(id => armyUnit(id).race === race))
   }
   group(activeSkillsTitle, activeSkills(army))
 

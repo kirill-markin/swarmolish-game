@@ -24,7 +24,7 @@ export function restoreOnboardings(progress: CampaignProgress): Onboardings {
   if (!gameModes[progress.mode].onboarding) return skippedOnboardings
   const home = progress.onboardings?.home ?? progress.onboardings?.zoom ?? true
   const wizard = progress.onboardings?.wizard ?? home
-  const purchase = progress.onboardings?.upgrade ?? progress.openingMilestone === openingMilestones.factionChoice
+  const purchase = progress.onboardings?.upgrade ?? progress.openingMilestone === openingMilestones.unspent
   const fireball = ownsFireball(progress.rewards)
   const journal = progress.onboardings?.openJournal ?? wizard
   const completed = progress.owned.some(({ col, row }) => identity(col, row) === westernVillageId)

@@ -57,9 +57,14 @@ const v6Envelope = {
   is_debug: flag,
 }
 
-const envelope = {
+const v7Envelope = {
   ...v6Envelope,
   schema_version: (v: unknown): v is 7 => v === 7,
+}
+
+const envelope = {
+  ...v7Envelope,
+  schema_version: (v: unknown): v is 8 => v === 8,
 }
 
 const legacyLessons = ['draw', 'erase', 'capture', 'upgrade', 'selectFireball', 'castFireball',
@@ -147,9 +152,10 @@ export const isLastAction = oneOf(...actions, 'none', 'draw', 'camera', 'erase',
 export type Action = typeof actions[number]
 export type LastAction = typeof isLastAction extends Check<infer V> ? V : never
 const tag = matches(/^[a-z0-9_-]{0,40}$/)
-const events = {
+const opening = { ...legacyEvents.game_opened, medium: tag, campaign: tag, content: tag }
+const v7Events = {
   ...v6Events,
-  game_opened: { ...legacyEvents.game_opened, faction: oneOf('demons', 'humans'), medium: tag, campaign: tag, content: tag },
+  game_opened: { ...opening, faction: oneOf('demons', 'humans') },
   session_snapshot: { ...v5Events.session_snapshot, lastAction: isLastAction },
   upgrade_purchased: { ...legacyEvents.upgrade_purchased, balance: integer },
   combat_totals: { counts: counters(key => combatKey(key) || /^(damage|kills):[A-Za-z0-9 ’'-]{1,48}$/.test(key)) },
@@ -160,6 +166,8 @@ const events = {
   wizard_order: { outcome: oneOf('accepted', 'added', 'replaced', 'reached', 'cancelled') },
   control_used: { method: oneOf('keyboard', 'mouse', 'pen', 'touch') },
 }
+
+const events = { ...v7Events, game_opened: opening }
 
 type Properties<T extends Fields> = keyof T extends never ? Record<string, never> : Values<T>
 type Payload<T extends Record<string, Fields>> = {
@@ -173,6 +181,7 @@ export type TrackArgs = { [K in EventName]: [K, Properties<typeof events[K]>] }[
 export type EventContext = Omit<Values<typeof envelope>, 'event_id' | 'occurred_at' | 'event_seq'>
 export type AnalyticsEvent =
   | (Values<typeof envelope> & Payload<typeof events>)
+  | (Values<typeof v7Envelope> & Payload<typeof v7Events>)
   | (Values<typeof v6Envelope> & Payload<typeof v6Events>)
   | (Values<typeof v5Envelope> & Payload<typeof v5Events>)
   | (Values<typeof v4Envelope> & Payload<typeof v4Events>)
@@ -185,7 +194,8 @@ const schemas: Record<number, { fields: Fields, catalog: Record<string, Fields> 
   4: { fields: v4Envelope, catalog: v4Events },
   5: { fields: v5Envelope, catalog: v5Events },
   6: { fields: v6Envelope, catalog: v6Events },
-  7: { fields: envelope, catalog: events },
+  7: { fields: v7Envelope, catalog: v7Events },
+  8: { fields: envelope, catalog: events },
 }
 
 function validFields(value: Record<string, unknown>, fields: Fields, extra: number) {

@@ -233,11 +233,14 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
       horde?.clearErasures()
       site = data.site
       const saved = site === undefined ? undefined : encounters.get(site)
+      if (data.type === 'restart' && saved?.count) saved.recallAll()
+      if (horde && site !== undefined && horde.military.bounds.starter !== data.level.starter) {
+        saves!.swapRosters(data, country)
+      }
       if (saved && data.type !== 'restart') {
         saved.equip(data.level, data.sessionId, defenses)
         horde = saved
       } else {
-        if (saved?.count) saved.recallAll()
         if (site !== undefined && data.type === 'restart') saves?.restart(site)
         const level = data.field ? extendField(data.level, data.field) : data.level
         const defended = needsDefenses(level) || (site !== undefined && saves?.has(site))

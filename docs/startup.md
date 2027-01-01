@@ -50,7 +50,7 @@ Timings vary between runs, so no build checks them. Compare medians from the sam
 
 1. Run `npm run build`, then `npm run startup`.
 2. Open a printed address. A phone must be on the same Wi-Fi or Tailscale network.
-3. Press **Measure** and keep the page in front. It opens the first field five times as a fresh Demon player on a simulated 4G connection.
+3. Press **Measure** and keep the page in front. It opens the first field five times with a new Imp brush on a simulated 4G connection.
 
 Each time starts with the request for the page and ends when a stroke can summon troops or when the first battle frame is drawn. It leaves out connection setup and the display's own delay. The page has its own browser storage, so campaigns saved at other addresses stay untouched.
 

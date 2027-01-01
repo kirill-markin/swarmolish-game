@@ -12,7 +12,7 @@ function history(t) {
   let id = 0
   function visit(player, time, source, opening) {
     const session = String(++id)
-    const version = 'campaign' in opening ? 7 : 6
+    const version = 'campaign' in opening ? 8 : 6
     let seq = 0
     const event = (type, data) =>
       insert.run(String(++id), time, time, version, player, session, source, type, JSON.stringify(data), ++seq)

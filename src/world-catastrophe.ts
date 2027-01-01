@@ -46,7 +46,7 @@ export async function resolveCatastrophe(spell: Spell, target: Point, radius: nu
   resolved.catastrophe = undefined
   atlas.strays.resettle(result.survivors)
   for (const [slot, count] of result.losses) losses.set(slot, (losses.get(slot) ?? 0) + count)
-  stats.receive(new Map([...losses].map(([slot, count]) => ['fallen:' + armyUnitFor(army.playerRace, slot).contentId, count])))
+  stats.receive(new Map([...losses].map(([slot, count]) => ['fallen:' + armyUnitFor(slot).contentId, count])))
   const affected = world.scar(impact)
   for (const id of affected) field.districts.delete(id)
   atlas.scar(impact)

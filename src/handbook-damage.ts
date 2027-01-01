@@ -1,7 +1,6 @@
 import * as text from './locale/en/handbook.ts'
 import { materialFor, materialId, type MaterialCombat, type MaterialRecipe } from './content/materials.ts'
 import { materialBurn, resolveDamage, resolveGarrisonDamage, type DamageTarget } from './content/matchups.ts'
-import type { Race } from './content/races.ts'
 import { unitCatalogs, unitFor, type Attack } from './content/units.ts'
 import { role } from './content/combat-roles.ts'
 import type { ContextualDamageRows } from './handbook.ts'
@@ -54,9 +53,9 @@ export function garrisonDamageRows(): Row[] {
   ]
 }
 
-export function buildingEffectivenessRow(material: MaterialCombat, attacker: Race): Row {
+export function buildingEffectivenessRow(material: MaterialCombat): Row {
   const effective = new Set<'colossi' | 'siege' | 'arrows' | 'melee'>()
-  for (const unit of unitCatalogs[attacker].order) {
+  for (const catalog of Object.values(unitCatalogs)) for (const unit of catalog.order) {
     for (const attack of unit.powers) {
       if (attack.shape === 'heal' || !resolveDamage(attack, material)) continue
       effective.add(unit.art === 'legendary' ? 'colossi' : unit.line === 'engineer' ? 'siege'

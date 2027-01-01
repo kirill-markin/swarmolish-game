@@ -19,7 +19,7 @@ The [release lock](../sprites.lock.json) pins every editable source by SHA-256, 
 - Private R2 bucket `swarmolish-sources` holds editable `source-<sha256>.<ext>` files. Its `media-history-*.tar.gz` migration backup has a manifest mapping original commits to file trees and trees to Git blobs. Keep the offline Git bundle and old-to-new commit map for historical recovery.
 - Public R2 bucket `swarmolish-assets` serves immutable `https://assets.swarmolish.com/v1-<sha256>.<ext>` objects. Publish only browser-ready files here. For README screenshots upload a PNG with that naming scheme, verify its bytes on the CDN and link its absolute URL. Allow cross-origin GET and HEAD for previews and production. Keep old objects for rollback and existing tabs.
 - The [hosted build](../scripts/restore-sprites.ts) validates the lock against the code, downloads one verified gzip manifest and reconstructs layouts, URL modules and three opening sheets. A stale release or tracked PNG, WebP or original art file fails the build. Restore the originals and republish locally to fix it. Do not bypass this check.
-- [Startup](startup.md) loads the opening scenery and selected faction's starter sheet from the game origin. Fetch individual pages for visible content and likely next actions. Keep full atlases and originals out of the initial download.
+- [Startup](startup.md) loads the opening scenery and starting troop’s sheet from the game origin. Fetch individual pages for visible content and likely next actions. Keep full atlases and originals out of the initial download.
 
 ## Package an HTML5 game
 

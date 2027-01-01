@@ -40,7 +40,7 @@ Use the layout 3 [world fixtures](../tests/world.test.mjs) in a disposable campa
 
 Exercise the [Journal’s Upgrades tab](../src/main.ts) on a disposable local build. The [worker tests](../tests/combat.test.mjs) cover combat. Here, inject only the capture IDs and delay delivery to the real client.
 
-Start with four captures, two points and no siege specialist. At drawing scale, stage two adjacent victories and open Upgrades while snapshots are in flight. Repeat once with replies held until the worker drains, and once with immediate delivery. Verify both awards are available before buying, the fifth capture grants exactly one siege specialist, and purchases, remaining points and both victories survive reload.
+Start with four captures, two points and no siege specialist. At drawing scale, stage two adjacent victories and open Upgrades while snapshots are in flight. Repeat once with replies held until the worker drains, and once with immediate delivery. Verify both awards are available before buying, the fifth capture grants one extra point and no troop, and purchases, remaining points and both victories survive reload.
 
 ## Crowd stress test
 

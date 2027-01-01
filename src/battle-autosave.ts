@@ -94,7 +94,6 @@ export function battleAutosave(worker: ReturnType<typeof bindSimulation>, strays
   window.addEventListener('blur', () => void flush())
   window.addEventListener('pagehide', () => void flush())
   document.addEventListener('visibilitychange', () => { if (document.hidden) void flush() })
-  // A catastrophe commits its landscape and the same tick's battle snapshot atomically.
   async function hold() {
     held = true
     clearTimeout(timer)

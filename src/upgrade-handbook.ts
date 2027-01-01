@@ -1,13 +1,12 @@
 import { track } from './analytics.ts'
 import * as text from './locale/en/upgrades.ts'
 import { raceName, unitName, spellText } from './locale/en/content.ts'
-import type { Race } from './content/races.ts'
 import { unitJob } from './content/unit-jobs.ts'
 import { armyUnit, unitFor } from './content/units.ts'
 import { emblem } from './emblems.ts'
 import { contextualDamageRows, recallCard, renderCard, spellRows, unitFigure, unitRows } from './handbook.ts'
 import type { Row } from './handbook-damage.ts'
-import { armyFor, plans, trainUnit, type Rewards, type TreeNode } from './progression.ts'
+import { armyFor, trainUnit, type Rewards, type TreeNode } from './progression.ts'
 import { abilityLabels, upgrades } from './progression-labels.ts'
 import type { recallSkills } from './recall.ts'
 
@@ -26,14 +25,14 @@ export function openRecall(tool: keyof typeof recallSkills) {
   showEntry()
 }
 
-export function openUpgrade(primary: Race, purchased: Rewards, { reward, cost }: TreeNode, status: string) {
-  const army = armyFor(plans[primary], purchased)
+export function openUpgrade(purchased: Rewards, { reward, cost }: TreeNode, status: string) {
+  const army = armyFor(purchased)
   const rows: Row[] = [[text.cost, text.price(cost)]]
   const art = document.createElement('div')
   art.className = 'upgrade-art'
   art.ariaHidden = 'true'
   if (reward.kind === 'unit') {
-    const { race, slot: id } = armyUnit(primary, reward.troop)
+    const { race, slot: id } = armyUnit(reward.troop)
     const base = unitFor(race, id)
     const troop = { race, id, side: 'player', stats: trainUnit(base, army.upgrades) } as const
     art.append(unitFigure(race, id))

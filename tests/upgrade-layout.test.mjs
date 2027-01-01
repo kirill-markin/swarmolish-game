@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { races } from '../src/content/races.ts'
 import { armySlot, unitCatalogs } from '../src/content/units.ts'
 import { distanceToSegmentSquared } from '../src/terrain.ts'
-import { abilityIds, rewardKey, spellIds } from '../src/progression.ts'
-import { campaignPlans, routes, upgradeTrees } from '../src/upgrade-draft.ts'
+import { abilityIds, impReward, rewardKey, spellIds } from '../src/progression.ts'
+import { routes, upgradeTrees } from '../src/upgrade-draft.ts'
 import { branches } from '../src/upgrade-trees/index.ts'
 import { upgradeMap, wheelRadius, wizardSkills, width, height, sectors, sectorBearing } from '../src/upgrade-layout.ts'
 import { futureBranch } from '../src/future-branches.ts'
@@ -46,22 +45,20 @@ function side(a, b, point) {
   return (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x)
 }
 
-for (const primary of Object.keys(races)) {
-  test(`${primary} start offers every purchase exactly once with the same prerequisites as the map`, () => {
-    const expected = Object.values(unitCatalogs).flatMap(({ race, order }) =>
-      order.map(({ slot }) => rewardKey({ kind: 'unit', troop: armySlot(primary, race, slot) })))
-    expected.push(...Object.keys(abilityIds), ...Object.keys(spellIds))
-    const graph = routes(upgradeTrees(campaignPlans[primary], [], 1))
-    const maps = branches(primary).map(sector => upgradeMap(primary, sector))
-    const keys = maps.flatMap(({ nodes }) => nodes.slice(1).map(node => node.key))
-    assert.deepEqual(keys.sort(), [...graph.keys()].sort())
-    assert.deepEqual([...graph].filter(([, { node }]) => node.reward.kind !== 'training').map(([key]) => key).sort(), expected.sort())
-    for (const { from, to } of maps.flatMap(({ edges }) => edges)) {
-      const { parents } = graph.get(to)
-      assert.deepEqual(parents.map(parent => rewardKey(parent.reward)), from === 'player' ? [] : [from])
-    }
-  })
-}
+test('the tree offers every purchase exactly once with the same prerequisites as the map', () => {
+  const expected = Object.values(unitCatalogs).flatMap(({ race, order }) =>
+    order.map(({ slot }) => rewardKey({ kind: 'unit', troop: armySlot(race, slot) })))
+  expected.push(...Object.keys(abilityIds), ...Object.keys(spellIds))
+  const graph = routes(upgradeTrees([impReward], 1))
+  const maps = branches().map(upgradeMap)
+  const keys = maps.flatMap(({ nodes }) => nodes.slice(1).map(node => node.key))
+  assert.deepEqual(keys.sort(), [...graph.keys()].sort())
+  assert.deepEqual([...graph].filter(([, { node }]) => node.reward.kind !== 'training').map(([key]) => key).sort(), expected.sort())
+  for (const { from, to } of maps.flatMap(({ edges }) => edges)) {
+    const { parents } = graph.get(to)
+    assert.deepEqual(parents.map(parent => rewardKey(parent.reward)), from === 'player' ? [] : [from])
+  }
+})
 
 function polyline(a, b, via) {
   if (via.length !== 1) return [a, ...via.map(([x, y]) => ({ x, y })), b]
@@ -75,8 +72,8 @@ function polyline(a, b, via) {
 }
 
 function sectorMap(sector, axis) {
-  if (branches('demons').includes(sector)) {
-    const { nodes, edges } = upgradeMap('demons', sector)
+  if (branches().includes(sector)) {
+    const { nodes, edges } = upgradeMap(sector)
     return { nodes: nodes.slice(1), edges }
   }
   const { nodes, edges } = futureBranch(sector)
@@ -102,7 +99,7 @@ function sectorMap(sector, axis) {
 }
 
 test('the full wheel fits its rim and paths meet only at shared endpoints', () => {
-  const maps = [upgradeMap('demons', 'army')]
+  const maps = [upgradeMap('army')]
   for (const [index, [sector]] of sectors.entries()) {
     const axis = sectorBearing(index) * Math.PI / 180
     const map = sectorMap(sector, axis)

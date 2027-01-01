@@ -2,7 +2,7 @@ import { citySections } from '../src/city-wall.ts'
 import { materialId } from '../src/content/materials.ts'
 import { biomeId } from '../src/content/biomes.ts'
 import { ground } from '../src/content/ground.ts'
-import { unit as slot, unitCatalogs } from '../src/content/units.ts'
+import { armySlot, unit as slot, unitCatalogs } from '../src/content/units.ts'
 import { inspectLayers } from '../src/input/inspect-field.ts'
 import { faction, settlementUnit, troop } from '../src/content/creatures.ts'
 import { buildingCatalogs, type Outpost } from '../src/content/buildings.ts'
@@ -157,8 +157,8 @@ const veteran = { ...single, troopIds: new Int32Array([17]) }
 const neighbor = scene.district()
 await setSheet(demons)
 await setSheet(humans)
-const imp = { id: 1, x: -150, y: 99.5, born: 0, facing: 3, phase: -1, slot: unitCatalogs.demons.opening.starter }
-const country = { origin: { x: 0, y: 0 }, race: 'demons' as const, troops: [imp] }
+const imp = { id: 1, x: -150, y: 99.5, born: 0, facing: 3, phase: -1, slot: armySlot('demons', slot.worker) }
+const country = { origin: { x: 0, y: 0 }, troops: [imp] }
 const sampleCrowd = () => [11, 10, 9].map(height => readPixel(-150, 100, height))
 const pickCrowd = () => inspectLayers(view.cx - 150, view.cy + Math.round(100 * projection) - 11, scene)
 scene.draw(view, veteran, veteran, 1, 0)

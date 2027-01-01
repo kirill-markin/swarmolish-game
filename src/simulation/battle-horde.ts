@@ -85,7 +85,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   }
 
   if (defenses) level = defenses.withRecruitSlots(level)
-  const { troop, legacyInfantry, starter } = level
+  const { legacyBrush, legacyInfantry, starter } = level
   const { settlement: settlementSpecs } = level.unitSpecs
   let playerShields = 0
   const { fort } = level
@@ -244,7 +244,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   const powers = createPowers(point, sizeOf, elevationOf, hit, impactArrow, reserveBirth, heal, sweep)
   const deployed: Slots = summons?.deployed ?? {}
   const spawnReadyAt: Summons['ready'] = summons?.ready ?? {}
-  let selected: UnitSlot | undefined = level.roster ? level.roster[0] : level.playerRace ? starter : troop.infantry
+  let selected: UnitSlot | undefined = level.roster ? level.roster[0] : legacyBrush?.infantry ?? starter
   let count = 0
   let tick = 0
   let hits = 0
@@ -359,7 +359,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       specialists = specialAttacks(module)
     }
     impacts = undefined
-    const switched = level.playerRace !== next.playerRace
+    const switched = level.starter !== next.starter
     if (switched || level.upgrades !== next.upgrades) {
       playerShields = 0
       otherBodies.clear()
@@ -367,7 +367,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       for (let i = 0; i < count; i++) {
         const offset = i * stride
         const original = specAt(offset)
-        const slot = original.id === level.starter ? next.starter : original.id
+        const slot = switched ? (module ?? defenses)!.swapArmySlot(original.id) : original.id
         const replacement = next.unitSpecs.player[slot]!
         health[i] = Math.ceil(health[i] * replacement.body.maxHp / original.body.maxHp)
         if (switched) {
@@ -385,9 +385,13 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     if (switched) {
       erasures.length = deathLength = 0
       summonedAt.clear()
+      airborne.clear()
+      landings.clear()
+      magic?.swapCorpses()
     }
-    level = { ...next, width: level.width, height: level.height, terrain: level.terrain,
-      guards: level.guards, unitSpecs: { ...next.unitSpecs, settlement: settlementSpecs } }
+    const { starter, roster, unitRanks, spells, abilities, upgrades } = next
+    level = { ...level, starter, roster, unitRanks, spells, abilities, upgrades,
+      unitSpecs: { player: next.unitSpecs.player, settlement: settlementSpecs } }
     if (formations && !switched) formations.equip(level)
     else formations = defenses?.createFormations(level, grid, point, sizeOf)
     sessionId = session
@@ -785,7 +789,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     targets[count] = k
     const target = point(k)
     units[i + 2] = target ? Math.atan2(target.y - y, target.x - x) : 0
-    units[i + 3] = level.playerRace && combatRole(spec) === role.archer ? -tick - 1 : (count * 5) % 12
+    units[i + 3] = !legacyBrush && combatRole(spec) === role.archer ? -tick - 1 : (count * 5) % 12
     units[i + 4] = -1
     if (spec.art === 'legendary') {
       if (spec.movement.kind === 'flight') airborne.add(i)
@@ -1856,7 +1860,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
         units[i + 4] = -1
       }
       const check = (index + tick) % 4 === 0
-      const infantry = level.playerRace && (kind === role.imp || kind === role.peasant || kind === role.shieldbearer)
+      const infantry = !legacyBrush && (kind === role.imp || kind === role.peasant || kind === role.shieldbearer)
       const slowCheck = (index + tick) % 12 === 0
       const previousTarget = targets[index]
       let target = previousTarget
@@ -1936,7 +1940,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       const gap = distance - contact
       const backing = (!inFlight || attacksInAir) && retreating(attack, gap, movement[index] === retreat)
       const range = attack.trigger
-      const legacyMelee = !mixed && !level.playerRace && spec.id === troop.infantry && attack.shape === 'single'
+      const legacyMelee = !mixed && spec.id === legacyBrush?.infantry && attack.shape === 'single'
       const slot = !backing && previousSwing === -1 && units[i + 3] >= 0 && formations?.steer(index, target, x, y, gap, tick)
       if (!slot && goal && (!inFlight || attacksInAir) && !backing && gap <= range && (wall || kind === role.lord || kind === role.catapult || (attacksInAir && inFlight) || (attack.shape === 'arrow' && targetAirborne(target)) || visible(goal, x, y))) {
         movement[index] = 0
@@ -2252,7 +2256,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     if (saved.dismissed) for (let k = count - 1; k >= 0; k--) if (!health[k]) remove(k * stride)
   }
 
-  return { save, restore, get saveRevision() { return [tick, rosterRevision, count, cleared, awaitingRaid, level.playerRace, magic?.revision].join(':') },
+  return { save, restore, get saveRevision() { return [tick, rosterRevision, count, cleared, awaitingRaid, level.starter, magic?.revision].join(':') },
     military, advanceMilitary, phoenix, deploy, advanceCivilians, connectNeighbors, strikeAllies, get barriers() { return barriers },
     get magic() { return magic },
     get loadout() { return { spells: level.spells, abilities: level.abilities, upgrades: level.upgrades } },

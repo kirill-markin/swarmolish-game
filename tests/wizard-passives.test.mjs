@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { settlementUnit } from '../src/content/creatures.ts'
-import { unit, unitCatalogs } from '../src/content/units.ts'
+import { unit } from '../src/content/units.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { createBattleHorde } from '../src/simulation/battle-horde.ts'
 import { resolveBattleInput } from '../src/simulation/battle-input.ts'
@@ -19,7 +19,7 @@ function wizard() {
 function battle(abilities, guards, state) {
   const town = generateLevel(42, 1)
   const level = resolveBattleInput({ ...town, buildings: [{ ...town.buildings[0], x: -250, garrison: undefined }],
-    terrain: undefined, playerRace: 'demons', abilities, guards }, unitCatalogs.demons, [unit.worker])
+    terrain: undefined, abilities, guards }, [unit.worker])
   return createBattleHorde(level, 1, defenses, state)
 }
 

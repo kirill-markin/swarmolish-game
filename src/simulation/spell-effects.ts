@@ -1,6 +1,6 @@
 import type { Spell } from '../content/spells.ts'
 import { fireballPulse, moveTornado, schedule, visibleFields, type SpellField } from './world-magic.ts'
-import type { UnitSlot } from '../content/units.ts'
+import { swapArmySlot, type UnitSlot } from '../content/army-slots.ts'
 import type { SettlementUnit } from '../content/creatures.ts'
 import { faction } from '../content/battle-rules.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
@@ -328,6 +328,7 @@ export function createMagic(battle: SpellBattle) {
   }
   return {
     cast, project, advance, remember, rememberEnemy, blocked, freezeArrows, intercept, snapshot, save, restore,
+    swapCorpses() { for (const corpse of corpses) corpse.slot = swapArmySlot(corpse.slot) },
     portal: (x: number, y: number) => fields.some(f => f.kind === 'portal' && inside(f, { x, y }, f.radius)),
     raised: (id: number) => revived.has(id),
     lifespan: (id: number) => {

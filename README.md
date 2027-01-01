@@ -30,13 +30,13 @@ When buildings turn into settlement icons, troops and brushes hide and the game 
 
 After you pause or switch away, you can look around, choose a tool and aim while the battle stays paused. Draw troops, recall them, cast a spell or send the wizard somewhere to resume with that first command. You can also press **Play** or `Space`. On the overview, movement and combat wait until you zoom in.
 
-The capital gives you two upgrade points. Each other settlement gives you one. Open **Upgrades**, select a recruit, army bonus or spell and press **Buy**. Try recruiting the **Peasant** and then the **Archer**. Draw the front line close to a guard and put ranged troops behind it.
+The capital gives you two upgrade points. Each other settlement gives you one. Your fifth capture earns one extra point. Open **Upgrades**, select a recruit, army bonus or spell and press **Buy**. Try recruiting the **Peasant** and then the **Archer**. Draw the front line close to a guard and put ranged troops behind it.
 
 ## How to crack a fortress
 
 Follow the roads to the main gate or look for a quieter side gate. The doors close when the alarm sounds and the passage clears. **Break a wooden door or a wall section to draw inside that enclosure.** An open gate alone won’t let you draw there. If the keep has its own wall, breach it separately.
 
-Send infantry across the bridge, or try a dry flank. Bring siege troops for masonry. The fifth capture grants your starting faction’s siege specialist. Archers can fire across water through a clear opening. Destroying the keep brings down its own walls. The city wall falls on capture.
+Send infantry across the bridge, or try a dry flank. Bring siege troops for masonry. Archers can fire across water through a clear opening. Destroying the keep brings down its own walls. The city wall falls on capture.
 
 Watch for patrols on the streets. Residents can repair damage during a siege. Keep troops near a damaged gate to drive the workers away. When [peace returns](docs/game-design.md#war-and-peace), recruits stand down and surviving defenses recover. Breaches stay open.
 

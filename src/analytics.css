@@ -1,0 +1,19 @@
+#analytics-settings fieldset div { font-size: .8em; color: #e7bd82; }
+#analytics-choice {
+  position: fixed;
+  z-index: 4;
+  top: calc(var(--map-edge) + var(--gear-size) + 16px);
+  right: var(--map-edge);
+  width: min(280px, 85vw);
+  font-size: 19px;
+  padding: 12px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+#analytics-choice div { grid-column: span 2; }
+#analytics-choice button { height: 40px; }
+#analytics-choice button:focus-visible { outline: 2px solid #ffcd55; }
+@media (max-height: 430px), (max-width: 500px) {
+  #analytics-choice { font-size: 16px; padding: 8px; gap: 8px; width: min(360px, 90vw); }
+}

@@ -6,5 +6,16 @@
   "workers_dev": true,
   "preview_urls": true,
   "previews": {},
+  "d1_databases": [{
+    "binding": "ANALYTICS",
+    "database_name": "swarmolish-analytics",
+    "database_id": "0ea24167-7ac8-4c51-af89-7f89585f297e"
+  }],
+  "ratelimits": [{
+    "name": "ANALYTICS_LIMIT",
+    "namespace_id": "712341",
+    "simple": { "limit": 60, "period": 60 }
+  }],
+  "triggers": { "crons": ["12 2 * * *"] },
   "assets": { "directory": "./dist" }
 }

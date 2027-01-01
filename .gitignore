@@ -3,6 +3,7 @@ node_modules/
 .env.*
 !.env.example
 dist/
+/portals/
 src/generated/
 src/.sprites-*/
 /art/

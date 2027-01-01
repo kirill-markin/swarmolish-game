@@ -21,6 +21,12 @@ The [release lock](../sprites.lock.json) pins every editable source by SHA-256, 
 - The [hosted build](../scripts/restore-sprites.ts) validates the lock against the code, downloads one verified gzip manifest and reconstructs layouts, URL modules and three opening sheets. A stale release or tracked PNG, WebP or original art file fails the build. Restore the originals and republish locally to fix it. Do not bypass this check.
 - [Startup](startup.md) loads the opening scenery and selected faction's starter sheet from the game origin. Fetch individual pages for visible content and likely next actions. Keep full atlases and originals out of the initial download.
 
+## Package an HTML5 game
+
+With the same Node setup and the `zip` command installed, run `npm run build:itch`, `npm run build:crazygames`, `npm run build:poki` or `npm run build:standalone`. The [packager](../scripts/build-portal.ts) downloads and verifies the pinned public pages, checks types and startup size, then writes `portals/Swarmolish-<target>.zip`. It leaves the website build and local sprites untouched.
+
+Keep `index.html` at the archive root. Test the extracted folder over HTTP under a subpath, including a battle, zoom and reload. Browsers need HTTP for the module workers. All art and fonts ship in the ZIP. [Vite](../vite.config.mjs) enables first-party analytics for the website and itch builds only. Use `standalone` for offline hosting. Packaging adds no portal SDK and never uploads or publishes a game.
+
 ## Reproduce the README screenshots
 
 Use the pinned Node version, `npm ci`, `npm run build:hosted`, then `node scripts/readme-scenes.mjs`. The [capture server](../scripts/readme-scenes.mjs) uses the current game and published sprites. Only this local Vite session adds camera and brush controls. It starts seed 417 in memory with sound, damage numbers and Debug off. Reload for another take.

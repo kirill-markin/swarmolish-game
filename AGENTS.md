@@ -28,12 +28,16 @@ When adding or changing a mechanic, decide what state must survive a reload, kee
 
 **Keep the first battle instant.** Before the first frame, load only what the first battle needs. Every screen prepares the next likely one in the background. Paint battle sprites at build time and detailed terrain in a worker, never on the main thread, and never let a transition block it. Reserve space for late content so nothing shifts. Measure startup before and after changes to loading.
 
+When adding or changing gameplay, onboarding, economy, loading or save behavior, review the [analytics guide](docs/analytics.md). Record new player actions and outcomes at their authoritative source. Keep the shared event schema, reports and documentation current. Use the [read-only reader](docs/analytics-reports.md) for player data.
+
 ## Subsystem guides
 
 Put subsystem rules in the relevant guide and link new guides here.
 
 | Guide | Read when changing | Source area (current or planned) |
 |---|---|---|
+| [Game analytics](docs/analytics.md) | Player actions, metrics, privacy, event delivery and querying D1 | `src/analytics*.ts`, `src/game-metrics.ts`, `worker/`, `reports/` |
+| [Portable saves](docs/save-files.md) | Campaign persistence, battle checkpoints, import and export | `src/campaign-save.ts`, `src/save-file*.ts`, `src/live-save.ts` |
 | [Game design](docs/game-design.md) | Session goals, unit and building balance, difficulty and progression | `src/content/` |
 | [UI design](docs/ui-design.md) | Any game interface, including touch controls, HUD, dialogs and layout | `index.html`, `src/*.css`, `src/input/` |
 | [Procedural generation](docs/procedural-generation.md) | Maps, missions, dimension registry, curves, constraints, difficulty director, validation and rewards | `src/generation/`, `src/content/` |

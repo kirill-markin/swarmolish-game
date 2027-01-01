@@ -23,12 +23,20 @@
 #onboardings input { flex: none; }
 #advanced p:not(:empty) { margin: 12px 0 0; font-size: .85em; }
 
-#reset-confirmation h2 { text-align: center; }
+#file-preview {
+  height: 6lh;
+  margin: 14px 0;
+  white-space: pre-line;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+:is(#save-files, #save-file) button:focus-visible { outline: 2px solid #ffcd55; }
+:is(#save-file, #reset-confirmation) h2 { text-align: center; }
 #reset-description { margin: 14px 0; }
-#reset-confirmation .menu-actions { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
-#reset-confirmation button { padding: 0 6px; }
-#reset-confirmation button:disabled { opacity: .6; cursor: default; }
-#confirm-reset { color: #ffb1a4; }
+:is(#save-file, #reset-confirmation) .menu-actions { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+:is(#save-file, #reset-confirmation) button { padding: 0 6px; }
+:is(#save-files, #save-file, #reset-confirmation) button:disabled { opacity: .6; cursor: default; }
+#confirm-import, #confirm-reset { color: #ffb1a4; }
 #reset-error {
   height: 3lh;
   margin: 14px 0 0;
@@ -46,6 +54,7 @@
   .menu-actions { gap: 10px; }
 }
 @media (max-height: 270px) {
+  #file-preview { height: 3lh; margin: 8px 0; font-size: .85em; }
   #reset-description { margin: 8px 0; font-size: .85em; }
   #reset-error { height: 2lh; margin-top: 8px; }
 }

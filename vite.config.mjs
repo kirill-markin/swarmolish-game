@@ -1,7 +1,23 @@
+import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { posix } from 'node:path'
 import { defineConfig } from 'vite'
 
 const simulationEntry = '/src/simulation/worker.ts'
+export const portals = ['itch', 'crazygames', 'poki', 'standalone']
+
+function buildDefines(command, mode) {
+  const target = mode === 'production' ? 'website' : portals.includes(mode) ? mode : 'dev'
+  const platform = command === 'build' ? target : 'dev'
+  const version = existsSync('.git')
+    ? execFileSync('git', ['rev-parse', '--short=12', 'HEAD'], { encoding: 'utf8' }).trim()
+    : 'source'
+  return {
+    'import.meta.env.VITE_SWARM_PLATFORM': JSON.stringify(platform),
+    'import.meta.env.VITE_SWARM_VERSION': JSON.stringify(version),
+    'import.meta.env.VITE_SWARM_ANALYTICS': JSON.stringify(String(platform === 'website' || platform === 'itch')),
+  }
+}
 
 function isolateWorkerEntry() {
   return {
@@ -35,7 +51,8 @@ function retryChunkUrl(entry, name, marker) {
   }
 }
 
-export default defineConfig({
+export default defineConfig(({ command, mode }) => ({
+  define: buildDefines(command, mode),
   build: {
     rolldownOptions: {
       output: {
@@ -66,4 +83,4 @@ export default defineConfig({
       retryChunkUrl(simulationEntry, 'defenses', '__SWARMOLISH_DEFENSE_CHUNK__'),
     ],
   },
-})
+}))

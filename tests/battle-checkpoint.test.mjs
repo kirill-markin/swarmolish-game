@@ -14,9 +14,13 @@ import { generateLevel } from '../src/generation/level.ts'
 import { firstBattle, worldVersion } from '../src/generation/opening-level.ts'
 import { productionPlots } from '../src/generation/settlement-ground.ts'
 import { planWorld } from '../src/generation/world-network.ts'
+import { createKingdomStats } from '../src/kingdom-stats.ts'
 import { onboardingControls, restoreOnboardings, skippedOnboardings } from '../src/onboarding.ts'
 import { armyFor, plans } from '../src/progression.ts'
 import { restoreBattleArena } from '../src/restore-battle-checkpoint.ts'
+import { applySave, exportSave } from '../src/save-file.ts'
+import { decodeSave } from '../src/save-file-codec.ts'
+import { checkSave } from '../src/save-file-check.ts'
 import { createBattleHorde } from '../src/simulation/battle-horde.ts'
 import { resolveBattleInput } from '../src/simulation/battle-input.ts'
 import * as defenses from '../src/simulation/defenses.ts'
@@ -218,9 +222,56 @@ function installCampaignStore(t, progress, version) {
       return request
     },
   })
-  install('localStorage', { getItem() { return null }, setItem() {}, removeItem() {} })
+  const local = new Map()
+  install('localStorage', { getItem: key => local.get(key) ?? null, setItem: (key, value) => local.set(key, value), removeItem: key => local.delete(key) })
   return { get transactions() { return transactions }, get revision() { return data.get('current').revision } }
 }
+
+test('a portable save keeps sleeping districts and counts, isolates identity and refuses a stale import', async t => {
+  installCampaignStore(t)
+  const source = await openCampaign(seed)
+  const stats = createKingdomStats(source.runId)
+  const progress = { ...source.progress, race: 'demons', lineDrawn: true, points: 2 }
+  const arena = firstBattle(seed, progress.layout)
+  const army = armyFor(plans.demons, [])
+  const summons = { tick: 23, ready: {}, changes: new Map(), reserved: {}, deployed: {}, castAt: { fireball: -10 } }
+  const input = resolveBattleInput({ ...arena, ...army }, plans.demons.catalog, army.roster)
+  const battle = createBattleHorde({ ...input, roaming: true }, 1, defenses, summons, { x: 0, y: 0 })
+  assert.ok(battle.spawn({ x: -115, y: 0 }))
+  const saves = defenses.battleSaves(defenses, new Map([[0, battle]]), summons)
+  const live = { simulation: saves.save(), country: new Float64Array([160, 100, army.roster[0], 160, 100, 1]), erased: 2 }
+  await source.save(progress, arena, live)
+  const next = saves.save()
+  assert.equal(next.encounters.size, 0)
+  await source.saveBattle({ ...live, simulation: next })
+  stats.summon('Imp')
+  const file = await exportSave(source, stats)
+  const json = await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).text()
+  assert.ok(!json.includes(source.runId))
+  const save = await decodeSave(file)
+  checkSave(save)
+  await assert.rejects(decodeSave(file.slice(0, -4)), InvalidCampaignSave)
+  const future = new Blob([JSON.stringify({ ...JSON.parse(json), version: 2 })])
+  await assert.rejects(decodeSave(await new Response(future.stream().pipeThrough(new CompressionStream('gzip'))).blob()), UnsupportedCampaignSave)
+  const broken = structuredClone(save)
+  broken.live.simulation.encounters.get(0).units = new Float32Array(0)
+  assert.throws(() => checkSave(broken), /battlefield/)
+  const stale = await openCampaign(seed)
+  await source.save({ ...progress, points: 5 }, arena)
+  await assert.rejects(applySave(save, stale, stats), CampaignConflict)
+  assert.equal((await openCampaign(seed)).progress.points, 5)
+  assert.equal(stats.totals().get('summoned:Imp'), 1)
+  await applySave(save, source, stats)
+  const restored = await openCampaign(seed)
+  assert.equal(restored.imported, true)
+  assert.notEqual(restored.runId, source.runId)
+  assert.deepEqual(restored.progress, save.campaign)
+  assert.deepEqual(restored.live, live)
+  assert.equal(createKingdomStats(restored.runId).totals().get('summoned:Imp'), 1)
+  await assert.rejects(source.saveBattle(live), CampaignConflict)
+  await restored.reset(seed + 1)
+  assert.equal((await openCampaign(seed)).imported, false)
+})
 
 test('the redesigned roster starts a new campaign exactly once per database', async t => {
   installCampaignStore(t, record('humans'), 5)

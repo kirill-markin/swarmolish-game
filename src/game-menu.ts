@@ -1,6 +1,7 @@
 import { lessons, type Lesson, type Onboardings } from './onboarding.ts'
 import { CampaignConflict, UnsupportedCampaignSave } from './campaign-save.ts'
 import { preferences, savePreferences } from './preferences.ts'
+import { bindSaveMenu, type SaveAccess } from './save-menu.ts'
 import './game-menu.css'
 
 const menuMarkup = `
@@ -15,6 +16,15 @@ const menuMarkup = `
     <label><input type="checkbox" id="effects"> Visual effects</label>
   </fieldset>
   <p id="preferences-error" role="status"></p>
+  <fieldset id="save-files">
+    <legend>Save file</legend>
+    <div class="menu-actions">
+      <button id="export-save" class="panel" aria-haspopup="dialog">Export</button>
+      <button id="import-save" class="panel" aria-haspopup="dialog">Import</button>
+      <input id="save-file-input" type="file" accept=".swarmolish" hidden>
+    </div>
+  </fieldset>
+  <div id="analytics-settings" hidden></div>
   <button id="open-advanced" class="panel" aria-haspopup="dialog" aria-controls="advanced">Advanced</button>
   <button id="reset-progress" class="panel" aria-haspopup="dialog" aria-controls="reset-confirmation">Reset all progress</button>
 `
@@ -36,7 +46,8 @@ const lessonNames: Record<Lesson, string> = {
 export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogElement,
   bindMute: (mute: HTMLInputElement) => void,
   eraseProgress: (() => Promise<void>) | undefined,
-  onboarding: () => { pending: Onboardings, villageOwned: boolean, fireballOwned: boolean }, setLesson: ((lesson: Lesson, enabled: boolean) => void) | undefined) {
+  onboarding: () => { pending: Onboardings, villageOwned: boolean, fireballOwned: boolean },
+  setLesson: ((lesson: Lesson, enabled: boolean) => void) | undefined, files: SaveAccess | undefined) {
   const template = document.createElement('template')
   template.innerHTML = menuMarkup
   const body = template.content
@@ -65,6 +76,8 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
     }
   }
   bindMute(body.querySelector<HTMLInputElement>('#mute')!)
+  const saves = body.querySelector<HTMLFieldSetElement>('#save-files')!
+  if (files) bindSaveMenu(saves, files)
   body.querySelector<HTMLButtonElement>('#reset-progress')!.onclick = showResetConfirmation
 
   const advanced = document.querySelector<HTMLDialogElement>('#advanced')!
@@ -140,6 +153,7 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
 
   function show(ready: boolean) {
     openAdvanced.disabled = !ready
+    saves.disabled = !ready || !files
   }
 
   return { show }

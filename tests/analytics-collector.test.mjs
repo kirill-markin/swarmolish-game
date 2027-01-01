@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
+import test from 'node:test'
+import archive from '../worker/archive.ts'
+import { deleteExpired, insertEvents } from '../worker/analytics.ts'
+
+const website = 'https://swarmolish.com'
+const endpoint = website + '/analytics/events'
+
+function database(t) {
+  const db = new DatabaseSync(':memory:')
+  t.after(() => db.close())
+  db.exec(readFileSync(new URL('../migrations/0001_analytics.sql', import.meta.url), 'utf8'))
+  return db
+}
+
+test('only approved hosts can send batches to production and missing bindings disable collection', async () => {
+  for (const origin of ['https://html-classic.itch.zone', 'https://html.itch.zone', website]) {
+    const preflight = await archive.fetch(new Request(endpoint, { method: 'OPTIONS', headers: { origin } }), {})
+    assert.equal(preflight.status, 204)
+    assert.equal(preflight.headers.get('Access-Control-Allow-Origin'), origin)
+    const post = await archive.fetch(new Request(endpoint, { method: 'POST', headers: { origin } }), {})
+    assert.equal(post.status, 403)
+  }
+  for (const origin of ['null', 'https://html.itch.zone.example.com', 'http://localhost:5173']) {
+    const denied = await archive.fetch(new Request(endpoint, { method: 'OPTIONS', headers: { origin } }), {})
+    assert.equal(denied.status, 403)
+    assert.equal(denied.headers.get('Access-Control-Allow-Origin'), null)
+  }
+  const preview = await archive.fetch(new Request('https://preview.workers.dev/analytics/config'), {})
+  assert.equal(preview.status, 403)
+  const config = await archive.fetch(new Request(website + '/analytics/config'), {})
+  assert.deepEqual(await config.json(), { enabled: false, requireConsent: true })
+  assert.equal(config.headers.get('Cache-Control'), 'no-store')
+})
+
+test('production requests validate the full batch before writing and respect privacy signals', async t => {
+  const db = database(t)
+  let requests = 0
+  const env = {
+    ANALYTICS_LIMIT: { limit: () => ({ success: ++requests <= 5 }) },
+    ANALYTICS: {
+      prepare(sql) {
+        const query = db.prepare(sql)
+        return {
+          first: column => query.get()[column],
+          bind: (...args) => ({ run: () => query.run(...args) }),
+        }
+      },
+    },
+  }
+  const headers = { origin: website, 'CF-Connecting-IP': '192.0.2.1' }
+  const gpc = { ...headers, 'Sec-GPC': '1' }
+  const config = async request => (await archive.fetch(request, env)).json()
+  const url = website + '/analytics/config'
+  assert.deepEqual(await config(new Request(url, { headers })), { enabled: true, requireConsent: true })
+  const us = { cf: { country: 'US' } }
+  assert.deepEqual(await config(Object.assign(new Request(url, { headers }), us)), { enabled: true, requireConsent: false })
+  assert.deepEqual(await config(Object.assign(new Request(url, { headers: gpc }), us)), { enabled: false, requireConsent: true })
+
+  const event = {
+    schema_version: 1, event_id: crypto.randomUUID(), occurred_at: Date.now(), player_id: crypto.randomUUID(),
+    session_id: crypto.randomUUID(), campaign_id: crypto.randomUUID(), platform: 'website', game_version: 'abc123456789',
+    device: 'desktop', source: 'direct', event_type: 'game_opened', properties: { returning: false, imported: false },
+  }
+  const draw = { ...event, event_id: crypto.randomUUID(), event_type: 'army_drawn', properties: {} }
+  const post = async (headers, batch) => {
+    const request = new Request(endpoint, { method: 'POST', headers, body: JSON.stringify(batch) })
+    return (await archive.fetch(request, env)).status
+  }
+  assert.equal(await post(gpc, [event]), 403)
+  assert.equal(await post(headers, [event, { ...draw, properties: { note: 'unexpected' } }]), 400)
+  assert.equal(await post({ ...headers, origin: 'https://html.itch.zone' }, [event]), 403)
+  assert.equal(db.prepare('SELECT count(*) AS n FROM events').get().n, 0)
+  assert.equal(await post(headers, [event, draw]), 204)
+  assert.equal(db.prepare('SELECT count(*) AS n FROM events').get().n, 2)
+  assert.equal(await post(headers, [event]), 429)
+})
+
+test('SQLite deduplicates retries, rolls back over-budget batches and frees storage on expiry', t => {
+  const db = database(t)
+  db.exec('UPDATE analytics_control SET daily_limit = 2, event_limit = 3')
+  const insert = db.prepare(insertEvents)
+  function write(day, ...ids) {
+    const time = day * 86_400_000
+    insert.run(time, JSON.stringify(ids.map(event_id => ({
+      schema_version: 1, event_id, occurred_at: time - 10, player_id: 'p', session_id: 's',
+      campaign_id: 'c', platform: 'website', game_version: 'abc123456789', device: 'desktop',
+      source: 'direct', event_type: 'game_opened', properties: { returning: false, imported: true },
+    }))))
+  }
+  const counters = db.prepare('SELECT today, retained, (SELECT count(*) FROM events) AS stored FROM analytics_control')
+  write(1, 'a', 'a')
+  write(1, 'a')
+  assert.deepEqual({ ...counters.get() }, { today: 1, retained: 1, stored: 1 })
+  assert.equal(db.prepare('SELECT imported FROM openings').get().imported, 1)
+  assert.throws(() => write(1, 'b', 'c'), /analytics_quota/)
+  assert.deepEqual({ ...counters.get() }, { today: 1, retained: 1, stored: 1 })
+  write(1, 'b')
+  write(2, 'c')
+  assert.throws(() => write(2, 'd'), /analytics_quota/)
+  db.prepare(deleteExpired).run(2 * 86_400_000)
+  write(2, 'd')
+  assert.deepEqual({ ...counters.get() }, { today: 2, retained: 2, stored: 2 })
+  db.exec('UPDATE analytics_control SET enabled = 0')
+  assert.throws(() => write(3, 'e'), /analytics_disabled/)
+  assert.deepEqual({ ...counters.get() }, { today: 2, retained: 2, stored: 2 })
+})

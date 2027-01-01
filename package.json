@@ -10,6 +10,11 @@
     "dev": "node scripts/local-sprites.ts && vite",
     "build": "node scripts/local-sprites.ts && npm run bundle",
     "build:hosted": "node scripts/restore-sprites.ts && npm run bundle",
+    "build:itch": "node scripts/build-portal.ts itch",
+    "build:crazygames": "node scripts/build-portal.ts crazygames",
+    "build:poki": "node scripts/build-portal.ts poki",
+    "build:standalone": "node scripts/build-portal.ts standalone",
+    "analytics:query": "node scripts/analytics-query.ts",
     "bundle": "tsc --noEmit && vite build && node scripts/budget.ts",
     "startup": "node scripts/startup.ts"
   },

@@ -1,4 +1,5 @@
 import { biomeFor } from './content/biomes.ts'
+import { disableAnalytics } from './analytics.ts'
 import { races, type Race } from './content/races.ts'
 import type { Location } from './generation/campaign-base.ts'
 import type { Rewards } from './progression.ts'
@@ -71,6 +72,7 @@ export function bindDebug(options: DebugOptions) {
     const backtick = development && e.code === 'Backquote' && !e.ctrlKey && !e.altKey
     if (!secret && !backtick) return
     e.preventDefault()
+    disableAnalytics()
     panel ??= createWindow(false, options)
     panel.toggle(secret)
   })

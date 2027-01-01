@@ -18,10 +18,8 @@ export type Header = Omit<LiveBattle, 'simulation'> & {
 }
 type District = { battle: SavedHorde, condition?: BuildingCondition }
 
-export function readBattles(store: IDBObjectStore, header: Header, campaign: CampaignRecord): LiveBattle {
-  const { simulation, country, erased } = header
-  if (header.version > 1) throw new UnsupportedCampaignSave()
-  if (header.version !== 1 || header.runId !== campaign.runId || !whole(header.revision, 0, campaign.revision) || !simulation || !Array.isArray(simulation.sites)
+export function validateBattleHeader({ simulation, country, erased }: Pick<Header, 'simulation' | 'country' | 'erased'>) {
+  if (!simulation || !Array.isArray(simulation.sites)
     || !(country instanceof Float64Array) || !whole(erased, 0, Number.MAX_SAFE_INTEGER)
     || !whole(simulation.tick, 0, Number.MAX_SAFE_INTEGER) || !whole(simulation.army, 0, Number.MAX_SAFE_INTEGER)) {
     throw new InvalidCampaignSave('Invalid saved battle state.')
@@ -31,6 +29,18 @@ export function readBattles(store: IDBObjectStore, header: Header, campaign: Cam
     !Object.hasOwn(spellIds, id) || !whole(tick, Number.MIN_SAFE_INTEGER, simulation.tick))) {
     throw new InvalidCampaignSave('Invalid saved spell cooldown.')
   }
+  for (const id of simulation.sites) {
+    if (!whole(id, 0, Number.MAX_SAFE_INTEGER)) throw new InvalidCampaignSave('Invalid saved settlement.')
+  }
+}
+
+export function readBattles(store: IDBObjectStore, header: Header, campaign: CampaignRecord): LiveBattle {
+  const { simulation, country, erased } = header
+  if (header.version > 1) throw new UnsupportedCampaignSave()
+  if (header.version !== 1 || header.runId !== campaign.runId || !whole(header.revision, 0, campaign.revision)) {
+    throw new InvalidCampaignSave('Invalid saved battle state.')
+  }
+  validateBattleHeader(header)
   if (campaign.revision !== header.revision) {
     simulation.wizard = campaign.wizard
     if (simulation.wizardLife && campaign.wizardHp !== undefined) simulation.wizardLife.hp = campaign.wizardHp
@@ -39,7 +49,6 @@ export function readBattles(store: IDBObjectStore, header: Header, campaign: Cam
   const encounters: SimulationSave['encounters'] = new Map()
   const conditions: SimulationSave['conditions'] = new Map()
   for (const id of simulation.sites) {
-    if (!whole(id, 0, Number.MAX_SAFE_INTEGER)) throw new InvalidCampaignSave('Invalid saved settlement.')
     const read: IDBRequest<District> = store.get(id)
     read.onsuccess = () => {
       if (!read.result) return store.transaction.abort()

@@ -1,10 +1,10 @@
 import { contactProfile } from './contact-profile.ts'
-import { projection } from '../src/world-core.ts'
+import { contactOffset } from '../src/rendering/contact-profile.ts'
 import { fortProfiles, originalFortProfile } from '../src/fort.ts'
 import type { Race } from '../src/content/races.ts'
 import type { SiteRecipe } from '../src/content/building-art.ts'
 import type { MaterialRecipe } from '../src/content/materials.ts'
-import { ashContactInk, bottomRows, contactInk, contactStrip, type Contact } from '../src/rendering/contact.ts'
+import { ashContactInk, contactInk, contactStrip, supportRows, type Contact } from '../src/rendering/contact.ts'
 import { castX, castY, shadowInk } from '../src/rendering/lighting.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 import { sideBase, wallSlope } from '../src/rendering/rampart.ts'
@@ -53,27 +53,56 @@ function foundation(rows: Int32Array, feet: number, raisedX: number | undefined)
   return mask
 }
 
-// Project the silhouette onto the ground, sweeping it along the light to give the roof depth.
+// Project each solid run from its own footing so parapets, flags and gaps survive.
+function castColumns(ctx: OffscreenCanvasRenderingContext2D, image: ImageData, rows: Int32Array, feet: number,
+  span: (i: number) => [number, number] | undefined, peak: number) {
+  const { width, data } = image
+  ctx.fillStyle = shadowInk
+  for (let i = 0; i < width; i++) {
+    if (!rows[i]) continue
+    const bounds = span(i)
+    if (!bounds) continue
+    const [back, front] = bounds
+    const center = Math.round((back + front) / 2)
+    let last = -1
+    for (let y = rows[i] - 1; y >= 0; y--) {
+      if (data[(y * width + i) * 4 + 3] < 128) continue
+      const rise = Math.max(0, center + feet * scale - y)
+      const dx = castX(rise)
+      if (dx === last) continue
+      last = dx
+      // Peaks and flags narrow toward the top instead of casting the full wall depth.
+      const half = Math.min(center - back, Math.max(scale, peak - rise))
+      ctx.fillRect(i - width / 2 + dx, center + castY(rise) - half, 1, half * 2 + 1)
+    }
+  }
+}
+
 export function buildingShadow(race: Race, kind: SiteRecipe | 'keep', material: MaterialRecipe, source: OffscreenCanvas, feet: number) {
   const shape = siteShadow(kind, material)
   const contact = {
     thickness: (kind === 'keep' ? 2 : 1.5) * scale,
     ink: kind === 'keep' && race === 'demons' ? ashContactInk : contactInk,
   }
-  const rows = bottomRows(source)
+  const image = source.getContext('2d')!.getImageData(0, 0, source.width, source.height)
+  const top = Math.floor(image.data.findIndex((alpha, i) => i % 4 === 3 && alpha >= 128) / (4 * source.width))
+  const rows = supportRows(image, 0, 0, source.width, source.height)
   const base = foundation(rows, feet, raisedDetailX[race][kind])
   const supports = Array.from({ length: rows.length / scale }, (_, i) => {
     const x = i * scale + scale / 2
     return base[x] ? rows[x] / scale - feet : NaN
   })
+  const profile = contactProfile(supports)
   const frame = shadowFrame(shape, rows, feet, contact, x => !!base[x], ({ ctx }) => {
-    const depth = Math.round(source.width / 12)
-    for (let x = 0; x <= depth; x += 2) {
-      ctx.setTransform(.96, -.25, -.4, -.2, shape.left * scale + x, shape.top * scale + x * projection)
-      ctx.drawImage(source, -source.width / 2, -feet * scale)
-    }
+    // Estimate the hidden rear edge by turning the visible foundation around its ground point.
+    const edge = (i: number) => Math.round(contactOffset(profile, (i + .5) / scale) * scale)
+    castColumns(ctx, image, rows, feet, i => {
+      const front = edge(i)
+      const back = Math.min(front - 2 * scale, -edge(source.width - 1 - i))
+      return [back, front]
+    }, feet * scale - top)
   })
-  return { ...frame, profile: contactProfile(supports) }
+  return { ...frame, profile }
 }
 
 type Support = 'span' | 'posts' | 'corner' | 'wall' | 'side' | 'gate' | 'closed'
@@ -89,33 +118,18 @@ export function defenseShadow(shape: Shadow, source: OffscreenCanvas, support: S
   const contact = { thickness: 2 * scale, ink: contactInk }
   const feet = diagonal ? 48 : 40
   const depth = support === 'corner' ? 11 : 7
-  const rows = bottomRows(source)
+  const image = source.getContext('2d')!.getImageData(0, 0, source.width, source.height)
+  const rows = supportRows(image, 0, 0, source.width, source.height)
   const supports = (x: number, y: number) => y >= (feet + floor((x - source.width / 2) / scale)) * scale
   return shadowFrame(shape, rows, feet, contact, supports, ({ ctx }) => {
-    const { width, height } = source
-    const { data } = source.getContext('2d')!.getImageData(0, 0, width, height)
-    ctx.fillStyle = shadowInk
-    // Project each solid run from its own footing so parapets, flags and gaps survive.
-    for (let i = 0; i < width; i++) {
-      if (!rows[i]) continue
-      const x = i - width / 2
+    castColumns(ctx, image, rows, feet, i => {
+      const x = i - source.width / 2
       const base = floor(x / scale)
-      if (!Number.isFinite(base)) continue
+      if (!Number.isFinite(base)) return
       const axis = support === 'posts' ? Math.sign(x) * 14 * slope * wallSlope : base + 3
       const front = Math.max(rows[i] - feet * scale, Math.round(axis * scale))
       const back = support === 'side' ? -sideBase * scale : front - depth * scale
-      const center = Math.round((back + front) / 2)
-      let last = -1
-      for (let y = rows[i] - 1; y >= 0; y--) {
-        if (data[(y * width + i) * 4 + 3] < 128) continue
-        const rise = Math.max(0, center + feet * scale - y)
-        const dx = castX(rise)
-        if (dx === last) continue
-        last = dx
-        // The narrow tops of the poles carry flags above the masonry.
-        const half = Math.min(center - back, Math.max(scale, 31 * scale - rise))
-        ctx.fillRect(x + dx, center + castY(rise) - half, 1, half * 2 + 1)
-      }
-    }
+      return [back, front]
+    }, 31 * scale)
   })
 }

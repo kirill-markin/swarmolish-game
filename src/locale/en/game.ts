@@ -9,7 +9,6 @@ export const battleSaveError = 'Battle could not be saved. Check your browser’
 export const changedBeforeReset = 'Campaign changed in another tab. Reload to continue.'
 export const restartFailed = 'Could not start over. Check your browser’s site data settings and try again.'
 export const changingBattle = 'The battle is changing. Try again in a moment.'
-export const checkpointFailed = 'Could not save your current battle. Check your browser’s site data settings.'
 export const waitMap = 'Wait for the map to finish loading.'
 export const learnMap = 'Finish the map lessons to use this spell.'
 export const zoomToCast = 'Zoom out to cast on the world map.'

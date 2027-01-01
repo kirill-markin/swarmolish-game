@@ -59,6 +59,7 @@ export function inspectStructures(frame: SceneFrame, { left, top, right, bottom 
   visible: (page: Structure, time: number) => void, label: (tile: Tile, i: number) => boolean) {
   const { upload, layers, offsets, actors, runs, end } = frame
   const effects = architectureIndex('shared')
+  let indexing = false
   function inspect(race: Race, start: number, stop: number) {
     let lookup = loaded.get(race)?.tiles
     for (let i = start; i < stop; i += 8) {
@@ -67,6 +68,7 @@ export function inspectStructures(frame: SceneFrame, { left, top, right, bottom 
       const x = upload[i], y = upload[i + 1]
       if (x >= right || x + upload[i + 4] <= left || y >= bottom || y + upload[i + 5] <= top) continue
       lookup ??= architectureIndex(race).tiles
+      if (!lookup.size) indexing = true
       const address = v * unitPageWidth + u
       const tile = lookup.get(address) ?? effects.tiles.get(address)
       if (!tile || x + tile.left >= right || x + tile.right <= left || y + tile.top >= bottom || y + tile.bottom <= top) continue
@@ -101,5 +103,5 @@ export function inspectStructures(frame: SceneFrame, { left, top, right, bottom 
     upload[i + 2] += (structurePage + tile.page.row) * unitPageWidth
     upload[i + 3] -= tile.index * unitPageWidth
   }
-  return effects.warm
+  return { warm: effects.warm, indexing }
 }

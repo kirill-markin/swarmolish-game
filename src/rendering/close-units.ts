@@ -2,6 +2,7 @@ import type { Race } from '../content/races.ts'
 import type { View } from '../world.ts'
 import type { SceneFrame } from './frame.ts'
 import { wizardFrame } from './wizard-frame.ts'
+import { fadeDetails } from './detail-fade.ts'
 import { closeBatch, structurePage, wizardPage } from './close-art.ts'
 import { detailRows, inspectStructures, type Structure, type Tile } from './close-architecture.ts'
 import { closeScale, factionRows, unitFrames, unitFrame, sheetHeight, unitPageWidth, unitViews, type FieldArt, type UnitBand } from './unit-sheet.ts'
@@ -14,7 +15,7 @@ const spareBytes = 32 * 1024 * 1024
 type Unit = { art: FieldArt, race: Race, row: number, band: UnitBand } | { art: 'wizard', row: number }
 type Entry = (Unit | Structure) & {
   last: number, failed?: number, pending?: AbortController,
-  image?: ImageBitmap, texture?: WebGLTexture, rows: number, bytes: number, ready?: number,
+  image?: ImageBitmap, texture?: WebGLTexture, rows: number, bytes: number, ready?: number, revealed?: number,
   x: number, y: number, width: number, height: number, weight: number
 }
 
@@ -128,6 +129,7 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram,
 
   function request(entry: Entry) {
     const controller = new AbortController()
+    entry.failed = undefined
     entry.pending = controller
     void load(entry, controller.signal).then(result => {
       if (!result) return
@@ -198,8 +200,10 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram,
     while (icons.length > keep) icons.pop()!.element.remove()
   }
 
-  function prepare(time: number, density: number, sheets: readonly { starter: boolean }[], frame: SceneFrame | undefined) {
+  function prepare(time: number, density: number, sheets: readonly { starter: boolean }[], frame: SceneFrame | undefined, terrainDensity: number) {
     visiblePages.clear()
+    let waiting = terrainDensity < density
+    let structures: ReturnType<typeof inspectStructures> | undefined
     let used = 0
     if (frame) {
       const { upload } = frame
@@ -227,8 +231,9 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram,
       }
       // Short flashes can finish before the first upload. Warm those pages
       // at inspection zoom without spending texture slots until they appear.
-      const warm = inspectStructures(frame, viewport, time, structure, label)
-      for (const page of warm) preparePage(page, time)
+      structures = inspectStructures(frame, viewport, time, structure, label)
+      waiting ||= structures.indexing
+      for (const page of structures.warm) preparePage(page, time)
     }
     clearIcons(used)
     if (!entries.size && !active.length) return
@@ -254,33 +259,44 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram,
         if (idle <= spareBytes) break
       }
     }
-    for (const entry of entries.values()) {
-      if (!frame || entry.last !== time) continue
+    function advance(entry: Entry) {
       if (entry.image && !uploaded) {
         upload(entry, entry.image, time)
         uploaded = true
       }
+      if (entry.ready === undefined && busy < 2 && !entry.pending && !entry.image && (entry.failed === undefined || time - entry.failed >= 10000)) {
+        request(entry)
+        busy++
+      }
+    }
+    for (const entry of entries.values()) {
+      if (!frame || entry.last !== time) continue
+      if (!('art' in entry) && !visiblePages.has(entry.row)) continue
+      advance(entry)
+      if (density <= 1) continue
+      const starter = 'race' in entry && sheets[Number(entry.race === 'demons')].starter
+      if (starter && 'art' in entry && entry.art !== 'worker') continue
       if (entry.ready === undefined) {
-        if (busy < 2 && !entry.pending && !entry.image && (entry.failed === undefined || time - entry.failed >= 10000)) {
-          request(entry)
-          busy++
-        }
+        waiting ||= entry.failed === undefined
         continue
       }
-      if (density <= 1) continue
       if ('art' in entry && entry.art === 'wizard') troops.push(entry)
       else if ('art' in entry) {
         const page = Number(entry.race === 'demons')
-        const starter = sheets[page].starter
-        if (starter && entry.art !== 'worker') continue
         const tile = unitFrame(entry.art, 0, 0)
         entry.x = (page + 1) * unitPageWidth + (starter ? 0 : tile.u + tile.width * entry.band.first)
         entry.y = starter ? 0 : tile.v
         troops.push(entry)
-      } else if (!visiblePages.has(entry.row)) continue
-      entry.weight = Math.min(1, (time - entry.ready) / 160)
+      }
       active.push(entry)
     }
+    // Warm short-lived effects with spare capacity so they can appear immediately.
+    if (structures) for (const page of structures.warm) {
+      const entry = entries.get(page.row)!
+      if (!visiblePages.has(page.row) && (!structures.indexing || entry.image)) advance(entry)
+      entry.revealed = entry.ready
+    }
+    fadeDetails(active, time, waiting)
     if (active.length <= closeBatch) bind(active)
   }
 
@@ -295,7 +311,7 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram,
       if (x < unitPageWidth) continue
       const entry = x >= structurePage * unitPageWidth ? entries.get(Math.floor(x / unitPageWidth) - structurePage)
         : troops.find(e => x >= e.x && x < e.x + e.width && y >= e.y && y < e.y + e.height)
-      if (entry?.ready === undefined || group.includes(entry)) continue
+      if (!entry?.weight || group.includes(entry)) continue
       if (group.length === closeBatch) {
         bind(group)
         batch(start, i)

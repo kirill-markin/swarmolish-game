@@ -32,6 +32,8 @@ test('Moonfall cuts roads, submerges three sites and persists at every zoom with
   const submerged = p => Math.hypot(p.x + neighbor.x, p.y + neighbor.y) < 1500
   assert.ok(before.terrain.trail.some(submerged))
   const listeningArea = { x: 0, y: 0, width: 400, height: 300 }
+  const { left, top } = world.relief.grid
+  assert.equal(soundscape(world, { ...listeningArea, x: left, y: top }).sea, 1)
   assert.ok(soundscape(world, listeningArea).forest > .5)
   world.impacts.add(cast)
   assert.equal(soundscape(world, listeningArea).water, 1)

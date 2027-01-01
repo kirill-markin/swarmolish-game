@@ -3,11 +3,11 @@ import { settlement } from './settlement-size.ts'
 import type { GeneratedWorld } from './world-network.ts'
 import { unitInterval } from './world-relief.ts'
 
-export type Soundscape = { forest: number, town: number, mountain: number, water: number, inferno: number }
+export type Soundscape = { forest: number, town: number, mountain: number, sea: number, water: number, inferno: number }
 export type ListeningArea = { x: number, y: number, width: number, height: number }
 
 export function soundscape(world: GeneratedWorld, area: ListeningArea): Soundscape {
-  const scene = { forest: 0, town: 0, mountain: 0, water: 0, inferno: 0 }
+  const scene = { forest: 0, town: 0, mountain: 0, sea: 0, water: 0, inferno: 0 }
   const { relief, impacts } = world
   for (let row = -1; row <= 1; row++) {
     for (let col = -1; col <= 1; col++) {
@@ -25,7 +25,8 @@ export function soundscape(world: GeneratedWorld, area: ListeningArea): Soundsca
       }
       const z = relief.elevation(x, y)
       if (world.water.wetness(x, y, z) > -5) {
-        scene.water += weight
+        if (z < 0) scene.sea += weight
+        else scene.water += weight
         continue
       }
       if (world.rockAt(x, y, 44)) {

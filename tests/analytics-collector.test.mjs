@@ -82,6 +82,7 @@ test('production requests validate the full batch before writing and respect pri
   const draw = { ...event, schema_version: 2, event_id: crypto.randomUUID(), event_type: 'army_drawn', properties: {} }
   const sound = { ...draw, schema_version: 3, collection_mode: 'explicit', event_id: crypto.randomUUID(),
     event_type: 'audio_changed', properties: { kind: 'music', percent: 0 } }
+  const ambience = { ...sound, event_id: crypto.randomUUID(), properties: { kind: 'ambience', percent: 42 } }
   const music = { ...draw, schema_version: 3, collection_mode: 'automatic', event_id: crypto.randomUUID(),
     event_type: 'music_regenerated' }
   const post = async (headers, batch) => {
@@ -97,12 +98,14 @@ test('production requests validate the full batch before writing and respect pri
   assert.equal(await post(headers, [event, { ...draw, properties: { note: 'unexpected' } }]), 400)
   assert.equal(await post({ ...headers, origin: 'https://html.itch.zone' }, [event]), 403)
   assert.equal(db.prepare('SELECT count(*) AS n FROM events').get().n, 0)
-  assert.equal(await post(headers, [event, draw, sound, music]), 204)
-  assert.equal(db.prepare("SELECT properties FROM events WHERE event_type = 'audio_changed'").get().properties,
-    JSON.stringify(sound.properties))
+  assert.equal(await post(headers, [event, draw, sound, ambience, music]), 204)
+  for (const change of [sound, ambience]) {
+    assert.equal(db.prepare("SELECT properties FROM events WHERE event_id = ? AND event_type = 'audio_changed'")
+      .get(change.event_id).properties, JSON.stringify(change.properties))
+  }
   assert.equal(db.prepare("SELECT properties FROM events WHERE event_type = 'music_regenerated'").get().properties, '{}')
   const modes = db.prepare('SELECT collection_mode FROM events ORDER BY schema_version, collection_mode').all()
-  assert.deepEqual(modes.map(row => row.collection_mode), ['unknown', 'unknown', 'automatic', 'explicit'])
+  assert.deepEqual(modes.map(row => row.collection_mode), ['unknown', 'unknown', 'automatic', 'explicit', 'explicit'])
   assert.equal(await post(headers, [event]), 429)
 })
 

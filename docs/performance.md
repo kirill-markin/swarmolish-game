@@ -10,6 +10,14 @@ Test these together in a browser on a modern laptop. Treat them as prototype goa
 | Simulation | 30 fixed ticks per second |
 | Press on free ground to first visible unit | ≤ 33 ms |
 
+## Restoring game state
+
+When loading a save, returning to a distant battle or changing zoom, prefer the simplest way to reconstruct the scene that measurably reduces storage, memory or processing time.
+
+- Preserve the results of player decisions exactly, including upgrades, resources, settlement ownership and levels, damage, troop counts by type and summon cooldowns.
+- Keep the battle visually and tactically recognizable. Small differences in how the fight unfolds are acceptable. Individual crowd positions and idle poses can vary if the formation holds and nobody crosses a barrier or leaves summoning range as a result.
+- Repeat the transition while paused. Check that positions do not drift, time stays frozen and repeated restoration gives no advantage.
+
 ## Measurement overhead
 
 - Browser automation can introduce pauses when it polls the page or switches between commands. Keep the tab visible and focused. Record samples in the page and worker throughout the interaction, then read them after it ends.

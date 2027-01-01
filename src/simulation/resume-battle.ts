@@ -12,6 +12,7 @@ import { saveCycles, type PowerCycle, type Shot } from './powers.ts'
 import type { createConditions } from './tactics.ts'
 
 type LiveBattle = {
+  formations?: ReturnType<typeof Defenses.createFormations>
   colossi?: ReturnType<typeof Defenses.createColossi>
   level: BattleInput, home: Point, count: number
   units: Float32Array, troopIds: Int32Array, health: Float32Array, handles: Int32Array, shields: Uint8Array
@@ -73,6 +74,7 @@ export function saveBattle(state: LiveBattle, counters: Counters) {
   const { count, level, home, timers, local } = state
   return {
     colossi: state.colossi?.save(),
+    formations: !counters.cleared ? state.formations?.save(count, counters.tick) : undefined,
     ...counters, seed: level.seed, version: level.version, width: level.width, race: level.playerRace, home: { x: home.x, y: home.y }, dismissed: 0,
     starter: level.starter, maxHp: Object.fromEntries(Object.values(level.unitSpecs.player).flatMap(spec => spec ? [[spec.id, spec.body.maxHp]] : [])),
     units: state.units.slice(0, count * stride), troopIds: state.troopIds.slice(0, count), health: state.health.slice(0, count),
@@ -174,4 +176,5 @@ export function resumeBattle(state: LiveBattle, saved: SavedHorde) {
   if (saved.archery) state.archery!.restore(saved.archery)
   if (saved.battery) state.battery!.restore(saved.battery)
   if (saved.colossi) state.colossi!.restore(saved.colossi)
+  if (!switched && saved.formations) state.formations?.restore(saved.formations, state.units, count, saved.tick)
 }

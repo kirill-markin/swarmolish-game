@@ -26,7 +26,6 @@ import { crowdGap, firstIdleTick, idleStep, nextActivity, restPose, type Activit
 import { createGrid } from './grid.ts'
 import type { AllyFilter, GuardActions } from './guards.ts'
 import { isClearing, needsDefenses } from './worker-protocol.ts'
-import { createPerimeter } from './perimeter.ts'
 import { repairAllowance, repairInterval } from './support-rules.ts'
 import { allyNotice, combatRole, createConditions, front, quickWindup, role, screens, targetBonus } from './tactics.ts'
 
@@ -202,7 +201,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       }
     },
   }
-  const perimeters = sizes.map(size => createPerimeter(size + radius + legacyInfantry.trigger))
+  const perimeters: ReturnType<typeof Defenses.createPerimeter>[] = []
+  let formations = defenses?.createFormations(level, grid, point, sizeOf)
   const erasures: Erasure[] = []
   const summonedAt = new Map<number, number>()
   const effects: CombatEffect[] = []
@@ -386,6 +386,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     }
     level = { ...next, width: level.width, height: level.height, terrain: level.terrain,
       guards: level.guards, unitSpecs: { ...next.unitSpecs, settlement: settlementSpecs } }
+    if (formations && !switched) formations.equip(level)
+    else formations = defenses?.createFormations(level, grid, point, sizeOf)
     sessionId = session
     selected = next.starter
     if (level.spells?.size && defenses) magic ??= spellbook(defenses)
@@ -1006,6 +1008,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     idlePosts.delete(troopIds[index])
     summonedAt.delete(troopIds[index])
     const last = --count * stride
+    formations?.compact(index, count)
     grid.compact(units, i, last)
     hurtUntil.delete(i)
     const until = hurtUntil.get(last)
@@ -1783,8 +1786,11 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     if (!cleared) colossi?.reinforce()
     if (cleared || summons?.wizardLife?.hp === 0) return
     for (const k of activeObjectives()) {
-      if (enemyHp(k)) perimeters[k].update(grid, units, objectives[k].x, objectives[k].y)
+      if (!enemyHp(k)) continue
+      const perimeter = perimeters[k] ??= defenses!.createPerimeter(sizes[k] + radius + legacyInfantry.trigger)
+      perimeter.update(grid, units, objectives[k].x, objectives[k].y)
     }
+    formations?.advance(units, targets, count, tick, routes!)
     for (let i = 0; i < count * stride; i += stride) {
       advanceSoldier(i)
       if (cleared) return
@@ -1968,8 +1974,12 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       }
       let aim = goal ? landing : destination
       if (goal && !flying && (!backing || mixed)) {
-        // A stopped soldier needs an individual way out of the queue.
-        if (distant && units[i + 3] >= 0) {
+        const slot = formations?.steer(index, target, x, y, gap, tick)
+        if (slot) {
+          aim = slot
+          speedFactor *= slot.speed
+        } else if (distant && units[i + 3] >= 0) {
+          // A stopped soldier needs an individual way out of the queue.
           aim = routes!.march(x, y, goal, radius, band, attack, wall ? target - objectives.length : undefined)
           if (!aim) return
         } else if (wall) {
@@ -2188,7 +2198,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   }
 
   function liveBattle() {
-    return { level, home, count, units, magic, colossi, troopIds, health, handles, shields, targets, movement, marchFacing, turnTicks,
+    return { level, home, count, units, magic, colossi, formations, troopIds, health, handles, shields, targets, movement, marchFacing, turnTicks,
       airborne, landings, mixedPowers, idlePosts, hurtUntil, hp, repairBudget, healingBudget,
       timers: conditions.timers, flights: powers.flights, local: summons ? undefined : { castAt, ready: spawnReadyAt },
       barriers, guards: guardState, alarm, civilians, tactics, archery, battery }

@@ -47,7 +47,7 @@ function cells(source: OffscreenCanvas, frame: ReturnType<typeof siteFrames>) {
 }
 
 export function* architecture(race: Race, art: Originals) {
-  const { sites, siteRows, civilian, props, walls } = art
+  const { sites, siteRows, civilian, props } = art
   for (const [col, material] of materialRecipes.entries()) {
     const tile = keepFrames(material)
     const source = normalizeOutline(crop(sites, col * w, 0, w, h))
@@ -117,5 +117,5 @@ export function* architecture(race: Race, art: Originals) {
     yield { name: 'sails', frames }
   }
   yield { name: 'damage-effects', frames: damageEffects(art.destruction) }
-  yield* defenseArt(walls, race)
+  yield* defenseArt(art)
 }

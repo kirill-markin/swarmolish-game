@@ -9,6 +9,7 @@ import { cityTile, gatePanel, parapetTile } from './city-art.ts'
 import { fortArt, fortPoses, fortTile } from './fort-art.ts'
 import { gateHeight, legacySideBase, rampartFrames, rubble, sideBase, straightTile, wallBase, wallTile } from './rampart.ts'
 import { defenseShadows, type Shadow } from './shadows.ts'
+import { standFrame } from './troop.ts'
 import { unitFrame } from './unit-sheet.ts'
 
 type Layout = Pick<Level, 'race' | 'buildings' | 'fort' | 'cityWall'>
@@ -65,9 +66,9 @@ export function createDefenses(level: Layout) {
         : post.vertical ? (post.x < cityWall!.center.x ? Math.PI : 0)
         : (post.y < cityWall!.center.y ? -Math.PI / 2 : Math.PI / 2)
       const age = shot ? now.tick + bolt.flightTicks - shot.impact : Infinity
-      const facing = direction(aim), frame = age < 3 ? 6 : age < 7 ? 7 : 8
+      const facing = direction(aim), frame = age < 3 ? 6 : age < 7 ? 7 : standFrame
       let inset = post.vertical ? (post.reverse ? -2.5 : 2.5) : post.parapet ? 6 : 0
-      if (post.vertical && frame !== 8) {
+      if (post.vertical && frame !== standFrame) {
         const tile = unitFrame('archer', facing, frame)
         inset += firingInset[(tile.u - unitFrame('archer', 0, 0).u) / tile.width]
       }

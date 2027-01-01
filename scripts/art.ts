@@ -8,6 +8,7 @@ import { portraitSize, figureColumn } from '../src/rendering/portrait-size.ts'
 import { paintedProps, propWidth, propHeight } from '../src/rendering/prop-layout.ts'
 import { siteFrameWidth, siteHeight } from '../src/rendering/sheet.ts'
 import { closeScale } from '../src/rendering/unit-sheet.ts'
+import { standingArchers } from './unit-atlas.ts'
 
 export async function artwork({ race, order }: UnitCatalog) {
   async function strip(name: string, width: number, height: number) {
@@ -32,5 +33,5 @@ export async function artwork({ race, order }: UnitCatalog) {
   const walls = await strip(prefix + 'walls.png', 8 * 256, materialRecipes.length * 4 * 256)
   const ruins = await strip(prefix + 'ruins.png', 2048, 1280)
   const destruction = await strip('destruction.png', 1152, 864)
-  return { race, ruins, destruction, portraits, sites, siteRows, civilian, props, walls }
+  return { race, ruins, destruction, portraits, sites, siteRows, civilian, props, walls, guards: await standingArchers(race) }
 }

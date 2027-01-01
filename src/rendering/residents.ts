@@ -18,7 +18,7 @@ function activityFrame({ activity, runPhase }: CivilianSnapshot, tick: number, s
   switch (activity) {
     case 'walk':
     case 'flee':
-      return (activity === 'walk' ? walk : run)[runPhase < 0 ? 0 : Math.floor(runPhase / 3)]
+      return runPhase < 0 ? pose.carry : (activity === 'walk' ? walk : run)[Math.floor(runPhase / 3)]
     case 'repair': {
       const beat = tick % (repairInterval / 4)
       return reduced || beat < 3 ? pose.tap : beat < 8 ? pose.rebound : pose.raise

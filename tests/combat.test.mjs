@@ -222,6 +222,10 @@ test('idle Imps break up a brush line on both sides while some stay put', () => 
 test('resting units finish their poses, sit on the way down and up, and react immediately', () => {
   const power = unitCatalogs.demons.order[0].powers[0]
   const idle = { x: 0, y: 0, attackTick: -1, runPhase: -1, idleTicks: 0 }
+  const standing = unitAnimationFrame(idle, power)
+  for (const runPhase of [-1, 0]) {
+    assert.equal(unitAnimationFrame({ ...idle, runPhase, attackTick: power.ticks - 1 }, power), standing)
+  }
   const battle = createHorde({ ...firstBattle(42, 4), playerRace: 'demons' }, 1)
   for (let i = 0; i < 12; i++) battle.spawn({ x: (i - 6) * 9, y: 0 })
   let frame = battle.snapshot()

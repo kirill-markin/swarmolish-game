@@ -7,6 +7,8 @@ import { buildingShadow } from '../scripts/structure-shadows.ts'
 import { enclose, originalFortProfile } from '../src/fort.ts'
 import { citySections } from '../src/city-wall.ts'
 import { createDefenses } from '../src/rendering/defenses.ts'
+import { fortPoses, fortTile } from '../src/rendering/fort-art.ts'
+import { closeScale } from '../src/rendering/unit-sheet.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { materialId } from '../src/content/materials.ts'
 import { depthScale, terrainDepth } from '../src/rendering/atlas-depth.ts'
@@ -122,6 +124,33 @@ test('lower wall sections cover their neighbors on all four city faces and besid
     const castle = settlementSprites({ race: 'humans', buildings: [keep], towers: [], fort }, undefined)
     for (const x of [-96, 96]) for (const y of [-4 * rise, 4 * rise]) checkJoin(city, x, y - 8)
     checkJoin(castle, -48, 3 * rise - 8)
+  }
+})
+
+test('diagonal sentries leave the near parapet intact and stand in front of the far wall', async () => {
+  const size = fortTile * closeScale
+  const ctx = new Canvas(size, size).getContext('2d')
+  for (const race of ['humans', 'demons']) {
+    const layout = JSON.parse(await readFile(new URL('../src/generated/' + race + '-architecture.json', import.meta.url)))
+    for (const material of ['wood', 'stone']) {
+      const frames = layout['fort-' + material]
+      const sheet = await sheetImage(race + '-fort-' + material + '-architecture')
+      function pixels({ u, v }) {
+        const at = frames.findIndex((x, i) => i % 8 === 0 && x === u && frames[i + 1] === v)
+        assert.ok(at >= 0)
+        const [x, y, l, t, r, b] = frames.slice(at + 2, at + 8)
+        ctx.clearRect(0, 0, size, size)
+        ctx.drawImage(sheet, x, y, r - l, b - t, l, t, r - l, b - t)
+        return ctx.getImageData(0, 0, size, size).data
+      }
+      for (let face = 0; face < 4; face++) for (let stage = 0; stage < 3; stage++) {
+        const plain = pixels(fortPoses(material, face)[stage])
+        const staffed = pixels(fortPoses(material, face + 4)[stage])
+        assert.ok(staffed.some((value, i) => i % 4 === 3 && value > plain[i]))
+        const coversWall = plain.some((value, i) => value !== staffed[i] && plain[i - i % 4 + 3] === 255)
+        assert.equal(coversWall, face >= 2, `${race} ${material} face ${face} stage ${stage}`)
+      }
+    }
   }
 })
 

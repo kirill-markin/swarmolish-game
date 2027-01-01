@@ -14,7 +14,7 @@ The [opening clearing](../src/generation/opening-level.ts) can start before the 
 
 Keep both wizard starts in one glade behind the treeline, with space to walk out. Blend the small trees into the surrounding forest along an uneven, seeded edge. Preserve the grove recorded in older checkpoints. The [world planner](../src/generation/wizard-route.ts) routes the wizard through the same terrain in small batches, including at overview zoom. Prefer bridges but allow magical water crossings so islands remain reachable. End on open land outside buildings and fortifications.
 
-Zoom and pan continuously across [detail levels](rendering.md#zoom-and-detail-levels). The first [tile level with individual buildings](../src/rendering/atlas-tiles.ts) enables the brush bar, animated troops and live battles together. Once [zoom unlocks](game-design.md#battle-guidance), Home centers the full [dashed kingdom border](../src/rendering/territory.ts), including separate holdings, at the closest settlement-icon zoom that leaves room around it. Before the first capture, use the capital.
+Zoom and pan continuously across [detail levels](rendering.md#zoom-and-detail-levels). The first [tile level with individual buildings](../src/rendering/atlas-tiles.ts) shows animated troops and enables troop brushes. [Combat](simulation.md#simulation) continues across this threshold. Once [zoom unlocks](game-design.md#battle-guidance), Home centers the wizard at the closest settlement-icon zoom. Zooming in slightly reveals troops.
 
 On reload, restore the tab’s [camera position and zoom](../src/input/camera-save.ts) within current tutorial and screen limits. If the view is missing, invalid or from another campaign, use the Home destination without completing the Home lesson. The battle checkpoint is independent of the camera.
 
@@ -35,7 +35,7 @@ The planner builds the drainage graph and roads once, then prepares battle grids
 
 ## Campaign settlements
 
-Keep the capital clearing and the village at the end of its western trail fixed. In new campaigns, reserve one Human Metropolis nearby and a Farmstead in the opposite direction. Keep the city and village in the Home view through the first two missions. The city is a goal to return to later. Its ordinary defenses repel the starting army. Players can attempt the siege at any time under the usual attack rules.
+Keep the capital clearing and the village at the end of its western trail fixed. In new campaigns, reserve one Human Metropolis nearby and a Farmstead in the opposite direction. The city is a goal to return to later. Its ordinary defenses repel the starting army. Players can attempt the siege at any time under the usual attack rules.
 
 Elsewhere, [rank sites](../src/generation/settlement-rank.ts) by road connections, dry land, relief, spacing and seeded variation. Widely spaced citadels favor well-connected sites. Larger neighbors are more likely near them. The [defense tier](../src/generation/settlement-size.ts) depends on local size and seed. The planner [scores the occupied district](../src/generation/world-settlements.ts) for overview landmarks in the background and for other sites on demand. Use the recorded layout for a saved battle. Keep patrols, live damage and reinforcements out of the rating.
 
@@ -47,7 +47,7 @@ Metropolises grow on widely spaced road hubs with room for an extended gate dist
 
 In Campaign, the western village is an exception to the usual building counts. A wooden hut and a [distant windmill](../src/generation/settlement-plan.ts) with grain fields share a small Human guard. Free Play uses the usual village lots.
 
-For [Kingdom Magic](game-design.md#kingdom-magic), derive the [growth ceiling](../src/generation/town.ts) from the original site, terrain and space between neighbors. A small settlement can have room to grow beyond its initial scale. Reserve Metropolis growth for sites with a Metropolis footprint. New [terrain impacts](../src/generation/impact-terrain.ts) protect the full growth area of surviving settlements. Older lakes keep their shoreline and limit expansion where necessary.
+For [Kingdom](game-design.md#kingdom-magic), derive the [growth ceiling](../src/generation/town.ts) from the original site, terrain and space between neighbors. A small settlement can have room to grow beyond its initial scale. The Metropolis upgrade lets the current capital grow one step further where space allows. A former capital keeps its built level. Reserve Metropolis scale for sites with a Metropolis footprint. New [terrain impacts](../src/generation/impact-terrain.ts) protect the full growth area of surviving settlements. Older lakes keep their shoreline and limit expansion where necessary.
 
 On each raise or conversion, regenerate the district from the versioned world seed, site ID, faction and level. Use the same streets, lot and defense generators for both sides. The opening clearing and western village scripts apply only before rebuilding. Preserve the site center, geography and regional roads. Replace local streets, buildings and garrisons together across the atlas, battle and navigation grids. Move the wizard and summoned troops off blocked ground. Save no construction history.
 

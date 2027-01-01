@@ -14,10 +14,40 @@ export const abilityLabels = {
   bloodSacrifice: { name: 'Blood Sacrifice', effect: 'After 30 summons fall in combat, recover half your maximum health. Once every 15 s.' },
   spellEcho: { name: 'Spell Echo', effect: 'Common spells repeat once at reduced power.' },
   phoenix: { name: 'Phoenix', effect: 'Once per campaign, a lethal hit restores all wizard HP and burns nearby enemies.' },
-  raiseSettlement: { name: 'Raise Settlement', effect: 'Spend points in My Kingdom to build on captured ruins or grow a settlement within the wizard’s reach.' },
-  transfiguration: { name: 'Transfiguration', effect: 'Change a nearby settlement’s faction for free in My Kingdom. Keep its level. The spell needs time to recharge.' },
-  teleport: { name: 'Teleport', effect: 'In My Kingdom, move the wizard instantly from a nearby settlement to another of your settlements.' },
+  raiseSettlement: { name: 'Raise Settlement', effect: 'Target captured ruins to found a settlement. Cast again on the settlement to spend points and grow it.' },
+  transfiguration: { name: 'Transfiguration', effect: 'Target a settlement to change its faction for free. Keep its level. The spell needs time to recharge.' },
+  teleport: { name: 'Teleport', effect: 'Stand near a friendly settlement. Target another of your settlements to teleport there.' },
+  returnHome: { name: 'Return Home', effect: 'Teleport the wizard to any of your settlements from anywhere on the map.' },
+  greaterInfluence: { name: 'Greater Influence', effect: 'Double the summoning radius of every settlement you build.' },
+  arcaneTowers: { name: 'Arcane Towers', effect: 'Cast local spells anywhere inside a friendly settlement’s summoning circle.' },
+  royalRoads: { name: 'Royal Roads', effect: 'Draw and sustain troops along roads between neighboring friendly settlements.' },
+  borderlands: { name: 'Borderlands', effect: 'Draw and sustain troops anywhere on captured land, even on ruins.' },
+  omnipresence: { name: 'Omnipresence', effect: 'Manage all your settlements and build on ruins from anywhere on the map.' },
+  greatArchitect: { name: 'Great Architect', effect: 'Each growth spell quadruples the settlement’s level up to the local ceiling.' },
+  capital: { name: 'Capital', effect: 'Triple one settlement’s army bonuses and its contribution to conquest rewards by naming it your capital.' },
+  metropolis: { name: 'Metropolis', effect: 'Grow your capital one step beyond its normal ceiling where the terrain allows.' },
+  prosperity: { name: 'Prosperity', effect: 'Halve the cost of growing your settlements, rounded up.' },
+  reconstruction: { name: 'Reconstruction', effect: 'Rebuild on captured ruins at half the former enemy level, starting at level 1 or higher.' },
+  instantTransfiguration: { name: 'Instant Transfiguration', effect: 'Change settlement factions without waiting for Transfiguration to recharge.' },
+  alliance: { name: 'Alliance', effect: 'Let a settlement grant its full army bonuses to a second unlocked faction.' },
+  militaryEmpire: { name: 'Military Empire', effect: 'Double the extra troop capacity your settlements provide. Colossi stay unique.' },
+  blessedLands: { name: 'Blessed Lands', effect: 'Double the bonus health your settlements give their factions’ troops.' },
+  divineConquest: { name: 'Divine Conquest', effect: 'Choose a faction to found free settlements on capture, or switch this off. With Reconstruction, restore half the old level.' },
+  secondLife: { name: 'Second Life', effect: 'Revive the wizard at your capital, reducing it to ruins. Phoenix triggers first. Name a new capital to use this again.' },
+  empireOfMagic: { name: 'Empire of Magic', effect: 'Cast any spell, even a legendary spell, on captured land or inside friendly settlement circles.' },
 } satisfies Record<Ability, { name: string, effect: string }>
+
+export const futureSkills = {
+  armyPortal: { name: 'Army Portal', effect: 'Take nearby summoned troops with the wizard when teleporting.' },
+  townPortal: { name: 'Town Portal', effect: 'Open a temporary two-way gate between the wizard and a friendly settlement.' },
+  astralProjection: { name: 'Astral Projection', effect: 'Project a second wizard at a friendly settlement while the original stays in battle.' },
+  outpost: { name: 'Outpost', effect: 'Conjure a fortified guard post between settlements to protect a road or border.' },
+  magicWalls: { name: 'Magic Walls', effect: 'Surround your settlements with an extra ring of magical walls.' },
+  autoRepair: { name: 'Restoration', effect: 'Rebuild shattered defenses automatically after an attack.' },
+  garrisons: { name: 'Royal Guard', effect: 'Double the size of your settlements’ garrisons.' },
+  relief: { name: 'Relief Force', effect: 'Send a garrison to help another settlement under attack.' },
+  cityDome: { name: 'City Shield', effect: 'Raise a protective dome over an entire settlement to block enemy fire.' },
+}
 
 export const traits = {
   woodDamage: ['Heavy Axes', 'Deal 6 damage instead of 2 to wooden buildings.'],
@@ -93,10 +123,10 @@ export const worldLimit = 'World limit'
 export const improvement = (owner: string, before: string, after: string) => `${owner} · ${before} → ${after}`
 
 export const sectorNames = {
-  destruction: 'Destruction', support: 'Support & Control', technocrats: 'Technocrats',
-  insects: 'Insects', undead: 'Undead', magic: 'Magical Creatures', kingdom: 'Kingdom Magic',
+  destruction: 'Destruction', support: 'Control', technocrats: 'Technocrats',
+  insects: 'Insects', undead: 'Undead', magic: 'Mystics', kingdom: 'Kingdom',
 }
-export const kingdomActivation = 'Journal → My Kingdom'
+export const kingdomActivation = 'Army & Skills or a shortcut'
 
 export const title = 'Upgrades'
 export const learned = 'Learned'
@@ -104,6 +134,7 @@ export const available = 'Available'
 export const selected = 'Selected'
 export const locked = 'Locked'
 export const futureFaction = 'Future faction'
+export const comingSoon = 'Coming soon'
 export const tree = 'Upgrade tree'
 export const selection = 'Selected upgrades'
 export const buy = 'Buy'

@@ -8,7 +8,7 @@ import type { Counts } from './battle-counts.ts'
 import { migrateFireball, migrateLive, validateBattleHeader, type LiveBattle } from './live-save.ts'
 
 export type SaveData = { campaign: CampaignProgress, live?: LiveBattle, totals: Counts, savedAt: number }
-const version = 5
+const version = 7
 const maxFile = 16 * 1024 * 1024
 const maxExpanded = 32 * 1024 * 1024
 const arrays = { Uint8Array, Int8Array, Int16Array, Uint16Array, Int32Array, Uint32Array, Float32Array, Float64Array }
@@ -107,7 +107,7 @@ export async function decodeSave(file: Blob): Promise<SaveData> {
     invalidSave('Invalid save file header.')
   }
   const decoded = campaignCodec.decode({ ...data.campaign, runId: 'file', revision: 0 })
-  if (data.campaign.version !== [5, 6, 7, 8, campaignVersion][data.version - 1]) invalidSave('Inconsistent save file versions.')
+  if (data.campaign.version !== [5, 6, 7, 8, 8, 9, campaignVersion][data.version - 1]) invalidSave('Inconsistent save file versions.')
   const { runId, revision, ...campaign } = decoded.campaign
   if (data.campaign.wizard !== undefined && !campaign.wizard) invalidSave('Invalid wizard position.')
   if (!(data.totals instanceof Map) || data.totals.size > 4096) invalidSave('Invalid kingdom statistics.')

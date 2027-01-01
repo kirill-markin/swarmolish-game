@@ -13,18 +13,18 @@ import type { Army } from './input/hotbar-layout.ts'
 import * as text from './locale/en/journal.ts'
 import { closeJournal, journalResource, reopenJournal } from './locale/en/map-lessons.ts'
 import type { Lesson } from './onboarding.ts'
-import { campaignQuests, subtaskLabel, type Quest, type TrackedQuest } from './quests.ts'
+import { subtaskLabel, type Quest, type TrackedQuest } from './quests.ts'
 import { marker, settlementSheet } from './rendering/atlas-settlements.ts'
 import './journal.css'
 
-type JournalState = Readonly<{ available: boolean, completed: boolean, tracked: TrackedQuest, town?: number }>
+type JournalState = Readonly<{ available: boolean, quests: readonly Quest[], tracked: TrackedQuest, town?: number }>
 
 function renderQuests(panel: HTMLElement, state: JournalState, onStar: (tracked: TrackedQuest) => void) {
   if (!state.available) {
     panel.textContent = text.noQuests
     return
   }
-  const quests = campaignQuests(state.completed)
+  const quests = state.quests.toSorted((a, b) => b.chapter - a.chapter)
   panel.innerHTML = `
     <div id="quest-list" role="group" aria-label="${text.quests}"></div>
     <article id="quest-details" aria-labelledby="quest-title" tabindex="0"></article>`
@@ -34,14 +34,22 @@ function renderQuests(panel: HTMLElement, state: JournalState, onStar: (tracked:
 
   let starred = state.tracked
   let selected: Quest
-  const rows = quests.map(quest => {
+  const rows = quests.map((quest, index) => {
+    if (quests[index - 1]?.chapter !== quest.chapter) {
+      const heading = document.createElement('h3')
+      heading.textContent = text.chapter(quest.chapter, quest.chapterTitle)
+      list.append(heading)
+    }
     const row = document.createElement('div')
     row.className = 'quest-row'
+    row.dataset.quest = quest.id
+    const status = quest.status === 'completed' ? text.completed : quest.optional ? text.optionalQuest : text.mainQuest
+    const count = quest.goal > 1 ? text.progress(quest.progress, quest.goal) : ''
     row.innerHTML = `
       <button class="panel" aria-controls="quest-details">
-        <small data-status="${quest.status}">${text[quest.status]}</small>${quest.title}
+        <small data-status="${quest.status}">${status}<span>${count}</span></small>${quest.title}
       </button>
-      <button class="panel quest-star" aria-label="${text.trackQuest(quest.title)}">
+      <button class="panel quest-star">
         <svg viewBox="0 0 20 20" aria-hidden="true"><use href="#quest-star"/></svg>
       </button>`
     const [show, star] = row.querySelectorAll('button')
@@ -60,16 +68,18 @@ function renderQuests(panel: HTMLElement, state: JournalState, onStar: (tracked:
     for (const row of rows) {
       row.show.ariaPressed = String(row.quest === quest)
       row.star.ariaPressed = String(row.quest.id === starred)
-      row.star.dataset.tooltip = (row.quest.id === starred ? text.untrackQuest : text.trackQuest)(row.quest.title)
+      row.star.ariaLabel = row.star.dataset.tooltip = (row.quest.id === starred ? text.untrackQuest : text.trackQuest)(row.quest.title)
     }
     if (selected === quest) return
     selected = quest
-    const steps = [...quest.instructions, ...quest.subtasks.map(subtaskLabel)]
+    const instructions = quest.instructions.map(step => `<li>${step}</li>`)
+    const subtasks = quest.subtasks.map(task => `<li data-status="${task.completed ? 'completed' : 'open'}">${subtaskLabel(task)}</li>`)
     details.innerHTML = `
       <h3 id="quest-title">${quest.title}</h3>
+      ${quest.goal > 1 ? `<div class="quest-progress" data-status="${quest.status}">${text.progress(quest.progress, quest.goal)}</div>` : ''}
       <p>${quest.description}</p>
-      <ul>${steps.map(step => `<li>${step}</li>`).join('')}</ul>`
-    details.prepend(marker(quest.target))
+      <ul>${instructions.join('')}${subtasks.join('')}</ul>`
+    if (quest.target) details.prepend(marker(quest.target))
     details.scrollTop = 0
   }
   select(quests.find(quest => quest.id === starred) ?? quests[0])
@@ -135,14 +145,17 @@ export function renderJournal(dialog: HTMLDialogElement, initial: JournalTab, st
       if (!dialog.open || !towns.isConnected || panel.hidden) return
       renderTowns(towns, actions.owned, town, {
         state: actions.kingdom.state,
+        rate: actions.kingdom.rate,
+        fail: actions.fail,
         select(id) { town = id },
         focus(id) {
           dialog.close()
           actions.kingdom.focus(id)
         },
-        cast(action) {
+        aim(spell, id) {
           dialog.close()
-          void actions.kingdom.cast(action).catch(actions.fail)
+          actions.kingdom.focus(id)
+          actions.kingdom.aim(spell, id)
         },
       })
     }).catch(actions.fail)
@@ -188,6 +201,7 @@ export function renderJournal(dialog: HTMLDialogElement, initial: JournalTab, st
       if (active) item.button.focus({ preventScroll: true })
     }
     guideLesson(lesson)
+    if (tab === 'quests') quests.panel.querySelector('.quest-row button:first-child[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' })
     if (tab === 'upgrades') openTree()
     if (tab === 'kingdom') openKingdom()
     if (tab === 'bestiary' && !bestiary.panel.hasChildNodes()) renderBestiary(bestiary.panel, actions.army())

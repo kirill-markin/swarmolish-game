@@ -10,6 +10,8 @@ import * as defenses from '../src/simulation/defenses.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import { harvestDeaths, recoverWizard } from '../src/simulation/wizard-passives.ts'
 import { townPresence } from '../src/town-presence.ts'
+import { territoryPath } from '../src/rendering/territory.ts'
+import { spellInReach } from '../src/input/spell-geometry.ts'
 import { schedule } from '../src/simulation/world-magic.ts'
 import { wizardHealthLimit, wizardRadius } from '../src/wizard.ts'
 import { troopSpacing } from '../src/world-core.ts'
@@ -80,6 +82,49 @@ test('a remote town sustains the brush and sleeping soldiers without extending s
   assert.equal(defenses.dismissSaved(saved, state.wizard, undefined, undefined, townPresence([], new Map())), 1)
   assert.equal(horde.erase(point), true)
   assert.equal(horde.count, 0)
+})
+
+test('roads follow the route between developed towns, while towers extend only common spells', () => {
+  const a = { x: 5000, y: -70 }, b = { x: 12000, y: -70 }
+  const route = { x: 8500, y: -1600 }
+  const sites = new Map([[1, a], [2, b]])
+  const towns = [1, 2].map(id => ({ id, level: 1, race: 'demons' }))
+  const area = { roads: [{ a: 1, b: 2, points: Float32Array.of(a.x, a.y, route.x, route.y, b.x, b.y) }] }
+  const skills = new Set(['royalRoads', 'arcaneTowers', 'greaterInfluence'])
+  const base = townPresence(towns, sites)
+  const field = townPresence(towns, sites, skills, area).field
+  const state = wizard()
+  const presence = state.presence = defenses.indexPresence(structuredClone(field))
+  assert.equal(presence.covers(8500, -70), false)
+  assert.equal(presence.covers(route.x, route.y), true)
+  assert.equal(townPresence(towns.slice(0, 1), sites, skills, area).covers(route.x, route.y), false)
+  assert.equal(presence.casts(route), false)
+  const far = { x: a.x + base.field.centers[0].radius * 2, y: a.y }
+  assert.equal(presence.casts(far, true), false)
+  assert.equal(spellInReach(state.wizard, wizardRadius, a, far, presence.casts), true)
+  assert.equal(spellInReach(state.wizard, wizardRadius, a, { ...far, x: far.x + 1 }, presence.casts), false)
+  const level = resolveBattleInput({ ...generateLevel(42, 1), spells: new Set(['fireball']), terrain: undefined }, [unit.worker])
+  const horde = createBattleHorde(level, 1, defenses, state, a)
+  assert.ok(horde.cast('fireball', { x: 120, y: 0 }))
+})
+
+test('captured ruins sustain distant troops and the empire extends targeting across the same border', () => {
+  const ruins = { x: 10000, y: -4000, id: 2 }
+  const enemy = { x: 10900, y: -4000, id: 3 }
+  const territory = territoryPath([ruins, enemy], new Set([2]))
+  const state = wizard()
+  const land = state.presence = townPresence([], new Map(), new Set(['borderlands']), territory)
+  assert.equal(land.casts(ruins), false)
+  const level = resolveBattleInput({ ...generateLevel(42, 1), terrain: undefined }, [unit.worker])
+  const horde = createBattleHorde(level, 1, defenses, state, ruins)
+  assert.ok(horde.spawn({ x: 120, y: 0 }))
+  assert.equal(horde.dismissDistant(), false)
+  assert.equal(defenses.dismissSaved(horde.save(), state.wizard, undefined, undefined, land), 0)
+  const empire = townPresence([], new Map(), new Set(['borderlands', 'empireOfMagic']), territory)
+  assert.equal(empire.casts(ruins), true)
+  assert.equal(empire.casts(ruins, true), true)
+  assert.equal(empire.casts(enemy, true), false)
+  assert.equal(empire.covers(enemy.x, enemy.y), false)
 })
 
 test('Phoenix kills nearby guards on a lethal blow and cannot rescue a resumed campaign twice', () => {

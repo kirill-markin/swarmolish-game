@@ -2,6 +2,7 @@ import { invalidSave, object, whole } from './campaign-codec.ts'
 import type { UnitSlot } from './content/units.ts'
 import { identity } from './generation/campaign-base.ts'
 import { openingSize, worldVersion } from './generation/opening-level.ts'
+import { ordinaryTownCapacity } from './generation/town.ts'
 import { materializeWorld, planWorld } from './generation/world-network.ts'
 import { applyTown, approachGround, worldDistrict } from './generation/world-settlements.ts'
 import { validateBattleHeader } from './live-save.ts'
@@ -56,9 +57,11 @@ export function checkSave({ campaign, live }: SaveData) {
     invalidSave('A saved settlement is missing from this world.')
   }
   const world = materializeWorld({ ...plan, scars })
+  const army = armyFor(campaign.rewards, campaign.towns)
   for (const town of campaign.towns ?? []) {
     const site = sites.get(town.id)
     if (!site) invalidSave('A rebuilt settlement is missing from this world.')
+    if (town.level > ordinaryTownCapacity(site) && !army.abilities.has('metropolis')) invalidSave('Saved town exceeds its growth limit.')
     applyTown(world, site, town)
   }
   if (!live) return
@@ -75,7 +78,6 @@ export function checkSave({ campaign, live }: SaveData) {
   if (worldMagic !== undefined && (!Array.isArray(worldMagic) || !worldMagic.every(validField))) {
     invalidSave('Invalid world spell.')
   }
-  const army = armyFor(campaign.rewards, campaign.towns)
   if (country.length % 6 || !country.every(Number.isFinite)) invalidSave('Invalid open-country formation.')
   for (let i = 0; i < country.length; i += 6) {
     if (!army.unitRanks[country[i + 2] as UnitSlot] || !whole(country[i + 5], 0, Number.MAX_SAFE_INTEGER)) {

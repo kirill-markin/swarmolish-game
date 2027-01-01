@@ -1,6 +1,6 @@
 import { hitBy, type Scar } from '../generation/scars.ts'
 import type { Kingdom } from '../generation/campaign.ts'
-import { districtBounds } from '../generation/settlement-size.ts'
+import { districtReserve, protectedRadius } from '../generation/settlement-size.ts'
 import { projection } from '../world-core.ts'
 import type { Point } from '../world.ts'
 import type { AtlasView } from './atlas.ts'
@@ -20,8 +20,8 @@ export function spellEnd(start: Point, point: Point, distance: number, spell: 't
   return { x: start.x + dx * distance / length, y: start.y + dy * distance / length }
 }
 
-export function spellInReach(wizard: Point, range: number, start: Point, end?: Point): boolean {
-  const within = (p: Point) => (wizard.x - p.x) ** 2 + (wizard.y - p.y) ** 2 <= range ** 2
+export function spellInReach(wizard: Point, range: number, start: Point, end?: Point, additional?: (point: Point) => boolean): boolean {
+  const within = (p: Point) => (wizard.x - p.x) ** 2 + (wizard.y - p.y) ** 2 <= range ** 2 || !!additional?.(p)
   return within(start) && (!end || within(end))
 }
 
@@ -35,8 +35,7 @@ export function lakeShore(world: Kingdom, impact: Scar) {
       count++
       continue
     }
-    const { width, height } = districtBounds(site)
-    const radius = Math.max(width, height) / 2
+    const radius = protectedRadius(site, districtReserve(site), impact)
     const x = site.x - impact.x, y = site.y - impact.y
     if (x * x + y * y < (radius + impact.radius) ** 2) islands.push({ x, y, radius })
   }

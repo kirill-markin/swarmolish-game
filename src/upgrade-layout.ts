@@ -1,21 +1,27 @@
-import { sectorNames } from './locale/en/upgrades.ts'
+import { sectorNames, type futureSkills } from './locale/en/upgrades.ts'
 import { raceName } from './locale/en/content.ts'
 import { isLegendary } from './content/spells.ts'
-import { isKingdomMagic, rewardKey, type Passive } from './progression.ts'
+import { isKingdomMagic, rewardKey, type Ability, type Passive } from './progression.ts'
 import { campaignReward, trees, type Sector } from './upgrade-trees/index.ts'
 import type { Point } from './upgrade-trees/definition.ts'
 import { clusters, type Placement } from './upgrade-coordinates.ts'
 
-export type Marker = { key: string, at: Point, radius: number, ultimate: boolean }
+type Preview = keyof typeof futureSkills
+const futureKingdom = {
+  armyPortal: 'returnHome', townPortal: 'armyPortal', astralProjection: 'townPortal',
+  outpost: 'metropolis', magicWalls: 'outpost', autoRepair: 'magicWalls',
+  garrisons: 'metropolis', relief: 'garrisons', cityDome: 'relief',
+} as const satisfies Record<Preview, Exclude<Ability, Passive> | Preview>
+export type Marker = { key: string, at: Point, radius: number, ultimate: boolean, preview?: { id: Preview, parent: string } }
 export type Edge = { from: string, to: string, via: Point[] }
 export const sectors = [
-  ['destruction', sectorNames.destruction], ['support', sectorNames.support], ['humans', raceName('humans')],
-  ['technocrats', sectorNames.technocrats], ['insects', sectorNames.insects], ['kingdom', sectorNames.kingdom],
+  ['destruction', sectorNames.destruction], ['support', sectorNames.support], ['kingdom', sectorNames.kingdom],
+  ['humans', raceName('humans')], ['technocrats', sectorNames.technocrats], ['insects', sectorNames.insects],
   ['undead', sectorNames.undead], ['magic', sectorNames.magic],
   ['demons', raceName('demons')],
 ] as const
 export const sectorAngle = 360 / sectors.length
-export const sectorBearing = (index: number) => (index - .5) * sectorAngle - 90
+export const sectorBearing = (index: number) => (index - 1) * sectorAngle - 90
 const scale = 3
 export const wheelRadius = scale * 900
 export const width = 2 * scale * 1100
@@ -31,26 +37,33 @@ function polar(degrees: number, radius: number): Point {
 export const sectorLabel = (index: number) => polar(sectorBearing(index), 969)
 export const wizardSkills = [
   { key: 'eraser', at: polar(64, 135), radius: 14 * scale },
+  { key: 'moveWizard', at: polar(90, 165), radius: 14 * scale },
   { key: 'recallAll', at: polar(116, 135), radius: 14 * scale },
 ] as const
 
 const passives: Record<Passive, Point> = {
-  wideBrush: polar(-97, 147), wideBrushII: polar(-97, 205), wideBrushIII: polar(-97, 263),
-  magicalPresence: polar(-45, 147), magicalPresenceII: polar(-45, 205),
+  wideBrush: polar(-117, 147), wideBrushII: polar(-117, 205), wideBrushIII: polar(-117, 263),
+  magicalPresence: polar(-65, 147), magicalPresenceII: polar(-65, 205),
   vitality: polar(0, 147), regeneration: polar(45, 147), sappers: polar(79, 147), magicReserve: polar(101, 147),
-  soulHarvest: polar(135, 147), bloodSacrifice: polar(180, 147), spellEcho: polar(225, 147), phoenix: polar(-79, 147),
+  soulHarvest: polar(135, 147), bloodSacrifice: polar(180, 147), spellEcho: polar(205, 147), phoenix: polar(-79, 147),
 }
 
 // The hand-placed recruit and spell clusters span 45° each, measured from the top of the wheel.
-function clusterPoint(x: number, y: number) {
-  const angle = Math.atan2(x, -y) * sectorAngle / 45
+function clusterPoint(sector: Sector, x: number, y: number) {
+  const shift = (sector === 'humans' ? 1 : -1) * sectorAngle / 2
+  const angle = Math.atan2(x, -y) * sectorAngle / 45 + shift * Math.PI / 180
   const radius = Math.hypot(x, y)
   return project(Math.sin(angle) * radius, -Math.cos(angle) * radius)
 }
 
-function corners([x, y]: Point, [u, v]: Point, bend: Placement[2]): Point[] {
+function crownPoint(x: number, y: number): Point {
+  const angle = sectorBearing(sectors.findIndex(([id]) => id === 'kingdom')) * Math.PI / 180
+  return project(y * Math.cos(angle) - x * Math.sin(angle), y * Math.sin(angle) + x * Math.cos(angle))
+}
+
+function corners(sector: Sector, [x, y]: Point, [u, v]: Point, bend: Placement[2]): Point[] {
   if (!bend) return []
-  if (typeof bend !== 'number') return [clusterPoint(bend[0], bend[1]), clusterPoint(bend[2], bend[3])]
+  if (typeof bend !== 'number') return [clusterPoint(sector, bend[0], bend[1]), clusterPoint(sector, bend[2], bend[3])]
   const normal = bend * scale / Math.hypot(x - u, y - v)
   return [[(x + u) / 2 + (y - v) * normal, (y + v) / 2 + (u - x) * normal]]
 }
@@ -71,10 +84,11 @@ export function upgradeMap(sector: Sector) {
     steps.set(parent, children)
   }
 
-  function place(site: Site, parent: Marker, at: Point, radius: number, bend?: Placement[2]) {
-    const key = rewardKey(campaignReward(sector, site.reward))
-    const marker = { key, at, radius: radius * scale, ultimate: radius === 34 }
-    edges.push({ from: parent.key, to: key, via: corners(parent.at, at, bend) })
+  function place(site: Site | Preview, parent: Marker, at: Point, radius: number, bend?: Placement[2]) {
+    const key = typeof site === 'string' ? site : rewardKey(campaignReward(sector, site.reward))
+    const preview = typeof site === 'string' ? { id: site, parent: parent.key } : undefined
+    const marker = { key, at, radius: radius * scale, ultimate: radius === 34, preview }
+    edges.push({ from: parent.key, to: key, via: corners(sector, parent.at, at, bend) })
     nodes.push(marker)
     return marker
   }
@@ -88,8 +102,9 @@ export function upgradeMap(sector: Sector) {
       continue
     }
     const [[x, y, bend], ...spurs] = clusters[sector][id]
-    const ultimate = reward.kind === 'spell' ? isLegendary(reward.id) : id === 'legendary'
-    const at = sector === 'kingdom' ? project(x, y) : clusterPoint(x, y)
+    const ultimate = reward.kind === 'spell' ? isLegendary(reward.id)
+      : ['legendary', 'secondLife', 'divineConquest', 'empireOfMagic'].includes(id)
+    const at = sector === 'kingdom' ? crownPoint(x, y) : clusterPoint(sector, x, y)
     const anchor = place(site, parent, at, ultimate ? 34 : 23, bend)
     anchors.set(id, anchor)
     // Fit each independent chain into a spur of the same length, longest first.
@@ -105,9 +120,16 @@ export function upgradeMap(sector: Sector) {
       let previous = anchor
       chain.forEach((step, j) => {
         const [u, v, curve] = spurs[i][j]
-        previous = place(step, previous, clusterPoint(u, v), chain.length === 1 ? 10 : 7, curve)
+        previous = place(step, previous, clusterPoint(sector, u, v), chain.length === 1 ? 10 : 7, curve)
       })
     })
+  }
+  if (sector === 'kingdom') {
+    for (const key of Object.keys(futureKingdom) as Preview[]) {
+      const [[x, y, bend]] = clusters.kingdom[key]
+      const parent = anchors.get(futureKingdom[key])!
+      anchors.set(key, place(key, parent, crownPoint(x, y), 19, bend))
+    }
   }
   return { width, height, nodes, edges }
 }

@@ -20,19 +20,19 @@
   height: auto;
   min-height: 42px;
   padding: 5px;
-  color: #fff1ce;
+  color: var(--ui-text);
   background: #392e3c;
   border: 2px solid transparent;
   cursor: pointer;
 }
 .bestiary-sections button:hover, .bestiary-index label:hover { background: #553b40; }
 .bestiary-sections button[aria-pressed=true], .bestiary-index label:has(:checked) {
-  color: #ffda75;
-  background: #684035;
+  color: var(--ui-action);
+  background: var(--ui-selected);
   border-color: #b98653;
 }
-.bestiary-sections button:active { transform: none; border-color: #ffda75; }
-.bestiary label:has(:focus-visible) { outline: 2px solid #9af4ed; outline-offset: -3px; }
+.bestiary-sections button:active { transform: none; border-color: var(--ui-action); }
+.bestiary label:has(:focus-visible) { outline: 2px solid var(--ui-text); outline-offset: -3px; }
 .bestiary-index, .bestiary article {
   overflow: auto;
   overscroll-behavior: contain;

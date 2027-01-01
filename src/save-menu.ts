@@ -1,4 +1,4 @@
-import { track } from './analytics.ts'
+import { track, trackFailure } from './analytics.ts'
 import { CampaignConflict } from './campaign-save.ts'
 import * as text from './locale/en/menu.ts'
 import { lazy } from './lazy.ts'
@@ -10,7 +10,7 @@ export type SaveAccess = {
   storage: Parameters<typeof exportSave>[0]
   stats: Parameters<typeof exportSave>[1]
   hold(): Promise<{ release(): void, stop(): void }>
-  checkpoint(): Promise<void>
+  checkpoint(): Promise<boolean | undefined>
   reload(): void
 }
 
@@ -42,7 +42,7 @@ async function restore(access: SaveAccess, apply: Awaited<ReturnType<typeof prep
 async function snapshot(access: SaveAccess, encode: typeof exportSave) {
   const autosave = await access.hold()
   try {
-    await access.checkpoint()
+    if (!await access.checkpoint()) throw new Error(text.checkpointFailed)
     return await encode(access.storage, access.stats)
   } finally {
     autosave.release()
@@ -84,7 +84,7 @@ async function showFileDialog(access: SaveAccess, file?: File) {
   dialog.showModal()
 
   function fail(error: unknown) {
-    track('game_error', { kind: file ? 'import' : 'export' })
+    trackFailure(file ? 'import' : 'export', error)
     console.error('Cannot transfer game progress.', { error })
     preview.textContent = error instanceof CampaignConflict ? text.transferConflict
       : error instanceof DOMException && error.name === 'QuotaExceededError' ? text.storageFull

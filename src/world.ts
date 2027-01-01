@@ -219,6 +219,11 @@ export type GameSnapshot = Snapshot & {
   ))[]
   district?: number
   regionRevision?: number
+  // Changed sets, including districts outside the camera and fights awaiting restoration.
+  fighting?: number[]
+  reserves?: number[]
+  wars?: number[]
+  background?: true
   departed?: Map<number, BuildingCondition>
   changes?: import('./kingdom-stats.ts').Counts
   neighbors?: { id: number, frame: GameSnapshot }[]

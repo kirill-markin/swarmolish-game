@@ -1,10 +1,12 @@
 import { armyUnitFor } from '../content/units.ts'
-import { spellIds, type armyFor, type Spell } from '../progression.ts'
+import { abilityIds, spellIds, type Ability, type armyFor, type Spell } from '../progression.ts'
 import type { Tool } from '../world.ts'
 
 export const shortcuts = '12345QERFZXCV'
 export type Army = ReturnType<typeof armyFor>
-export type Cast = Spell | 'recallAll'
+const kingdomCasts = ['raiseSettlement', 'transfiguration', 'teleport', 'capital', 'alliance', 'divineConquest'] as const satisfies readonly Ability[]
+export type KingdomCast = typeof kingdomCasts[number]
+export type Cast = Spell | KingdomCast | 'recallAll' | 'moveWizard'
 export type Action = Tool | Cast
 export type ActiveSkill = Extract<Action, string>
 export type Slots = readonly (Action | undefined)[]
@@ -20,19 +22,25 @@ export function isCast(action: Action): action is Cast {
 }
 
 export function isSpell(action: Action): action is Spell {
-  return isCast(action) && action !== 'recallAll'
+  return typeof action === 'string' && Object.hasOwn(spellIds, action)
 }
 
-export const recallAllId = -2
+export function isKingdomCast(action: Action | Ability): action is KingdomCast {
+  return kingdomCasts.some(id => action === id)
+}
+
+export const moveWizardId = -3
 function contentId(action: Action) {
   if (action === 'eraser') return 0
-  if (action === 'recallAll') return recallAllId
+  if (action === 'recallAll') return -2
+  if (action === 'moveWizard') return moveWizardId
   if (isSpell(action)) return spellIds[action]
+  if (isKingdomCast(action)) return abilityIds[action]
   return armyUnitFor(action).contentId
 }
 
 export function activeSkills(army: Army): ActiveSkill[] {
-  return ['eraser', 'recallAll', ...army.spells]
+  return ['eraser', 'recallAll', 'moveWizard', ...army.spells, ...kingdomCasts.filter(id => army.abilities.has(id))]
 }
 
 function actions(army: Army): Action[] {
@@ -52,7 +60,12 @@ export function restoreSlots(army: Army, bindings: Bindings | undefined): Slots 
     if (index === undefined) added.push(action)
     else if (index >= 0) slots[index] = action
   }
+  const z = shortcuts.indexOf('Z')
   for (const action of added) {
+    if (action === 'moveWizard' && slots[z] === undefined) {
+      slots[z] = action
+      continue
+    }
     const preferred = isCast(action) ? slots.indexOf(undefined, shortcuts.indexOf('Q')) : -1
     const index = preferred >= 0 ? preferred : slots.indexOf(undefined)
     if (index >= 0) slots[index] = action

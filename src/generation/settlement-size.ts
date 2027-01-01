@@ -1,7 +1,8 @@
 import { grandBlock } from '../city-wall.ts'
 import { identity, mix, type Location, type WorldLayout } from './campaign-base.ts'
 import { openingSize } from './opening-level.ts'
-import { townKind } from './town.ts'
+import { maxTownCapacity, ordinaryTownCapacity, townKind } from './town.ts'
+import type { Scar } from './scars.ts'
 import type { WorldSite } from './world-network.ts'
 
 type Kind = Location['kind']
@@ -69,4 +70,18 @@ export function districtBounds({ id, kind, footprint, outworkReserve, town, bank
   // Keep the crossing, both landings and the mountain wall inside the district.
   const width = 2 * (Math.max(edge, town && (bank || cliff) ? 300 : 0) + approachMargin)
   return { width, height: width }
+}
+
+// Replaying an impact must protect the same shoreline at every growth stage.
+export function districtReserve(site: WorldSite) {
+  const original = districtBounds({ ...site, town: undefined })
+  const reach = (level: number) => districtBounds({ ...site, town: { id: site.id, race: site.race, level } }).width / 2
+  const base = Math.max(original.width, original.height) / 2
+  const ordinary = Math.max(base, reach(ordinaryTownCapacity(site)))
+  return { base, ordinary, radius: site.capitalPotential ? Math.max(base, reach(maxTownCapacity(site))) : ordinary }
+}
+
+export function protectedRadius(site: WorldSite, reserve: ReturnType<typeof districtReserve>, impact: Scar) {
+  if (!impact.reserveGrowth || site.floodedEdge) return reserve.base
+  return impact.reserveGrowth === 2 && site.capitalPotential ? reserve.radius : reserve.ordinary
 }

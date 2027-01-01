@@ -40,6 +40,8 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
   let wizard: Point | undefined
   let presence: Presence | undefined
   let playing = true
+  let detailed = true
+  let areaRevision = 0, fading = 0
   let starter: UnitSlot | undefined
   let upgrades: Level['upgrades']
   let bonuses: Level['bonuses']
@@ -70,17 +72,27 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
   function dismiss(troop: Stray, time: number) {
     if (troop.erased !== undefined) return
     troop.erased = time
+    fading++
+    areaRevision++
     if (restricted(troop.slot)) send({ type: 'leave-country', id: troop.id })
   }
   function inRange(point: Point) {
     return !wizard || inWizardRange(wizard, point, abilities) || presence?.covers(point.x, point.y)
   }
   function setWizard(point: Point) {
+    const previous = wizard
     wizard = point
+    // Outside the old circle, only a change to kingdom coverage can free a slot.
+    const reach = magicRange(abilities) + idleRadius
+    const refresh = previous && presence?.active && troops.length > (2 * reach / side + 2) ** 2
+      ? nearbyHomes(previous, reach) : troops
+    refreshCoverage(refresh)
+  }
+  function refreshCoverage(affected: Iterable<Stray>) {
     for (const request of placements) if (!inRange(request)) finish(request)
     const now = performance.now()
     let dismissed = false
-    for (const troop of troops) {
+    for (const troop of affected) {
       if (troop.erased !== undefined || inRange(troop)) continue
       dismiss(troop, now)
       dismissed = true
@@ -124,6 +136,17 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
     }
   }
 
+  // One fixed home cell covers every position its troops can wander to.
+  function* areas() {
+    for (const cell of cells.values()) for (const { home, erased } of cell) {
+      if (erased !== undefined) continue
+      const x = (Math.floor(home.x / side) + .5) * side
+      const y = (Math.floor(home.y / side) + .5) * side
+      yield { point: { x, y }, margin: side / 2 + idleRadius }
+      break
+    }
+  }
+
   function place(point: Point, home: Point, slot: UnitSlot, spec: UnitDefinition, room: boolean, born: number, damage: number): Stray {
     const id = ++nextId
     const troop: Stray = { ...point, born, radius: spec.body.radius, slot, id, damage, colossus: spec.art === 'legendary',
@@ -135,6 +158,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
     if (cell) cell.add(troop)
     else cells.set(index, new Set([troop]))
     troops.push(troop)
+    areaRevision++
     return troop
   }
 
@@ -365,6 +389,8 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
   }
 
   function detach(troop: Stray) {
+    if (troop.erased === undefined) areaRevision++
+    else fading--
     const index = key(troop.home)
     const cell = cells.get(index)!
     cell.delete(troop)
@@ -412,12 +438,19 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
 
   function advance(time: number, paused: boolean) {
     if (!playing || !troops.length) return
-    if (!paused) wander(time)
-    removeErased(time - vanishTicks * stepMs, time - deathTicks * stepMs)
+    if (detailed && !paused) wander(time)
+    if (fading) removeErased(time - vanishTicks * stepMs, time - deathTicks * stepMs)
   }
 
   return {
     resettle, fireball, heal, setMagic, blockedByIce,
+    areas,
+    get areaRevision() { return areaRevision },
+    setDetailed(value: boolean) {
+      if (detailed === value) return
+      detailed = value
+      if (!value) cancelSpawns()
+    },
     nearTown(site: Point, { width, height }: Pick<Level, 'width' | 'height'>): IdleTroop[] {
       cancelSpawns()
       shoreRevision++
@@ -455,11 +488,12 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       for (const probe of pending) probe()
       pending = []
     },
+    get abilities() { return abilities },
     get range() { return magicRange(abilities) },
     get presence() { return presence },
     setPresence(next: Presence) {
       presence = next
-      if (wizard) setWizard(wizard)
+      if (wizard) refreshCoverage(troops)
     },
     equip(next: UnitSlot, learned?: Level['abilities'], ranks?: Level['upgrades'], strength?: Level['bonuses']) {
       abilities = learned

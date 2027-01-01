@@ -5,6 +5,11 @@ import overview from './overview.sql?raw'
 import progression from './progression.sql?raw'
 import { paths } from './progression.ts'
 import { pageLoads, type TrafficEnv } from './traffic.ts'
+import errors from './errors.sql?raw'
+import errorDetail from './error-detail.sql?raw'
+import inbox from './feedback.sql?raw'
+import { detail, failure, feedback, pageSize, reportId } from './reports.ts'
+import { resolveFrames, type MapBucket } from './source-maps.ts'
 import config from '../wrangler.jsonc?raw'
 
 const databaseId: string = JSON.parse(config).d1_databases.find(
@@ -13,8 +18,16 @@ const databaseId: string = JSON.parse(config).d1_databases.find(
 
 interface Env extends Access, TrafficEnv {
   ASSETS: { fetch(request: Request): Promise<Response> }
+  MAPS: MapBucket
   CLOUDFLARE_ACCOUNT_ID: string
   SWARMOLISH_D1_READ_TOKEN: string
+}
+
+function take(filters: URLSearchParams, name: string) {
+  const values = filters.getAll(name)
+  if (values.length > 1) throw new RangeError('Duplicate report filter.')
+  filters.delete(name)
+  return values[0]
 }
 
 async function serve(request: Request, env: Env) {
@@ -23,14 +36,43 @@ async function serve(request: Request, env: Env) {
   const { pathname, searchParams } = new URL(request.url)
   if (!pathname.startsWith('/api/')) return env.ASSETS.fetch(request)
 
-  if (pathname !== '/api/overview') return new Response(null, { status: 404 })
   try {
     const now = Date.now()
+    const read = (sql: string, params: (number | string)[]) =>
+      readD1(env.CLOUDFLARE_ACCOUNT_ID, databaseId, env.SWARMOLISH_D1_READ_TOKEN, JSON.stringify({ sql, params }))
+    if (pathname === '/api/screenshot') {
+      const id = reportId(take(searchParams, 'id'))
+      if (searchParams.size) throw new RangeError('Unsupported screenshot filter.')
+      const [row] = await read('SELECT screenshot FROM feedback WHERE id = ?', [id])
+      if (!row?.screenshot) return new Response(null, { status: 404 })
+      const prefix = 'data:image/jpeg;base64,'
+      if (typeof row.screenshot !== 'string' || !row.screenshot.startsWith(prefix)) throw new Error('Invalid screenshot')
+      const bytes = Uint8Array.from(atob(row.screenshot.slice(prefix.length)), c => c.charCodeAt(0))
+      return new Response(bytes, { headers: { 'Content-Type': 'image/jpeg' } })
+    }
+    if (pathname === '/api/feedback' || pathname === '/api/errors') {
+      const page = take(searchParams, 'page') ?? '0'
+      if (!/^\d{1,6}$/.test(page)) throw new RangeError('Invalid page number.')
+      const messages = pathname === '/api/feedback'
+      if (messages && searchParams.has('audience')) throw new RangeError('Feedback has no player tracking.')
+      const query = overviewQuery(messages ? inbox : errors, searchParams, now)
+      const rows = await read(query.sql, [...query.params, pageSize + 1, Number(page) * pageSize])
+      return Response.json(messages ? rows.map(feedback) : rows.map(failure))
+    }
+    if (pathname === '/api/error') {
+      const id = reportId(take(searchParams, 'id'))
+      const query = overviewQuery(errorDetail, searchParams, now)
+      const [row] = await read(query.sql, [...query.params, id])
+      if (!row) return Response.json({ error: 'Error no longer matches these filters.' }, { status: 404 })
+      const report = detail({ ...row, frames: JSON.parse(String(row.frames)), actions: JSON.parse(String(row.actions)) })
+      report.actions.reverse()
+      const sources = await resolveFrames(env, report.build, report.frames)
+      return Response.json({ ...report, sources })
+    }
+    if (pathname !== '/api/overview') return new Response(null, { status: 404 })
     const query = overviewQuery(overview, searchParams, now)
     const funnel = overviewQuery(progression, searchParams, now)
     const [start, end] = query.params
-    const read = (sql: string, params: (number | string)[]) =>
-      readD1(env.CLOUDFLARE_ACCOUNT_ID, databaseId, env.SWARMOLISH_D1_READ_TOKEN, JSON.stringify({ sql, params }))
     const [rows, progress, loads] = await Promise.all([
       read(query.sql, query.params),
       read(funnel.sql, [...funnel.params, JSON.stringify(paths)]),
@@ -39,8 +81,8 @@ async function serve(request: Request, env: Env) {
     return Response.json(overviewResult(query.params, rows, progress, loads))
   } catch (error) {
     if (error instanceof RangeError) return Response.json({ error: error.message }, { status: 400 })
-    console.error('Overview unavailable', { reason: error instanceof Error ? error.name : 'unknown' })
-    return Response.json({ error: 'Could not load the overview from Cloudflare. Check the date range and retry.' }, { status: 502 })
+    console.error('Dashboard unavailable', { reason: error instanceof Error ? error.name : 'unknown' })
+    return Response.json({ error: 'Could not load the report from Cloudflare. Check the date range and retry.' }, { status: 502 })
   }
 }
 

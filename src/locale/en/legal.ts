@@ -16,9 +16,15 @@ export const privacyPolicy = `
   <h3>Running the game</h3>
   <p>To provide the game, we store progress and preferences in your browser until replaced or cleared. Exported saves exclude analytics IDs. When sharing is on, we record imports and exports without uploading the file.</p>
   <p>Cloudflare hosts our site and analytics. It processes your IP address to deliver requests, limit abuse and determine which regional privacy settings apply. We have a legitimate interest in protecting the service. Game portals handle their own data under their privacy policies.</p>
+  ${import.meta.env.VITE_SWARM_FEEDBACK === 'true' ? `
+  <h3>Sending feedback</h3>
+  <p>If you send feedback, we store your message, category, device type, game version and any game screenshot you attach to review your report. ${import.meta.env.VITE_SWARM_FEEDBACK_EMAIL === 'true'
+    ? 'We also store your email address if you provide one for a reply.'
+    : 'Please leave personal details out of your message.'} Feedback is separate from statistics, includes no analytics IDs and stays on file until manually deleted.</p>` : ''}
   <h3>Optional statistics</h3>
   <p>On our site and itch.io, we use statistics to improve gameplay, spot errors and see whether players return. A random ID stored in your browser links visits over time. We don’t ask for your name or email to play.</p>
   <p>We record session and campaign IDs, times, game version, platform, device type, referral source, loading speed, frame rate, error categories and actions such as battles, captures and upgrades. We measure time in menus and periods without input, and record game progress. We do not store keystrokes, pointer positions, IP addresses or country in these events.</p>
+  <p>To diagnose errors we may include the browser and operating system family, error type, loading stage, last game action and up to five positions in game scripts. We exclude raw error messages, stack traces and full URLs.</p>
   <p>Where consent is required, sharing starts only with your permission. Where sharing starts automatically, we rely on our legitimate interest in improving the game. We respect Global Privacy Control.</p>
   <h3>Your choice</h3>
   <p>You can object to sharing or withdraw consent at any time in Settings under Privacy. Turning sharing off removes this browser’s analytics IDs and stops new reports. Past reports remain on file. Withdrawing consent does not affect the lawfulness of earlier processing.</p>

@@ -1,12 +1,13 @@
 import { readFile } from 'node:fs/promises'
 import { endpoint } from '../src/analytics-delivery.ts'
-import { analyticsPlatform } from '../src/platforms.ts'
+import { analyticsPlatform, feedbackEndpoint } from '../src/platforms.ts'
+import { feedbackChunk } from './feedback-entry.ts'
 
 const base = new URL('https://portal.invalid/games/swarmolish/')
 
 // Follow the references in the emitted files. Vite resolves worker imports and preload
 // lists relative to their JS chunk, even when the host serves index.html in a subfolder.
-export async function checkPortalFiles(dist: string, files: string[], { analytics }: { analytics: boolean }) {
+export async function checkPortalFiles(dist: string, files: string[], { analytics, feedback }: { analytics: boolean, feedback: boolean }) {
   const available = new Set(files)
   const linked = new Set(['index.html'])
   const blocked = ['analytics-client', '/analytics/', 'swarmolish.player', 'swarmolish.analytics']
@@ -15,8 +16,14 @@ export async function checkPortalFiles(dist: string, files: string[], { analytic
     if (!/\.(html|svg|css|js)$/.test(file)) continue
     const code = await readFile(dist + '/' + file, 'utf8')
     if (!analytics && blocked.some(token => code.includes(token))) throw new Error('Unexpected analytics in ' + file)
+    if (!feedback && /feedback-dialog|error-feedback|\/feedback|feedback-message/.test(code)) {
+      throw new Error('Unexpected feedback in ' + file)
+    }
     const telemetry = analytics && file.startsWith('assets/analytics-client-')
+    const form = feedback && feedbackChunk.test(file)
+    if (form && code.includes('feedback-email')) throw new Error('Unexpected email field in ' + file)
     for (const [url] of code.matchAll(/(?:(?:https?|wss?):|(?<=["'`]))\/\/[^\s"'`<>\\]+/gi)) {
+      if (form && url === feedbackEndpoint) continue
       if (url === 'http://www.w3.org/2000/svg' || telemetry && (url === endpoint || analyticsPlatform(url))) continue
       throw new Error(`Unexpected external URL ${url} in ${file}`)
     }
@@ -33,7 +40,10 @@ export async function checkPortalFiles(dist: string, files: string[], { analytic
 
     if (/["'`]\/assets\//.test(code)) throw new Error('Root-relative asset URL in ' + file)
     const fetches = /\bfetch\(\s*["'`]([^"'`]+)["'`]/g
-    for (const [, path] of code.matchAll(fetches)) link(path, 'index.html')
+    for (const [, path] of code.matchAll(fetches)) {
+      if (form && path === feedbackEndpoint) continue
+      link(path, 'index.html')
+    }
     if (file.endsWith('.js')) {
       // Includes lazy imports, the worker retry URL and Vite's generated asset URLs.
       const assets = /["'`]([^"'\s`]+\.(?:js|css|webp|mp3|woff2|svg)(?:\?[^"'`]*)?)["'`]/g

@@ -1,32 +1,36 @@
 import { track } from './analytics.ts'
 import type { WorldMap } from './campaign.ts'
-import type { Army } from './input/hotbar-layout.ts'
+import type { Race } from './content/races.ts'
+import type { Army, KingdomCast } from './input/hotbar-layout.ts'
 import { upgradeLabel } from './locale/en/game.ts'
 import { lazy } from './lazy.ts'
-import { focusTarget, untrackQuest } from './locale/en/journal.ts'
+import { finalProgress, finalQuest, focusTarget, questDetails, trackedProgress, untrackQuest } from './locale/en/journal.ts'
 import { journalResource, loadingJournal } from './locale/en/map-lessons.ts'
 import type { KingdomStats } from './kingdom-stats.ts'
-import type { KingdomAction, KingdomState } from './kingdom.ts'
+import type { KingdomState } from './kingdom.ts'
 import type { Location } from './generation/campaign-base.ts'
-import { westernVillageId, type Lesson } from './onboarding.ts'
-import { campaignQuests, subtaskLabel, type TrackedQuest } from './quests.ts'
+import type { Lesson } from './onboarding.ts'
+import { subtaskLabel, type Quest, type TrackedQuest } from './quests.ts'
 
 const screen = lazy(journalResource, () => import('./journal.ts'))
 
 export type KingdomControls = {
-  state: (id: number) => KingdomState
-  cast: (action: KingdomAction) => Promise<void>
+  state: (id: number) => KingdomState & { conquestRace?: Race }
+  rate: (site: Location) => Promise<number>
+  aim: (spell: KingdomCast, id: number) => void
+  confirm: (spell: KingdomCast, id?: number) => Promise<void>
   focus: (id: number) => void
 }
 
 export function bindJournal(dialog: HTMLDialogElement, map: WorldMap,
   worldMap: () => Promise<WorldMap>, stats: KingdomStats, owned: ReadonlyMap<number, Location>, available: boolean,
+  quests: () => readonly Quest[], notice: (message: string) => void,
   army: () => Army, prepareTree: () => Promise<() => void>, pause: () => Promise<void>, resume: () => void,
   finish: (step: Lesson) => void, changeStar: (tracked: TrackedQuest) => void, report: (error: Error) => void,
   kingdom: KingdomControls) {
   document.querySelector('.game-actions')!.insertAdjacentHTML('beforebegin', `
     <div id="quest-tracker" hidden>
-      <button id="tracked-quest" data-tooltip="${focusTarget}"></button>
+      <button id="tracked-quest"></button>
       <button id="untrack-quest">
         <svg viewBox="-2 -2 24 24" aria-hidden="true"><use href="#quest-star"/></svg>
       </button>
@@ -44,9 +48,8 @@ export function bindJournal(dialog: HTMLDialogElement, map: WorldMap,
   const [target, star] = hud.querySelectorAll('button')
   const check = document.querySelector<SVGSVGElement>('#hint .objective-check')!
   const loading = dialog.querySelector<HTMLElement>('#journal-loading')!
-  const completed = () => owned.has(westernVillageId)
   let lesson: Lesson | undefined
-  let tracked: TrackedQuest
+  let tracked: Quest | undefined
   let guide: ((step: Lesson | undefined) => void) | undefined
   let request = 0
 
@@ -64,13 +67,16 @@ export function bindJournal(dialog: HTMLDialogElement, map: WorldMap,
       track('menu_opened', { menu: 'journal' })
       finish('openJournal')
       const strays = () => map.strays.troops.reduce((n, troop) => n + Number(troop.erased === undefined), 0)
-      guide = renderJournal(dialog, initial, { available, completed: completed(), tracked, town },
+      guide = renderJournal(dialog, initial, { available, quests: quests(), tracked: tracked?.id, town },
         { army, prepareTree, stats, owned, kingdom, worldMap, strays, changeStar, fail })
       showStep(lesson)
     }).catch(fail)
   }
 
-  button.onclick = () => open('quests')
+  button.onclick = () => {
+    button.classList.remove('final-quest')
+    open('quests')
+  }
   shortcut.onclick = () => open('upgrades')
   dialog.onclose = () => {
     if (dialog.open) return
@@ -94,10 +100,11 @@ export function bindJournal(dialog: HTMLDialogElement, map: WorldMap,
   }
 
   target.onclick = () => {
-    const quest = tracked
-    if (!quest) return
+    if (!tracked) return
+    if (!tracked.target) return button.click()
+    const quest = tracked.id
     void worldMap().then(() => {
-      if (tracked === quest && map.focusQuestTarget()) track('quest_target_focused', { quest })
+      if (tracked?.id === quest && map.focusQuestTarget()) track('quest_target_focused', { quest })
     }).catch(report)
   }
   star.onclick = () => changeStar(undefined)
@@ -110,15 +117,23 @@ export function bindJournal(dialog: HTMLDialogElement, map: WorldMap,
   }
 
   function showQuest(id: TrackedQuest) {
-    tracked = id
-    hud.hidden = !id
-    if (!id) return map.setQuestTarget(undefined)
-    const quest = campaignQuests(completed()).find(quest => quest.id === id)!
-    target.replaceChildren(objective(quest.title, false),
+    const quest = id && quests().find(q => q.id === id && q.status === 'open')
+    tracked = quest
+    hud.hidden = !quest
+    map.setQuestTarget(quest?.target?.id)
+    if (!quest) return
+    const title = quest.id === 'domination' ? finalProgress(quest.goal - quest.progress)
+      : quest.goal > 1 ? trackedProgress(quest.title, quest.progress, quest.goal) : quest.title
+    target.dataset.tooltip = quest.target ? focusTarget : questDetails
+    target.replaceChildren(objective(title, false),
       ...quest.subtasks.map(task => objective(subtaskLabel(task), task.completed)))
     star.ariaLabel = star.dataset.tooltip = untrackQuest(quest.title)
-    map.setQuestTarget(quest.target.id)
   }
 
-  return { showPoints, showStep, showQuest, prepare: screen, open: () => button.click(), openTown: (id: number) => open('kingdom', id) }
+  function announceFinal() {
+    notice(finalQuest)
+    button.classList.add('final-quest')
+  }
+
+  return { showPoints, showStep, showQuest, announceFinal, prepare: screen, open: () => button.click(), openTown: (id: number) => open('kingdom', id) }
 }

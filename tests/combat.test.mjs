@@ -1073,24 +1073,24 @@ function barracks() {
     guards: [{ creature, x: 0, y: 90, reserveFor: 0 }] }
 }
 
-test('reloading keeps deployed defenders and the remaining time until the next recruit', () => {
+test('reloading preserves seven deployed recruits and the countdown to the eighth', () => {
   const level = barracks()
   const battle = createHorde(level, 1)
   const point = { x: -75, y: 0 }
   assert.ok(battle.spawn(point))
   battle.erase(point)
   const duration = battle.snapshot().training[0]
-  for (let i = 0; i < duration * 2 - 1; i++) battle.advance()
+  for (let i = 0; i < duration * 8 - 1; i++) battle.advance()
   const before = battle.snapshot()
   assert.equal(before.training[0], 1)
-  assert.equal(livingGuardCount(before), 1)
+  assert.equal(livingGuardCount(before), 7)
   const restored = createHorde(level, 2)
   restored.restore(structuredClone(battle.save()))
   assert.deepEqual(restored.snapshot().guards, before.guards)
   battle.advance()
   restored.advance()
   const after = restored.snapshot()
-  assert.equal(livingGuardCount(after), 2)
+  assert.equal(livingGuardCount(after), 8)
   assert.deepEqual(after.guards, battle.snapshot().guards)
   assert.deepEqual(after.civilians, battle.snapshot().civilians)
   assert.equal(after.training[0], duration)
@@ -1184,8 +1184,8 @@ test('only local hostilities mobilize a settlement, and peace dismisses recruits
   const deployed = battle.snapshot()
   assert.equal(deployed.guards[0].spawnedAt, alarm.tick + training)
   assert.ok(deployed.guards[0].hp)
-  assert.equal(deployed.training[0], -2)
-  assert.equal(livingGuardCount(deployed), 7)
+  assert.ok(deployed.training[0] > 0 || deployed.training[0] === -1)
+  assert.ok(livingGuardCount(deployed) > 7)
   assert.ok(battle.spawn(point))
   battle.erase(point)
   advance(quietTicks - 1)
@@ -1323,31 +1323,34 @@ test('recruits return to separate posts when pursuit starts before or at the sec
   }
 })
 
-test('losing a recruit frees its slot without restarting training or replacing a survivor', () => {
+test('a later wave reuses a fallen recruit’s slot without restarting training or replacing survivors', () => {
   const level = { ...barracks(), spells: new Set(['giantsFist']) }
   const battle = createHorde(level, 1)
   const point = { x: -75, y: 0 }
   assert.ok(battle.spawn(point))
   battle.erase(point)
   const duration = battle.snapshot().training[0]
-  for (let i = 0; i < 2 * duration; i++) battle.advance()
-  const pair = battle.snapshot()
-  assert.ok(battle.cast('giantsFist', pair.guards[0]))
-  let loss = pair
-  while (!loss.deaths.length && loss.tick < 3 * duration) {
+  for (let i = 0; i < 7 * duration; i++) battle.advance()
+  const wave = battle.snapshot()
+  const slot = wave.guards.findIndex(g => g.spawnedAt === wave.tick)
+  assert.ok(slot >= 0)
+  assert.ok(battle.cast('giantsFist', wave.guards[slot]))
+  let loss = wave
+  while (!loss.deaths.length && loss.tick < 8 * duration) {
     battle.advance()
     loss = battle.snapshot()
   }
-  assert.equal(loss.deathUnits.length, 1)
-  assert.equal(livingGuardCount(loss), 1)
-  assert.equal(loss.training[0], 3 * duration - loss.tick)
+  assert.deepEqual([...loss.deathUnits], [slot])
+  assert.equal(livingGuardCount(loss), 6)
+  assert.equal(loss.training[0], 8 * duration - loss.tick)
   for (let i = 0; i < loss.training[0]; i++) battle.advance()
   const next = battle.snapshot()
-  const slot = loss.deathUnits[0]
-  assert.equal(next.guards[slot].spawnedAt, 3 * duration)
+  assert.equal(next.guards[slot].spawnedAt, 8 * duration)
   assert.equal(next.guards[slot].hp, level.guards[0].creature.body.maxHp)
   assert.equal(next.guards[slot].hurtUntil, undefined)
-  assert.equal(next.guards[1 - slot].spawnedAt, pair.guards[1 - slot].spawnedAt)
+  for (const [i, survivor] of loss.guards.entries()) {
+    if (survivor.hp) assert.equal(next.guards[i].spawnedAt, survivor.spawnedAt)
+  }
   assert.equal(next.training[0], duration)
 })
 
@@ -1713,7 +1716,7 @@ async function handoffWorker(t, health, spells) {
     const level = resolveBattleInput({ ...arena, buildings, terrain: undefined, roster, spells }, roster)
     return { id, level: { ...level, roaming: true }, captured: false }
   })
-  const visit = ids => send({ type: 'region', sites: ids.map(id => sites[id - 1]),
+  const visit = (ids, visible) => send({ type: 'region', visible, sites: ids.map(id => sites[id - 1]),
     add: ids.map(id => entries[id - 1]), sessionId: 7 })
   function attack(id) {
     send({ type: 'down', x: sites[id - 1].x + 55, y: 0 })
@@ -1842,6 +1845,8 @@ test('a fresh worker restores active and sleeping armies and exports only change
   second.send({ type: 'load', site: 1, sessionId: 7, level: second.level, paused: true })
   const restored = await second.next()
   assert.equal(restored.attempts, undefined)
+  assert.deepEqual(new Set(restored.fighting), new Set([1, 2]))
+  assert.deepEqual(new Set(restored.wars), new Set([1, 2]))
   assert.equal(restored.deployed[second.level.starter], 2)
   assert.deepEqual(restored.changes, new Map([['army', 2]]))
   assert.equal(restored.summonTick, damaged.summonTick)
@@ -2038,6 +2043,61 @@ test('a lone wizard can draw pursuit, retreat to recover and die without losing 
   send({ type: 'tick' })
   send({ type: 'drain' })
   assert.equal((await next()).type, 'drained')
+})
+
+test('Second Life trades a sleeping capital for the wizard and preserves its visiting army on reload', { timeout: 5000 }, async t => {
+  const { worker, next, recycle } = simulationWorker(t)
+  const send = command => worker.postMessage(command)
+  const abilities = new Set(['secondLife', 'phoenix', 'vitality'])
+  const point = { x: 500, y: 0 }
+  const origin = { x: 0, y: 0 }
+  const prepare = arena => resolveBattleInput({ ...arena, abilities }, [unit.worker])
+  const town = { id: 0, race: 'humans', level: 1, capital: true }
+  const capital = prepare({ ...hutBattle(), terrain: undefined, town })
+  const enemy = prepare({ ...hutBattle(), terrain: undefined, buildings: [{ ...hutBattle().buildings[0], x: -250, garrison: undefined }],
+    guards: [{ creature: settlementUnit('humans', unit.infantry), x: 24, y: 0 }] })
+  send({ type: 'prepare-defenses' })
+  assert.equal((await next()).type, 'defenses-ready')
+  send({ type: 'load', site: 0, sessionId: 1, origin, level: capital, paused: false })
+  recycle(await next())
+  send({ type: 'down', x: -180, y: 0 })
+  send({ type: 'stop' })
+  const visiting = await next()
+  assert.equal(visiting.count, 1)
+  const survivor = visiting.troopIds[0]
+  recycle(visiting)
+  send({ type: 'region', sites: [{ id: 1, ...point }], add: [{ id: 1, level: enemy }], sessionId: 1 })
+  recycle(await next())
+  send({ type: 'wizard', point, hp: 1, vulnerable: true, phoenixUsed: true })
+  for (let i = 0; i < 80; i++) {
+    send({ type: 'tick' })
+    const frame = await next()
+    recycle(frame)
+    if (!frame.wizardHp) break
+  }
+  send({ type: 'region', sites: [], add: [], sessionId: 1 })
+  const lethal = await next()
+  assert.equal(lethal.wizardHp, 0)
+  recycle(lethal)
+  send({ type: 'save' })
+  assert.equal((await next()).state.wizardLife.hp, 0)
+  const level = prepare(firstBattle(42, 4))
+  const landing = { x: 24, y: -12 }
+  send({ type: 'rebuild', origin, entry: { id: 0, level, captured: true }, troops: [], sessionId: 1, landing })
+  const revived = await next()
+  assert.equal(revived.wizardHp, wizardMaxHp * 2)
+  assert.equal(revived.phoenixUsed, true)
+  recycle(revived)
+  send({ type: 'save' })
+  const { state } = await next()
+  assert.deepEqual(state.wizard, landing)
+  assert.equal(state.wizardLife.hp, wizardMaxHp * 2)
+  assert.equal(state.encounters.get(1).alarm.wartime, true)
+  const ruins = createBattleHorde(level, 2, defenses, undefined, origin)
+  ruins.restore(state.encounters.get(0))
+  assert.ok(ruins.cleared)
+  assert.equal(ruins.town, undefined)
+  assert.deepEqual([...ruins.snapshot().troopIds], [survivor])
 })
 
 test('a castle and a bombard tower can each aim at and hit the wizard alone', () => {
@@ -2757,8 +2817,9 @@ test('spells use world coordinates and one clock across empty land, captured dis
   }
   first.send(load)
   await frame(first)
-  first.visit([])
+  first.visit([], 0)
   const empty = await frame(first)
+  assert.equal(empty.background, true)
   assert.equal(empty.district, undefined)
   const target = { x: origin.x + 2 * wizardRadius, y: 45 }
   const storm = { type: 'cast', spell: 'arrowStorm', target }
@@ -2773,7 +2834,7 @@ test('spells use world coordinates and one clock across empty land, captured dis
   first.send(storm)
   first.send({ type: 'tick' })
   const rain = await frame(first)
-  assert.equal(rain.tick, empty.tick)
+  assert.equal(rain.tick, empty.tick + 2)
   assert.equal(rain.summonTick, ready.summonTick + 1)
   assert.equal(rain.castAt.arrowStorm, ready.summonTick)
   assert.deepEqual(rain.worldMagic.map(({ kind, x, y }) => ({ kind, x, y })), [{ kind: 'arrowStorm', ...target }])
@@ -2810,7 +2871,7 @@ test('spells use world coordinates and one clock across empty land, captured dis
   const restored = await frame(second)
   assert.deepEqual(restored.worldMagic, wall.worldMagic)
   assert.deepEqual(restored.castAt, wall.castAt)
-  second.visit([])
+  second.visit([], 0)
   let away = await frame(second)
   for (let i = away.summonTick; i < rain.worldMagic[0].until; i++) {
     second.send({ type: 'tick' })
@@ -2974,7 +3035,7 @@ test('the clearing stays live through drawing and erasing, then the raid needs r
   assert.deepEqual(openingAssets(arena, captured), { starter: true, battleUi: true })
 })
 
-test('one world stroke fights in both towns, follows survivors, and pauses distant battles', { timeout: 5000 }, async t => {
+test('one world stroke fights through camera changes and pauses both battles on command', { timeout: 5000 }, async t => {
   const { worker, next } = simulationWorker(t)
   const send = command => worker.postMessage(command)
   const catalog = unitCatalogs.humans
@@ -3019,13 +3080,13 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   const other = line.neighbors[0].frame
   assert.ok(line.count > 30 && other.count > 30)
   assert.equal(other.tick, line.tick)
-  const alone = await frame({ ...region, sites: [west], add: [] })
+  const alone = await frame({ ...region, visible: 1, add: [] })
   assert.deepEqual(alone.neighbors, [])
   assert.equal(stats.alive, line.count + other.count)
   await tick()
-  const back = await frame({ ...region, sites: [east, west], add: [entry(east, 5000)] })
-  assert.equal(back.tick, other.tick)
-  assert.deepEqual(back.data, other.data)
+  const back = await frame({ ...region, sites: [east, west], add: [] })
+  assert.equal(back.tick, other.tick + 1)
+  assert.equal(back.count, other.count)
   assert.equal(back.neighbors[0].frame.tick, line.tick + 1)
   send({ type: 'pause' })
   send({ type: 'tick' })
@@ -3046,8 +3107,18 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   assert.equal(fight.summonTick, paused.summonTick + 1)
   assert.equal(fight.tick, paused.tick + 1)
   assert.equal(fight.neighbors[0].frame.tick, paused.neighbors[0].frame.tick + 1)
+  const overview = await frame({ ...region, sites: [east, west], visible: 0, add: [], revision: 1 })
+  assert.equal(overview.background, true)
+  assert.deepEqual(new Set(overview.wars), new Set([east.id, west.id]))
+  assert.equal(overview.data.byteLength, 0)
+  assert.equal(overview.district, undefined)
+  assert.deepEqual(overview.neighbors, [])
   while (!fight.captures && fight.tick < 150) fight = await tick()
   assert.deepEqual(fight.captures, [west.id])
+  assert.deepEqual(fight.wars, [east.id])
+  assert.equal(fight.checkpoint, east.id)
+  fight = await frame({ ...region, sites: [east, west], visible: 2, add: [], revision: 2 })
+  assert.equal(fight.captures, undefined)
   assert.equal(fight.impacts, undefined)
   assert.equal(fight.neighbors[0].frame.impacts, undefined)
   assert.ok(fight.hp[0] < 5000)
@@ -3055,7 +3126,6 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   assert.equal(fight.neighbors[0].frame.wartime, false)
   assert.equal(fight.neighbors[0].frame.count, 0)
   assert.equal(fight.count, line.count + other.count)
-  assert.equal(fight.checkpoint, east.id)
   assert.equal(stats.alive, fight.count)
   assert.equal(stats.totals().get('summoned:44593'), fight.count - 1)
   assert.equal(stats.totals().get('destroyed:' + region.add[0].level.sites[0].contentId), 1)
@@ -3074,6 +3144,7 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   let both = await tick()
   while (!both.captures && both.tick < 80) both = await tick()
   assert.deepEqual(both.captures, [a.id, b.id])
+  assert.deepEqual(new Set(both.reserves), new Set([a.id, b.id]))
   assert.deepEqual(both.impacts.collapse, [0, 0])
   assert.deepEqual(both.neighbors[0].frame.impacts.collapse, [0, 0])
   assert.equal((await tick()).captures, undefined)

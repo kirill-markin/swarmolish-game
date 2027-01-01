@@ -1,18 +1,34 @@
-import { spellText } from '../locale/en/content.ts'
-import { spellEffect } from '../locale/en/skills.ts'
+import { raceName, spellText } from '../locale/en/content.ts'
+import { conquestDisabled, spellEffect } from '../locale/en/skills.ts'
+import { abilityLabels } from '../locale/en/upgrades.ts'
+import type { Race } from '../content/races.ts'
+import { secondsLeft } from '../roster.ts'
 import { emblem } from '../emblems.ts'
 import type { Ranks, Spell } from '../progression.ts'
 import { isLegendary, spellCatalog, spellStats, spellStatus as charges } from '../content/spells.ts'
 import { stepMs } from '../world-core.ts'
 import type { GameSnapshot } from '../world.ts'
-import type { Army } from './hotbar-layout.ts'
+import { isKingdomCast, type Army, type KingdomCast } from './hotbar-layout.ts'
 
 export { isLegendary }
 
-export function spellDetails(id: Spell, ranks?: Ranks) {
+export type KingdomStatus = { conversionReady: number, conquestRace?: Race }
+
+export function spellDetails(id: Spell | KingdomCast, ranks?: Ranks) {
+  if (isKingdomCast(id)) return { ...abilityLabels[id], icon: emblem(id) }
   const { name, effect } = spellText(id)
   const { cooldown, duration } = spellStats(id, ranks)
   return { name, effect: spellEffect(effect, duration, cooldown), icon: emblem(id) }
+}
+
+export function kingdomStatus(id: KingdomCast, frame: GameSnapshot | undefined, army: Army, kingdom: KingdomStatus) {
+  if (id === 'divineConquest') {
+    const mode = kingdom.conquestRace
+    return { active: !!mode, seconds: 0, capacity: mode ? raceName(mode) : conquestDisabled }
+  }
+  const seconds = id === 'transfiguration' && !army.abilities.has('instantTransfiguration')
+    ? secondsLeft(kingdom.conversionReady - (frame?.summonTick ?? frame?.tick ?? 0)) : 0
+  return { active: false, seconds }
 }
 
 export function spellStatus(id: Spell, frame: GameSnapshot | undefined, army?: Pick<Army, 'abilities'>) {

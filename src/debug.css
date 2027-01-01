@@ -45,7 +45,7 @@
   padding: 0 6px;
 }
 #debug button:hover:enabled { color: #ffdf79; background: #714c4b; }
-#debug #debug-ranges[aria-pressed=true] { border-color: #52ffdb; color: #52ffdb; background: #24413e; }
+#debug #debug-ranges[aria-pressed=true] { border-color: var(--ui-action); color: var(--ui-action); background: var(--ui-selected); }
 #debug-rings {
   position: absolute;
   inset: 0;

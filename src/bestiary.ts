@@ -6,7 +6,7 @@ import { spellIds, type Spell } from './content/spells.ts'
 import { unitJob } from './content/unit-jobs.ts'
 import { armyRaces, unitCatalogs, unitFor } from './content/units.ts'
 import { emblem } from './emblems.ts'
-import { recallCard, renderCard, siteDescription, spellRows, unitRows, type Card } from './handbook.ts'
+import { renderCard, siteDescription, spellRows, unitRows, wizardActionCard, type Card } from './handbook.ts'
 import { buildingEffectivenessRow, type Row } from './handbook-damage.ts'
 import type { Army } from './input/hotbar-layout.ts'
 import * as text from './locale/en/bestiary.ts'
@@ -73,7 +73,7 @@ function entries(section: Category, army: Army): Entry[] {
       { name: text.wizard, category, description: text.wizardGuide,
         rows: [[facts.maxHP, facts.number(wizardHealth(army.abilities))], [text.range, facts.distance(magicRange(army.abilities))]] },
       ...text.topics.map(([name, description]) => ({ name, category, description, rows: [] })),
-      recallCard('eraser'), recallCard('recallAll'),
+      wizardActionCard('eraser'), wizardActionCard('recallAll'), wizardActionCard('moveWizard'),
       ...(Object.keys(abilityLabels) as Ability[]).map(id => ({
         name: abilityLabels[id].name, description: abilityLabels[id].effect, icon: emblem(id),
         category: isKingdomMagic(id) ? sectorNames.kingdom : passive, rows: [],

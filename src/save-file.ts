@@ -29,7 +29,7 @@ async function validate(file: Blob, signal?: AbortSignal) {
       timer = setTimeout(() => reject(new InvalidCampaignSave(text.checkTimeout)), 60000)
       worker.onerror = event => {
         event.preventDefault()
-        reject(new Error(text.checkerUnavailable))
+        reject(new Error(text.checkerUnavailable, { cause: event }))
       }
       worker.onmessage = ({ data }: MessageEvent<SaveData | { message: string, unsupported: boolean }>) => {
         if ('message' in data) reject(data.unsupported ? new UnsupportedCampaignSave() : new InvalidCampaignSave(data.message))

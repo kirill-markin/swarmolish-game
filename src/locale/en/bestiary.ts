@@ -1,4 +1,5 @@
 import type { Location } from '../../generation/campaign-base.ts'
+import { moveToPoint } from './tools.ts'
 
 export const categories = {
   creatures: 'Creatures', spells: 'Spells', buildings: 'Buildings',
@@ -9,16 +10,16 @@ export const range = 'Range'
 export const flammable = 'Flammable'
 export const fireproof = 'Fireproof'
 export const wizard = 'Wizard'
-export const wizardGuide = 'Drag the wizard to move his circle. Troops outside both his reach and your settlements’ reach vanish. Protect him or lose the campaign.'
+export const wizardGuide = `Drag the wizard or use ${moveToPoint} to move his circle. Troops beyond summoning range vanish. A lethal hit ends the campaign unless Phoenix or Second Life saves him.`
 export const topics = [
-  ['Summoning', 'Choose a troop. Drag on open ground within reach of the wizard or one of your settlements. Hold to send a steady stream.'],
+  ['Summoning', 'Choose a troop. Drag on open ground within reach of the wizard or a friendly settlement. Hold to send a steady stream. Kingdom upgrades extend your reach along roads and across captured land.'],
   ['Army & Skills', 'Mix factions freely. Drag a troop or spell onto the bar to give it a shortcut.'],
   ['World limits', 'The starter swarm is unlimited. Other troops have a limit across the map. Recall them to free space.'],
   ['Capture', 'Destroy every building and defeat every guard. Stronger targets and a larger kingdom earn you more points. Spend them on upgrades or settlements.'],
-  ['Kingdom magic', 'Learn Raise Settlement in Upgrades. Move the wizard near captured ruins and open My Kingdom. Choose a faction with an unlocked troop. Raise the settlement again to grow it.'],
-  ['Garrisons', 'Your guards patrol and defend their own settlement. They use your troop upgrades and train reinforcements during attacks. They take no places in your army.'],
+  ['Kingdom', 'Learn Raise Settlement in Upgrades. Move the wizard near captured ruins. Aim Raise Settlement at the region, choose an unlocked faction and confirm the cost. Cast again to grow the settlement.'],
+  ['Garrisons', 'An alarm calls the whole garrison to defend the settlement. Military buildings keep sending reinforcements. Your guards use your troop upgrades and take no places in your army.'],
   ['Walls', 'Break a gate or wall to draw inside. Each inner wall needs its own breach.'],
-  ['World map', 'Zoom out to scout. Battles pause while settlements appear as icons. Zoom in to fight.'],
+  ['World map', 'Battles continue while you scout. Cast spells at any zoom. Zoom in to draw your army.'],
 ]
 
 export const settlements = {
@@ -31,5 +32,5 @@ export const settlements = {
   Fortress: 'A walled city. Look for an inner wall or moat before attacking the keep.',
   Citadel: 'Several defensive lines protect the center. Secure each gate before moving the wizard up.',
   Outpost: 'Guards a road to a metropolis. Capture it separately for its own reward.',
-  Metropolis: 'A vast city with moats, guarded bridges and a giant guardian. Attack one district at a time.',
+  Metropolis: 'A vast city with moats and guarded bridges. Even an attack on the outskirts draws the giant guardian into battle.',
 } satisfies Record<Location['kind'], string>

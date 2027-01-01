@@ -1,12 +1,8 @@
 import { stepMs } from '../world-core.ts'
 import { rank as trainingRank, type Ranks } from './training.ts'
+import type { Spell } from './spell-ids.ts'
 
-export const spellIds = {
-  fireball: 81001, healing: 81002, shockWave: 81003, arrowStorm: 81004, giantsFist: 81005, iceWall: 81006,
-  protectiveDome: 81007, tornado: 81008, earthquake: 81009, portal: 81010, resurrection: 81011, timeStop: 81012,
-  armageddon: 81013, blackHole: 81014, cataclysm: 81015, moonfall: 81016,
-} as const
-export type Spell = keyof typeof spellIds
+export { spellIds, type Spell } from './spell-ids.ts'
 
 type SpellDefinition = Readonly<{
   name: string, effect: string, tier: 'common' | 'epic' | 'legendary'

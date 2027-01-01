@@ -69,9 +69,9 @@ let draining = false
 let saving = false
 
 function setSounds(enabled: boolean) {
-  if (sounds !== enabled) for (const battle of encounters.values()) battle.setSounds(enabled)
   sounds = enabled
-  horde?.setSounds(enabled)
+  if (region) region.setSounds(enabled)
+  else horde?.setSounds(enabled)
 }
 
 function framePending(): boolean {
@@ -107,7 +107,7 @@ function flush(): void {
   // During a rebuild the old frame still anchors the camera. Keep the replacement's
   // expanded terrain until the next load switches the camera to the new town.
   if (region) saves?.compact(site === undefined ? horde : encounters.get(site) ?? horde, region.active)
-  const snapshot: SimulationFrame = initial ?? horde.snapshot(buffers.pop())
+  const snapshot: SimulationFrame = initial ?? region?.background() ?? horde.snapshot(buffers.pop())
   if (initial) initial = undefined
   else {
     dirty = false
@@ -122,6 +122,7 @@ function flush(): void {
   if (snapshot.deathPoses?.length) transfer.push(snapshot.deathPoses.buffer)
   if (region || site !== undefined) snapshot.summonTick = summons.tick
   region?.frame(snapshot, buffers, transfer)
+  saves?.activity(snapshot)
   const harvest = summons.wizardLife?.harvest
   if (harvest && summons.tick < Math.max(harvest.soulReadyAt, harvest.bloodReadyAt)) snapshot.harvestCooling = true
   if (summons.wizardLife?.vulnerable) {
@@ -197,7 +198,7 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
     case 'recycle':
       pending--
       // Pop the primary buffer first, then each neighbor in snapshot order.
-      if (!initial) buffers.push(...data.others?.reverse() ?? [], data.buffer)
+      if (!initial && data.buffer.byteLength) buffers.push(...data.others?.reverse() ?? [], data.buffer)
       flush()
       break
     case 'prepare-defenses':
@@ -212,12 +213,12 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
       const { sessionId } = data
       region ??= defenses.battleRegion(encounters, ({ id, level, field, captured }, origin) => {
         const battle = createBattleHorde(field ? extendField(level, field) : level, sessionId, defenses, summons, origin)
-        battle.setSounds(sounds)
         saves!.resume(id, battle, captured)
         return battle
       }, summons, horde?.cleared ? site : undefined, horde?.loadout)
       const standalone = standaloneSession === sessionId && site !== undefined && horde ? { id: site, battle: horde } : undefined
       region.update(data, standalone)
+      region.setSounds(sounds)
       standaloneSession = undefined
       // A replacement may itself be evicted before the next buffer returns.
       if (site !== undefined) horde = encounters.get(site) ?? horde
@@ -271,10 +272,10 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
       break
     case 'rebuild': {
       const { entry: { id, level, field }, sessionId, origin } = data
-      if (!paused || !level.town || !defenses || !saves) throw new Error('Rebuilding requires a paused town.')
+      if (!paused || !defenses || !saves) throw new Error('Rebuilding requires a paused town.')
       const battle = createBattleHorde(field ? extendField(level, field) : level, sessionId, defenses, summons, origin)
       battle.setSounds(sounds)
-      saves.rebuild(id, battle)
+      saves.rebuild(id, battle, data.landing)
       battle.magic?.project(summons.worldMagic ?? [], origin, id)
       joined = defenses.settleArmy(battle, origin, data.troops, summons)
       for (const id of joined) leaveCountry(id)
@@ -297,7 +298,7 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
       flush()
       break
     case 'presence':
-      summons.presence = data.centers.length ? defenses!.indexPresence(data.centers) : undefined
+      summons.presence = data.field ? defenses!.indexPresence(data.field) : undefined
       break
     case 'wizard':
       if (summons.wizardLife?.hp === 0) return
@@ -376,7 +377,8 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
       if (paused || !horde) return
       const { spell, target, end } = data
       const wizard = summons.wizard
-      if (wizard && (!inWizardRange(wizard, target, abilities) || end && !inWizardRange(wizard, end, abilities))) return
+      const reaches = (point: Point) => !wizard || inWizardRange(wizard, point, abilities) || summons.presence?.casts(point)
+      if (!reaches(target) || end && !reaches(end)) return
       const local = (p: Point) => origin ? { x: p.x - origin.x, y: p.y - origin.y } : p
       const accepted = region ? region.cast(data)
         : site === undefined ? horde.cast(spell, local(target), end && local(end))

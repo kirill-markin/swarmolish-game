@@ -1,4 +1,6 @@
-import { wizardDestination, wizardMove, wizardName } from '../locale/en/map.ts'
+import { wizardActions } from '../wizard-actions.ts'
+import { bindTarget } from './targeting.ts'
+import { cancelMove, wizardDestination, wizardMove, wizardName } from '../locale/en/map.ts'
 import { projection, type Point } from '../world.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
 import type { Scar } from '../generation/scars.ts'
@@ -167,15 +169,43 @@ export function bindWizard(surface: HTMLElement, { pose, order, route, moved, no
   handle.onpointerup = e => {
     if (drag?.id !== e.pointerId) return
     if (Math.hypot(drag.startX - e.clientX, drag.startY - e.clientY) < 4) return cancel()
+    moveTo(e, drag.append)
+    cancel()
+  }
+
+  function moveTo(e: PointerEvent, append: boolean) {
     const to = { x: view.x + (e.clientX - innerWidth / 2) / view.zoom,
       y: (view.y + (e.clientY - innerHeight / 2) / view.zoom) / projection }
     // The center is reachable even when the edge of the ring clips a tree.
     const drop = target && inside(target, to) ? target : to
     countAction('wizard:requested', 1)
     order()
-    const request = drag.append ? trip.append(drop) : trip.replace(drop)
-    cancel()
+    const request = append ? trip.append(drop) : trip.replace(drop)
     void request.catch(report)
+  }
+
+  function aimMove(dismiss: () => void) {
+    cancel()
+    stop()
+    const { name, icon, effect } = wizardActions.moveWizard
+    const controls = document.createElement('div')
+    controls.className = 'panel move-wizard'
+    controls.innerHTML = `${icon}<div><b>${name}</b><span role="status">${effect}</span></div>
+      <button class="panel" type="button" aria-label="${cancelMove}" data-tooltip="${cancelMove}" aria-keyshortcuts="Escape">×</button>`
+    let adding = false
+    const { close, cancelPress, signal } = bindTarget(document.createElement('div'), controls, controls.querySelector('button')!, {
+      choose(e) {
+        if (handle.disabled) return close()
+        moveTo(e, e.shiftKey)
+        if (!e.shiftKey) close()
+        else adding = true
+      },
+      dismiss,
+    })
+    window.addEventListener('keyup', e => {
+      if (adding && e.key === 'Shift' && !e.shiftKey) close()
+    }, { signal })
+    return { close, cancelPress, spell: 'moveWizard' as const, paint: undefined }
   }
 
   function tick(time: number, paused: boolean) {
@@ -228,7 +258,7 @@ export function bindWizard(surface: HTMLElement, { pose, order, route, moved, no
   }
 
   return {
-    position, tick, teleport,
+    position, tick, teleport, aimMove,
     relocate(to: Point, lake: Scar) {
       // The trail runs backwards from its destination. Keep routes clear of the new lake.
       if (point === to && trip.goal === trip.stops.at(-1) && !trip.path.some((vertex, i, path) =>

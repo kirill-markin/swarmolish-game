@@ -1,5 +1,8 @@
 import { analytics, expireAnalytics, type AnalyticsEnv } from './analytics.ts'
 import { archiveAsset } from './asset.ts'
+import { feedback, retryFeedback, type Background, type FeedbackEnv } from './feedback.ts'
+
+type Env = AnalyticsEnv & FeedbackEnv
 
 function failure(status: number): Response {
   const headers = new Headers({ 'Cache-Control': 'no-store' })
@@ -8,11 +11,12 @@ function failure(status: number): Response {
 }
 
 export default {
-  async scheduled(_event: unknown, env: AnalyticsEnv): Promise<void> {
-    await expireAnalytics(env)
+  async scheduled(_event: unknown, env: Env): Promise<void> {
+    await Promise.all([expireAnalytics(env), retryFeedback(env)])
   },
-  async fetch(request: Request, env: AnalyticsEnv): Promise<Response> {
+  async fetch(request: Request, env: Env, context: Background): Promise<Response> {
     const { pathname } = new URL(request.url)
+    if (pathname === '/feedback') return feedback(request, env, context)
     if (pathname === '/analytics/config' || pathname === '/analytics/events') return analytics(request, env)
     if (!pathname.startsWith('/assets/')) return failure(404)
     const asset = archiveAsset(pathname.slice('/assets/'.length))

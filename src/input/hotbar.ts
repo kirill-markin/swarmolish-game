@@ -1,21 +1,21 @@
 import { track } from '../analytics.ts'
 import { countAction } from '../play-metrics.ts'
-import { workerJob } from '../locale/en/content.ts'
+import { workerJob } from '../locale/en/units.ts'
 import {
-  armyTitle, atLimit, brushTooltip, brushWidth, changeBrushWidth, coolingDown, countdown, dropTool, emptySlot as emptySlotLabel, inspectLabel,
-  legendarySpells, loadingArmy, readinessLabel, reassign, slotLabel,
+  armyTitle, brushTooltip, brushWidth, changeBrushWidth, dropTool, emptySlot as emptySlotLabel, inspectLabel,
+  loadingArmy, reassign, slotLabel,
 } from '../locale/en/tools.ts'
+import type { KingdomStatus } from './spells.ts'
 import type { unitJob } from '../content/unit-jobs.ts'
 import { armyUnit, armyUnitFor, swapArmySlot, type UnitSlot } from '../content/units.ts'
 import { lazy } from '../lazy.ts'
-import { summonLimit, type Spell } from '../progression.ts'
-import { recallSkills } from '../recall.ts'
+import { wizardActions } from '../wizard-actions.ts'
 import { bindDrag } from './hotbar-drag.ts'
 import type { ControlCommand } from './commands.ts'
 import {
-  assign, isCast, isSpell, restoreSlots, saveBindings, shortcuts, type Action, type ActiveSkill, type Army, type Bindings, type Cast, type Slots,
+  assign, isCast, isKingdomCast, isSpell, restoreSlots, saveBindings, shortcuts, type Action, type ActiveSkill, type Army, type Bindings, type Cast, type Slots,
 } from './hotbar-layout.ts'
-import { portrait, recruitDescription, secondsLeft, type Portraits } from '../roster.ts'
+import { portrait, recruitDescription, type Portraits } from '../roster.ts'
 import type { GameSnapshot, Tool } from '../world.ts'
 import { brushRows, maxBrushRows, type BrushRows } from '../world-core.ts'
 
@@ -23,7 +23,7 @@ export const armyPicker = lazy(armyTitle, () => import('./army-picker.ts'))
 
 export function bindHotbar(bindings: Bindings | undefined, save: () => void,
   select: (tool: Tool | undefined) => void, stop: () => void, inspect: (action: Action) => void,
-  cast: (spell: Cast) => boolean, command: (command: ControlCommand) => void) {
+  cast: (spell: Cast) => boolean, command: (command: ControlCommand) => void, kingdom: () => KingdomStatus) {
   const bar = document.querySelector<HTMLElement>('#brushes')!
   const strip = bar.querySelector<HTMLElement>('#brush-slots')!
   const summary = bar.querySelector<HTMLElement>('#brush-selection')!
@@ -35,24 +35,20 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
   let pickerButtons: ReadonlyMap<Action, HTMLButtonElement> | undefined
   let slots: Slots = []
   let selected: Tool | undefined
-  let aiming: Spell | undefined
+  let aiming: Cast | undefined
   let emptySlot: number | undefined
   let lastUnit: UnitSlot | undefined
   let eraserUnlocked = false
+  let movementUnlocked = false
   let lessonTool: Action | undefined
   let highlighted: HTMLButtonElement | undefined
   let recruit: { kind: UnitSlot, site: number } | undefined
   let army: Army
   let portraits: readonly Portraits[]
   let recruitJob: typeof unitJob
-  let spells: typeof import('./spells.ts') | undefined
+  let spells: typeof import('../later-battle-ui.ts') | undefined
   let frame: GameSnapshot | undefined
   let recallTimer: number | undefined
-  const mapSpells = document.createElement('div')
-  mapSpells.id = 'map-spells'
-  mapSpells.setAttribute('role', 'group')
-  mapSpells.ariaLabel = legendarySpells
-  const legendary = new Map<Cast, HTMLButtonElement>()
   const width = document.createElement('button')
   width.id = 'brush-width'
   width.className = 'panel'
@@ -112,6 +108,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
   })
 
   function locked(action: Action | undefined) {
+    if (action === 'moveWizard') return !movementUnlocked
     return (action === 'eraser' || action === 'recallAll') && !eraserUnlocked
   }
 
@@ -167,7 +164,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
   }
 
   function skill(action: ActiveSkill) {
-    return isSpell(action) ? spells!.spellDetails(action, army.upgrades) : recallSkills[action]
+    return isSpell(action) || isKingdomCast(action) ? spells!.spellDetails(action, army.upgrades) : wizardActions[action]
   }
 
   function describe(action: Action) {
@@ -186,39 +183,17 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     return template.content.firstElementChild!
   }
 
-  type Status = { active: boolean, seconds: number, capacity?: string, full?: boolean }
-  function readiness(tool: Action): Status | undefined {
-    if (isSpell(tool)) return spells!.spellStatus(tool, frame, army)
-    if (typeof tool !== 'number') return
-    const spec = armyUnitFor(tool)
-    const limit = summonLimit(spec, army.unitRanks[tool]!, army.bonuses)
-    if (!limit && !spec.spawnCooldownTicks) return
-    const count = frame?.deployed?.[tool] ?? 0
-    const seconds = spec.spawnCooldownTicks ? secondsLeft((frame?.spawnReadyAt?.[tool] ?? 0) - (frame?.summonTick ?? frame?.tick ?? 0)) : 0
-    return { active: false, seconds, capacity: limit ? count + '/' + limit : '', full: !!limit && count >= limit }
-  }
-
-  function statusLabel(status: Status | undefined) {
-    return status ? readinessLabel(status.seconds, status.active, status.capacity) : ''
+  function readiness(tool: Action) {
+    return spells?.readiness(tool, frame, army, kingdom)
   }
 
   function updateButton(button: HTMLButtonElement, tool: Action) {
     const status = readiness(tool)
-    const text = statusLabel(status)
+    const text = spells?.statusLabel(status) ?? ''
     if (button.dataset.readiness === text) return
     button.dataset.readiness = text
-    const cooling = !!status?.seconds && !status.active
-    button.classList.toggle('active', !!status?.active)
-    const full = status?.full
-    button.classList.toggle('cooling', cooling || !!full)
-    const timer = status?.seconds ? countdown(status.seconds) : ''
-    const counter = button.querySelector('small')!
-    const capacity = status?.capacity
-    counter.classList.toggle('long-counter', (capacity?.length ?? 0) >= 7)
-    counter.textContent = button.dataset.spell ? timer : button.dataset.slot
-      ? [timer, capacity && capacity.length > 8 ? capacity.replace('/', '/\n') : capacity].filter(Boolean).join('\n') : text
     const { name, effect } = describe(tool)
-    const label = full ? atLimit(text) : cooling ? coolingDown(text) : text
+    const label = status ? spells!.showStatus(button, status, text) : ''
     button.dataset.tooltip = button.ariaLabel = [name, label].filter(Boolean).join(' · ')
     button.ariaDescription = button.dataset.slot ? effect + '\n' + reassign : effect
   }
@@ -229,10 +204,6 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     slots.forEach((tool, i) => {
       if (tool !== undefined) updateButton(buttons[i], tool)
     })
-    for (const [spell, button] of legendary) {
-      button.disabled = !frame
-      updateButton(button, spell)
-    }
     const tool = displayedAction()
     if (picker.open) {
       pickerButtons?.forEach((button, kind) => {
@@ -240,14 +211,14 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
         button.ariaPressed = String(kind === tool)
       })
     }
-    const label = tool === undefined ? emptySlotLabel : [describe(tool).name, statusLabel(readiness(tool))].filter(Boolean).join(' · ')
+    const label = tool === undefined ? emptySlotLabel : [describe(tool).name, spells?.statusLabel(readiness(tool))].filter(Boolean).join(' · ')
     if (summary.textContent !== label) {
       summary.textContent = label
       info.ariaLabel = tool === undefined ? null : inspectLabel(label)
     }
   }
 
-  function aim(spell: Spell | undefined) {
+  function aim(spell: Cast | undefined) {
     aiming = spell
     strip.classList.remove('recalling')
     const tool = displayedAction()
@@ -272,7 +243,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
       const key = shortcuts[i]
       button.innerHTML = `<kbd aria-hidden="true">${key}</kbd><small aria-hidden="true"></small>`
       button.classList.toggle('empty', tool === undefined)
-      button.classList.remove('cooling', 'active', 'spell')
+      button.classList.remove('cooling', 'active', 'spell', 'kingdom')
       delete button.dataset.readiness
       button.ariaKeyShortcuts = key
       if (tool === undefined) {
@@ -284,6 +255,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
       }
       button.dataset.tool = String(tool)
       button.classList.toggle('spell', isCast(tool))
+      button.classList.toggle('kingdom', isKingdomCast(tool))
       button.append(icon(tool))
     })
     applySelection()
@@ -315,7 +287,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
   function show(next: Army, site: number, icons: readonly Portraits[], jobs: typeof unitJob | undefined, ui: typeof spells) {
     const starter = next.roster[0]
     if (!jobs && next.roster.length > 1) throw new Error('Recruit descriptions must load before showing the roster.')
-    if (!ui && next.spells.size) throw new Error('Spell details must load before showing learned spells.')
+    if (!ui && (next.roster.length > 1 || next.spells.size || next.abilities.size)) throw new Error('Load hotbar details before showing upgrades.')
     drag.cancel()
     bar.inert = true
     slots = restoreSlots(next, bindings)
@@ -342,20 +314,6 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     portraits = icons
     spells = ui
     if (army.spells.has('fireball')) document.querySelector('#fireball-demo')!.replaceChildren(icon('fireball'))
-    legendary.clear()
-    mapSpells.replaceChildren()
-    for (const id of next.spells) {
-      if (!ui!.isLegendary(id)) continue
-      const button = document.createElement('button')
-      button.className = 'panel'
-      button.dataset.spell = id
-      button.append(icon(id), document.createElement('small'))
-      button.onclick = () => activate(id, 'map')
-      legendary.set(id, button)
-      mapSpells.append(button)
-    }
-    if (legendary.size) document.body.append(mapSpells)
-    else mapSpells.remove()
     recruitJob = jobs ?? workerJob
     frame = undefined
     pickerButtons = undefined
@@ -367,11 +325,13 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
 
   return {
     show, update, guide, aim, cycleWidth,
+    get moveSlot() { return slots.indexOf('moveWizard') },
     get rows() { return rows },
     get bindings() { return bindings },
     set bindings(next: Bindings | undefined) { bindings = next },
-    allowErase(allowed: boolean) {
-      eraserUnlocked = allowed
+    allowSkills(erase: boolean, move: boolean) {
+      eraserUnlocked = erase
+      movementUnlocked = move
       if (!eraserUnlocked && activeTool() === 'eraser' && lastUnit !== undefined) {
         selected = lastUnit
         applySelection()
@@ -380,7 +340,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     activateSlot, openPicker,
     activateMap(index: number, via: 'hotbar' | 'keyboard') {
       const action = slots[index]
-      if (frame && action !== undefined && isCast(action) && legendary.has(action)) activate(action, via)
+      if (frame && action !== undefined && isCast(action)) activate(action, via === 'hotbar' ? 'map' : via)
     },
   }
 }

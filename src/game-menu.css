@@ -5,7 +5,7 @@
 #menu-body input[type=checkbox], #onboardings input { width: .8em; height: .8em; }
 #menu-body label:has(input[type=range]) span { width: 4.5em; }
 #menu-body input[type=range] { min-width: 0; flex: 1; }
-#menu-body output { min-width: 2em; text-align: right; color: #ffda75; }
+#menu-body output { min-width: 2em; text-align: right; color: var(--ui-text); }
 #preferences-error:empty { display: none; }
 #regenerate-music, #open-advanced { margin-top: 10px; width: 100%; }
 #reset-progress { margin-top: 14px; width: 100%; color: #ffb1a4; }

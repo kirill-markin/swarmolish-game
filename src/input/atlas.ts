@@ -139,33 +139,10 @@ function projectedBounds(site: Point, level: Pick<Level, 'width' | 'height'>): A
   }
 }
 
-export function capitalView(capital: Point, size: Pick<Level, 'width' | 'height'>, width: number, height: number): AtlasView {
-  return fitAtlas(projectedBounds(capital, size), {
-    left: -width * .35, right: width * .35, top: -height * .35, bottom: height * .35,
-  }, .7)
-}
-
 const closestIconZoom = .223
-const widestBattleZoom = .224
 
-export function battleResumeView(view: AtlasView): AtlasView {
-  return atDrawingScale(view.zoom) ? view : { ...view, zoom: widestBattleZoom }
-}
-
-export function homeView(territory: AtlasBounds, width: number, height: number, opening?: { city: Point, village: Point }): AtlasView {
-  // Keep the dashes clear of the header and map controls on small screens.
-  const halfSpan = (size: number) => Math.min(size * .35, Math.max(size * .25, size / 2 - 70))
-  const x = halfSpan(width), y = halfSpan(height)
-  const view = fitAtlas(territory, { left: -x, right: x, top: -y, bottom: y }, closestIconZoom)
-  if (!opening) return view
-  // The castle rises above its anchor. Keep it between the header and
-  // lesson panel without moving the kingdom away from the screen center.
-  const { city, village } = opening
-  const dy = city.y * projection - view.y
-  const vertical = Math.max(height * .14, height / 2 - (dy < 0 ? 200 : 170))
-  const zoom = Math.min(view.zoom, vertical / Math.abs(dy), x / Math.abs(village.x - view.x),
-    (width / 2 - Math.min(width * .2, 100)) / Math.abs(city.x - view.x))
-  return { ...view, zoom }
+export function homeView(wizard: Point): AtlasView {
+  return { x: wizard.x, y: wizard.y * projection, zoom: closestIconZoom }
 }
 
 export function openingLimits(site: Point, level: Level, width: number, height: number, max: number) {
@@ -237,9 +214,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   function schedule() {
     if (!frame) frame = requestAnimationFrame(tick)
   }
-  let navigated = false
   function navigate() {
-    navigated = true
     schedule()
     if (!flight && controls.zoom && !controls.zoomLimited && !homeButton.hasAttribute('data-guide')) hint.start()
   }
@@ -522,16 +497,12 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     frozen = true
     clear()
   }
-  function start(next: AtlasView) {
+  function jump(next: AtlasView) {
     clear()
     view = next
     target = view.zoom
     anchor = center
     schedule()
-  }
-  function jump(next: AtlasView) {
-    navigated = true
-    start(next)
   }
   function home() {
     if (paused() || homeButton.disabled) return
@@ -540,7 +511,6 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   }
   function fly(to: AtlasView) {
     if (!controls.zoom) return
-    navigated = true
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return jump(to)
     clear()
     const distance = Math.hypot(view.x - to.x, view.y - to.y)
@@ -576,5 +546,5 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   })
   window.addEventListener('keyup', e => keys.delete(e.code))
   window.addEventListener('resize', schedule)
-  return { start, jump, fly, wheel, setControls, freeze, get navigated() { return navigated } }
+  return { jump, fly, wheel, setControls, freeze }
 }

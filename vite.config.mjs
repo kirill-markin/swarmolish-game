@@ -2,7 +2,10 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { posix } from 'node:path'
 import { defineConfig } from 'vite'
-import { platforms } from './src/platforms.ts'
+import { privateMaps } from './scripts/private-maps.ts'
+import { analyticsEntry } from './scripts/analytics-entry.ts'
+import { feedbackEntry } from './scripts/feedback-entry.ts'
+import { feedbackEndpoint, platforms } from './src/platforms.ts'
 
 export { platforms }
 
@@ -35,9 +38,12 @@ function localeModules() {
   }
 }
 
-function buildDefines(command, mode) {
+function buildPlatform(command, mode) {
   const target = mode === 'production' ? 'website' : portals.includes(mode) ? mode : 'dev'
-  const platform = command === 'build' ? target : 'dev'
+  return command === 'build' ? target : 'dev'
+}
+
+function buildDefines(platform) {
   const version = existsSync('.git')
     ? execFileSync('git', ['rev-parse', '--short=12', 'HEAD'], { encoding: 'utf8' }).trim()
     : 'source'
@@ -45,6 +51,9 @@ function buildDefines(command, mode) {
     'import.meta.env.VITE_SWARM_PLATFORM': JSON.stringify(platform),
     'import.meta.env.VITE_SWARM_VERSION': JSON.stringify(version),
     'import.meta.env.VITE_SWARM_ANALYTICS': JSON.stringify(String(platforms[platform].analytics)),
+    'import.meta.env.VITE_SWARM_FEEDBACK': JSON.stringify(String(platforms[platform].feedback)),
+    'import.meta.env.VITE_SWARM_FEEDBACK_EMAIL': JSON.stringify(String(platforms[platform].feedbackEmail)),
+    'import.meta.env.VITE_SWARM_FEEDBACK_URL': JSON.stringify(platforms[platform].packaged ? feedbackEndpoint : '/feedback'),
     'import.meta.env.VITE_SWARM_SAVE_FILES': JSON.stringify(String(platforms[platform].saveFiles)),
   }
 }
@@ -81,10 +90,15 @@ function retryChunkUrl(entry, name, marker) {
   }
 }
 
-export default defineConfig(({ command, mode }) => ({
-  define: buildDefines(command, mode),
-  plugins: [localeModules(), { name: 'localize-page', transformIndexHtml: { order: 'pre', handler: localizePage } }],
+export default defineConfig(({ command, mode }) => gameConfig(buildPlatform(command, mode)))
+
+const gameConfig = target => ({
+  define: buildDefines(target),
+  plugins: [localeModules(), { name: 'localize-page', transformIndexHtml: { order: 'pre', handler: localizePage } },
+    platforms[target].analytics && analyticsEntry(), platforms[target].feedback && feedbackEntry(),
+    target === 'website' && privateMaps()],
   build: {
+    sourcemap: target === 'website' ? 'hidden' : false,
     modulePreload: {
       polyfill: false,
       resolveDependencies(url, deps, { hostType }) {
@@ -124,4 +138,4 @@ export default defineConfig(({ command, mode }) => ({
       retryChunkUrl(simulationEntry, 'defenses', '__SWARMOLISH_DEFENSE_CHUNK__'),
     ],
   },
-}))
+})

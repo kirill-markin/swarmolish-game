@@ -20,6 +20,7 @@ import type { RecordedDistrict } from './world-settlements.ts'
 type Waters = ReturnType<typeof waterways>
 export type WorldSite = Location & {
   potential?: number
+  capitalPotential?: number
   floodedEdge?: true
   starterVillage?: true, outworkReserve?: number, bank?: Riverfront, cliff?: true, valley?: true,
   cell: number, environment: string, roadRadius: 11 | 15, footprint: SettlementFootprint

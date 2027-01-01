@@ -1,6 +1,7 @@
 import { hitBy, hitByAny, touches, type Scar } from './scars.ts'
 import { pursuitRadius } from '../world-core.ts'
 import type { CampaignProgress } from '../campaign-codec.ts'
+import type { Ability } from '../progression.ts'
 import type { Town } from '../kingdom.ts'
 import { townPresence } from '../town-presence.ts'
 import { LoadError } from '../lazy.ts'
@@ -14,7 +15,7 @@ import type { WorldPlan, WorldRoad, WorldSite } from './world-network.ts'
 
 export type { Location }
 type Plan = Pick<WorldPlan, 'sites' | 'capital' | 'crossings'> & { roads: Pick<WorldRoad, 'a' | 'b'>[] }
-type Progress = Pick<CampaignProgress, 'mode' | 'layout' | 'battle' | 'scars' | 'towns'>
+type Progress = Pick<CampaignProgress, 'mode' | 'layout' | 'battle' | 'scars' | 'towns' | 'owned' | 'rewards'>
 export type Area = Point & { radius: number }
 type Size = Pick<Level, 'width' | 'height'>
 
@@ -23,7 +24,7 @@ function rebuildRadius(before: Size, after: Size) {
   return Math.max(Math.hypot(before.width, before.height), Math.hypot(after.width, after.height)) / 2 + 512
 }
 
-export function campaignSites(plan: Plan) {
+export function campaignSites(plan: Plan, holdings?: () => Territory | undefined) {
   const { sites, capital } = plan
   const restored = new Map(sites.map(site => [site.id, site]))
   const adjacent = new Map(sites.map(site => [site.id, new Set<WorldSite>()]))
@@ -42,7 +43,7 @@ export function campaignSites(plan: Plan) {
   return {
     at: (col: number, row: number) => restored.get(identity(col, row)),
     byId: (id: number) => restored.get(id),
-    townPresence: (towns: readonly Town[]) => townPresence(towns, restored),
+    townPresence: (towns: readonly Town[], abilities: ReadonlySet<Ability>) => townPresence(towns, restored, abilities, holdings?.()),
     // Owned sites include both ruins and rebuilt towns. Disconnected islands count too.
     isLastEnemy: (owned: ReadonlyMap<number, Location>, id: number) =>
       owned.size + 1 === restored.size && restored.has(id) && !owned.has(id),
@@ -74,7 +75,7 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
   worker.onerror = event => {
     event.preventDefault()
     worker.terminate()
-    failure = new LoadError(event.message || 'The world planner could not start.')
+    failure = new LoadError(event.message || 'The world planner could not start.', { cause: event })
     ready.reject(failure)
     rebuilding?.reject(failure)
     for (const request of pending.values()) request.reject(failure)
@@ -97,7 +98,8 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
   const scars = [...(progress.scars ?? [])]
   worker.postMessage({ seed, layout, mode: progress.mode, scars, towns: progress.towns })
   const { lost, ...plan } = await ready.promise
-  const campaign = campaignSites(plan)
+  let holdings: Territory | undefined
+  const campaign = campaignSites(plan, () => holdings)
   const sizes = new Map(plan.sites.map(site => [site.id, districtBounds(site)]))
   function remember(id: number, level: Level) {
     sizes.set(id, { width: level.width, height: level.height })
@@ -113,7 +115,7 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     }
   }
   worker.onmessage = ({ data }: MessageEvent<{ id: number, level: Level, revision: number, difficulty: number } | { probe: number, open: boolean }
-    | { town: Town, level: Level } | { town: Town, error: string }
+    | { town: Town, level: Level, difficulty: number } | { town: Town, error: string }
     | { listen: number, scene: Soundscape }
     | { id: number, difficulty: number } | { walk: number, path: Point[] }
     | { approach: number, ground: BattleGround } | { border: number, territory: Territory }>) => {
@@ -124,8 +126,9 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
       const { town, level } = data
       const site = campaign.byId(town.id)!
       const prior = sizes.get(site.id)!
-      site.town = town
-      site.difficulty = town.level
+      if (town.level === 0) delete site.town
+      else site.town = town
+      site.difficulty = data.difficulty
       const area = { x: site.x, y: site.y, radius: rebuildRadius(prior, level) }
       change = { id: site.id, area, affected: invalidate([area]) }
       remember(site.id, level)
@@ -230,13 +233,20 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     if (!point) throw new RangeError(`No reachable wizard lesson target for campaign ${seed} from ${from.x}, ${from.y}.`)
     return point
   }
+  let outlined = 0
   async function border(owned: number[]) {
+    if (holdings && owned.length === outlined) return holdings
     if (failure) throw failure
     const border = ++sequence
     const response = deferred<Territory>()
     borders.set(border, response)
     worker.postMessage({ border, owned })
-    return response.promise
+    const territory = await response.promise
+    if (owned.length > outlined) {
+      outlined = owned.length
+      holdings = territory
+    }
+    return territory
   }
   async function rate(site: Location) {
     if (site.difficulty) return site.difficulty
@@ -319,6 +329,10 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     const affected = invalidate(areas)
     worker.postMessage({ scars: impacts })
     return { affected, areas }
+  }
+  // Restore distant coverage before the first wizard update can dismiss surviving armies.
+  if (progress.owned.length && progress.rewards.some(reward => reward.kind === 'ability' && reward.id === 'royalRoads')) {
+    await border(progress.owned.map(({ col, row }) => identity(col, row)))
   }
   const scarred = (site: Pick<Location, 'id'>) => lost.has(site.id)
   const bounds = (site: Location) => sizes.get(site.id)!

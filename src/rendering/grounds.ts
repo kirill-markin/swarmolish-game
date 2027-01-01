@@ -49,7 +49,7 @@ function startWorker(): Worker {
     worker = active = undefined
     paintings.delete(level)
     reject(new LoadError(`Cannot paint the ground of battle ${level.number} (seed ${level.seed}): `
-      + (event.message || 'the painter failed to load. Check your connection and restart the battle.')))
+      + (event.message || 'the painter failed to load. Check your connection and restart the battle.'), { cause: event }))
     paintNext()
   }
   return started

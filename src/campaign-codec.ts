@@ -1,13 +1,14 @@
 import { arenaVersion, assertCompatible, campaignVersion, catalogVersion, encodeRecord, invalidSave, object, whole, type EncodedCampaign } from './campaign-format.ts'
-import { recallAllId, shortcuts, type Bindings } from './input/hotbar-layout.ts'
+import { moveWizardId, shortcuts, type Bindings } from './input/hotbar-layout.ts'
 import { lessons, type Lesson } from './onboarding.ts'
+import { destructionGoal, isQuestId, killGoal, type QuestId } from './quest-ids.ts'
 import { wizardHealthLimit } from './wizard.ts'
 import { validScars, type Scar } from './generation/scars.ts'
 import { isTrainingId } from './content/training-ids.ts'
 import { migrateTraining } from './legacy-training.ts'
 import type { PlayerColor } from './content/player-color.ts'
 import { races, type Race } from './content/races.ts'
-import { armySlot, unitCatalogs, type UnitCatalog } from './content/units.ts'
+import { armySlot, armyUnit, unitCatalogs, type UnitCatalog } from './content/units.ts'
 import { gameModes, isGameMode, type GameMode } from './game-mode.ts'
 import { identity, isCampaignLayout, type WorldLayout, type Location } from './generation/campaign-base.ts'
 import { maxTownLevel } from './generation/town.ts'
@@ -38,13 +39,15 @@ export type CampaignProgress = Readonly<{
   openingMilestone: OpeningMilestone
   owned: readonly Settlement[]
   towns?: readonly Town[]
+  conquestRace?: Race
   conversionReady?: number
   lastVictory: Settlement | null
   battle: Settlement | null
   battleArena?: BattleArena
   lineDrawn: boolean
   onboardings?: SavedOnboardings
-  trackedQuest?: 'village'
+  trackedQuest?: QuestId
+  questCounts?: readonly [killed: number, destroyed: number]
   hotbar?: Bindings
   wizard?: { x: number, y: number }
   wizardHp?: number
@@ -76,19 +79,34 @@ for (const race of Object.keys(races) as Race[]) {
   raceById.set(contentId, race)
 }
 
-function readTowns(value: unknown, captured: ReadonlySet<number>, battle: Settlement | null): Town[] {
+function readTowns(value: unknown, captured: ReadonlySet<number>, battle: Settlement | null,
+  purchases: ReadonlySet<number | string>, unlocked: ReadonlySet<Race>): Town[] {
   if (!Array.isArray(value) || value.length > captured.size) invalidSave('Invalid saved settlements.')
   const seen = new Set<number>()
+  let hasCapital = false
   return Array.from(value, entry => {
-    if (!Array.isArray(entry) || entry.length !== 3) invalidSave('Invalid saved settlement.')
-    const [id, faction, level] = entry
+    if (!Array.isArray(entry) || entry.length < 3 || entry.length > 5) invalidSave('Invalid saved settlement.')
+    const [id, faction, level, allyId, capital] = entry
     const race = raceById.get(faction)
     if (!race || !whole(id, 0, Number.MAX_SAFE_INTEGER) || !whole(level, 1, maxTownLevel)
       || !captured.has(id) || seen.has(id) || (battle && identity(battle.col, battle.row) === id)) {
       invalidSave('Invalid saved settlement or territory.')
     }
     seen.add(id)
-    return { id, race, level }
+    const town: Town = { id, race, level }
+    if (entry.length === 5) {
+      if (capital !== 1 || hasCapital || !purchases.has(abilityIds.capital)) invalidSave('Invalid saved capital.')
+      town.capital = true
+      hasCapital = true
+    }
+    if (entry.length === 4 || (town.capital && allyId !== 0)) {
+      const ally = raceById.get(allyId)
+      if (!ally || ally === race || !unlocked.has(race) || !unlocked.has(ally) || !purchases.has(abilityIds.alliance)) {
+        invalidSave('Invalid saved alliance.')
+      }
+      town.ally = ally
+    }
+    return town
   })
 }
 
@@ -157,7 +175,7 @@ function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
       hotbar = {}
       const occupied = new Set<number>()
       for (const [id, index] of Object.entries(value.hotbar)) {
-        if (!whole(Number(id), recallAllId, Number.MAX_SAFE_INTEGER) || !whole(index, -1, shortcuts.length - 1) || occupied.has(index)) {
+        if (!whole(Number(id), moveWizardId, Number.MAX_SAFE_INTEGER) || !whole(index, -1, shortcuts.length - 1) || occupied.has(index)) {
           invalidSave('The saved hotbar has an invalid shortcut.')
         }
         if (index >= 0) occupied.add(index)
@@ -177,9 +195,13 @@ function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
         onboardings[key] = enabled
       }
     }
-    const trackedQuest = value.trackedQuest
-    if (trackedQuest !== undefined && (trackedQuest !== 'village' || !gameModes[mode].starterVillage)) {
+    const { trackedQuest, questCounts } = value
+    if (trackedQuest !== undefined && (!isQuestId(trackedQuest) || !gameModes[mode].starterVillage)) {
       invalidSave('The saved campaign has an invalid tracked quest.')
+    }
+    if (questCounts !== undefined && (!gameModes[mode].starterVillage || !Array.isArray(questCounts)
+      || questCounts.length !== 2 || !whole(questCounts[0], 0, killGoal) || !whole(questCounts[1], 0, destructionGoal))) {
+      invalidSave('The saved campaign has invalid quest counters.')
     }
     const owned = Array.from(value.owned, settlement)
     const key = ({ col, row }: Settlement) => identity(col, row)
@@ -192,7 +214,6 @@ function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
       : owned.length > 0)) {
       invalidSave('The saved campaign has inconsistent territory progress.')
     }
-    const towns = value.towns === undefined ? undefined : readTowns(value.towns, captured, battle)
     const { conversionReady } = value
     if (conversionReady !== undefined && !whole(conversionReady, 0, Number.MAX_SAFE_INTEGER)) {
       invalidSave('Invalid settlement conversion cooldown.')
@@ -230,6 +251,7 @@ function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
       }
     }
     const rewards: Reward[] = []
+    const unlocked = new Set<Race>()
     let refund = 0
     const purchases = new Set<number | string>(ids)
     if (purchases.size !== ids.length) invalidSave('The saved campaign contains a duplicate purchase.')
@@ -242,7 +264,16 @@ function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
         if (training === undefined) invalidSave('The saved campaign has an invalid legacy training node.')
         if (typeof training === 'number') refund += training
         else rewards.push({ kind: 'training', id: training })
-      } else rewards.push(purchase(id))
+      } else {
+        const reward = purchase(id)
+        if (reward.kind === 'unit') unlocked.add(armyUnit(reward.troop).race)
+        rewards.push(reward)
+      }
+    }
+    const towns = value.towns === undefined ? undefined : readTowns(value.towns, captured, battle, purchases, unlocked)
+    const conquestRace = typeof value.conquestRace === 'number' ? raceById.get(value.conquestRace) : undefined
+    if (value.conquestRace !== undefined && (!conquestRace || !purchases.has(abilityIds.divineConquest) || !unlocked.has(conquestRace))) {
+      invalidSave('Invalid saved auto-founding faction.')
     }
     if (!Number.isSafeInteger(points + refund)) invalidSave('The saved campaign exceeds the point limit.')
     const starter = owners.get(ids[0])
@@ -258,9 +289,11 @@ function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
         runId, revision, mode, seed, layout, points: points + refund, playerColor: playerColor as PlayerColor,
         openingMilestone: milestone, owned, lastVictory, battle, lineDrawn, rewards,
         ...(towns && { towns }),
+        ...(conquestRace && { conquestRace }),
         ...(conversionReady !== undefined && { conversionReady }),
         ...(onboardings && { onboardings }),
         ...(trackedQuest && { trackedQuest }),
+        ...(questCounts && { questCounts: [questCounts[0], questCounts[1]] as const }),
         ...(wizard && { wizard }),
         ...(phoenixUsed !== undefined && { phoenixUsed }),
         ...(scars && { scars }),

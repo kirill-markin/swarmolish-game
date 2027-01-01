@@ -51,6 +51,8 @@ export function settleArmy(battle: Horde, origin: Point, troops: IdleTroop[], su
 
 export function battleRegion(encounters: Map<number, Horde>, create: (entry: Entry, origin: Point) => Horde, summons: Summons, clearedSite?: number, loadout?: Loadout) {
   let active: District[] = []
+  let visible: number | undefined
+  let session = 0
   let regionRevision = 0
   const extents = new WeakMap<Horde, Point>()
   let stroke: ReturnType<typeof createStroke> | undefined
@@ -167,8 +169,14 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
     for (const { battle } of active) detach(battle)
   }
 
-  function update({ sites, add, sessionId, revision }: Region, standalone?: Encounter) {
+  function setSounds(enabled: boolean) {
+    for (let i = 0; i < active.length; i++) active[i].battle.setSounds(enabled && (visible === undefined || i < visible))
+  }
+
+  function update({ sites, add, sessionId, revision, visible: shown }: Region, standalone?: Encounter) {
     regionRevision = revision
+    session = sessionId
+    visible = shown
     function depart({ id, battle }: Encounter) {
       if (sites.some(site => site.id === id)) return
       const condition = battle.condition()
@@ -214,7 +222,11 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
       // Troops can cross even when neither district has walls.
       district.battle.connectNeighbors(active.flatMap(other => {
         if (other === district) return []
-        return [{ military: other.battle.military, x: other.x - district.x, y: other.y - district.y }]
+        const x = other.x - district.x, y = other.y - district.y
+        const a = district.battle.military.bounds, b = other.battle.military.bounds
+        if (Math.abs(x) > (a.width + b.width) / 2 + pursuitRadius ||
+          Math.abs(y) > (a.height + b.height) / 2 + pursuitRadius) return []
+        return [{ military: other.battle.military, x, y }]
       }))
       const own = district.battle.barriers
       if (!own) continue
@@ -263,7 +275,11 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
     }
     // Check doors after movement everywhere, then let residents yield to new recruits.
     for (const { battle } of active) battle.deploy()
-    for (const { battle } of active) battle.advanceCivilians()
+    // Civilians can repair defenses and suffer attacks even outside the camera.
+    for (let i = 0; i < active.length; i++) {
+      const { battle } = active[i]
+      if (visible === undefined || i < visible || battle.wartime || battle.count || battle.magic?.active) battle.advanceCivilians()
+    }
     if (active.length < 2 || active.every(d => d.battle.cleared || d.battle.town) || !active.some(d => d.battle.count)) return
     const idle = idleTargets()
     const bounds = active.map(d => d.battle.targetBounds())
@@ -286,10 +302,22 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
     }
   }
 
+  // Keep the command clock and counters live without copying a distant army into the renderer.
+  function background(): GameSnapshot | undefined {
+    if (visible !== 0) return
+    return {
+      background: true, sessionId: session, tick: summons.tick, deployed: summons.deployed,
+      castAt: summons.castAt, spawnReadyAt: summons.ready,
+      data: new Float32Array(0), deaths: new Float64Array(0), hits: 0, count: 0, erasedByBrush: 0,
+      wartime: false, casualties: 0, rosterRevision: 0, hp: [], wallHp: [], burning: [], repairBudget: [],
+      repairs: [], guards: [], heals: [], training: [], arrows: [], bolts: [], shells: [], effects: [], damage: [], erasures: [],
+    }
+  }
+
   function frame(snapshot: GameSnapshot, buffers: ArrayBuffer[], transfer: ArrayBuffer[]) {
     snapshot.regionRevision = regionRevision
-    snapshot.district = active[0]?.id
-    snapshot.neighbors = active.slice(1).map(({ battle, id }) => {
+    if (visible !== 0) snapshot.district = active[0]?.id
+    snapshot.neighbors = active.slice(1, visible).map(({ battle, id }) => {
       const next = battle.snapshot(buffers.pop())
       next.summonTick = summons.tick
       transfer.push(next.data.buffer)
@@ -308,6 +336,6 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
     checkpoint = undefined
   }
 
-  return { update, disconnect, advance, frame, select, join, cast, get stroke() { return stroke },
+  return { update, disconnect, advance, frame, background, setSounds, select, join, cast, get stroke() { return stroke },
     get active() { return active } }
 }

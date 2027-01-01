@@ -8,6 +8,8 @@ export type Region = {
   type: 'region'
   revision: number
   sessionId: number
+  // The leading sites need render snapshots. Remaining sites only simulate.
+  visible?: number
   sites: (Point & { id: number })[]
   add: { id: number, level: BattleInput, field?: BattleGround, captured: boolean }[]
 }
@@ -15,11 +17,11 @@ export type Region = {
 export type IdleTroop = Point & { id: number, damage?: number, slot: Exclude<Tool, 'eraser'> }
 
 export type GameCommand = Region | StrokeSample | { type: 'cast', spell: Spell, target: Point, end?: Point } | { type: 'select', tool: Tool }
-  | { type: 'presence', centers: readonly import('../town-presence.ts').PresenceCircle[] }
+  | { type: 'presence', field?: import('../town-presence.ts').PresenceField }
   | { type: 'wizard', point: Point, vulnerable: boolean, hp?: number, abilities?: Level['abilities'], phoenixUsed?: boolean }
   | { type: 'stop' | 'resume' | 'suppress-hold' | 'prepare-defenses' | 'drain' | 'recallAll' }
   | { type: 'settle', site: number }
-  | { type: 'rebuild', entry: Region['add'][number], origin: Point, sessionId: number, troops: IdleTroop[] }
+  | { type: 'rebuild', entry: Region['add'][number], origin: Point, sessionId: number, troops: IdleTroop[], landing?: Point }
   | { type: 'catastrophe', impacts: readonly import('../generation/scars.ts').Scar[], sites: number[] }
   | { type: 'join', troops: IdleTroop[] }
   | { type: 'raid', view: View }

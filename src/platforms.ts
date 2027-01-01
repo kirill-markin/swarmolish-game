@@ -1,21 +1,31 @@
 export const website = 'https://swarmolish.com'
+export const feedbackEndpoint = website + '/feedback'
 
-const portable = { packaged: true, analytics: false, saveFiles: true } as const
+const portable = { packaged: true, analytics: false, feedback: false, feedbackEmail: false, saveFiles: true } as const
 export const platforms = {
   dev: { ...portable, packaged: false },
-  website: { ...portable, packaged: false, analytics: true, origins: [website] },
-  itch: { ...portable, analytics: true, origins: ['https://html.itch.zone', 'https://html-classic.itch.zone'] },
+  website: { ...portable, feedback: true, feedbackEmail: true, packaged: false, analytics: true, origins: [website] },
+  itch: { ...portable, feedback: true, analytics: true, origins: ['https://html.itch.zone', 'https://html-classic.itch.zone'] },
   crazygames: portable,
   poki: portable,
   standalone: portable,
 } as const
 
 export type Platform = keyof typeof platforms
-export type AnalyticsPlatform = { [K in Platform]: typeof platforms[K]['analytics'] extends true ? K : never }[Platform]
+type EnabledPlatform<C extends 'analytics' | 'feedback'> = { [K in Platform]: typeof platforms[K][C] extends true ? K : never }[Platform]
+export type AnalyticsPlatform = EnabledPlatform<'analytics'>
 
-export function analyticsPlatform(origin: string): AnalyticsPlatform | undefined {
+function platformForOrigin<C extends 'analytics' | 'feedback'>(origin: string, capability: C) {
   for (const key of Object.keys(platforms) as Platform[]) {
     const target = platforms[key]
-    if (target.analytics && target.origins.some(url => url === origin)) return key as AnalyticsPlatform
+    if (target[capability] && 'origins' in target && target.origins.some(url => url === origin)) return key as EnabledPlatform<C>
   }
+}
+
+export function analyticsPlatform(origin: string) {
+  return platformForOrigin(origin, 'analytics')
+}
+
+export function feedbackPlatform(origin: string) {
+  return platformForOrigin(origin, 'feedback')
 }

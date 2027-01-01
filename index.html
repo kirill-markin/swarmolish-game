@@ -63,7 +63,6 @@
       <button id="start-over" class="panel" autofocus>{{restart}}</button>
       <p class="save-status" data-save-status role="status"></p>
     </dialog>
-    <dialog id="campaign-victory" class="panel" aria-labelledby="campaign-victory-title" aria-describedby="campaign-victory-description"></dialog>
     <dialog id="menu" class="panel" aria-labelledby="menu-title" closedby="any">
       <div class="menu-heading">
         <h2 id="menu-title" tabindex="-1" autofocus>{{settings}}</h2>
@@ -150,7 +149,7 @@
     </dialog>
     <div id="hint" class="panel" data-demo="draw" hidden>
       <svg class="objective-check" viewBox="0 0 16 16" aria-hidden="true">
-        <path fill="#73ffbb" d="M2 7h2v2h2v1h1V8h2V6h2V4h3v3h-2v2h-2v2H8v2H5v-1H4v-1H2z"/>
+        <path d="M2 7h2v2h2v1h1V8h2V6h2V4h3v3h-2v2h-2v2H8v2H5v-1H4v-1H2z"/>
       </svg>
       <div>
         <span id="action">{{draw}}</span>
@@ -218,6 +217,7 @@
         if (!(event.target instanceof HTMLScriptElement) || event.target.type !== 'module') return
         document.querySelector('#error-message').textContent = {{js.loadError}}
         document.querySelector('#error').hidden = false
+        /* load-error-form */
       }, true)
     </script>
     <script type="module" src="/src/main.ts"></script>

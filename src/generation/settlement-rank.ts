@@ -68,7 +68,10 @@ export function rankSettlements(sites: readonly WorldSite[], routes: ReadonlyMap
     const potential = room >= radii.citadel + 48 && roads >= 2 && land >= .85 ? 128
       : room >= radii.city && roads >= 2 && land >= .65 ? 64
       : room >= radii.town && land >= .5 ? 32 : 16
-    return { site, ...settlement(kind), potential }
+    const capitalPotential = room >= radii.citadel + 48 && land >= .65 ? 128
+      : room >= radii.city && land >= .5 ? 64 : 32
+    return { site, ...settlement(kind), potential,
+      ...(room >= radii.town && land >= .35 && capitalPotential > potential && { capitalPotential }) }
   })
   const cities = sites.filter(site => site.kind === 'Metropolis')
   const outposts = new Set<WorldSite>()

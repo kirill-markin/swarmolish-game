@@ -1,15 +1,20 @@
-import type { Race } from './content/races.ts'
 import { armyRaces, armySlot, unitCatalogs, type Power, type PowerList, type UnitDefinition, type UnitSlot } from './content/units.ts'
-import type { Spell } from './content/spells.ts'
+import type { Spell } from './content/spell-ids.ts'
 import { rank, type Ranks } from './content/training.ts'
 import type { Upgrade } from './content/training-ids.ts'
 import type { Location } from './generation/campaign.ts'
-import { conquestPoints, kingdomBonuses, kingdomHealth, kingdomLimit, type Town } from './kingdom.ts'
+import { conquestPoints, kingdomBonuses, kingdomHealth, kingdomLimit, type Town } from './kingdom-army.ts'
 
-export { spellIds, type Spell } from './content/spells.ts'
+export { spellIds, type Spell } from './content/spell-ids.ts'
 export type { Upgrade, Ranks }
 
-const kingdomMagic = { raiseSettlement: 82014, transfiguration: 82015, teleport: 82016 } as const
+const kingdomMagic = {
+  raiseSettlement: 82014, transfiguration: 82015, teleport: 82016, greatArchitect: 82017,
+  reconstruction: 82018, prosperity: 82019, capital: 82020, metropolis: 82021, returnHome: 82022,
+  greaterInfluence: 82023, arcaneTowers: 82024, royalRoads: 82025, borderlands: 82026,
+  omnipresence: 82027, instantTransfiguration: 82028, alliance: 82029, militaryEmpire: 82030,
+  blessedLands: 82031, divineConquest: 82032, secondLife: 82033, empireOfMagic: 82034,
+} as const
 export const abilityIds = {
   wideBrush: 82001, magicalPresence: 82002, vitality: 82003, regeneration: 82004, sappers: 6360,
   magicReserve: 82006, soulHarvest: 82007, bloodSacrifice: 82008, spellEcho: 82009, phoenix: 82010,
@@ -38,7 +43,7 @@ export function starterSlot(rewards: Rewards): UnitSlot {
   return starter.troop
 }
 
-export type Bonuses = Readonly<Record<Race, number>>
+export type Bonuses = ReturnType<typeof kingdomBonuses>
 
 export function armyFor(rewards: Rewards, towns?: readonly Town[]) {
   const starter = starterSlot(rewards)
@@ -65,7 +70,7 @@ export function armyFor(rewards: Rewards, towns?: readonly Town[]) {
       if (id !== starter) roster.push(id)
     }
   }
-  const bonuses = towns?.length ? kingdomBonuses(towns) : undefined
+  const bonuses = towns?.length ? kingdomBonuses(towns, learned) : undefined
   return { roster, unitRanks, abilities: learned, upgrades, spells, bonuses }
 }
 
@@ -80,7 +85,7 @@ export type TreeNode = Readonly<{
 export function summonLimit(spec: UnitDefinition, rank: number, bonuses: Bonuses | undefined) {
   const limits = spec.summonLimits
   if (!limits || limits.length === 1) return limits?.[0]
-  return kingdomLimit(limits[rank - 1], bonuses?.[spec.race] ?? 0)
+  return kingdomLimit(limits[rank - 1], bonuses?.[spec.race].limit ?? 0)
 }
 
 export function trainedLimits(spec: UnitDefinition, bonuses: Bonuses | undefined) {
@@ -89,7 +94,7 @@ export function trainedLimits(spec: UnitDefinition, bonuses: Bonuses | undefined
 
 export function trainUnit<T extends Pick<UnitDefinition, 'art' | 'body' | 'powers' | 'race' | 'trained'>>(spec: T, ranks: Ranks | undefined, bonuses?: Bonuses): T {
   const { trained, body, race, art } = spec
-  const bonus = bonuses?.[race] ?? 0
+  const bonus = bonuses?.[race].health ?? 0
   if (!trained || !ranks) {
     return bonus ? { ...spec, body: { ...body, maxHp: kingdomHealth(body.maxHp, bonus) } } : spec
   }

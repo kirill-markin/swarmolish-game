@@ -1,8 +1,7 @@
 import { ground, type Ground } from '../content/ground.ts'
 import { tile } from '../terrain.ts'
 import type { Point } from '../world.ts'
-import { districtBounds } from './settlement-size.ts'
-import { townCapacity } from './town.ts'
+import { districtReserve, protectedRadius } from './settlement-size.ts'
 import { segmentIndex } from './world-grid.ts'
 import type { WorldSite } from './world-network.ts'
 import { hitBy, touches, type Scar } from './scars.ts'
@@ -32,13 +31,7 @@ export function impactTerrain(sites: readonly WorldSite[], initial: readonly Sca
   const size = 4096
   const byPoint = segmentIndex<Footprint & { a: Point, b: Point }>([], size / 2, size)
   function reserves() {
-    const lots = sites.map(site => {
-      // Replaying the same impact must protect the same shoreline at every growth stage.
-      const original = districtBounds({ ...site, town: undefined })
-      const built = districtBounds({ ...site, town: { id: site.id, race: site.race, level: townCapacity(site) } })
-      const base = Math.max(original.width, original.height) / 2
-      return { a: site, b: site, base, radius: Math.max(base, built.width / 2) }
-    })
+    const lots = sites.map(site => ({ a: site, b: site, ...districtReserve(site) }))
     return { lots, near: segmentIndex(lots, size, size) }
   }
   let districts: ReturnType<typeof reserves> | undefined
@@ -46,7 +39,8 @@ export function impactTerrain(sites: readonly WorldSite[], initial: readonly Sca
     districts ??= reserves()
     const islands: Reserve[] = []
     const candidates = scar.radius <= size ? districts.near(scar.x, scar.y) : districts.lots
-    for (const { a: site, radius: reserve, base } of candidates) {
+    for (const reserve of candidates) {
+      const { a: site, base, ordinary } = reserve
       if (lost.has(site.id)) continue
       if (hitBy(scar, site.x, site.y)) {
         lost.add(site.id)
@@ -54,10 +48,11 @@ export function impactTerrain(sites: readonly WorldSite[], initial: readonly Sca
       }
       const distance2 = (site.x - scar.x) ** 2 + (site.y - scar.y) ** 2
       // Older lakes may already cover the extra land a settlement would need.
-      if (!scar.reserveGrowth && scar.spell === 'moonfall' && reserve > base && distance2 < (reserve + scar.radius) ** 2) {
-        site.floodedEdge = true
+      if (scar.reserveGrowth !== 2 && scar.spell === 'moonfall' && distance2 < (reserve.radius + scar.radius) ** 2) {
+        if (!scar.reserveGrowth && ordinary > base && distance2 < (ordinary + scar.radius) ** 2) site.floodedEdge = true
+        delete site.capitalPotential
       }
-      const radius = scar.reserveGrowth && !site.floodedEdge ? reserve : base
+      const radius = protectedRadius(site, reserve, scar)
       if (distance2 < (radius + scar.radius) ** 2) islands.push({ x: site.x, y: site.y, radius })
     }
     const area = { ...scar, islands, a: scar, b: scar }

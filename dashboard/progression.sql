@@ -18,12 +18,11 @@ timeline AS MATERIALIZED (
   WHERE imported = 0 AND opened_at <= CAST(?3 AS INTEGER) AND occurred_at <= CAST(?3 AS INTEGER)
     AND event_type IN ('game_opened','army_drawn','lesson_completed','lesson_skipped','quest_completed','campaign_completed')
 ),
-victories AS (
-  SELECT platform, player_id, MAX(schema_version >= 9) AS eligible,
+visits AS (
+  SELECT platform, player_id, MAX(schema_version >= 9) AS eligible, MAX(schema_version >= 10) AS expanded,
          MAX(n) FILTER (WHERE event_type = 'campaign_completed') AS last_win
   FROM timeline GROUP BY platform, player_id
 ),
--- Lock the lesson order at first observation. Only the next expected event advances a player.
 walk(platform, player_id, n, edition, path, depth, skipped, quest) AS (
   SELECT platform, player_id, n, edition, ?4 -> edition, 0, 0, NULL
   FROM timeline WHERE n = 1 AND opened_at >= CAST(?1 AS INTEGER) AND opened_at < CAST(?2 AS INTEGER)
@@ -36,11 +35,10 @@ walk(platform, player_id, n, edition, path, depth, skipped, quest) AS (
   WHERE NOT w.skipped
 ),
 players AS (
-  SELECT edition, MAX(depth) AS depth, MAX(skipped) AS skipped, COUNT(DISTINCT quest) AS missions, eligible,
-         CASE WHEN MAX(n = last_win AND depth = json_array_length(path))
-              THEN COUNT(DISTINCT quest) FILTER (WHERE n < last_win) END AS missions_before_win
-  FROM walk JOIN victories USING (platform, player_id)
-  GROUP BY platform, player_id, edition, eligible, last_win
+  SELECT edition, MAX(depth) AS depth, MAX(skipped) AS skipped, COUNT(DISTINCT quest) AS missions,
+         eligible, expanded, MAX(quest IS NOT NULL AND n < last_win) IS 1 AS won
+  FROM walk JOIN visits USING (platform, player_id)
+  GROUP BY platform, player_id, edition, eligible, expanded, last_win
 )
-SELECT edition, depth, skipped, missions, eligible, missions_before_win, COUNT(*) AS players
-FROM players GROUP BY edition, depth, skipped, missions, eligible, missions_before_win
+SELECT edition, depth, skipped, missions, eligible, expanded, won, COUNT(*) AS players
+FROM players GROUP BY edition, depth, skipped, missions, eligible, expanded, won

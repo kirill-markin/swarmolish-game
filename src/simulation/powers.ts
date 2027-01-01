@@ -7,6 +7,8 @@ import { guardStrike } from '../world-core.ts'
 import type { Arrow, Point, PowerImpact } from '../world.ts'
 
 export const noTarget = -1
+// Keep wall IDs stable as new guard slots appear during a siege.
+export const wallBase = 1 << 29
 
 export { actionFrame }
 

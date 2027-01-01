@@ -1,8 +1,9 @@
 import { swapArmySlot, type UnitSlot } from '../content/army-slots.ts'
 import { resetSwappedTroops, swapSavedSlots, swapSlotKeys } from './saved-slots.ts'
 import { stride } from '../world-core.ts'
+import { wizardHealth } from '../wizard.ts'
 import { addCount } from '../battle-counts.ts'
-import type { Bolt, BuildingCondition, Level, Point, Shell } from '../world.ts'
+import type { Bolt, BuildingCondition, GameSnapshot, Level, Point, Shell } from '../world.ts'
 import { arrowPosition, boltPosition, shellPosition } from '../projectile-position.ts'
 import type { createBattleHorde, SavedHorde, Summons } from './battle-horde.ts'
 import type { BattleGround } from '../generation/world-settlements.ts'
@@ -94,11 +95,52 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
   // Sleeping districts resolve the pending fronts at their frozen tick, before any shots land.
   const rings: Scar[] = []
   let dormant = new Map<number, SavedHorde>()
+  const waiting = new Set<number>()
+  const reserves = new Set<number>()
   let previews = new Map<number, BuildingCondition>()
   const unchanged = new Set<number>()
   const settled = new Set<number>()
   let revisions = new WeakMap<Horde, string>()
   const attempts: Attempt[] = []
+
+  // Idle survivors need a district only if an enemy is close enough to draw them out.
+  function watch(id: number, saved: SavedHorde) {
+    const army = defenses.savedCount(saved)
+    if (army && (saved.cleared || saved.town)) reserves.add(id)
+    else reserves.delete(id)
+    if (!saved.cleared && saved.alarm?.wartime || saved.magic?.fields.length || saved.magic?.revived.size ||
+      !saved.cleared && !saved.town && (army || id === 0 && !saved.awaitingRaid)) waiting.add(id)
+    else waiting.delete(id)
+  }
+
+  let published: { sessionId: number, regionRevision?: number, fighting: number[], wars: number[], reserves: number[] } | undefined
+  function activity(frame: GameSnapshot) {
+    const fighting = [...waiting]
+    const idle = [...reserves]
+    const wars: number[] = []
+    for (const id of waiting) {
+      const saved = dormant.get(id)!
+      if (!saved.cleared && saved.alarm?.wartime) wars.push(id)
+    }
+    for (const [id, battle] of live) {
+      if (battle.wartime) wars.push(id)
+      if (battle.count && (battle.cleared || battle.town)) idle.push(id)
+      if (battle.wartime || battle.magic?.active || battle.magic?.hasRevived ||
+        !battle.cleared && !battle.town && (battle.count || id === 0 && battle.military.guards.length)) {
+        fighting.push(id)
+      }
+    }
+    const { sessionId, regionRevision } = frame
+    const previous = published && published.sessionId === sessionId && published.regionRevision === regionRevision ? published : undefined
+    if (!previous || changed(fighting, previous.fighting)) frame.fighting = fighting
+    if (!previous || changed(wars, previous.wars)) frame.wars = wars
+    if (!previous || changed(idle, previous.reserves)) frame.reserves = idle
+    published = { sessionId, regionRevision, fighting, wars, reserves: idle }
+  }
+
+  function changed(ids: number[], reported: number[]) {
+    return ids.length !== reported.length || ids.some((id, i) => reported[i] !== id)
+  }
 
   function countSleeping(state: SavedHorde, delta: number) {
     for (let k = 0; k < state.health.length; k++) {
@@ -119,6 +161,7 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
     previews = state.conditions
     for (const [id, saved] of dormant) {
       countSleeping(saved, 1)
+      watch(id, saved)
       unchanged.add(id)
     }
     // A campaign capture can commit after the last periodic snapshot.
@@ -128,6 +171,8 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
 
   function forget(id: number) {
     dormant.delete(id)
+    waiting.delete(id)
+    reserves.delete(id)
     previews.delete(id)
     unchanged.delete(id)
   }
@@ -136,6 +181,7 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
     const state: SavedHorde = battle.save(defenses)
     if (rings.length) state.ringsApplied = rings.length
     encounters.set(id, state)
+    if (encounters === dormant) watch(id, state)
     const preview = battle.condition()
     if (preview) conditions.set(id, { ...preview, hp: state.hp })
   }
@@ -176,7 +222,12 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
     forget(id)
   }
 
-  function rebuild(id: number, battle: Horde) {
+  function rebuild(id: number, battle: Horde, landing?: Point) {
+    const life = summons.wizardLife
+    const { abilities } = battle.loadout
+    if (landing ? battle.town || life?.hp !== 0 || !abilities?.has('secondLife') : !battle.town) {
+      throw new Error('Only Second Life can replace a town with ruins.')
+    }
     const previous = live.get(id)
     const saved = previous?.count ? previous.save(defenses) : dormant.get(id)
     if (saved && defenses.savedCount(saved)) {
@@ -184,7 +235,12 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
       countSleeping(saved, -1)
       battle.restore(state)
     }
-    settled.delete(id)
+    if (landing && life) {
+      battle.settle()
+      settled.add(id)
+      summons.wizard = landing
+      life.hp = wizardHealth(abilities)
+    } else settled.delete(id)
     forget(id)
   }
 
@@ -204,6 +260,7 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
     if (!state || state.cleared) return
     if (!defenses.savedCount(state)) return forget(id)
     state.cleared = true
+    watch(id, state)
     unchanged.delete(id)
     previews.delete(id)
   }
@@ -214,6 +271,7 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
       const count = defenses.dismissSaved(state, wizard, summons.deployed, abilities, summons.presence)
       if (!count) continue
       removed += count
+      watch(id, state)
       unchanged.delete(id)
       // Peaceful towns need no snapshot once the last visiting soldier is gone.
       if (!defenses.savedCount(state) && (state.cleared || (state.town && !state.hits && !state.casualties
@@ -290,6 +348,7 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
         state.dismissed++
         unchanged.delete(id)
       }
+      watch(id, state)
     }
     for (const id of sites) {
       settled.add(id)
@@ -328,6 +387,8 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
       revisions.set(battle, revision)
     }
     const { tick, ready, castAt, worldMagic, wizard, wizardLife } = summons
+    // The page skips lethal frames. Second Life must save their changes with the rescue.
+    if (wizardLife?.hp === 0) invalidate()
     return { tick, ready, castAt, worldMagic, wizard, wizardLife, encounters, conditions, sites, army }
   }
 
@@ -353,5 +414,5 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
     unchanged.clear()
   }
 
-  return { save, restore, invalidate, swapRosters, compact, resume, rebuild, restart, settle, dismiss, catastrophe, attempts, has: (id: number) => dormant.has(id) }
+  return { save, restore, activity, invalidate, swapRosters, compact, resume, rebuild, restart, settle, dismiss, catastrophe, attempts, has: (id: number) => dormant.has(id) }
 }

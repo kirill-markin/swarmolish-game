@@ -18,6 +18,10 @@ test('last state counts live targets in active battles without reporting peacefu
     ['settlement_progress', { site: 1, buildingsLeft: 2, buildingsTotal: 3, defendersLeft: 1 }],
     ['settlement_progress', { site: 4, buildingsLeft: 2, buildingsTotal: 3, defendersLeft: 1 }],
   ])
+  for (const hidden of [{ background: true }, { neighbors: [] }]) {
+    sampleState(() => ({ ...state, frame: { ...frame, ...hidden } }), undefined, true, emit)
+    assert.equal(events.at(-1)[1].screen, 'overview')
+  }
   state.frame = { ...frame, hp: [], wartime: false, awaitingRaid: true }
   sampleState(() => state, undefined, false, emit)
   assert.equal(events.at(-1)[1].screen, 'overview')

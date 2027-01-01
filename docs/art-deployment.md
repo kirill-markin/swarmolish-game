@@ -25,7 +25,7 @@ The [release lock](../sprites.lock.json) pins every editable source by SHA-256, 
 
 With the same Node setup and the `zip` command installed, run `npm run build:itch`, `npm run build:crazygames`, `npm run build:poki` or `npm run build:standalone`. The [packager](../scripts/build-portal.ts) downloads and verifies the pinned public pages, checks types and startup size, then writes `portals/Swarmolish-<target>.zip`. It leaves the website build and local sprites untouched.
 
-Keep `index.html` at the archive root. The [archive check](../scripts/portal-files.ts) follows emitted links from a nested URL, including lazy chunks, module workers, sprites and fonts. Only the itch analytics client can reference the approved analytics hosts. Packaging adds no portal SDK and never uploads or publishes a game.
+Keep `index.html` at the archive root. The [archive check](../scripts/portal-files.ts) follows emitted links from a nested URL, including lazy chunks, module workers, sprites and fonts. Only the itch.io build permits external requests, limited to the approved analytics URLs in the analytics client and the production feedback endpoint in the [feedback form](platforms.md#player-feedback). Packaging adds no portal SDK and never uploads or publishes a game.
 
 Use `standalone` for offline hosting. Before distribution, serve the extracted ZIP under a subpath on local HTTP so module workers can load. Disconnect external networking. Start a battle, zoom out and in, wait for a save and reload at the same address. Confirm the campaign and troops return. The build checks static references only.
 
@@ -39,7 +39,7 @@ Open the printed URL in a fresh browser tab at **1920 × 1080 CSS pixels**, 100%
    - Start a four-second tab recording and immediately call `readme.draw()`. The Lord attacks the right flank first. Three separate Hellhound summons keep the gate visible. The final stroke draws Imps and places the [wand cursor](../src/input/wand.svg) at its tip at 2× size because tab captures omit the system cursor.
    - Extract with `ffmpeg -ss 2.84 -i draw.mp4 -frames:v 1 brush.png`. Inspect adjacent frames because worker and recording start times vary. Look for fire on the houses, three distinct Hellhounds, the wizard pointing and a glowing curve of Imps ending at the wand. Reload and repeat from `readme.prepareAttack()` for another take.
 2. **Show the metropolis.** Reload to clear the attack and its hotbar. Run `readme.prepare()`. Wait for Hellhound in slot 4 and the capture notice to disappear, then run `readme.city()`. Wait for Greenhold’s snowy terrain, tree-lined streets, outer walls, turquoise moat and winged guardian to resolve. Check that the hotbar clears the city and the wand is gone.
-3. **Show the whole world.** Run `readme.world()`. This uses the game’s fit-to-world camera on the same campaign. Wait for the coastlines and settlement icons to sharpen. Keep the normal Paused banner.
+3. **Show the whole world.** Run `readme.world()`. This uses the game’s fit-to-world camera on the same campaign. Wait for the coastlines and settlement icons to sharpen. Press `Space` to include the Paused banner.
 
 Save full-viewport PNGs outside Git. For the two settled views use the first frame (`-ss 0`). Check each image at full size and README width. Close the tab and stop the server.
 
@@ -48,6 +48,8 @@ Publish each changed PNG using the [public bucket rules](#storage-and-delivery) 
 ## Deploy and recover
 
 Cloudflare Workers Builds connects `kirill-markin/swarmolish-game` to Worker `swarmolish`. Keep the Git connection, build commands and previews in Worker Settings → Builds. Build from the repository root with `npm run build:hosted`. Deploy `main` with `npx wrangler deploy`. Use `npx wrangler preview` for other branches. Keep these settings in sync with [Wrangler](../wrangler.jsonc) and [cache headers](../public/_headers). Use the managed build token for deployment. No private art credentials are needed.
+
+Keep website source maps private. The [build plugin](../scripts/private-maps.ts) moves them out of `dist` before deployment. Production uploads mappings without source text to private R2 `swarmolish-maps` by build revision and script filename. Give only the owner dashboard the runtime binding. Never copy maps into public R2 or portal archives.
 
 Keep old tabs playable across releases. Before switching production, [Wrangler](../wrangler.jsonc) runs the [archive publisher](../scripts/archive-release.ts) with the managed build token. Keep hashed assets in public R2 indefinitely. Only production builds on `main` write to the archive. Serve current files directly and let the [Worker](../worker/archive.ts) retrieve missing hashed files at their original URLs. Never substitute newer code or reload a battle automatically.
 

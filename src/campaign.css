@@ -44,7 +44,7 @@ body:has(#campaign:not([hidden])) header :is(#open-journal, #upgrades:not([hidde
   align-items: flex-start;
   max-width: min(18em, 50% - 100px);
   pointer-events: auto;
-  color: #fff3ce;
+  color: var(--ui-text);
   opacity: .88;
 }
 #quest-tracker button {
@@ -73,7 +73,7 @@ body:has(#campaign:not([hidden])) header :is(#open-journal, #upgrades:not([hidde
   padding: 0 0 6px 1.4em;
   font-size: .85em;
 }
-#tracked-quest .checked { color: #73ffbb; }
+#tracked-quest .checked { color: var(--ui-success); }
 #untrack-quest { flex: 0 0 var(--hud-size); display: grid; place-items: center; }
 #untrack-quest svg {
   fill: #ffcd55;
@@ -85,6 +85,24 @@ body:has(#campaign:not([hidden])) header :is(#open-journal, #upgrades:not([hidde
 #untrack-quest:is(:hover, :focus-visible) svg { fill: #fff1ae; }
 @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
   #quest-tracker:not(:hover, :has(:focus-visible)) #untrack-quest { opacity: 0; pointer-events: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #saving g { animation: write 1.5s linear infinite; }
+  #saving svg > path { animation: ink 1.5s linear infinite; }
+}
+@keyframes write {
+  0%, 12%, 100% { transform: none; }
+  24% { transform: translate(2px, -2px); }
+  34% { transform: translate(3px, 0); }
+  46% { transform: translate(5px, -2px); }
+  56% { transform: translate(6px, 0); }
+  68%, 76% { transform: translate(8px, -1px); }
+  87% { transform: translate(5px, -2px); }
+}
+@keyframes ink {
+  0%, 12% { clip-path: inset(0 100% 0 0) fill-box; }
+  68%, 76% { clip-path: inset(0) fill-box; opacity: 1; }
+  92%, 100% { clip-path: inset(0) fill-box; opacity: 0; }
 }
 body:has(#campaign:not([hidden])) #save-status {
   top: auto;
@@ -125,6 +143,7 @@ body:has(:is(#wizard-fall, #defeat)[open]) #pause-banner { visibility: hidden; }
   #open-journal span { display: none; }
 }
 #open-journal { padding: 0 14px; gap: 9px; }
+#open-journal.final-quest { border-color: var(--ui-action); color: var(--ui-action); filter: drop-shadow(0 0 5px #ff931a); }
 #open-journal::before, [data-demo=openJournal] #button-demo, #upgrades::before, [data-demo=upgrade] #button-demo::before {
   content: '';
   width: 1em;
@@ -172,13 +191,40 @@ body:has(:is(#wizard-fall, #defeat)[open]) #pause-banner { visibility: hidden; }
 @media (max-width: 950px) {
   #quest-tracker:not([hidden]) { top: calc(100% + 6px); max-width: min(18em, 100% - 88px); }
   body:has(#quest-tracker:not([hidden])) { --pause-gap: 80px; }
+  body:has(#quest-tracker:not([hidden]) span + span) { --pause-gap: 140px; }
   body:has(#quest-tracker:not([hidden])) > #notification { --notice-top: calc(var(--map-edge) + var(--hud-size) + var(--pause-gap)); }
 }
 body:has(#pause-banner:not([hidden])) > #notification { --notice-top: calc(var(--hud-bottom) + 26px); }
-body:has(#campaign:not([hidden], .drawing)) :is(#brushes, #game) { display: none; }
+:is(#brush-slots, #army-list) button.kingdom::before {
+  content: '';
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  width: 12px;
+  height: 9px;
+  background: var(--ui-action);
+  clip-path: polygon(0 10%, 30% 45%, 50% 0, 70% 45%, 100% 10%, 88% 100%, 12% 100%);
+}
+#army-list button.kingdom { position: relative; }
+body:has(#campaign:not([hidden], .drawing)) #game { display: none; }
+body:has(#campaign:not([hidden], .drawing)) > #brushes {
+  z-index: 3;
+  left: max(var(--map-edge), env(safe-area-inset-left));
+  transform: none;
+  max-width: calc(100vw - 2 * var(--map-edge));
+  width: max-content;
+}
+body:has(#campaign:not([hidden], .drawing)) > #brushes #brush-controls { contain: none; width: fit-content; }
+body:has(#campaign:not([hidden], .drawing)) > #brushes #brush-slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px var(--slot-gap);
+}
+body:has(#campaign:not([hidden], .drawing)) > #brushes #brush-slots > div { display: contents; }
+body:has(#campaign:not([hidden], .drawing)) > #brushes :is(#brush-info, [data-pan], #brush-slots button:not(.spell)) { display: none; }
 body:has(#journal[open]) #hint { visibility: hidden; }
 body:has(#campaign:not([hidden])) #hint { max-width: calc(100vw - 140px); }
-body:has(#campaign:not([hidden], .drawing)) #hint { bottom: 86px; }
+body:has(#campaign:not([hidden], .drawing)) :is(#scout, #hint) { bottom: calc(var(--bar-bottom) + var(--rows) + 52px); }
 :is(#home, #closer, #farther):disabled {
   opacity: .48;
   cursor: default;
@@ -274,7 +320,7 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
   #lands.fine > .native canvas { opacity: 1 !important; }
 }
 .world-buildings { position: absolute; pointer-events: none; }
-#campaign.drawing #territory { display: none; }
+#campaign.drawing #territory:not(.borderlands) { display: none; }
 #territory {
   position: absolute;
   inset: 0;
@@ -776,6 +822,7 @@ body:has(:is(#wizard-fall, #defeat)[open]) :is(#wizard-range, #wizard-target) { 
   top: .5em;
   left: .85em;
 }
+[data-demo=capture] #soldiers canvas:nth-child(n+3) { display: none; }
 [data-demo=capture] #flag {
   display: block;
   position: absolute;
@@ -784,12 +831,18 @@ body:has(:is(#wizard-fall, #defeat)[open]) :is(#wizard-range, #wizard-target) { 
   color: #ffcd55;
 }
 @media (prefers-reduced-motion: no-preference) {
+  [data-demo=capture] #soldiers { animation: charge 2s infinite; }
   [data-demo=capture] #flag { animation: claim 2s infinite; }
+}
+@keyframes charge {
+  0%, 100% { opacity: 0; }
+  12%, 82% { opacity: 1; }
+  55%, 100% { translate: 1.25em; }
 }
 @keyframes claim {
   0%, 48% { color: #ff7368; }
-  55% { translate: 0 -.22em; color: #73ffbb; }
-  75%, 100% { translate: none; color: #73ffbb; }
+  55% { translate: 0 -.22em; color: var(--ui-success); }
+  75%, 100% { translate: none; color: var(--ui-success); }
 }
 [data-demo=selectFireball] #fireball-demo { display: block; width: 1.4em; border: 2px solid #ffcd55; }
 #fireball-demo svg { display: block; width: 100%; }

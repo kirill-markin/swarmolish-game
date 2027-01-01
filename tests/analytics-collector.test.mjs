@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { diagnostic, errorFilter } from '../src/analytics-errors.ts'
 import archive from '../worker/archive.ts'
 import { deleteExpired, insertEvents } from '../worker/analytics.ts'
 import { reportQuery } from '../scripts/analytics-query.ts'
@@ -219,7 +220,7 @@ test('Debug signals and later gameplay persist independently of test mode alongs
   }))
   for (const invalid of [
     { ...legacy, event_type: 'debug_opened' }, { ...legacy, is_debug: false },
-    { ...legacy, schema_version: 6 }, { ...batch[0], schema_version: 10 },
+    { ...legacy, schema_version: 6 }, { ...batch[0], schema_version: 9999 },
     { ...batch[1], is_debug: 1 }, { ...batch[1], properties: { key: 'D' } },
   ]) assert.equal((await post([legacy, invalid])).status, 400)
   assert.equal(db.prepare('SELECT count(*) AS n FROM events').get().n, 0)
@@ -265,12 +266,12 @@ test('only legacy events expire while deduplication and daily quotas apply to al
   assert.deepEqual({ ...counters.get() }, { today: 2, retained: 2, stored: 2 })
 })
 
-test('playtest reports combine v7 and v8 openings while the collector enforces each version', async t => {
+test('playtest reports combine v7 and v8 openings with v9 kingdom actions while the collector enforces each version', async t => {
   const { db, env } = collector(t, 30)
   const headers = { origin: website, 'CF-Connecting-IP': '192.0.2.1' }
   const post = batch => archive.fetch(new Request(endpoint, { method: 'POST', headers, body: JSON.stringify(batch) }), env)
   const base = {
-    schema_version: 8, collection_mode: 'explicit', occurred_at: Date.now(), is_test: false, is_debug: false,
+    schema_version: 9, collection_mode: 'explicit', occurred_at: Date.now(), is_test: false, is_debug: false,
     player_id: crypto.randomUUID(), session_id: crypto.randomUUID(), campaign_id: crypto.randomUUID(),
     platform: 'website', game_version: 'abc123456789', device: 'desktop', source: 'reddit',
   }
@@ -280,6 +281,7 @@ test('playtest reports combine v7 and v8 openings while the collector enforces e
     ['control_used', { method: 'touch' }], ['control_used', { method: 'keyboard' }],
     ['tool_selected', { tool: 'unit:18792', via: 'keyboard' }],
     ['action_totals', { counts: { 'upgrade:funds': 3, 'wizard:requested': 2, 'spell:range': 7 } }],
+    ['tool_selected', { tool: 'moveWizard', via: 'hotbar' }],
     ['wizard_order', { outcome: 'accepted' }],
     ['brush_totals', { attempts: 4, durationMs: 1800, summoned: 10, empty: 2, range: 1, cap: 2, cooldown: 0 }],
     ['combat_totals', { counts: { 'damage:Imp': 7, 'kills:Imp': 1, 'killed:Peasant': 1 } }],
@@ -298,19 +300,28 @@ test('playtest reports combine v7 and v8 openings while the collector enforces e
     ['kingdom_action', { ...town, kind: 'found', site: 18, level: 1, cost: 1, balance: 11 }],
     ['kingdom_action', { ...town, kind: 'convert', faction: 'humans', cost: 0, balance: 11 }],
     ['kingdom_action', { ...town, kind: 'teleport', faction: 'humans', cost: 0, balance: 11 }],
+    ['conquest_faction_changed', { faction: 'humans' }],
+    ['conquest_faction_changed', { faction: 'off' }],
+    ['kingdom_action', { ...town, kind: 'capital', cost: 0 }],
+    ['kingdom_action', { ...town, kind: 'ally', faction: 'humans', cost: 0 }],
+    ['kingdom_action', { ...town, kind: 'autoFound', site: 23, level: 32, cost: 0 }],
+    ['kingdom_action', { ...town, kind: 'secondLife', cost: 0 }],
   ].map(([event_type, properties], i) => ({ ...base, event_type, properties, event_seq: i + 1, event_id: crypto.randomUUID() }))
+  batch[0].schema_version = 8
   const legacy = { ...batch[0], schema_version: 7, session_id: crypto.randomUUID(), event_id: crypto.randomUUID(),
     properties: { ...batch[0].properties, faction: 'demons' } }
   for (const invalid of [
     { ...batch[0], schema_version: 7 }, { ...legacy, schema_version: 8 },
     { ...batch[0], properties: { ...batch[0].properties, content: 'https://other.invalid/private' } },
-    { ...batch[3], schema_version: 6 }, { ...batch[7], schema_version: 6 },
+    { ...batch[3], schema_version: 6 }, { ...batch[8], schema_version: 6 },
     { ...batch[4], properties: { counts: { 'spell:range': 0 } } },
     { ...batch[4], properties: { counts: { 'unsupported:reason': 1 } } },
-    { ...batch.at(-1), schema_version: 7 },
+    { ...batch.find(event => event.event_type === 'wizard_order'), properties: { outcome: 'accepted', x: 100, y: 200 } },
+    { ...batch.at(-1), schema_version: 7 }, { ...batch.at(-1), schema_version: 8 },
     { ...batch.at(-1), properties: { ...town, level: 0 } },
     { ...batch.at(-1), properties: { ...town, kind: 'unknown' } },
     { ...batch.at(-1), properties: { ...town, faction: 'unknown' } },
+    { ...batch.at(-1), event_type: 'conquest_faction_changed', properties: { faction: 'unknown' } },
     { ...batch[0], event_type: 'brush_width_changed', properties: { rows: 4 } },
     { ...batch[0], event_type: 'armageddon_mode_changed', properties: { impacts: '3' } },
     { ...batch[0], event_type: 'armageddon_cast', properties: { impacts: 2 } },
@@ -323,6 +334,8 @@ test('playtest reports combine v7 and v8 openings while the collector enforces e
   assert.deepEqual([session.opens, session.touch_sessions, session.keyboard_sessions, session.mouse_sessions], [2, 1, 1, 0])
   const rows = report('gameplay')
   assert.equal(rows.find(r => r.kind === 'unit:18792').via, 'keyboard')
+  assert.equal(rows.find(r => r.kind === 'moveWizard').via, 'hotbar')
+  assert.equal(rows.find(r => r.event_type === 'wizard_order').kind, 'accepted')
   assert.equal(rows.find(r => r.kind === 'spell:range').occurrences, 7)
   const brush = rows.find(r => r.event_type === 'brush_totals')
   assert.deepEqual([brush.strokes, brush.avg_stroke_ms, brush.troops_per_stroke, brush.empty_strokes], [4, 450, 2.5, 2])
@@ -333,6 +346,10 @@ test('playtest reports combine v7 and v8 openings while the collector enforces e
   assert.deepEqual([raise.town_faction, raise.town_level, raise.points_spent, raise.avg_balance_after_kingdom_action],
     ['demons', 8, 3, 12])
   assert.equal(rows.find(r => r.kind === 'teleport').points_spent, 0)
+  assert.equal(rows.find(r => r.kind === 'ally').town_faction, 'humans')
+  assert.equal(rows.find(r => r.kind === 'autoFound').town_level, 32)
+  assert.equal(rows.find(r => r.kind === 'secondLife').town_level, 8)
+  assert.deepEqual(rows.filter(r => r.event_type === 'conquest_faction_changed').map(r => r.town_faction).sort(), ['humans', 'off'])
   assert.equal(rows.find(r => r.reward === 'armageddon.volley.1').actions, 1)
   assert.equal(rows.find(r => r.event_type === 'brush_width_changed').kind, 15)
   assert.equal(rows.find(r => r.event_type === 'armageddon_mode_changed').kind, 3)
@@ -371,4 +388,97 @@ test('v9 campaign victories survive retries and keep the player choice separate'
   assert.deepEqual([win.players, win.actions, win.avg_settlements_at_victory], [1, 2, 83])
   assert.equal(rows.find(row => row.event_type === 'campaign_continued').actions, 1)
   assert.equal(rows.find(row => row.event_type === 'campaign_reset').kind, 'victory')
+})
+
+test('v10 tracks chapter and optional missions by known ID while v9 only accepts the village', async t => {
+  const { db, env } = collector(t, 5)
+  const headers = { origin: website, 'CF-Connecting-IP': '192.0.2.1' }
+  const post = events => archive.fetch(new Request(endpoint, { method: 'POST', headers, body: JSON.stringify(events) }), env)
+  const base = {
+    schema_version: 10, collection_mode: 'explicit', occurred_at: Date.now(), is_test: false, is_debug: false,
+    player_id: crypto.randomUUID(), session_id: crypto.randomUUID(), campaign_id: crypto.randomUUID(),
+    platform: 'website', game_version: 'abc123456789', device: 'desktop', source: 'direct',
+  }
+  const batch = [
+    ['game_opened', { returning: true, imported: false, campaign: '', medium: '', content: '' }],
+    ['quest_tracking_changed', { quest: 'castle', starred: true }],
+    ['quest_target_focused', { quest: 'castle' }],
+    ['quest_completed', { quest: 'castle', points: 1, balance: 12 }],
+    ['quest_completed', { quest: 'domination', points: 0, balance: 12 }],
+  ].map(([event_type, properties], i) => ({ ...base, event_type, properties, event_seq: i + 1, event_id: crypto.randomUUID() }))
+  assert.equal((await post([{ ...batch[2], schema_version: 9 }])).status, 400)
+  for (const change of [{ quest: 'unknown' }, { points: -1 }, { balance: null }]) {
+    assert.equal((await post([{ ...batch[3], properties: { ...batch[3].properties, ...change } }])).status, 400)
+  }
+  assert.equal((await post(batch)).status, 204)
+  const quests = db.prepare(reportQuery(['gameplay']).sql).all().filter(r => r.event_type === 'quest_completed')
+  assert.deepEqual(quests.map(r => [r.kind, r.points_earned, r.avg_balance_after_quest]).sort(),
+    [['castle', 1, 12], ['domination', 0, 12]])
+})
+
+test('v11 groups diagnostics and stores only validated script positions from the game build', async t => {
+  const { db, env } = collector(t, 12)
+  const headers = { origin: website, 'CF-Connecting-IP': '192.0.2.1' }
+  const base = {
+    schema_version: 11, collection_mode: 'explicit', occurred_at: Date.now(), is_test: false, is_debug: false,
+    player_id: crypto.randomUUID(), session_id: crypto.randomUUID(), campaign_id: crypto.randomUUID(),
+    platform: 'website', game_version: 'abc123456789', device: 'desktop', source: 'direct',
+    event_type: 'game_error', event_id: crypto.randomUUID(), event_seq: 1,
+  }
+  const assets = website + '/assets/'
+  const cause = new TypeError('private user input')
+  cause.stack = [
+    'TypeError: private user input',
+    '    at mount (' + assets + 'index-Az34_n01.js:43:20)',
+    'start@' + assets + 'battle-runtime-x2DDj1_4.js:2:134',
+    '    at https://other.example/assets/index-Az34_n01.js:12:34',
+    '    at ' + assets + 'index-Az34_n01.js?private=1:4:5',
+    '    at ' + assets + 'private/file-ABCD1234.js:1:2',
+  ].join('\n')
+  const error = new Error('private load failure', { cause })
+  const properties = diagnostic('load', 'startup', error, assets, 'Android Chrome/145.0')
+  const frames = [{ file: 'index-Az34_n01.js', line: 43, column: 20 }, { file: 'battle-runtime-x2DDj1_4.js', line: 2, column: 134 }]
+  assert.deepEqual(properties, {
+    kind: 'load', stage: 'startup', exception: 'TypeError', browser: 'Chrome', os: 'Android', lastAction: 'none', frames,
+  })
+  const first = errorFilter()
+  assert.equal(first(properties), true)
+  assert.equal(first({ ...properties, frames: frames.slice(0, 1) }), false)
+  assert.equal(first({ ...properties, stage: 'play' }), true)
+  const post = event => archive.fetch(new Request(endpoint, { method: 'POST', headers, body: JSON.stringify([event]) }), env)
+  for (const change of [{ message: 'private' }, { exception: 'Email' }, { browser: 'Chrome/145.0' },
+    { frames: Array(6).fill(frames[0]) }, { frames: [{ ...frames[0], file: assets + frames[0].file }] },
+    { frames: [{ ...frames[0], line: -1 }] }, { frames: [{ ...frames[0], stack: 'private' }] }]) {
+    assert.equal((await post({ ...base, properties: { ...properties, ...change } })).status, 400)
+  }
+  assert.equal((await post({ ...base, schema_version: 10, properties })).status, 400)
+  assert.equal((await post({ ...base, properties })).status, 204)
+  assert.deepEqual(JSON.parse(db.prepare('SELECT properties FROM player_events').get().properties), properties)
+})
+
+test('v12 distinguishes Kingdom targeting and dialogs from casts and keeps overview pauses historical', async t => {
+  const { db, env } = collector(t, 7)
+  const headers = { origin: website, 'CF-Connecting-IP': '192.0.2.1' }
+  const post = events => archive.fetch(new Request(endpoint, { method: 'POST', headers, body: JSON.stringify(events) }), env)
+  const base = {
+    schema_version: 12, collection_mode: 'explicit', occurred_at: Date.now(), is_test: false, is_debug: false,
+    player_id: crypto.randomUUID(), session_id: crypto.randomUUID(), campaign_id: crypto.randomUUID(),
+    platform: 'website', game_version: 'abc123456789', device: 'desktop', source: 'direct',
+  }
+  const batch = [
+    ['game_opened', { returning: true, imported: false, campaign: '', medium: '', content: '' }],
+    ['tool_selected', { tool: 'raiseSettlement', via: 'journal' }],
+    ['game_paused', { reason: 'menu' }],
+    ['menu_opened', { menu: 'kingdomCast' }],
+    ['session_snapshot', { screen: 'kingdomCast', lesson: 'none', owned: 1, points: 2, questTracked: false, lastAction: 'menu_opened' }],
+    ['menu_closed', { menu: 'kingdomCast', focusedMs: 1250 }],
+  ].map(([event_type, properties], i) => ({ ...base, event_type, properties, event_seq: i + 1, event_id: crypto.randomUUID() }))
+  const paused = { ...batch[2], event_id: crypto.randomUUID(), event_seq: 7, properties: { reason: 'overview' } }
+  assert.equal((await post([paused])).status, 400)
+  for (const event of [batch[1], ...batch.slice(3)]) assert.equal((await post([{ ...event, schema_version: 11 }])).status, 400)
+  assert.equal((await post([...batch, { ...paused, schema_version: 11 }])).status, 204)
+  const rows = db.prepare(reportQuery(['gameplay']).sql).all()
+  assert.equal(rows.find(r => r.kind === 'raiseSettlement').via, 'journal')
+  assert.equal(rows.find(r => r.kind === 'kingdomCast' && r.event_type === 'menu_closed').avg_menu_focused_seconds, 1.3)
+  assert.equal(rows.some(r => r.event_type === 'kingdom_action'), false)
 })

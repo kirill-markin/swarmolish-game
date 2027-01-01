@@ -1,7 +1,7 @@
 import { zoomOut } from './locale/en/map-lessons.ts'
 import { mapHint } from './map-objectives.ts'
 import {
-  atlasControls, homeLabel, mapLevel, needFireball, returnTo, settlementLabel, showKingdom, zoomInLabel, zoomOutLabel,
+  atlasControls, battleInProgress, homeLabel, mapLevel, needFireball, settlementLabel, showWizard, wizardUnderAttack, zoomInLabel, zoomOutLabel,
 } from './locale/en/map.ts'
 import type { Scar } from './generation/scars.ts'
 import type { Town } from './kingdom.ts'
@@ -16,19 +16,19 @@ import type { PlayerColor } from './content/player-color.ts'
 import type { Area, Kingdom, Location } from './generation/campaign.ts'
 import type { WorldLayout } from './generation/campaign-base.ts'
 import type { SettlementFootprint } from './generation/settlement-rank.ts'
-import { districtBounds, settlement } from './generation/settlement-size.ts'
+import { settlement } from './generation/settlement-size.ts'
 import { townCapacity } from './generation/town.ts'
 import { worldGrid } from './generation/world-grid.ts'
-import { atDrawingScale, atlasWindow, battleResumeView, battleView, battleWindow, districtView, bindAtlas, capitalView, constrainView, defeatView, fitAtlas, focusScale, homeView, inBattleReach, maxAtlasZoom, openingLimits, wizardLessonView, zoomOutProgress, type AtlasBounds, type AtlasView, type CameraAction, type CameraControls, type CameraLimits } from './input/atlas.ts'
+import { atDrawingScale, atlasWindow, battleView, battleWindow, districtView, bindAtlas, constrainView, defeatView, fitAtlas, focusScale, homeView, inBattleReach, maxAtlasZoom, openingLimits, wizardLessonView, zoomOutProgress, type AtlasView, type CameraAction, type CameraControls, type CameraLimits } from './input/atlas.ts'
 import { battleDensity } from './rendering/atlas-tiles.ts'
 import { groundCenter } from './rendering/landscape-layout.ts'
 import { landscape, type DistrictArt } from './rendering/atlas.ts'
+import { battleBadge, overviewMagic } from './rendering/map-activity.ts'
 import { labelZoom, markerLayout, ownedMarker } from './rendering/atlas-markers.ts'
 import { marker, settlementSheet, warmMarkers } from './rendering/atlas-settlements.ts'
-import { pendingTerritoryBounds } from './rendering/territory.ts'
 import { settlementArt, settlementPreviews } from './rendering/settlement-art.ts'
 import { grassColor } from './rendering/sketch.ts'
-import { projection, type Level, type Point, type View } from './world.ts'
+import { projection, type GameSnapshot, type Level, type Point, type View } from './world.ts'
 import { wizardTargetRadius } from './wizard.ts'
 import { nearEnemy, westernVillageId, type Lesson } from './onboarding.ts'
 import { createStrays } from './rendering/strays.ts'
@@ -39,6 +39,7 @@ import { bindDebug, type DebugActions } from './debug.ts'
 import { createDebugRanges } from './debug-ranges.ts'
 import './campaign.css'
 import './input/spell-aim.css'
+import './input/kingdom-aim.css'
 
 const campaign = document.querySelector<HTMLElement>('#campaign')!
 campaign.innerHTML = `
@@ -94,7 +95,7 @@ export type WorldMap = ReturnType<typeof bindCampaign>
 export function bindCampaign(capital: Location, layout: WorldLayout, owned: ReadonlyMap<number, Location>, color: PlayerColor, getLevel: () => Level,
   move: (near: Location | undefined, playing: boolean, sites: Location[]) => void,
   stop: () => void, report: (error: Error) => void, onInput: (action: CameraAction) => void, send: (cmd: GameCommand) => void,
-  stats: KingdomStats, togglePause: () => void, wizardOptions: WizardControls, openTown: (id: number) => void) {
+  stats: KingdomStats, togglePause: () => void, wizardOptions: WizardControls, openTown: (id: number) => void, refreshPresence: () => void) {
   const range = campaign.querySelector<HTMLCanvasElement>('#wizard-range')!
   const brush = range.getContext('2d')!
   const targetCanvas = campaign.querySelector<HTMLCanvasElement>('#wizard-target')!
@@ -147,6 +148,11 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   }
   const overview = () => fitAtlas(bounds, frame(), .03)
   const buttons = new Map<number, ReturnType<typeof spot>>()
+  const showMagic = overviewMagic(plane)
+  const wizardPin = surface.querySelector<HTMLButtonElement>('#wizard')!
+  let effects: GameSnapshot['worldMagic']
+  let wars = new Set<number>()
+  let warnAfter = 0
   const struck = new Set<number>()
   let markers = markerLayout([])
   let markerRatingsStarted = false
@@ -202,7 +208,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     const taken = owned.has(site.id)
     const pin = taken ? ownedMarker(site) : site
     const source = world?.byId(site.id)
-    const capacity = source && townCapacity(source)
+    const capacity = source && townCapacity(source, strays.abilities)
     const open = targets.has(site.id)
     const button = document.createElement('button')
     button.className = 'location ' + (taken ? 'captured' : open ? 'reachable' : 'remote')
@@ -217,6 +223,11 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     const label = document.createElement('span')
     label.innerHTML = `<strong>…</strong><span>${site.name}</span>`
     button.append(marker({ kind, race: pin.race }), label)
+    if (wars.has(site.id)) {
+      button.classList.add('fighting')
+      button.ariaDescription = battleInProgress
+      button.insertAdjacentHTML('beforeend', battleBadge)
+    }
     button.ariaLabel = settlementLabel(site, kind, taken, capacity)
     function showRating(value: number) {
       button.dataset.difficulty = String(value)
@@ -319,7 +330,8 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     const x = opening ? opening.site.x - opening.frame.cx : 0
     const y = opening ? Math.round(opening.site.y * projection) - opening.frame.cy : 0
     range.style.transform = `translate(${view.x - x}px, ${view.y - y}px) scale(${1 / view.zoom}) translate(-50%, -50%)`
-    paintWizardRange(brush, point, view, depth, reach, presence?.centers)
+    if (ring?.presence !== presence) perimeter.parentElement!.classList.toggle('borderlands', !!presence?.field.edges)
+    paintWizardRange(brush, point, view, depth, reach, presence?.field)
     if (ring?.target !== target) {
       targetCanvas.hidden = !target
       if (!target) targetCanvas.width = targetCanvas.height = 0
@@ -367,6 +379,8 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     if (zoom < labelZoom && !markerRatingsStarted) void rateMarkers().catch(report)
     const previous = detailed
     detailed = atDrawingScale(zoom)
+    strays.setDetailed(detailed)
+    if (previous !== detailed) showMagic(detailed ? undefined : effects)
     campaign.classList.toggle('drawing', detailed)
     wizard.position(view, detailed)
     field.hidden = !detailed
@@ -397,7 +411,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
         if (site.x < left - pad || site.x > right + pad || row < top - pad || row > bottom + pad) continue
         if (struck.has(site.id)) continue
         if (zoom < (markers.thresholds.get(site.id) ?? 0) && !owned.has(site.id) && !targets.has(site.id)
-          && site.id !== last.id && site.id !== questTarget) continue
+          && !wars.has(site.id) && site.id !== last.id && site.id !== questTarget) continue
         let pin = buttons.get(site.id)
         if (!pin) {
           pin = spot(site)
@@ -444,9 +458,8 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   }
   let confined = false
   let zoomLimited = false
-  let kingdomBounds: AtlasBounds | undefined
   const worldLimits = () => ({
-    min: kingdomBounds ? Math.min(overview().zoom, homeView(kingdomBounds, innerWidth, innerHeight).zoom) : overview().zoom,
+    min: overview().zoom,
     max: Math.min(maxAtlasZoom, Math.max(10, innerWidth / 200)), bounds,
   })
   function limits(): CameraLimits {
@@ -457,19 +470,9 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   }
   function homeDestination() {
     if (zoomLimited) return limits().start ?? focus(last)
-    if (kingdomBounds) {
-      const opening = owned.has(capital.id) && (owned.size === 1 || owned.size === 2 && owned.has(westernVillageId))
-      if (opening && world) {
-        const city = world.at(-2, 0), village = world.at(-1, 0)
-        if (city && village && !world.scarred(city)) return homeView(kingdomBounds, innerWidth, innerHeight, { city, village })
-      }
-      return homeView(kingdomBounds, innerWidth, innerHeight)
-    }
-    const size = world?.bounds(capital) ?? (last.id === capital.id ? getLevel() : districtBounds(capital))
-    return capitalView(capital, size, innerWidth, innerHeight)
+    return homeView(wizard.point)
   }
   const camera = bindAtlas(surface, draw, () => camera.fly(homeDestination()), stop, limits, onInput)
-  let pendingHome = false
   let resumingWizard = false
   let guidingWizard = false
   function showWizardTarget() {
@@ -498,20 +501,16 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   function territory(site: Location) {
     last = site
     const count = owned.size
-    if (count !== outlined) kingdomBounds = pendingTerritoryBounds(owned.values())
     if (world && count !== outlined) {
       outlined = count
-      void world.border([...owned.keys()]).then(({ path, bounds }) => {
+      void world.border([...owned.keys()]).then(({ path }) => {
         if (count !== owned.size) return
-        kingdomBounds = bounds
         perimeter.setAttribute('d', path)
-        if (pendingHome && !camera.navigated && !defeat) camera.jump(homeDestination())
-        pendingHome = false
+        if (strays.abilities?.has('royalRoads')) refreshPresence()
       }).catch(report)
     }
     targets = new Set(world ? [...world.frontier(owned)].map(s => s.id) : [capital.id])
     refreshMarkers()
-    home.dataset.tooltip = home.ariaLabel = owned.size ? showKingdom : returnTo(capital.name)
     if (!campaign.hidden) draw(view)
   }
 
@@ -531,11 +530,31 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       if (siteId !== undefined) buttons.get(siteId)?.button.setAttribute('aria-describedby', 'tracked-quest')
       draw(view)
     },
+    activity(data: GameSnapshot, previousHp: number) {
+      if (data.wizardHp && data.wizardHp < previousHp && (!detailed || wizardPin.hidden) && performance.now() >= warnAfter) {
+        wizardOptions.notice(wizardUnderAttack)
+        warnAfter = performance.now() + 6000
+      }
+      if (effects || data.worldMagic) {
+        effects = data.worldMagic
+        if (!detailed) showMagic(effects)
+      }
+      if (!data.wars) return
+      const next = new Set(data.wars)
+      const changed = [...wars].filter(id => !next.has(id)).concat(data.wars.filter(id => !wars.has(id)))
+      wars = next
+      if (detailed || !changed.length) return
+      for (const id of changed) {
+        buttons.get(id)?.button.remove()
+        buttons.delete(id)
+      }
+      draw(view)
+    },
     setPaused(paused: boolean) {
+      plane.classList.toggle('map-paused', paused)
       strays.move(!paused)
       showPause(paused)
     },
-    zoomToBattle: () => camera.fly(battleResumeView(view)),
     get spellView() { return view },
     impactTerrain: () => world,
     focusSpell(reach: number) {
@@ -583,6 +602,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       }
       confined = next.confined
       zoomLimited = next.zoomLimited
+      home.dataset.tooltip = home.ariaLabel = zoomLimited ? homeLabel : showWizard
       camera.setControls(next)
       if (guidingWizard !== (next.step === 'wizard')) {
         resumingWizard = false
@@ -608,6 +628,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       return columns
     },
     relative: (site: Location) => districtView(site, view, innerWidth, innerHeight),
+    refreshMarkers,
     refresh: () => draw(view),
     hideImpact(id: number) {
       struck.add(id)
@@ -630,7 +651,8 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     rebuild(town: Town) {
       if (!world) throw new Error('Cannot rebuild a settlement before loading the world.')
       openingGround = false
-      previews.rebuild(town.id)
+      if (town.level === 0) previews.capture(town.id)
+      else previews.rebuild(town.id)
       removeArt(town.id)
       tiles.rebuild(town, world.townArea(town.id))
       refreshMarkers()
@@ -663,7 +685,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       if (storage) {
         const { runId } = storage
         const save = () => {
-          if (!defeat && (!pendingHome || camera.navigated)) saveCamera(runId, layout, view)
+          if (!defeat) saveCamera(runId, layout, view)
         }
         window.addEventListener('pagehide', save)
         document.addEventListener('visibilitychange', () => { if (document.hidden) save() })
@@ -671,11 +693,10 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       if (storage && !storage.firstVisit) {
         const saved = restoreCamera(storage.runId, layout, bounds)
         view = constrainView(saved ?? homeDestination(), limits(), innerWidth, innerHeight)
-        pendingHome = !saved && !zoomLimited && !!kingdomBounds
         resumingWizard = guidingWizard
       } else view = battleView(site, initial, innerWidth)
       campaign.hidden = false
-      camera.start(view)
+      camera.jump(view)
       draw(view)
       for (const wheel of wheels) camera.wheel(wheel)
     },
@@ -683,3 +704,4 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
 }
 
 export { kingdomMagic } from './kingdom-magic.ts'
+export { createQuestLog } from './quest-log.ts'

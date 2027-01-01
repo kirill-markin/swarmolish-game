@@ -7,11 +7,11 @@ import { countAction } from './play-metrics.ts'
 import { armyUnit, armyUnitFor, unitFor } from './content/units.ts'
 import { unitJob } from './content/unit-jobs.ts'
 import { emblem } from './emblems.ts'
-import { openRecall, openUpgrade } from './upgrade-handbook.ts'
-import { rewardKey, starterSlot, summonLimit, type Bonuses, type OpeningMilestone, type Reward, type Rewards } from './progression.ts'
+import { openPreview, openUpgrade, openWizardAction } from './upgrade-handbook.ts'
+import { armyFor, rewardKey, starterSlot, summonLimit, type Bonuses, type OpeningMilestone, type Reward, type Rewards } from './progression.ts'
 import { abilityLabels, trainingLabel } from './progression-labels.ts'
-import { kingdomBonuses, type Town } from './kingdom.ts'
-import { recallSkills } from './recall.ts'
+import type { Town } from './kingdom.ts'
+import { wizardActions } from './wizard-actions.ts'
 import { portrait, recruitDescription, type Portraits } from './roster.ts'
 import { prepareUpgrades, routes } from './upgrade-draft.ts'
 import { arrangeCaptions } from './input/upgrade-captions.ts'
@@ -30,7 +30,7 @@ training.insertAdjacentHTML('afterbegin', `
     <div class="tree-heading">
       <div class="tree-key">
         <span>${text.learned}</span><span>${text.available}</span><span class="selection-key">${emblem('owned')}${text.selected}</span>
-        <span>${text.locked}</span><span>${text.futureFaction}</span>
+        <span>${text.locked}</span><span>${text.comingSoon}</span>
       </div>
       <div class="upgrade-balance" role="status"><strong id="upgrade-points"></strong> <span id="point-label"></span></div>
     </div>
@@ -136,7 +136,7 @@ export function showTree(
   let unspent = points
   let openingMilestone = milestone
   let choices: Reward[] = []
-  const bonuses = towns?.length ? kingdomBonuses(towns) : undefined
+  const bonuses = armyFor(rewards, towns).bonuses
   const entries = new Map<string, Entry>()
   const paths = new Map<string, SVGPathElement>()
   const initial = routes(prepareUpgrades(rewards, points, [], milestone).trees)
@@ -168,17 +168,20 @@ export function showTree(
       event.preventDefault()
       entry.details()
     }
-    button.onclick = () => callout.show(entry, entries, jump)
+    button.onclick = () => {
+      if (button.getBoundingClientRect().width < 24) camera.inspect(button)
+      callout.show(entry, entries, jump)
+    }
   }
 
   for (const marker of wizardSkills) {
-    const { name, effect } = recallSkills[marker.key]
-    const button = tile(tree, marker, 'spell recall', name)
+    const { name, effect } = wizardActions[marker.key]
+    const button = tile(tree, marker, 'spell', name)
     button.classList.add('learned')
     button.ariaLabel = button.dataset.tooltip = name
     button.ariaDescription = effect
     button.innerHTML = emblem(marker.key)
-    register({ button, name, effect, status: text.learned, learned: true, details: () => openRecall(marker.key) })
+    register({ button, name, effect, status: text.learned, state: 'learned', learned: true, details: () => openWizardAction(marker.key) })
   }
   for (const branch of branches()) {
     const sector = document.createElement('div')
@@ -198,10 +201,22 @@ export function showTree(
     for (const path of sector.querySelectorAll<SVGPathElement>('[data-to]')) paths.set(path.dataset.to!, path)
     for (const marker of nodes) {
       if (marker.key === 'player') continue
+      if (marker.preview) {
+        const { id, parent } = marker.preview
+        const { name, effect } = text.futureSkills[id]
+        const button = tile(sector, marker, 'spell', name)
+        button.classList.add('future')
+        button.innerHTML = emblem('future')
+        button.ariaLabel = button.dataset.tooltip = text.withDetail(name, text.comingSoon)
+        button.ariaDescription = effect
+        paths.get(marker.key)!.classList.add('future')
+        register({ button, name, effect, parent, status: text.comingSoon, learned: false, details: () => openPreview(id) })
+        continue
+      }
       const { node, parents } = initial.get(marker.key)!
       const { reward } = node
       const { name, effect, label, trait } = describe(reward, bonuses)
-      const kind = branch === 'kingdom' ? 'spell' : reward.kind + (marker.ultimate ? ' ultimate' : trait ? ' trait' : '')
+      const kind = (branch === 'kingdom' ? 'spell' : reward.kind) + (marker.ultimate ? ' ultimate' : trait ? ' trait' : '')
       const button = tile(sector, marker, kind, label ?? name)
       addIcon(button, reward)
       const entry: Entry = {
@@ -305,6 +320,17 @@ export function showTree(
       if (teaching && !guideClose()) return dialog.close()
       openingMilestone = army.openingMilestone
       purchased = army.draft
+      if (towns?.length && army.selected.some(r => r.kind === 'ability' && (r.id === 'militaryEmpire' || r.id === 'blessedLands'))) {
+        const updated = armyFor(purchased, towns).bonuses
+        for (const [key, { node }] of byKey) {
+          if (node.reward.kind !== 'unit' && node.reward.kind !== 'training') continue
+          const entry = entries.get(key)!
+          const { effect, label } = describe(node.reward, updated)
+          entry.button.ariaDescription = entry.effect = effect
+          const caption = entry.button.nextElementSibling
+          if (caption && label) caption.textContent = label
+        }
+      }
       unspent = army.remaining
       choices = []
       render()

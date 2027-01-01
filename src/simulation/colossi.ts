@@ -5,7 +5,7 @@ import type { Power, UnitSlot } from '../content/units.ts'
 import type { GuardSnapshot, Point } from '../world.ts'
 import { wallReach, type Barriers } from './enclosures.ts'
 import { stride } from '../world-core.ts'
-import { noTarget } from './powers.ts'
+import { noTarget, wallBase } from './powers.ts'
 
 type Kind = 'presence' | 'judgment' | 'sacredGround' | 'pillar' | 'hellfire' | 'fireTrail' | 'quake' | 'fissures' | 'harvest' | 'infernalGate' | 'pitch'
 export type ColossusEffect = Readonly<Point & {
@@ -174,7 +174,7 @@ export function createColossi(battle: Battle) {
     walls.nearby(area, end, wallReach(0) + (area.width || area.length), i => {
       if (!walls.hp[i]) return false
       const p = walls.aim(i, x, y)
-      const target = buildings + battle.guards.length + i
+      const target = wallBase + i
       if (inside(area, p, battle.sizeOf(target))) battle.hit(target, area.wallDamage ?? damage, area, 'melee', attacker)
       return false
     })

@@ -1,0 +1,40 @@
+#settlements .location.fighting { z-index: 7; }
+.location .map-battle {
+  position: absolute;
+  width: 23px;
+  height: 23px;
+  left: 60%;
+  bottom: 76%;
+  scale: min(2.6, 1 / var(--pin-scale));
+  transform-origin: left bottom;
+  pointer-events: none;
+}
+.map-spell {
+  position: absolute;
+  z-index: 8;
+  pointer-events: none;
+}
+.map-spell i {
+  position: absolute;
+  box-sizing: border-box;
+  transform-origin: 0 0;
+  background: #ffda7540;
+  border-radius: 9999px;
+  box-shadow: 0 0 0 calc(2px * var(--pin)) var(--ui-action);
+}
+.map-spell svg {
+  position: absolute;
+  bottom: 0;
+  width: 22px;
+  height: 22px;
+  transform-origin: bottom center;
+  scale: calc(var(--pin) / var(--pin-scale));
+  translate: -50% -12%;
+  filter: drop-shadow(0 1px 2px #21162b);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .map-battle { animation: clash .75s ease-in-out infinite alternate; }
+  .map-spell svg { animation: clash .45s ease-in-out infinite alternate; }
+  .map-paused :is(.map-battle, .map-spell svg) { animation-play-state: paused; }
+}
+@keyframes clash { to { transform: translateY(-2px); filter: drop-shadow(0 0 3px #ffd17a); } }

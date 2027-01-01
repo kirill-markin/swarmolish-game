@@ -2,7 +2,7 @@ import type { Overview, Summary } from '../overview.ts'
 
 type Day = Overview['daily'][number]
 
-function element<K extends keyof HTMLElementTagNameMap>(tag: K, ...children: (string | Node)[]) {
+export function element<K extends keyof HTMLElementTagNameMap>(tag: K, ...children: (string | Node)[]) {
   const node = document.createElement(tag)
   node.append(...children)
   return node
@@ -57,12 +57,13 @@ function progression(steps: Overview['progression'], pageLoads: Overview['pageLo
   const table = element('table', element('thead', element('tr',
     ...['Step', 'Players', 'Of start', 'Step rate'].map(title => element('th', title)))))
   const body = table.createTBody()
-  const largestLoss = Math.max(0, ...steps.map(step => step.reached - step.completed))
+  const largestLoss = Math.max(0, ...steps.filter(step => step.id !== 'victory').map(step => step.reached - step.completed))
   steps.forEach(({ id, label, completed, eligible, reached, skipped }, index) => {
     const name = element('span', label)
     if (eligible !== steps[0].eligible) name.append(element('small', count(eligible) + ' eligible'))
     if (skipped) name.append(element('small', count(skipped) + ' skipped'))
-    if (largestLoss && reached - completed === largestLoss) {
+    if (id === 'victory') name.append(element('small', 'Step rate from first mission'))
+    else if (largestLoss && reached - completed === largestLoss) {
       name.append(element('strong', 'Largest drop · −' + count(largestLoss)))
     }
     const step = element('th', element('div', name, bar(completed, eligible)))
@@ -73,8 +74,9 @@ function progression(steps: Overview['progression'], pageLoads: Overview['pageLo
     body.append(row)
   })
   const panel = element('section', element('h2', 'Progression'), traffic,
-    element('p', 'Each player first seen in this period counts once per step, in order, across visits through today. ',
-      'Bars show completion as a share of starters whose version included that step. Step rate shows conversion from the previous applicable step.'), table)
+    element('p', 'Players first seen in this period count once per step across visits through today. ',
+      'After onboarding, each main or optional mission counts once, in any order. ',
+      'Bars show the share of eligible starters. Step rates use the previous milestone unless marked otherwise.'), table)
   panel.className = 'progression'
   return panel
 }

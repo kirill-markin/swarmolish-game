@@ -6,7 +6,8 @@ WITH observations AS (
                                   'tool_selected', 'brush_width_changed', 'armageddon_mode_changed',
                                   'lesson_skipped', 'journal_tab_selected', 'kingdom_action', 'settlement_focused',
                                   'bestiary_category_selected', 'quest_tracking_changed', 'quest_target_focused',
-                                  'audio_changed', 'music_regenerated', 'campaign_reset', 'save_imported', 'save_exported')
+                                  'audio_changed', 'music_regenerated', 'campaign_reset', 'campaign_continued',
+                                  'save_imported', 'save_exported')
                 OR (event_type = 'wizard_order' AND properties ->> '$.outcome' IN ('accepted', 'added', 'replaced'))
                 OR (event_type = 'game_paused' AND properties ->> '$.reason' = 'manual') THEN 'action' END AS kind
   FROM player_events JOIN player_openings USING (platform, player_id, session_id)

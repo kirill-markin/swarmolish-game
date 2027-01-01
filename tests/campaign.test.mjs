@@ -98,6 +98,30 @@ test('the wizard can spend the capital reward on either branch and summon recrui
   }
 })
 
+test('only the final new claim wins, including a multi-site strike and a restored kingdom', () => {
+  const { sites, seed } = world
+  const map = campaignSites(world)
+  const owned = new Map(sites.slice(2).map(site => [site.id, site]))
+  const [capital, village] = sites
+  assert.equal(map.isLastEnemy(owned, capital.id), false)
+  owned.set(capital.id, capital)
+  assert.equal(map.isLastEnemy(owned, capital.id), false)
+  assert.equal(map.isLastEnemy(owned, village.id), true)
+  owned.set(village.id, village)
+  const saved = {
+    ...freshCampaign(seed, true), runId: 'won', revision: 1, battle: null,
+    towns: [{ id: capital.id, race: 'humans', level: 1 }],
+    owned: Array.from(owned.values(), coordinates), lastVictory: coordinates(village),
+  }
+  const { campaign } = campaignCodec.decode(campaignCodec.encode(saved))
+  const restored = new Map(campaign.owned.map(({ col, row }) => {
+    const site = map.at(col, row)
+    return [site.id, site]
+  }))
+  assert.equal(restored.size, sites.length)
+  assert.equal(map.isLastEnemy(restored, village.id), false)
+})
+
 test('the fifth capture adds one point exactly once and unlocks no extra troops on reload', () => {
   const { seed, sites } = world
   const owned = sites.slice(0, 5).map(coordinates)

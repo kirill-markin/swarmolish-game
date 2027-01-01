@@ -1,0 +1,25 @@
+#campaign-victory {
+  background: radial-gradient(ellipse at top, #553849, transparent 62%), #302734;
+  border-color: #ffcd55;
+  text-align: center;
+  text-wrap: balance;
+}
+#campaign-victory-title { font-size: clamp(44px, 12vw, 68px); }
+#campaign-victory-description { margin: 12px 0; line-height: 1.1; }
+#campaign-victory dl { margin: 16px 0; text-align: left; }
+#campaign-victory dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 2px solid #624449;
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}
+#campaign-victory dd { margin: 0; color: #ffda75; text-align: right; }
+.victory-actions { display: grid; grid-template-columns: 3fr 2fr; gap: 12px; margin-top: 16px; }
+.victory-actions button { min-height: 48px; height: 100%; padding: 6px; overflow-wrap: anywhere; }
+@media (max-height: 400px) {
+  #campaign-victory-title { font-size: 34px; }
+  #campaign-victory :is(p, dl, .victory-actions) { margin: 8px 0; }
+  #campaign-victory dl div { padding: 2px 0; }
+}

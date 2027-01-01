@@ -1,0 +1,5 @@
+export const title = 'Victory!'
+export const description = 'You’ve conquered every settlement on the map.'
+export const captured = 'Settlements captured'
+export const continuePlaying = 'Continue playing'
+export const newGame = 'New game'

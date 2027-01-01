@@ -38,7 +38,9 @@ See the [shared schema](../src/analytics-schema.ts) for allowed properties and v
 | Event | What counts |
 | --- | --- |
 | `game_opened` | Session start stamped with page load time. `returning` means a stored campaign was loaded, even just after a reset. `imported` identifies imported campaigns. Marketing tags start with v7. Only v7 records a starting faction. |
-| `campaign_reset` | A successful reset from Settings or defeat, recorded under the old campaign before reload. The next campaign gets a new ID. |
+| `campaign_completed` | From v9, the last enemy settlement falls. Record the total settlement count once per campaign, including owned ruins. Reloads and imports do not replay a win. |
+| `campaign_continued` | From v9, the player dismisses victory with Continue playing or Escape and keeps the campaign. |
+| `campaign_reset` | A successful reset from Settings, defeat or the victory dialog (v9), recorded under the old campaign before reload. Cancelling the confirmation never counts. The next campaign gets a new ID. |
 | `session_snapshot` | Last observed screen, lesson, settlements owned, upgrade points and whether a quest is tracked. Quests uses `journal`. Other Journal tabs use their own keys. V7 also stores the latest observed action category, including camera use, drawing or a blocked command. |
 | `game_ready` | Milliseconds from page load until the battle first accepts input. |
 | `army_drawn` | First observed summon in the session. |
@@ -83,7 +85,7 @@ See the [shared schema](../src/analytics-schema.ts) for allowed properties and v
 | `quest_tracking_changed` | The player stars or unstars a quest. Automatic removal on completion and restoring a save do not count. |
 | `quest_target_focused` | The camera accepts a request from the tracked quest title to focus on its target. The flight can be interrupted. |
 | `quest_completed` | A campaign objective is met, even if the quest was never starred. Restoring completed quests does not count. |
-| `game_paused` | The simulation stops. From v4 the reason is manual, background, menu, overview, transition, defeat, welcome or other. |
+| `game_paused` | The simulation stops. From v4 the reason is manual, background, menu, overview, transition, defeat, welcome or other. From v9, `victory` identifies the victory pause and snapshot screen. |
 | `game_resumed` | The simulation resumes after a pause. |
 | `session_backgrounded` | Best-effort signal once per transition to hidden or page hide. The player can return within the same session. |
 | `session_foregrounded` | A hidden page becomes visible again, even if the simulation stays paused. Window focus alone does not count. |

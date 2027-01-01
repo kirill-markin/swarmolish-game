@@ -26,7 +26,7 @@ function fixture(t) {
     const start = today - daysAgo * day
     let seq = 0
     function send(offset, type, properties) {
-      insert.run(String(++id), start + offset, start + offset, edition ? 4 : 8, player, session, edition ?? 'build',
+      insert.run(String(++id), start + offset, start + offset, edition?.schema ?? 9, player, session, edition?.build ?? 'build',
         type, JSON.stringify(properties), daysAgo % 2 ? 'explicit' : 'automatic', ++seq)
     }
     send(0, 'game_opened', opening)
@@ -150,7 +150,7 @@ test('progression follows first IDs across visits, respecting skips, inserted le
   const later = visit('a', 1, restored)
   later(0, 'quest_completed', { quest: 'village' })
   for (const lesson of lessons.slice(1)) later(1, 'lesson_completed', { lesson })
-  const classic = visit('b', 2, fresh, 'f5c3177e8f71')
+  const classic = visit('b', 2, fresh, { schema: 4, build: 'f5c3177e8f71' })
   classic(1, 'army_drawn', {})
   for (const lesson of paths.classic.slice(1)) classic(1, 'lesson_completed', { lesson })
   classic(1, 'lesson_completed', { lesson: 'village' })
@@ -185,4 +185,35 @@ test('progression follows first IDs across visits, respecting skips, inserted le
   assert.equal(Math.max(...progressRows(range).map(row => row.missions)), 1)
   later(4, 'quest_completed', { quest: 'second' })
   assert.equal(Math.max(...progressRows(range).map(row => row.missions)), 2)
+})
+
+test('Game completed requires a recorded win after the mission threshold and excludes unobservable visits', t => {
+  const { visit, overview } = fixture(t)
+  const range = 'from=2026-03-08&to=2026-03-08'
+  const victory = () => overview(range).progression.at(-1)
+  function trained(player, edition) {
+    const send = visit(player, 2, fresh, edition)
+    send(1, 'army_drawn', {})
+    for (const lesson of lessons) send(2, 'lesson_completed', { lesson })
+    return send
+  }
+  const old = { schema: 8 }
+  trained('legacy', old)(3, 'quest_completed', { quest: 'village' })
+  trained('returning', old)(3, 'quest_completed', { quest: 'village' })
+  assert.equal(victory().eligible, 0)
+  const win = { settlements: 400 }
+  const afterUpdate = visit('returning', 1, restored)
+  afterUpdate(1, 'campaign_completed', win)
+  afterUpdate(2, 'campaign_completed', win)
+  const early = trained('early')
+  early(3, 'campaign_completed', win)
+  early(3, 'quest_completed', { quest: 'village' })
+  const skipped = visit('skip', 2, fresh, old)
+  skipped(1, 'army_drawn', {})
+  skipped(2, 'lesson_skipped', { lesson: 'draw' })
+  visit('skip', 1, restored)(1, 'campaign_completed', win)
+  const { eligible, reached, completed } = victory()
+  assert.deepEqual([eligible, reached, completed], [3, 2, 1])
+  early(3, 'campaign_completed', win)
+  assert.equal(victory().completed, 2)
 })

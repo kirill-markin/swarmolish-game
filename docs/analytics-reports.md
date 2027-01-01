@@ -29,7 +29,8 @@ The [ordered funnel](../dashboard/progression.sql) follows each platform and pla
 
 - Require a first summon and each applicable lesson in order. Count each player once per step. An explicit skip of the next lesson stops that path. Missing or early events earn no credit. A drop can reflect missing observations or a restored save.
 - The opening build fixes the [lesson sequence](../dashboard/progression.ts). Each row divides by starters whose path included that step and by those who completed all preceding applicable steps. Counts can rise after a version-specific step. Onboarding completion requires the whole applicable sequence.
-- Count distinct quest IDs completed after training, including the classic village lesson as the same mission. Thresholds follow the [campaign catalog](../src/quests.ts). Reserve game completion for an actual campaign victory.
+- Count distinct quest IDs completed after training, including the classic village lesson as the same mission. Thresholds follow the [campaign catalog](../src/quests.ts).
+- **Game completed** requires a recorded `campaign_completed` after the last mission threshold. Include players with at least one eligible visit on schema v9 or later, even if they started earlier. Never infer earlier wins from capture counts.
 - When the path changes, retain earlier sequences, select the new one by a distinguishable release or schema version and update the [mixed-version test](../dashboard/overview.test.mjs). Keep event IDs independent of reports. Rebuild and deploy the dashboard when the catalog changes.
 
 ## Cloudflare HTTP traffic

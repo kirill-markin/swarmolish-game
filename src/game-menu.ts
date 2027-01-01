@@ -6,6 +6,8 @@ import * as text from './locale/en/menu.ts'
 import { track } from './analytics.ts'
 import type { startAudio } from './audio-start.ts'
 import { legalLinks } from './legal.ts'
+import type { KingdomStats } from './kingdom-stats.ts'
+import { showCampaignVictory } from './campaign-victory.ts'
 import './game-menu.css'
 
 const channels = ['volume', 'ambience', 'music'] as const
@@ -168,5 +170,11 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
     saves.disabled = !ready || !files
   }
 
-  return { show }
+  function showVictory(stats: KingdomStats, settlements: number, resume: () => void) {
+    const victory = document.querySelector<HTMLDialogElement>('#campaign-victory')!
+    victory.onclose = resume
+    showCampaignVictory(victory, stats, settlements, showResetConfirmation)
+  }
+
+  return { show, showVictory }
 }

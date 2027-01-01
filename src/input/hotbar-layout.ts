@@ -54,21 +54,21 @@ export function saveBindings(army: Army, slots: Slots): Bindings {
 
 export function restoreSlots(army: Army, bindings: Bindings | undefined): Slots {
   const slots = new Array<Action | undefined>(shortcuts.length).fill(undefined)
-  const added: Action[] = []
+  const added = new Set<Action>()
   for (const action of actions(army)) {
     const index = bindings?.[contentId(action)]
-    if (index === undefined) added.push(action)
+    if (index === undefined) added.add(action)
     else if (index >= 0) slots[index] = action
   }
-  const z = shortcuts.indexOf('Z')
+  const defaults = [['eraser', '1'], [army.roster[0], '2'], ['recallAll', 'Q'], ['moveWizard', 'E']] as const
+  for (const [action, key] of defaults) {
+    const index = shortcuts.indexOf(key)
+    if (slots[index] === undefined && added.delete(action)) slots[index] = action
+  }
   for (const action of added) {
-    if (action === 'moveWizard' && slots[z] === undefined) {
-      slots[z] = action
-      continue
-    }
-    const preferred = isCast(action) ? slots.indexOf(undefined, shortcuts.indexOf('Q')) : -1
-    const index = preferred >= 0 ? preferred : slots.indexOf(undefined)
-    if (index >= 0) slots[index] = action
+    const index = slots.indexOf(undefined)
+    if (index < 0) break
+    slots[index] = action
   }
   return slots
 }

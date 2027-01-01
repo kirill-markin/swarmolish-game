@@ -1,8 +1,13 @@
 import { isVictory, stepMs, stride } from '../world-core.ts'
 import type { Point, Site } from '../world.ts'
+import { distanceToSegmentSquared } from '../terrain.ts'
 import type { BattleInput } from './battle-input.ts'
+import type { District } from './civilians.ts'
 import type { createGrid } from './grid.ts'
-import type { createGuards } from './guards.ts'
+import type { createGuards, GuardActions } from './guards.ts'
+import { idleRadius } from './idle.ts'
+import { noTarget } from './powers.ts'
+import { foreignPost } from './skirmish.ts'
 import { repairInterval } from './support-rules.ts'
 import type { Barriers } from './enclosures.ts'
 
@@ -93,13 +98,14 @@ export function createAlarm(level: BattleInput, buildings: readonly Site[], hp: 
     return sections.some((wall, i) => wallHp[i] && grid.within(units, wall.x, wall.y, wallRanges[i]).length)
   }
 
-  function advance(tick: number, units: Float32Array, count: number): 'victory' | undefined {
+  function advance(tick: number, units: Float32Array, count: number, actions: GuardActions, neighbors: readonly District[]): 'victory' | undefined {
     if (count && lastHostility !== tick && (threatened((p, range, edge) => grid.within(units, p.x, p.y, range, edge).length > 0)
       || nearWalls(units, count))) alert(tick)
     if (wartime && tick - lastHostility >= quietTicks) {
       peace(tick)
       // Dismissing the last recruits can itself win the settlement.
       if (isVictory({ hp, guards: state.guards })) return 'victory'
+      returnGuards(level, state, grid, units, actions, neighbors)
       onAttempt?.('retreat')
       return
     }
@@ -124,6 +130,47 @@ export function createAlarm(level: BattleInput, buildings: readonly Site[], hp: 
   }
   return { alert, arrive, advance, peace, save, restore, observeAttempts,
     get wartime() { return wartime }, get changedAt() { return changedAt } }
+}
+
+// Try the post first, then nearby spots in order of distance. A fully occupied
+// post leaves the guard on its normal return route until space opens up.
+const postOffsets = Array.from({ length: 81 }, (_, i) => ({ x: i % 9 - 4, y: Math.floor(i / 9) - 4 }))
+  .sort((a, b) => a.x ** 2 + a.y ** 2 - b.x ** 2 - b.y ** 2)
+
+function returnGuards(level: BattleInput, state: ReturnType<typeof createGuards>, grid: ReturnType<typeof createGrid>,
+  units: Float32Array, actions: GuardActions, neighbors: readonly District[]): void {
+  for (const k of state.active) {
+    const guard = state.guards[k], home = level.guards[k]
+    if (!guard.hp || home.reserveFor !== undefined || guard.guardianHunt) continue
+    const { patrol } = home
+    const end = state.patrolEnds[k]
+    const goal = patrol ? patrol[end] : home
+    const from = patrol ? patrol[(end + patrol.length - 1) % patrol.length] : home
+    if (distanceToSegmentSquared(guard, from, goal) <= idleRadius ** 2 && actions.visible(guard, goal.x, goal.y)) continue
+    const { body, art } = level.unitSpecs.settlement[k]
+    const size = body.radius
+    for (const offset of postOffsets) {
+      const x = goal.x + offset.x * size, y = goal.y + offset.y * size
+      if (art !== 'legendary' && (!actions.land(x, y, size, guard) || state.blockedExit(x, y, size)
+        || grid.blocker(units, x, y, -1, size) >= 0 || state.occupiedByNeighbor(neighbors, { x, y }, size)
+        || ((offset.x || offset.y) && !actions.clearMarch(goal.x, goal.y, { x, y }, size)))) continue
+      state.moveGuard(k, x, y)
+      if (art !== 'legendary') delete guard.airborne
+      guard.facing = state.postFacing[k] ?? guard.facing
+      guard.idleTicks = 0
+      guard.runPhase = guard.attackTick = -1
+      delete guard.rest
+      state.backing[k] = state.turnTicks[k] = state.restUntil[k] = 0
+      state.marchFacing[k] = NaN
+      state.locked[k] = noTarget
+      const cycle = state.mixedPowers.get(k)
+      if (cycle) cycle.searched = false
+      state.opponents.delete(foreignPost + k)
+      state.formations?.remove(k)
+      state.landings[k] = state.activities[k] = undefined
+      break
+    }
+  }
 }
 
 function recover(hp: number, maxHp: number) {

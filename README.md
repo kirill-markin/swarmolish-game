@@ -73,10 +73,10 @@ To move a campaign to another browser, choose **Settings → Save file → Expor
 | Action | Mouse, keyboard or touch |
 | --- | --- |
 | Pause or resume | Press `Space` or tap the Pause or Play button near the bottom right. |
-| Move the wizard | After unlocking movement, drag him or his map icon to a destination and release. |
+| Move the wizard | After unlocking movement, select **Move to Point** (default `E`) and click or tap a destination. You can also drag the wizard or his map icon. |
 | Summon troops | Draw with one finger or the left mouse button. Hold to summon as space and cooldowns allow. |
 | Replace friendly troops | Click or drag over your troops with another unit. A larger unit replaces everyone it overlaps. If any of them match the brush, everyone stays. |
-| Switch tools | Tap a slot or press `1`–`5`, `Q`, `E`, `R`, `F`, `Z`, `X`, `C` or `V`. Recall starts on `1`, Imp on `2` and Recall All on `Q`. New recruits fill empty slots. |
+| Switch tools | Tap a slot or press `1`–`5`, `Q`, `E`, `R`, `F`, `Z`, `X`, `C` or `V`. Recall starts on `1`, Imp on `2` and Recall All on `Q`. New spells and recruits take the first free slot from the top left. |
 | Open Army & Skills | Tap **Army & Skills** or press `B` to pause, choose any unlocked troop or active skill, and view passive bonuses. |
 | Cast a learned spell | Tap the spell or press its assigned key. Legendary spells zoom out to help you aim. You can zoom back in before casting. Combat spells spend a charge even on empty ground. Press `Esc` to cancel. |
 | Inspect a matchup | Tap the selected tool’s name above the hotbar or **i** beside a troop or active skill in **Army & Skills**. On desktop, right-click a tool, troop icon, learned spell, visible soldier, building, wall or gate. The handbook pauses the battle and shows stats and tactics. |

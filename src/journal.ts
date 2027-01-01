@@ -47,9 +47,10 @@ function renderQuests(panel: HTMLElement, state: JournalState, onStar: (tracked:
     const count = quest.goal > 1 ? text.progress(quest.progress, quest.goal) : ''
     row.innerHTML = `
       <button class="panel" aria-controls="quest-details">
-        <small data-status="${quest.status}">${status}<span>${count}</span></small>${quest.title}
+        <small data-status="${quest.status}">${status}</small>
+        ${quest.title}${count ? ` <span class="quest-count">${count}</span>` : ''}
       </button>
-      <button class="panel quest-star">
+      <button class="quest-star">
         <svg viewBox="0 0 20 20" aria-hidden="true"><use href="#quest-star"/></svg>
       </button>`
     const [show, star] = row.querySelectorAll('button')

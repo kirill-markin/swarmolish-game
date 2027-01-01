@@ -18,7 +18,7 @@
 #training[aria-busy] > * { display: none; }
 #training[aria-busy]::before { content: attr(data-loading); padding-inline: var(--gutter); }
 #journal-body [hidden] { display: none; }
-#journal-body :focus-visible:not(button) { outline: 2px solid #9af4ed; outline-offset: -3px; }
+#journal-body :focus-visible:not(button) { outline: 2px solid var(--ui-text); outline-offset: -3px; }
 .journal-heading {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
@@ -42,9 +42,9 @@
   padding-inline: clamp(10px, 2vw, 32px);
 }
 .journal-tabs [aria-selected=true], #quest-list [aria-pressed=true] {
-  border-color: #ffda75;
-  color: #ffda75;
-  background: #684035;
+  border-color: var(--ui-action);
+  color: var(--ui-action);
+  background: var(--ui-selected);
 }
 #journal-guide, #journal-body .save-status { margin: 0; text-align: center; }
 #journal-guide { color: #ffda75; }
@@ -68,17 +68,17 @@
   text-align: center;
 }
 .kingdom-now div + div { border-left: 2px solid #584243; }
-.kingdom-now strong { display: block; margin-top: 4px; font-size: 1.45em; font-weight: normal; color: #79ffca; overflow-wrap: anywhere; }
+.kingdom-now strong { display: block; margin-top: 4px; font-size: 1.45em; font-weight: normal; color: var(--ui-text); overflow-wrap: anywhere; }
 #kingdom section { margin-top: 8px; }
 #kingdom section > * { border-top: 2px solid #584243; }
 #kingdom section :is(summary, div) { display: flex; align-items: center; gap: 9px; }
 #kingdom section > div { display: block; }
 #kingdom section > div > div, #kingdom summary { min-height: 48px; }
 #kingdom section svg { flex: none; width: 1.1em; }
-#kingdom section :is(b, span) { margin-left: auto; overflow-wrap: anywhere; }
+#kingdom section :is(b, span) { margin-left: auto; color: var(--ui-text); overflow-wrap: anywhere; }
 #kingdom summary { cursor: pointer; }
 #kingdom summary::-webkit-details-marker { display: none; }
-#kingdom summary:hover { color: #ffda75; }
+#kingdom summary:hover { color: var(--ui-action); }
 #kingdom summary::after, #kingdom section > div > div::after { content: ''; width: 12px; flex: none; }
 #kingdom summary::after { height: 8px; background: #e7bd82; clip-path: polygon(0 0, 100% 0, 50% 100%); }
 #kingdom details[open] summary::after { transform: rotate(180deg); }
@@ -108,7 +108,7 @@
 .town-summary .settlement-icon { position: static; translate: none; width: min(28%, 120px); }
 #town-actions button { min-height: 44px; height: auto; padding: 8px; flex-direction: column; }
 #town-focus { width: 100%; }
-#town-actions button[data-action=raise]:enabled { color: #79ffca; border-color: #69c797; }
+#town-actions button[data-action]:enabled { color: var(--ui-action); border-color: #ffcd55; }
 #town-actions button:disabled { cursor: default; background: #302734; transform: none; color: #cbb8ac; border-color: #67504b; }
 #town-actions button span { color: #e7bd82; font-size: .85em; }
 .town-bonuses { margin-top: 20px; border-top: 2px solid #584243; padding-top: 14px; font-size: .92em; }
@@ -144,7 +144,7 @@
   height: auto;
 }
 .quest-row small { margin-bottom: 3px; }
-.quest-row [data-status=completed] { color: #73ffbb; }
+.quest-row [data-status=completed] { color: var(--ui-success); }
 .quest-star { flex: 0 0 44px; height: 44px; }
 .quest-star svg { width: 26px; stroke: #ffcd55; stroke-width: 1.5; fill: none; }
 .quest-star[aria-pressed=true] svg { fill: #ffcd55; }

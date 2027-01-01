@@ -11,7 +11,7 @@
   align-items: center;
   gap: 10px;
   margin: 14px 0 10px;
-  color: #ffda75;
+  color: var(--ui-action);
   font: inherit;
   text-transform: uppercase;
 }
@@ -26,11 +26,11 @@
 #army-list .panel { gap: 7px; justify-content: flex-start; text-align: left; cursor: grab; touch-action: none; }
 #army-list :is(canvas, svg) { width: 28px; flex-shrink: 0; }
 #army-list .panel span { overflow-wrap: anywhere; }
-#army-list small { margin-left: auto; text-align: right; letter-spacing: 0; }
-#army-list [aria-pressed="true"] { border-color: #ffda75; background: #684035; }
+#army-list small { margin-left: auto; color: var(--ui-text); text-align: right; letter-spacing: 0; }
+#army-list [aria-pressed="true"] { border-color: var(--ui-action); background: var(--ui-selected); }
 #army-list .info-button { width: 32px; }
 .passive { display: flex; align-items: center; gap: 10px; font-size: 18px; color: #e3c9b0; line-height: 1.1; }
-.passive b { display: block; font-size: 21px; color: #fff1ce; }
+.passive b { display: block; font-size: 21px; color: var(--ui-text); }
 @media (pointer: coarse) {
   #army-list .panel { touch-action: pan-y; }
   #army-list .panel :is(canvas, svg) { touch-action: none; }

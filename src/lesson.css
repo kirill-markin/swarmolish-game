@@ -7,8 +7,8 @@
   box-shadow: inset 0 2px #100f1c, 0 2px #191625;
 }
 .objective-check path { visibility: hidden; }
-.checked .objective-check { border-color: #73ffbb; background: #183e37; }
-.checked .objective-check path { visibility: visible; }
+.checked .objective-check { border-color: var(--ui-success); background: var(--ui-success-dark); }
+.checked .objective-check path { visibility: visible; fill: var(--ui-success); }
 #demo > * { display: none; }
 #demo {
   position: relative;
@@ -35,7 +35,6 @@
   transform: translateX(3em);
 }
 [data-demo=erase] #demo .recall-icon { top: .05em; left: .1em; }
-[data-demo=capture] #soldiers canvas:nth-child(n+3) { display: none; }
 #objective > span { white-space: nowrap; }
 #objective span span { display: inline-block; width: max(1em, 2.4ch); text-align: right; }
 #objective progress { vertical-align: middle; min-height: 9px; }
@@ -63,7 +62,6 @@
   [data-demo=erase] #soldiers canvas { animation: erase 2.4s infinite; }
   [data-demo=draw] #demo img, [data-demo=erase] .recall-icon { animation: sweep 2.4s linear infinite; }
   [data-demo=draw] #soldiers:empty + img { animation-play-state: paused; }
-  [data-demo=capture] #soldiers { animation: charge 2s infinite; }
 }
 @keyframes tick { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 @keyframes stamp { 0% { scale: .85; } 55% { scale: 1.22; } }
@@ -79,9 +77,4 @@
   from { transform: none; }
   42%, 60% { transform: translateX(3em); opacity: 1; }
   70%, to { transform: translateX(3em); opacity: 0; }
-}
-@keyframes charge {
-  0%, 100% { opacity: 0; }
-  12%, 82% { opacity: 1; }
-  55%, 100% { translate: 1.25em; }
 }

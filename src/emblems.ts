@@ -56,7 +56,7 @@ export function futureSymbols() {
 
 export function emblem(id: Ability | Spell | Upgrade | keyof typeof recallSkills | 'owned'): string {
   if (id === 'owned') return `<svg viewBox="0 0 20 20" aria-hidden="true">
-    <path fill="#67efc3" d="M1 9h4v3h3V9h3V6h3V3h5v5h-3v3h-3v3h-3v3H6v-2H4v-2H1z"/></svg>`
+    <path d="M1 9h4v3h3V9h3V6h3V3h5v5h-3v3h-3v3h-3v3H6v-2H4v-2H1z"/></svg>`
   const index = Object.hasOwn(emblems, id)
     ? emblems[id as keyof typeof emblems]
     : training[id.split('.').at(-2) as Stat]

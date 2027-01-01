@@ -172,7 +172,8 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
 
     function bankAt(x: number, y: number, z: number, wet: number, lake: number, roughness: number, patch: number) {
       const scale = lake ? 1 + lake * (terrain.bankScale(water) - 1) : 1
-      const beach = 9 - patch * 4
+      // Keep even the widest beach inside bankLimit so the cutoff never flattens it.
+      const beach = 8 - patch * 1.5 - roughness
       const width = lake ? beach + lake * (bankWidth(x, y, noise) - beach) : beach
       if (wet <= -width * scale) return
       const facing = Math.max(-1, Math.min(1, terrain.northSlope()))
@@ -196,6 +197,7 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
       const scorched = heat + patch * .36 * Math.min(1, heat * 5)
       const dry = (.34 - rain) * 3.7 + patch * .52
       const woods = grove * .91 + rain * .35 - patch * .83
+      const fringe = patch - .45 * broad + .1 * brush
       let color: number
       let material: number = surface.meadow
       let detail = 1
@@ -215,7 +217,7 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
         material = dry > 1 ? surface.loam : surface.desert
         color = dry > 1 ? loamShade(light) : desertShade(light - .46)
         detail = 3
-      } else if (rain > .61 && wet > -19 + 12 * patch && z < 470) {
+      } else if (wet > -19 + 12 * patch && rain > .61 + .008 * fringe && z < 470 - 32 * fringe) {
         material = surface.marsh
         color = tone(moor, light)
       } else if (scorched > .27 || dry > .18) {

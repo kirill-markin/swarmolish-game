@@ -16,14 +16,19 @@ export function mapLevel(level: number, capacity?: number) {
   return capacity === undefined ? formatNumber(level) : formatNumber(level) + '/' + formatNumber(capacity)
 }
 
-export function settlementLabel(site: Location, kind: Location['kind'] | 'Clearing', taken: boolean, capacity: number | undefined, level?: number) {
+export const mapReward = (points: number) => `+${formatNumber(points)}`
+export const capturePreview = (name: string, points: number) =>
+  `${name} · ${mapReward(points)} upgrade ${points === 1 ? 'point' : 'points'} if captured next`
+
+export function settlementLabel(site: Location, kind: Location['kind'] | 'Clearing', taken: boolean, capacity: number | undefined, level?: number, points?: number) {
   const ruins = taken && !site.town
   const title = site.name + ' · ' + (ruins ? 'Ruins' : kind)
   const rating = level === undefined ? '' : ' · Level ' + formatNumber(level)
   const potential = capacity === undefined ? '' : ' · Build up to level ' + formatNumber(capacity)
   const race = ruins ? '' : ' · ' + raceName(site.town?.race ?? site.race)
   const state = taken ? 'View in My Kingdom' : 'Zoom in to draw troops'
-  return title + rating + potential + race + ' · ' + biomeFor(site.biome).name + ' · ' + state
+  const heading = points ? capturePreview(title + rating, points) : title + rating
+  return heading + potential + race + ' · ' + biomeFor(site.biome).name + ' · ' + state
 }
 
 export const cancelMove = 'Cancel destination selection'

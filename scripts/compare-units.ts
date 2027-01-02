@@ -30,7 +30,7 @@ console.log('\nBase stats before upgrades. Primary damage per target against lig
 console.log('| Faction | Unit | Parent | Height | HP | Movement · speed | Action · reach · interval | Damage | Hits air | World limits | Cooldown | Tactics |')
 console.log('|---|---|---|---:|---:|---|---|---|---|---|---|---|')
 for (const spec of recruits) {
-  const { race, name, appearance, body, movement, powers, summonLimits, spawnCooldownTicks } = spec
+  const { race, name, appearance, body, movement, powers, summonLimits, spawnCooldownTicks, deathCooldownTicks } = spec
   const parent = spec.requires === null ? '—' : unitFor(race, spec.requires).name
   const damage = powers.map(p => p.shape === 'heal' ? '—'
     : [resolveDamage(p, 'light'), resolveDamage(p, 'armored'),
@@ -40,7 +40,8 @@ for (const spec of recruits) {
     body.maxHp + (body.armor ? ' armored' : ''), movement.kind + ' · ' + +(body.speed * 1000 / stepMs).toFixed(2),
     powers.map(p => action(p, spec.combatRole) + ' · ' + seconds(p.ticks)).join(', '), damage.join(', '),
     powers.some(p => reachesAir(p, movement)) ? 'Yes' : 'No',
-    summonLimits?.join(' → ') ?? '∞', spawnCooldownTicks ? seconds(spawnCooldownTicks) : '—',
+    summonLimits?.join(' → ') ?? '∞',
+    deathCooldownTicks ? seconds(deathCooldownTicks) + ' per death' : spawnCooldownTicks ? seconds(spawnCooldownTicks) : '—',
     unitJob(race, spec.slot),
   ]
   console.log('| ' + cells.map(cell => String(cell).replaceAll('|', '\\|')).join(' | ') + ' |')

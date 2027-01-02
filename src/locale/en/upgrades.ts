@@ -151,6 +151,9 @@ export const withDetail = (name: string, detail: string) => `${name} · ${detail
 export const recruit = (limit: number | undefined, effect: string) => `World limit ${limit ?? 'unlimited'} · ${effect}`
 export const pointsLabel = (n: number) => n === 1 ? 'Upgrade point' : 'Upgrade points'
 export const price = (cost: number) => cost === 1 ? '1 point' : `${cost} points`
+export const lockedPrice = (cost: number, total: number) => `Locked · ${price(cost)} · Full path ${price(total)}`
+export const pinUpgrade = (name: string) => `Pin ${name} as your upgrade goal`
+export const unpinUpgrade = (name: string) => `Unpin ${name}`
 export const needs = (cost: number) => `Needs ${price(cost)}`
 export const buyFor = (cost: number) => `Buy · ${cost} ${cost === 1 ? 'pt' : 'pts'}`
 export const needFireball = 'Please buy Fireball to continue the tutorial.'

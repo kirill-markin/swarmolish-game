@@ -247,6 +247,18 @@
 .spell .node:is(.learned, .selected)::after { rotate: -45deg; }
 .node.required { outline: 3px dashed #ffd284; outline-offset: 5px; }
 .node:is(:hover, .inspecting) { outline: 4px solid var(--ui-text); outline-offset: 5px; }
+.node[data-pinned]::before {
+  content: '★';
+  position: absolute;
+  pointer-events: none;
+  top: -25px;
+  right: -25px;
+  font-size: 34px;
+  color: var(--ui-action);
+  text-shadow: 0 2px 3px #181527;
+}
+.spell .node[data-pinned]::before { rotate: -45deg; }
+.distant .node[data-pinned] { box-shadow: 0 0 0 16px var(--ui-action); }
 .distant .branches > path { stroke-width: 10; }
 .distant .branches > :is(.required, .selected) { stroke-width: 17; }
 .distant .node {
@@ -275,7 +287,7 @@
   z-index: 2;
 }
 .upgrade-callout > div:first-child { display: flex; align-items: center; gap: 6px; }
-.upgrade-callout strong { flex: 1; color: var(--ui-text); font-size: 24px; font-weight: normal; }
+.upgrade-callout strong { flex: 1; overflow-wrap: anywhere; color: var(--ui-text); font-size: 24px; font-weight: normal; }
 .upgrade-callout b { display: block; font-size: 18px; margin-block: 4px; color: var(--ui-action); }
 .upgrade-callout [data-state=learned] { color: var(--ui-success); }
 .upgrade-callout [data-state=locked] { color: var(--ui-text); }
@@ -287,6 +299,9 @@
   color: var(--ui-text);
   background: #281e2c;
 }
+.upgrade-callout .upgrade-pin { display: grid; place-items: center; color: var(--ui-action); }
+.upgrade-pin svg { width: 23px; stroke: currentColor; stroke-width: 1.5; fill: none; }
+.upgrade-pin[aria-pressed=true] svg { fill: currentColor; }
 .upgrade-callout .missing {
   width: 100%;
   height: auto;

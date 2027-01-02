@@ -457,7 +457,7 @@ test('v11 groups diagnostics and stores only validated script positions from the
 })
 
 test('v12 distinguishes Kingdom targeting and dialogs from casts and keeps overview pauses historical', async t => {
-  const { db, env } = collector(t, 7)
+  const { db, env } = collector(t, 10)
   const headers = { origin: website, 'CF-Connecting-IP': '192.0.2.1' }
   const post = events => archive.fetch(new Request(endpoint, { method: 'POST', headers, body: JSON.stringify(events) }), env)
   const base = {
@@ -472,13 +472,19 @@ test('v12 distinguishes Kingdom targeting and dialogs from casts and keeps overv
     ['menu_opened', { menu: 'kingdomCast' }],
     ['session_snapshot', { screen: 'kingdomCast', lesson: 'none', owned: 1, points: 2, questTracked: false, lastAction: 'menu_opened' }],
     ['menu_closed', { menu: 'kingdomCast', focusedMs: 1250 }],
+    ['upgrade_goal_changed', { reward: 'unit-32273', starred: true }],
+    ['upgrade_goal_focused', { reward: 'unit-32273' }],
+    ['upgrade_goal_changed', { reward: 'unit-32273', starred: false }],
   ].map(([event_type, properties], i) => ({ ...base, event_type, properties, event_seq: i + 1, event_id: crypto.randomUUID() }))
-  const paused = { ...batch[2], event_id: crypto.randomUUID(), event_seq: 7, properties: { reason: 'overview' } }
+  const paused = { ...batch[2], event_id: crypto.randomUUID(), event_seq: batch.length + 1, properties: { reason: 'overview' } }
+  assert.equal((await post([{ ...batch.at(-1), properties: { reward: 'unit-32273', starred: 1 } }])).status, 400)
   assert.equal((await post([paused])).status, 400)
   for (const event of [batch[1], ...batch.slice(3)]) assert.equal((await post([{ ...event, schema_version: 11 }])).status, 400)
   assert.equal((await post([...batch, { ...paused, schema_version: 11 }])).status, 204)
   const rows = db.prepare(reportQuery(['gameplay']).sql).all()
   assert.equal(rows.find(r => r.kind === 'raiseSettlement').via, 'journal')
+  assert.equal(rows.find(r => r.event_type === 'upgrade_goal_focused').reward, 'unit-32273')
+  assert.deepEqual(rows.filter(r => r.event_type === 'upgrade_goal_changed').map(r => r.starred).sort(), [0, 1])
   assert.equal(rows.find(r => r.kind === 'kingdomCast' && r.event_type === 'menu_closed').avg_menu_focused_seconds, 1.3)
   assert.equal(rows.some(r => r.event_type === 'kingdom_action'), false)
 })

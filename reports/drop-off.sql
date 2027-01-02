@@ -4,6 +4,7 @@ WITH observations AS (
          CASE WHEN event_type = 'session_snapshot' THEN 'snapshot'
               WHEN event_type IN ('army_drawn', 'spell_cast', 'upgrade_purchased', 'menu_opened', 'menu_closed',
                                   'tool_selected', 'brush_width_changed', 'armageddon_mode_changed',
+                                  'upgrade_goal_changed', 'upgrade_goal_focused',
                                   'lesson_skipped', 'journal_tab_selected', 'conquest_faction_changed', 'settlement_focused',
                                   'bestiary_category_selected', 'quest_tracking_changed', 'quest_target_focused',
                                   'audio_changed', 'music_regenerated', 'campaign_reset', 'campaign_continued',

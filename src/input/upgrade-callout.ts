@@ -10,6 +10,7 @@ export type Entry = {
   parent?: string
   learned: boolean
   details: () => void
+  togglePin?: () => void
 }
 
 export function bindUpgradeCallout(viewport: HTMLElement, tree: HTMLElement) {
@@ -76,7 +77,26 @@ export function bindUpgradeCallout(viewport: HTMLElement, tree: HTMLElement) {
     close.ariaLabel = text.dismiss
     close.textContent = '×'
     close.onclick = dismiss
-    heading.append(name, infoButton(entry.name, entry.details), close)
+    heading.append(name)
+    const { togglePin } = entry
+    if (togglePin && entry.state !== 'learned') {
+      const pin = document.createElement('button')
+      pin.type = 'button'
+      pin.className = 'upgrade-pin'
+      pin.innerHTML = '<svg viewBox="-2 -2 24 24" aria-hidden="true"><use href="#quest-star"/></svg>'
+      const update = () => {
+        const pinned = entry.button.hasAttribute('data-pinned')
+        pin.ariaPressed = String(pinned)
+        pin.ariaLabel = pin.dataset.tooltip = (pinned ? text.unpinUpgrade : text.pinUpgrade)(entry.name)
+      }
+      pin.onclick = () => {
+        togglePin()
+        update()
+      }
+      update()
+      heading.append(pin)
+    }
+    heading.append(infoButton(entry.name, entry.details), close)
     const status = document.createElement('b')
     if (entry.state) status.dataset.state = entry.state
     status.textContent = entry.status

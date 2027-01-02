@@ -28,12 +28,17 @@ export function inspectLabel(name: string) {
   return `Inspect ${name}`
 }
 
-export function summonEffect(description: string, cooldown: number) {
+export function summonEffect(description: string, cooldown: number, recovery: number) {
+  if (recovery) return `${description} Each death blocks one summon slot for ${recovery}s.`
   return cooldown ? `${description} ${cooldown}s summon cooldown.` : description
 }
 
 export function countdown(seconds: number) {
   return seconds + 's'
+}
+
+export function recoveryLabel(deployment: string, recovering: number, seconds: number) {
+  return `${deployment} · ${recovering} recovering · Next in ${countdown(seconds)}`
 }
 
 export function readinessLabel(seconds: number, active: boolean, capacity: string | undefined) {

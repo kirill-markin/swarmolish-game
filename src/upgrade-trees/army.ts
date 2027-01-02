@@ -51,7 +51,8 @@ export const kingdom: UpgradeTree = {
 
 function spell(id: Spell, cost: number, parent?: Spell): Site[] {
   const site: Site = { id, cost, from: parent ? [parent] : [], reward: { kind: 'spell', id } }
-  return [site, ...training(site, id, spellTracks[id])]
+  const trainingCost = cost >= 40 ? 12 : cost >= 3 ? 5 : 3
+  return [site, ...training(site, id, spellTracks[id], trainingCost)]
 }
 
 export const destruction: UpgradeTree = {

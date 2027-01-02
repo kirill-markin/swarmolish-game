@@ -174,7 +174,8 @@ const v7LastActions = [...actions, 'none', 'draw', 'camera', 'erase', 'menu_open
   'journal_tab_selected', 'bestiary_category_selected', 'save_imported', 'save_exported', 'campaign_reset'] as const
 const v8LastActions = [...v7LastActions, 'brush_width_changed', 'armageddon_mode_changed',
   'kingdom_action', 'settlement_focused'] as const
-export const isLastAction = oneOf(...v8LastActions, 'campaign_continued', 'conquest_faction_changed')
+const v9LastActions = [...v8LastActions, 'campaign_continued', 'conquest_faction_changed'] as const
+export const isLastAction = oneOf(...v9LastActions, 'upgrade_goal_changed', 'upgrade_goal_focused')
 export type Action = typeof actions[number]
 export type LastAction = typeof isLastAction extends Check<infer V> ? V : never
 const tag = matches(/^[a-z0-9_-]{0,40}$/)
@@ -217,7 +218,7 @@ const v9Events = {
   campaign_continued: {},
   campaign_reset: { reason: oneOf('settings', 'defeat', 'victory') },
   game_paused: { reason: oneOf(...pauses, 'overview', 'victory') },
-  session_snapshot: { ...v8Events.session_snapshot, screen: oneOf(...screens, 'victory'), lastAction: isLastAction },
+  session_snapshot: { ...v8Events.session_snapshot, screen: oneOf(...screens, 'victory'), lastAction: oneOf(...v9LastActions) },
 }
 
 const v10Events = {
@@ -246,17 +247,20 @@ const v11Events = {
     browser: oneOf('Chrome', 'Edge', 'Firefox', 'Safari', 'Other'),
     os: oneOf('Windows', 'macOS', 'iOS', 'Android', 'Linux', 'Other'),
     frames: (v: unknown): v is Frame[] => Array.isArray(v) && v.length <= 5 && v.every(isFrame),
-    lastAction: isLastAction,
+    lastAction: v9Events.session_snapshot.lastAction,
   },
 }
 export type Diagnostic = Values<typeof events.game_error>
 const activeMenu = oneOf(...menus, 'kingdomCast')
 const events = {
   ...v11Events,
+  upgrade_goal_changed: { reward: legacyEvents.upgrade_purchased.reward, starred: flag },
+  upgrade_goal_focused: { reward: legacyEvents.upgrade_purchased.reward },
   tool_selected: { ...v11Events.tool_selected, via: oneOf(...selectors, 'journal') },
   menu_opened: { menu: activeMenu },
   menu_closed: { menu: activeMenu, focusedMs: integer },
-  session_snapshot: { ...v11Events.session_snapshot, screen: oneOf(...screens, 'victory', 'kingdomCast') },
+  session_snapshot: { ...v11Events.session_snapshot, screen: oneOf(...screens, 'victory', 'kingdomCast'), lastAction: isLastAction },
+  game_error: { ...v11Events.game_error, lastAction: isLastAction },
   game_paused: { reason: oneOf(...pauses, 'victory') },
 }
 

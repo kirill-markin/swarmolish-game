@@ -14,7 +14,7 @@ import { identity, isCampaignLayout, type WorldLayout, type Location } from './g
 import { maxTownLevel } from './generation/town.ts'
 import type { Town } from './kingdom.ts'
 import {
-  abilityIds, openingMilestones, spellIds,
+  abilityIds, openingMilestones, rewardKey, spellIds,
   type Ability, type OpeningMilestone, type Reward, type Rewards, type Spell,
 } from './progression.ts'
 
@@ -35,6 +35,7 @@ export type CampaignProgress = Readonly<{
   layout: WorldLayout
   points: number
   rewards: Rewards
+  upgradeGoal?: Reward
   playerColor: PlayerColor
   openingMilestone: OpeningMilestone
   owned: readonly Settlement[]
@@ -128,11 +129,12 @@ function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
   for (const id of Object.keys(abilityIds) as Ability[]) add(abilityIds[id], { kind: 'ability', id })
   for (const id of Object.keys(spellIds) as Spell[]) add(spellIds[id], { kind: 'spell', id })
 
-  function purchase(id: number | string): Reward {
+  function purchase(id: unknown): Reward {
     if (typeof id === 'string') {
       if (!isTrainingId(id)) invalidSave('The saved campaign has an invalid training node.')
       return { kind: 'training', id }
     }
+    if (!whole(id, 1, Number.MAX_SAFE_INTEGER)) invalidSave('The saved campaign has an invalid purchase ID.')
     const catalog = owners.get(id)
     const entry = catalog?.content.get(id)
     if (catalog && entry?.status === 'active') {
@@ -263,9 +265,6 @@ function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
     const purchases = new Set<number | string>(ids)
     if (purchases.size !== ids.length) invalidSave('The saved campaign contains a duplicate purchase.')
     for (const id of ids) {
-      if (typeof id !== 'string' && !whole(id, 1, Number.MAX_SAFE_INTEGER)) {
-        invalidSave('The saved campaign has an invalid purchase ID.')
-      }
       if (legacyTraining && typeof id === 'string') {
         const training = migrateTraining(id, purchases)
         if (training === undefined) invalidSave('The saved campaign has an invalid legacy training node.')
@@ -276,6 +275,10 @@ function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
         if (reward.kind === 'unit') unlocked.add(armyUnit(reward.troop).race)
         rewards.push(reward)
       }
+    }
+    const upgradeGoal = value.upgradeGoal === undefined ? undefined : purchase(value.upgradeGoal)
+    if (upgradeGoal && rewards.some(reward => rewardKey(reward) === rewardKey(upgradeGoal))) {
+      invalidSave('The saved upgrade goal is already purchased.')
     }
     const towns = value.towns === undefined ? undefined : readTowns(value.towns, captured, battle, purchases, unlocked)
     if (towns?.some(town => destroyed.has(town.id)) || battle && destroyed.has(key(battle))) {
@@ -298,6 +301,7 @@ function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
       campaign: {
         runId, revision, mode, seed, layout, points: points + refund, playerColor: playerColor as PlayerColor,
         openingMilestone: milestone, owned, lastVictory, battle, lineDrawn, rewards,
+        ...(upgradeGoal && { upgradeGoal }),
         ...(towns && { towns }),
         ...(conquestRace && { conquestRace }),
         ...(conversionReady !== undefined && { conversionReady }),

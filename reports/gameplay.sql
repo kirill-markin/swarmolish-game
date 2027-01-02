@@ -32,7 +32,7 @@ LEFT JOIN json_each(properties, '$.counts') AS counter ON event_type = 'action_t
 WHERE event_type IN ('action_totals', 'brush_totals', 'tool_selected', 'control_used', 'wizard_order',
                      'brush_width_changed', 'armageddon_mode_changed', 'armageddon_cast',
                      'settlement_captured', 'kingdom_action', 'conquest_faction_changed', 'settlement_focused',
-                     'upgrade_purchased', 'spell_cast', 'wizard_died',
+                     'upgrade_purchased', 'upgrade_goal_changed', 'upgrade_goal_focused', 'spell_cast', 'wizard_died',
                      'lesson_started', 'lesson_completed', 'lesson_skipped', 'game_paused', 'session_backgrounded',
                      'menu_opened', 'menu_closed', 'session_foregrounded', 'campaign_reset', 'troops_erased', 'camera_activity',
                      'journal_tab_selected', 'bestiary_category_selected',

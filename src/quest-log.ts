@@ -54,12 +54,12 @@ export function createQuestLog(progress: CampaignProgress, totals: () => Counts,
     if (rewards.length) {
       effects.notice(optionalCompleted(rewards.map(q => q.title)))
     }
-    const next = quests.find(q => !q.optional && q.status === 'open')
-    if (next && !previous.some(q => q.id === next.id)) {
+    const next = quests.find(q => !q.optional && q.status === 'open' && !previous.some(old => old.id === q.id))
+    if (next) {
       if (next.id === 'domination') effects.announceFinal()
       else effects.notice(nextChapter(next.chapter, next.chapterTitle))
     }
-    if (tracked) effects.show(open(tracked))
+    if (tracked || next) effects.show(open(tracked) ?? next?.id)
   }
 
   function combat(changes: Counts, tracked: TrackedQuest) {

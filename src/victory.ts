@@ -19,7 +19,7 @@ import { prepareUpgrades, routes, upgradePath } from './upgrade-draft.ts'
 import { arrangeCaptions } from './input/upgrade-captions.ts'
 import { bindUpgradeCamera } from './input/upgrade-camera.ts'
 import { bindUpgradeCallout, type Entry } from './input/upgrade-callout.ts'
-import { height, sectorLabel, sectors, upgradeMap, width, wizardSkills, type Marker } from './upgrade-layout.ts'
+import { center, height, sectorLabel, sectors, upgradeMap, width, wizardSkills, type Marker } from './upgrade-layout.ts'
 import { branches, trees } from './upgrade-trees/index.ts'
 import type { Point } from './upgrade-trees/definition.ts'
 import { seal } from './upgrade-seal.ts'
@@ -104,6 +104,10 @@ function rimLabels() {
     }
     tree.append(button)
   }
+}
+
+function branchLayer(lines: string[]) {
+  return `<svg class="branches" viewBox="0 0 ${width} ${height}" aria-hidden="true">${lines.join('')}</svg>`
 }
 
 function tile(sector: HTMLElement, marker: Pick<Marker, 'at' | 'radius' | 'key'>, kind: string, label: string) {
@@ -195,6 +199,8 @@ export function showTree(
     }
   }
 
+  tree.insertAdjacentHTML('beforeend', branchLayer(wizardSkills.map(({ key, at }) =>
+    `<path class="learned" data-to="${key}" d="M${center}L${at}"/>`)))
   for (const marker of wizardSkills) {
     const { name, effect } = wizardActions[marker.key]
     const button = tile(tree, marker, 'spell', name)
@@ -218,7 +224,7 @@ export function showTree(
       const path = via.length === 1 ? 'Q' + via[0] : 'L' + via.join(' ')
       return `<path data-to="${to}" d="M${start}${path} ${end}"/>`
     })
-    sector.innerHTML = `<svg class="branches" viewBox="0 0 ${width} ${height}" aria-hidden="true">${lines.join('')}</svg>`
+    sector.innerHTML = branchLayer(lines)
     for (const path of sector.querySelectorAll<SVGPathElement>('[data-to]')) paths.set(path.dataset.to!, path)
     for (const marker of nodes) {
       if (marker.key === 'player') continue

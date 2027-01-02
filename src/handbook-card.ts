@@ -35,11 +35,9 @@ function heading(card: Card) {
   title.textContent = card.name
   copy.append(category, title)
   if (card.icon) {
-    const icon = document.createElement('button')
-    icon.type = 'button'
+    const icon = document.createElement('span')
     icon.className = 'handbook-emblem'
-    icon.ariaLabel = icon.dataset.tooltip = card.name
-    icon.ariaDescription = card.description
+    icon.ariaHidden = 'true'
     icon.innerHTML = card.icon
     box.append(icon)
   }
@@ -74,13 +72,16 @@ function heading(card: Card) {
 }
 
 function fact([icon, label, value, hint, tone]: Row) {
-  const button = document.createElement('button')
-  button.type = 'button'
-  button.className = 'handbook-fact'
-  button.ariaLabel = text.result(label, value)
-  button.dataset.tooltip = hint ? button.ariaLabel : label
-  button.ariaDescription = hint ?? value
-  button.insertAdjacentHTML('afterbegin', factIcon(icon))
+  let row: HTMLElement
+  if (hint && hint !== label && hint !== value) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.ariaLabel = button.dataset.tooltip = text.result(label, value)
+    button.ariaDescription = hint
+    row = button
+  } else row = document.createElement('div')
+  row.className = 'handbook-fact'
+  row.insertAdjacentHTML('afterbegin', factIcon(icon))
   const name = document.createElement('span')
   name.textContent = label
   const result = document.createElement('span')
@@ -89,8 +90,8 @@ function fact([icon, label, value, hint, tone]: Row) {
     result.className = tone
     result.insertAdjacentHTML('afterbegin', factIcon(tone === 'yes' ? 'check' : 'cross'))
   }
-  button.append(name, result)
-  return button
+  row.append(name, result)
+  return row
 }
 
 function group(style: string, rows: readonly Row[], label?: string) {

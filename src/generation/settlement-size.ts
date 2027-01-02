@@ -56,7 +56,7 @@ export function builtSite(site: WorldSite): WorldSite {
   if (!town) return site
   const kind = townKind(town.level)
   const { footprint } = kind === 'Metropolis' ? site : settlement(kind)
-  return { ...site, kind, footprint, race: town.race, starterVillage: undefined,
+  return { ...site, kind, footprint, race: town.race, starterVillage: undefined, openingVillage: undefined,
     ...(kind !== site.kind && { giant: undefined, wards: undefined, landmark: undefined, channel: undefined }),
     outworkReserve: kind === site.kind ? site.outworkReserve : undefined }
 }

@@ -4,9 +4,9 @@
 
 ### Zoom across scales
 
-Keep the seed and [map layout](../src/generation/campaign-base.ts) together across saves, planning, preview and battles. Preserve the bounds, addresses, terrain and settlement geometry of layouts 3–11 so unfinished battles in those campaigns still match their defenders and buildings.
+Keep the seed and [map layout](../src/generation/campaign-base.ts) together across saves, planning, preview and battles. Preserve the bounds, addresses, terrain and settlement geometry of layouts 3–12 so unfinished battles in those campaigns still match their defenders and buildings.
 
-New campaigns and Free Play use layout 12. Shift the [world bounds](../src/generation/world-grid.ts) so the capital lies between 25% and 75% along each axis. The [campaign opening](../src/generation/campaign-start.ts) requires a large connected landmass after lakes form. Keep this rule separate from general terrain generation so other modes can allow island starts.
+New campaigns use layout 13. Free Play uses layout 12. Shift the [world bounds](../src/generation/world-grid.ts) so the capital lies between 25% and 75% along each axis. The [campaign opening](../src/generation/campaign-start.ts) requires a large connected landmass after lakes form. Keep this rule separate from general terrain generation so other modes can allow island starts.
 
 The [relief generator](../src/generation/world-relief.ts) varies landform scale, fragmentation, sea level, relief and rainfall continuously by seed. Keep the outer ocean, let drainage follow the terrain, and derive biomes and inhabitants from local conditions. Avoid map templates. Only the giant cities have a guaranteed count per faction. Regional clustering varies independently of local site suitability. Compare density per unit of dry land across seeds.
 
@@ -36,6 +36,8 @@ The planner builds the drainage graph and roads once, then prepares battle grids
 ## Campaign settlements
 
 Keep the capital clearing and the village at the end of its western trail fixed. In new campaigns, reserve one Human Metropolis nearby and a Farmstead in the opposite direction. The city is a goal to return to later. Its ordinary defenses repel the starting army. Players can attempt the siege at any time under the usual attack rules.
+
+From Campaign layout 13, reserve two more nearby Villages. Leave them unwalled to fit [different building counts](../src/generation/level.ts). Across the map, keep Farmsteads and Villages entirely wooden for both factions, including after rebuilding. Stone can appear from Town scale onward, independent of the player's upgrades.
 
 Before placing ordinary sites, [reserve a giant Metropolis](../src/generation/capitals.ts) in each faction’s home biome. A seed can add one more. Keep these cities well apart and outside the opening area. Each occupies one district, with one alarm and capture objective, and [two guardians](game-design.md#colossi).
 

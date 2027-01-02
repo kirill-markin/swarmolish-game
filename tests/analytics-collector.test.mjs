@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { diagnostic, errorFilter } from '../src/analytics-errors.ts'
+import { delivery } from '../src/analytics-delivery.ts'
+import { gameOutbox } from '../src/analytics-outbox.ts'
 import archive from '../worker/archive.ts'
 import { deleteExpired, insertEvents } from '../worker/analytics.ts'
 import { reportQuery } from '../scripts/analytics-query.ts'
@@ -46,6 +48,58 @@ function collector(t, requestLimit) {
   }
   return { db, env }
 }
+
+test('a reload delivers queued and unacknowledged lessons once under the original session', async t => {
+  const { db, env } = collector(t, 10)
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
+  const storage = {
+    setItem(key, value) { this[key] = value },
+    getItem(key) { return this[key] ?? null },
+    removeItem(key) { delete this[key] },
+  }
+  Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: storage })
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'sessionStorage', original)
+    else delete globalThis.sessionStorage
+  })
+  const context = {
+    schema_version: 13, player_id: crypto.randomUUID(), session_id: crypto.randomUUID(),
+    campaign_id: crypto.randomUUID(), platform: 'website', game_version: 'abc123456789',
+    device: 'tablet', source: 'direct', collection_mode: 'explicit', is_test: false, is_debug: false,
+  }
+  const lesson = (event_seq, lesson) => ({
+    ...context, event_id: crypto.randomUUID(), occurred_at: Date.now(), event_seq,
+    event_type: 'lesson_completed', properties: { lesson },
+  })
+  const requests = []
+  t.mock.method(globalThis, 'fetch', (url, init) => {
+    const request = new Request(url, { ...init, headers: { origin: website, 'CF-Connecting-IP': '192.0.2.1' } })
+    const response = archive.fetch(request, env)
+    requests.push(response)
+    return response
+  })
+  const before = delivery(gameOutbox(context))
+  const zoom = lesson(56, 'zoom')
+  const home = lesson(57, 'home')
+  before.add(zoom)
+  before.drain()
+  before.add(home)
+  const next = { ...context, session_id: crypto.randomUUID() }
+  const after = delivery(gameOutbox(next))
+  assert.equal(requests.length, 2)
+  for (const response of await Promise.all(requests)) assert.equal(response.status, 204)
+  assert.deepEqual(db.prepare('SELECT event_id, session_id, event_seq FROM player_events ORDER BY event_seq').all()
+    .map(row => [row.event_id, row.session_id, row.event_seq]), [
+    [zoom.event_id, context.session_id, 56], [home.event_id, context.session_id, 57],
+  ])
+  assert.deepEqual(gameOutbox(next).recovered, [])
+  after.add({ ...lesson(1, 'draw'), session_id: next.session_id })
+  assert.deepEqual(gameOutbox({ ...next, player_id: crypto.randomUUID() }).recovered, [])
+  after.add({ ...lesson(2, 'erase'), session_id: next.session_id })
+  after.stop()
+  assert.deepEqual(gameOutbox(next).recovered, [])
+  before.stop()
+})
 
 test('config chooses the analytics default from edge location without exposing it', async t => {
   const { env } = collector(t, 60)

@@ -1,6 +1,6 @@
 import { analyticsPlatform, website } from '../src/platforms.ts'
 import { warnIfNearlyFull } from './analytics-storage.ts'
-import { parseBatch, type AnalyticsEvent } from '../src/analytics-schema.ts'
+import { eventBytes, parseBatch, type AnalyticsEvent } from '../src/analytics-schema.ts'
 
 type Statement = {
   bind(...values: (string | number)[]): Statement
@@ -14,7 +14,6 @@ export type AnalyticsEnv = {
 }
 
 const batchBytes = 32 * 1024
-const eventBytes = 2048
 const day = 86_400_000
 const encoder = new TextEncoder()
 

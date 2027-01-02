@@ -3,20 +3,22 @@ import { materialFor, type MaterialRecipe } from '../content/materials.ts'
 import { projection, siteFootprint, siteMaterial, siteSpec, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
 import type { Race } from '../content/races.ts'
 import { chimneys } from './outposts.ts'
-import { debris, embers, towerFrames } from './damage.ts'
-import { buildingProfile, frontOffset } from './foundations.ts'
-import { damageY, debrisY, siteFrames, siteFrameWidth, siteHeight, smoke } from './sheet.ts'
+import { damageStage, debris, embers, towerFrames } from './damage.ts'
+import { buildingProfile, frontOffset, sailProfile } from './foundations.ts'
+import { damageY, debrisY, siteFrames, siteFrameWidth, siteHeight, siteSails, smoke } from './sheet.ts'
 import { siteMotion } from './site-motion.ts'
 import { siteShadow, type Shadow } from './shadows.ts'
 import { flame, keepFrames } from './soldier.ts'
+import { homeStyles } from './home-colors.ts'
 
 export type Site = Point & {
-  base: number, profile: number, front: number, tower: boolean, recipe: SiteRecipe | 'keep', art: MaterialRecipe, index: number, maxHp: number, barTop: number,
+  base: number, style: number, front: number, tower: boolean, recipe: SiteRecipe | 'keep', art: MaterialRecipe, index: number, maxHp: number, barTop: number,
   artRadius: number, explosive: boolean, shadow: Shadow,
   left: number, top: number,
 }
 
 export function projectSites(level: Level, view: View): Site[] {
+  const colors = homeStyles(level)
   return [...level.buildings, ...level.towers].map((site, index) => {
     const { x, y, maxHp } = site
     const feet = view.cy + y * projection, row = Math.round(feet)
@@ -30,7 +32,8 @@ export function projectSites(level: Level, view: View): Site[] {
     const column = Math.round(view.cx + x)
     return {
       x: column, y: row, left: column - frame.w / 2, top: row - frame.top,
-      base: feet, profile, front: feet + frontOffset(profile), barTop: row - height - 12, maxHp, index, tower, recipe, artRadius,
+      base: feet, style: -2 - profile - colors[index] / 1024, front: feet + frontOffset(profile),
+      barTop: row - height - 12, maxHp, index, tower, recipe, artRadius,
       art, explosive: spec.tactic === 'explosive', shadow: siteShadow(recipe, art),
     }
   })
@@ -45,6 +48,22 @@ export function standingFrame(recipe: SiteRecipe | 'keep', art: MaterialRecipe, 
   }
   const frame = siteFrames(recipe, art)
   return { ...frame, u: frame.u + (stage ? towerFrames + stage - 1 : 0) * frame.w }
+}
+
+export function drawStandingSites(sites: readonly Site[], race: Race, hp: readonly number[], tick: number,
+  draw: (index: number, x: number, y: number, u: number, v: number, w: number, h: number, depth: number, style: number) => void) {
+  for (const { x, y, base, style, index, recipe, maxHp, art } of sites) {
+    if (!hp[index]) continue
+    const stage = damageStage(hp[index], maxHp)
+    const { u, v, w, h, top } = standingFrame(recipe, art, stage)
+    draw(index, x - w / 2, y - top, u, v, w, h, base, style)
+    const sails = siteSails(recipe, race)
+    if (sails && stage < 3) {
+      const frame = Math.floor(tick / 4) % sails.frames
+      draw(index, x + sails.dx - sails.size / 2, y + sails.dy - sails.size / 2, sails.u + frame * sails.size, sails.v,
+        sails.size, sails.size, base, -2 - sailProfile(art))
+    }
+  }
 }
 
 export function collapseFrame(recipe: SiteRecipe | 'keep', art: MaterialRecipe, elapsed: number) {

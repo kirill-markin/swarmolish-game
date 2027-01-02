@@ -53,6 +53,7 @@ function leaveCountry(id: number) {
   if (slot === undefined) return
   country.delete(id)
   summons.deployed[slot]!--
+  return slot
 }
 
 let region: ReturnType<Defenses['battleRegion']> | undefined
@@ -335,9 +336,11 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
     case 'restore-country':
       for (const { id, slot } of data.troops) enterCountry(id, slot)
       break
-    case 'leave-country':
-      leaveCountry(data.id)
+    case 'leave-country': {
+      const slot = leaveCountry(data.id)
+      if (data.cause === 'death' && defenses && slot === defenses.demolitionSlot) defenses.loseDemolition(summons, summons.tick)
       break
+    }
     case 'guardian-occupancy':
       for (const [id, battle] of encounters) {
         if (battle.hunt) battle.hunt.strays = data.sites.includes(id)

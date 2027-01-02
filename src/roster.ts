@@ -9,12 +9,13 @@ import { stepMs } from './world.ts'
 export type Portraits = Readonly<{ race: Race, bitmap: ImageBitmap, starter: boolean }>
 
 export function secondsLeft(ticks: number): number {
-  return Math.max(0, Math.ceil(ticks * stepMs / 1000))
+  return Math.max(0, Math.ceil(ticks / Math.round(1000 / stepMs)))
 }
 
 export function recruitDescription(race: Race, id: UnitSlot, description: string) {
   const unit = unitFor(race, id)
-  return { name: unitName(unit), effect: summonEffect(description, secondsLeft(unit.spawnCooldownTicks)) }
+  const effect = summonEffect(description, secondsLeft(unit.spawnCooldownTicks), secondsLeft(unit.deathCooldownTicks ?? 0))
+  return { name: unitName(unit), effect }
 }
 
 export function portrait({ race, bitmap, starter }: Portraits, slot: UnitSlot) {

@@ -1,22 +1,16 @@
 import { stepMs } from '../world-core.ts'
 import { role, type CombatRole } from './combat-roles.ts'
 import type { BodyClass, DamageProfile } from './matchups.ts'
-import { baseDamage, canAttack, soldierRadius } from './battle-rules.ts'
+import { baseDamage, canAttack, demolitionCooldownTicks, soldierRadius } from './battle-rules.ts'
 import type { Race } from './races.ts'
-import { armyUnit, type UnitSlot } from './army-slots.ts'
+import { armyUnit, unit, type UnitSlot } from './army-slots.ts'
 
-export { armyRaces, armySlot, armyUnit, swapArmySlot, type UnitSlot } from './army-slots.ts'
+export { armyRaces, armySlot, armyUnit, swapArmySlot, unit, type UnitSlot } from './army-slots.ts'
 
 export { baseDamage, actionFrame, canAttack } from './battle-rules.ts'
 
 declare const contentIdBrand: unique symbol
 export type UnitContentId = number & { readonly [contentIdBrand]: true }
-
-export const unit = {
-  infantry: 0 as UnitSlot, archer: 1 as UnitSlot, worker: 2 as UnitSlot,
-  medic: 7 as UnitSlot, engineer: 8 as UnitSlot, fast: 9 as UnitSlot, flier: 10 as UnitSlot,
-  legendary: 14 as UnitSlot,
-} as const
 
 export type Body = Readonly<{ radius: number, speed: number, maxHp: number, armor?: BodyClass }>
 export type Movement = Readonly<{ kind: 'ground' | 'mounted' } | { kind: 'flight', altitude: number, airStrike?: true }>
@@ -56,6 +50,7 @@ export type UnitEntry = Readonly<{
   requires: number | null
   summonLimits?: readonly [number, ...number[]]
   spawnCooldownTicks: number
+  deathCooldownTicks?: number
   trained?: Readonly<{ health?: number, damage?: number, range?: number, healing?: number, fragments?: number }>
   name: string
   appearance: UnitAppearance
@@ -288,7 +283,7 @@ const demons = {
     },
     {
       slot: unit.engineer, contentId: 32273, art: 'engineer', post: 'engineer',
-      line: 'engineer', unlockRank: 6, requires: unit.fast, summonLimits: [5, 15, 40], spawnCooldownTicks: 0,
+      line: 'engineer', unlockRank: 6, requires: unit.fast, summonLimits: [5, 15, 40], spawnCooldownTicks: 0, deathCooldownTicks: demolitionCooldownTicks,
       trained: { health: 220 },
       name: 'Demolition Demon', appearance: { kind: 'engineer', height: 29 }, combatRole: role.demolition,
       body: { radius: 6.5, speed: 2.15, maxHp: 100 }, runFps: 7.6, movement: ground,

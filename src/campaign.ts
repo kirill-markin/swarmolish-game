@@ -1,8 +1,9 @@
 import { zoomOut } from './locale/en/map-lessons.ts'
 import { mapHint } from './map-objectives.ts'
 import {
-  atlasControls, battleInProgress, homeLabel, mapLevel, needFireball, settlementLabel, showWizard, wizardUnderAttack, zoomInLabel, zoomOutLabel,
+  atlasControls, battleInProgress, capturePreview, homeLabel, mapLevel, mapReward, needFireball, settlementLabel, showWizard, wizardUnderAttack, zoomInLabel, zoomOutLabel,
 } from './locale/en/map.ts'
+import { victoryPoints } from './progression.ts'
 import type { Scar } from './generation/scars.ts'
 import type { Town } from './kingdom.ts'
 import { restoreCamera, saveCamera } from './input/camera-save.ts'
@@ -96,7 +97,8 @@ export type WorldMap = ReturnType<typeof bindCampaign>
 export function bindCampaign(capital: Location, layout: WorldLayout, owned: ReadonlyMap<number, Location>, color: PlayerColor, getLevel: () => Level,
   move: (near: Location | undefined, playing: boolean, sites: Location[]) => void,
   stop: () => void, report: (error: Error) => void, onInput: (action: CameraAction) => void, send: (cmd: GameCommand) => void,
-  stats: KingdomStats, togglePause: () => void, wizardOptions: WizardControls, openTown: (id: number) => void, refreshPresence: () => void) {
+  stats: KingdomStats, togglePause: () => void, wizardOptions: WizardControls, openTown: (id: number) => void, refreshPresence: () => void,
+  getTowns: () => readonly Town[]) {
   const range = campaign.querySelector<HTMLCanvasElement>('#wizard-range')!
   const brush = range.getContext('2d')!
   const targetCanvas = campaign.querySelector<HTMLCanvasElement>('#wizard-target')!
@@ -191,7 +193,9 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     }
   }
 
+  let scouted: Location | undefined
   function refreshMarkers() {
+    scouted = undefined
     settlements.replaceChildren()
     buttons.clear()
     if (world) layoutMarkers(world)
@@ -234,9 +238,15 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     }
     button.ariaLabel = settlementLabel(site, kind, taken, capacity)
     function showRating(value: number) {
+      const points = victoryPoints(site, owned, getTowns())
       button.dataset.difficulty = String(value)
-      button.ariaLabel = settlementLabel(site, kind, taken, capacity, value)
+      button.ariaLabel = settlementLabel(site, kind, taken, capacity, value, points)
       label.firstElementChild!.textContent = mapLevel(value, taken ? capacity : undefined)
+      if (points) {
+        const reward = document.createElement('b')
+        reward.textContent = mapReward(points)
+        label.append(reward)
+      }
       if (button.isConnected && button.classList.contains('hovered')) summary.textContent = button.ariaLabel
     }
     let requested = false
@@ -266,6 +276,18 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       else camera.fly(focus(site))
     }
     return { button, rate }
+  }
+
+  function scout(site: Location | undefined) {
+    if (site && site === scouted) return
+    scouted = site
+    summary.hidden = true
+    if (!world || !site) return
+    void world.rate(site).then(() => {
+      if (scouted !== site || owned.has(site.id)) return
+      summary.textContent = capturePreview(site.name, victoryPoints(site, owned, getTowns()))
+      summary.hidden = false
+    }).catch(report)
   }
 
   function paint(requestTiles: typeof tiles.request) {
@@ -396,7 +418,6 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     campaign.classList.toggle('drawing', detailed)
     wizard.position(view, detailed)
     field.hidden = !detailed
-    summary.hidden = true
     const viewport = atlasWindow(view, frame())
     if (detailed && (roamingGuardians || guardianDistricts.length)) updateGuardianDistricts(viewport)
     const { left, top, right, bottom } = viewport
@@ -404,6 +425,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     visible = new Set()
     let questSite: Location | undefined
     let selected: Location | undefined
+    let centered: Location | undefined
     const sites: Location[] = []
     let nearest = Infinity
     for (const site of world?.plan.sites ?? [{ ...last, ...settlement(last.kind) }]) {
@@ -417,6 +439,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
         if (d < nearest && inRange) {
           nearest = d
           selected = site
+          centered = Math.abs(x - site.x) <= crop.width / 2 && Math.abs(y - row) <= crop.height * projection / 2 ? site : undefined
         }
         const { cx, cy } = groundCenter(crop)
         if (site.x < left - cx || site.x > right + cx || Math.round(row) < top - cy || Math.round(row) > bottom + cy) continue
@@ -448,6 +471,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       pin.button.remove()
       buttons.delete(id)
     }
+    scout(centered && !owned.has(centered.id) && !struck.has(centered.id) && !confined ? centered : undefined)
     syncBuildings()
     inReach = !!selected
     if (selected) {

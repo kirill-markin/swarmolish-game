@@ -1,4 +1,4 @@
-import { armyRaces, armySlot, unitCatalogs, type Power, type PowerList, type UnitDefinition, type UnitSlot } from './content/units.ts'
+import { armyRaces, armySlot, armyUnitFor, unitCatalogs, type Power, type PowerList, type UnitDefinition, type UnitSlot } from './content/units.ts'
 import type { Spell } from './content/spell-ids.ts'
 import { rank, type Ranks } from './content/training.ts'
 import type { Upgrade } from './content/training-ids.ts'
@@ -123,6 +123,10 @@ export function victoryPoints(site: Location, owned: ReadonlyMap<number, Locatio
 
 export function rewardKey(reward: Reward): string {
   return reward.kind === 'unit' ? `unit-${reward.troop}` : reward.id
+}
+
+export function analyticsReward(reward: Reward): string {
+  return reward.kind === 'unit' ? `unit-${armyUnitFor(reward.troop).contentId}` : reward.id
 }
 
 export function adjustDebugPoints(points: number, delta: number): number {

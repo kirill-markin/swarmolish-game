@@ -70,12 +70,12 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
     const spec = armyUnitFor(slot)
     return !!(spec.summonLimits || spec.spawnCooldownTicks)
   }
-  function dismiss(troop: Stray, time: number) {
+  function dismiss(troop: Stray, time: number, cause?: 'death') {
     if (troop.erased !== undefined) return
     troop.erased = time
     fading++
     areaRevision++
-    if (restricted(troop.slot)) send({ type: 'leave-country', id: troop.id })
+    if (restricted(troop.slot)) send({ type: 'leave-country', id: troop.id, cause })
   }
   function inRange(point: Point) {
     return !wizard || inWizardRange(wizard, point, abilities) || presence?.covers(point.x, point.y)
@@ -332,7 +332,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       troop.damage += damage
       if (troop.damage >= maxHp(troop.slot)) {
         if (knockback) troop.blastAngle = Math.atan2(dy, dx)
-        dismiss(troop, now)
+        dismiss(troop, now, 'death')
         addCount(losses, 'fallen:' + armyUnitFor(troop.slot).contentId, 1)
       } else {
         if (damage) showHealth(troop, center.tick)
@@ -494,7 +494,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
             (impact.radius + idleRadius + troop.radius + 1) ** 2) troop.room = false
           continue
         }
-        dismiss(troop, now)
+        dismiss(troop, now, 'death')
         losses.set(troop.slot, (losses.get(troop.slot) ?? 0) + 1)
       }
       removeErased(now, now)

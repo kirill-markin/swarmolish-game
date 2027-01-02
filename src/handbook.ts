@@ -89,7 +89,8 @@ export function unitRows(entry: UnitEntry): Row[] {
     }
   }
   if (side === 'player') {
-    rows.push([text.summonCooldown, base.spawnCooldownTicks ? interval(base.spawnCooldownTicks) : text.none])
+    if (base.deathCooldownTicks) rows.push([text.slotRecovery, interval(base.deathCooldownTicks)])
+    else rows.push([text.summonCooldown, base.spawnCooldownTicks ? interval(base.spawnCooldownTicks) : text.none])
   }
   return rows
 }
@@ -107,6 +108,11 @@ function troopCard(tool: UnitSlot, context: HandbookContext, extraDamage: Contex
   }
   const limit = summonLimit(base, army.unitRanks[tool] ?? 1, army.bonuses)
   rows.push([text.deployedWorldwide, limit ? text.deployment(snapshot.deployed?.[tool] ?? 0, limit) : text.unlimited])
+  const recovery = snapshot.deathCooldowns?.[tool]
+  if (recovery) {
+    const remaining = secondsLeft(recovery.next - (snapshot.summonTick ?? snapshot.tick))
+    rows.push([text.recoveringSlots, number(recovery.count)], [text.nextSlot, seconds(remaining)])
+  }
   if (base.spawnCooldownTicks) {
     const remaining = secondsLeft((snapshot.spawnReadyAt?.[tool] ?? 0) - (snapshot.summonTick ?? snapshot.tick))
     rows.push([text.cooldownRemaining, remaining ? text.readyIn(remaining) : text.ready])

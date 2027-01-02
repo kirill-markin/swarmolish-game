@@ -19,7 +19,7 @@ import { Canvas, Path2D } from '@napi-rs/canvas'
 import { paintWorldAtlas, worldBattleGround } from '../src/rendering/world-ground.ts'
 import { paintWizardRange, paintWizardTarget } from '../src/rendering/wizard-range.ts'
 import { paintPose } from '../src/rendering/ambient-pose.ts'
-import { approachDepth, depthScale, packDepth, terrainDepth } from '../src/rendering/atlas-depth.ts'
+import { approachDepth, depthScale, packDepth, terrainContact, terrainDepth } from '../src/rendering/atlas-depth.ts'
 import { actorDensity, atlasStep, atlasTileLevel, atlasTileSize, battleDensity, coversScreen, fineTerrainStep, overviewStep, tileKey, tileRange, tileStep, worldTileApron } from '../src/rendering/atlas-tiles.ts'
 import { fadeDetails } from '../src/rendering/detail-fade.ts'
 import { canopyTile, groundCenter, ridgeHeight, treeWidth, treeTile } from '../src/rendering/landscape-layout.ts'
@@ -49,9 +49,10 @@ import { farmTrees, firstBattle, worldVersion } from '../src/generation/opening-
 import { wizardLanding, wizardLessonRoute, wizardRoute } from '../src/generation/wizard-route.ts'
 import { compactWizardStart, wizardStart, openingWizard, wizardRadius, wizardTargetRadius, inWizardRange } from '../src/wizard.ts'
 import { generateLevel } from '../src/generation/level.ts'
-import { applyTown, approachGround, atlasDistricts, atlasNetworks, cacheDistricts, districtOverview, districtMaterials, openCountryGround, wizardGround, worldDistrict } from '../src/generation/world-settlements.ts'
+import { applyTown, approachGround, atlasDistricts, atlasNetworks, cacheDistricts, districtOverview, districtMaterials, inspectWorldGround, openCountryGround, wizardGround, worldDistrict } from '../src/generation/world-settlements.ts'
 import { townCapacity } from '../src/generation/town.ts'
 import { savedCamera } from '../src/input/camera-save.ts'
+import { inspectLevelGround } from '../src/input/inspect-ground.ts'
 import { atDrawingScale, atlasWindow, battleView, battleWindow, constrainView, defeatView, districtView, homeView, inBattleReach, openingLimits, fitAtlas, spellRangeView, touchGesture, wizardLessonView, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
 import { createWizardJourney } from '../src/input/wizard-journey.ts'
 import { bindWheelGesture } from '../src/input/wheel.ts'
@@ -145,7 +146,25 @@ test('atlas strips retain half-pixel roots and the sloped basalt rim', t => {
   const strips = approachDepth(cache, size, 0, 0, { cx: 0, cy: 0, w: size, h: size })
   const bases = x => strips.filter((_, i) => i % 8 === 6 && strips[i - 6] === x)
   assert.deepEqual([...bases(64)], [120.5])
+  assert.deepEqual(terrainContact(cache, size, { x: 64, y: 100 / projection }), { x: 64, y: 120.5 / projection, raised: true })
+  const layout = { x: 60, y: 240, ornaments: [{ x: 4, y: 1, species: 'oak' }] }
+  cache.values().next().value.art = [{ layout }]
+  const garden = terrainContact(cache, size, { x: 64, y: 100 / projection })
+  assert.equal(inspectWorldGround(world, undefined, garden), 'ornamentalTree')
   assert.ok(bases(192)[0] > bases(162)[0] + 4)
+})
+
+test('terrain inspection follows the opening grove and roads into the atlas and respects new craters', () => {
+  const level = firstBattle(plan.seed, 3)
+  const tree = center(level, level.terrain.cells.indexOf(ground.tree))
+  const road = level.terrain.trail[0]
+  for (const [point, expected] of [[tree, ground.tree], [road, 'road']]) {
+    assert.equal(inspectLevelGround(level, point), expected)
+    assert.equal(inspectWorldGround(world, undefined, point), expected)
+  }
+  assert.equal(inspectWorldGround(world, undefined, { x: world.relief.grid.left - 1, y: 0 }), undefined)
+  const flooded = materializeWorld({ ...plan, scars: [{ ...road, spell: 'moonfall', radius: 120, destroyed: [] }] })
+  assert.equal(inspectWorldGround(flooded, undefined, road), ground.water)
 })
 
 test('drawing scale fits neighboring towns and keeps battles active just beyond the viewport', () => {

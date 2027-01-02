@@ -17,6 +17,7 @@ export type Card = Readonly<{
   category: string
   description: string
   icon?: string
+  marker?: HTMLElement
   figure?: UnitEntry
   illustration?: HandbookArt
   priority?: readonly Row[]
@@ -38,6 +39,7 @@ function heading(card: Card, write: WriteText) {
   const title = document.createElement('h3')
   title.textContent = card.name
   copy.append(category, title)
+  if (card.marker) box.append(card.marker)
   if (card.icon) {
     const icon = document.createElement('span')
     icon.className = 'handbook-emblem'
@@ -76,27 +78,21 @@ function heading(card: Card, write: WriteText) {
 }
 
 function fact([icon, label, value, hint, tone]: Row, write: WriteText) {
+  const row = document.createElement('div')
+  row.className = 'handbook-fact'
   const name = document.createElement('span')
   const result = document.createElement('span')
   write(name, label)
   write(result, value)
-  let row: HTMLElement
   if (hint && hint !== label && hint !== value) {
     const button = document.createElement('button')
     button.type = 'button'
+    button.className = 'handbook-tip'
     button.ariaLabel = button.dataset.tooltip = text.result(label, value)
     button.ariaDescription = hint
     button.innerHTML = factIcon(icon)
-    if (name.childElementCount || result.childElementCount) {
-      button.className = 'handbook-tip'
-      row = document.createElement('div')
-      row.append(button)
-    } else row = button
-  } else {
-    row = document.createElement('div')
-    row.innerHTML = factIcon(icon)
-  }
-  row.className = 'handbook-fact'
+    row.append(button)
+  } else row.innerHTML = factIcon(icon)
   if (tone) {
     result.className = tone
     result.insertAdjacentHTML('afterbegin', factIcon(tone === 'yes' ? 'check' : 'cross'))

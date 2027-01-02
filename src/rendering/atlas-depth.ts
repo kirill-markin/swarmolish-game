@@ -1,5 +1,9 @@
-import type { View } from '../world.ts'
+import type { GroundPoint } from '../input/inspect-ground.ts'
+import { projection } from '../world-core.ts'
+import type { Point, View } from '../world.ts'
 import { tileKey, tileStep, worldTileApron } from './atlas-tiles.ts'
+import { sculptureTile, treeTile } from './landscape-layout.ts'
+import type { Settlement } from './settlement-art.ts'
 
 // The largest battle tile spans 1024 world pixels. Tile-relative quarters
 // retain the finest sprite grid and leave room for foothills outside the tile.
@@ -21,6 +25,32 @@ export function packDepth(depth: Float32Array, top: number, resolution: number) 
 }
 
 export type TerrainDepth = (x: number, y: number, w: number, h: number, feet: number, offsets?: Float32Array, strip?: number) => Path2D | undefined
+
+// Trace a crown or peak to its visible ground contact on the same grid used by WebGL.
+type ContactTile = { depth?: Int16Array, art?: readonly { layout: Settlement }[] }
+
+export function terrainContact(cache: ReadonlyMap<string, ContactTile>, size: number, point: Point): GroundPoint {
+  const { x, y } = point
+  const py = y * projection
+  const left = Math.floor(x / size) * size, top = Math.floor(py / size) * size
+  const tile = cache.get(tileKey({ left, top, size }))
+  if (!tile?.depth) return point
+  const step = Math.max(1, tileStep(size))
+  const base = tile.depth[Math.floor((py - top) / step) * (size / step) + Math.floor((x - left) / step)]
+  if (base === empty) return point
+  const root = (top + base / depthScale) / projection
+  for (const { layout } of tile.art ?? []) {
+    for (const item of layout.ornaments ?? []) {
+      const sculpture = item.species === 'sculpture'
+      const radius = (sculpture ? sculptureTile.width : treeTile.width) / 2
+      const tolerance = sculpture ? (sculptureTile.height - sculptureTile.top) / projection : .25
+      if (Math.abs(layout.x + item.x - x) <= radius && Math.abs(layout.y + item.y - root) <= tolerance) {
+        return { x, y: root, raised: sculpture ? 'sculpture' : 'ornamentalTree' }
+      }
+    }
+  }
+  return { x, y: root, raised: true }
+}
 
 // Sample only tile interiors. Neighboring aprons contain the same pixels and would
 // cancel each other out in the even-odd clip. All coordinates are projected world pixels.

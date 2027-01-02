@@ -5,11 +5,12 @@ import type { WorldLayout } from './campaign-base.ts'
 import type { GameMode } from '../game-mode.ts'
 import type { Town } from '../kingdom.ts'
 import type { Point } from '../world.ts'
+import type { GroundPoint } from '../input/inspect-ground.ts'
 import { territoryPath } from '../rendering/territory.ts'
 import { atlasPlan, materializeWorld, planWorld } from './world-network.ts'
 import { soundscape, type ListeningArea } from './soundscape.ts'
 import { wizardLanding, wizardLessonRoute, wizardRefuge, wizardRoute } from './wizard-route.ts'
-import { applyTown, approachGround, districtDetails, districtOverview, openCountryGround, worldDistrict, type BattleGround, type RecordedDistrict } from './world-settlements.ts'
+import { applyTown, approachGround, districtDetails, districtOverview, inspectWorldGround, openCountryGround, worldDistrict, type BattleGround, type RecordedDistrict } from './world-settlements.ts'
 
 self.onmessage = ({ data }: MessageEvent<{ seed: number, layout: WorldLayout, mode: GameMode, preserved?: number, scars: Scar[], towns?: readonly Town[] }>) => {
   const plan = planWorld(data.seed, data.layout, data)
@@ -37,6 +38,7 @@ self.onmessage = ({ data }: MessageEvent<{ seed: number, layout: WorldLayout, mo
   self.onmessage = ({ data }: MessageEvent<number | MessagePort | { scars: readonly Scar[] } | { recorded: RecordedDistrict } | { border: number, owned: number[] }
     | { town: Town } | { survey: number, impacts: readonly Scar[] }
     | { listen: number, area: ListeningArea }
+    | { inspect: number, point: GroundPoint }
     | { rate: true, id: number } | { walk: number, from: Point, to: Point | { lessonStart: Point } | { refuge: Scar } | { landing: Point } }
     | { approach: number, id: number, arena: BattleGround } | { probe: number, point: Point, radius: number }>) => {
     if (data instanceof MessagePort) {
@@ -132,6 +134,10 @@ self.onmessage = ({ data }: MessageEvent<{ seed: number, layout: WorldLayout, mo
     }
     if (typeof data !== 'number' && 'listen' in data) {
       self.postMessage({ listen: data.listen, scene: soundscape(world, data.area) })
+      return
+    }
+    if (typeof data !== 'number' && 'inspect' in data) {
+      self.postMessage({ inspect: data.inspect, surface: inspectWorldGround(world, recorded, data.point) })
       return
     }
     if (typeof data !== 'number' && 'probe' in data) {

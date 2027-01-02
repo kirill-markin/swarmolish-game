@@ -8,7 +8,7 @@ import { renderTowns } from './town-dialog.ts'
 import type { KingdomStats } from './kingdom-stats.ts'
 import { kingdomTitle } from './locale/en/kingdom.ts'
 import { title as upgradeTitle } from './locale/en/upgrades.ts'
-import { renderBestiary } from './bestiary.ts'
+import { renderBestiary, type HandbookLink } from './bestiary.ts'
 import type { Army } from './input/hotbar-layout.ts'
 import * as text from './locale/en/journal.ts'
 import { closeJournal, journalResource, reopenJournal } from './locale/en/map-lessons.ts'
@@ -102,7 +102,9 @@ type JournalActions = {
   fail: (error: Error) => void
 }
 
-export function renderJournal(dialog: HTMLDialogElement, initial: JournalTab, state: JournalState, actions: JournalActions) {
+export type JournalTarget = JournalTab | HandbookLink
+
+export function renderJournal(dialog: HTMLDialogElement, initial: JournalTarget, state: JournalState, actions: JournalActions) {
   const body = dialog.querySelector<HTMLElement>('#journal-body')!
   body.hidden = false
   body.querySelector('#journal-title')!.textContent = journalResource
@@ -190,8 +192,10 @@ export function renderJournal(dialog: HTMLDialogElement, initial: JournalTab, st
     }).catch(actions.fail)
   }
 
-  function selectTab(tab: JournalTab) {
-    if (tab === selected) return
+  function selectTab(target: JournalTarget) {
+    const previous = selected
+    const tab = typeof target === 'string' ? target : 'bestiary'
+    if (target === selected) return
     if (selected || tab !== 'quests') track('journal_tab_selected', { tab })
     selected = tab
     for (const item of items) {
@@ -205,7 +209,18 @@ export function renderJournal(dialog: HTMLDialogElement, initial: JournalTab, st
     if (tab === 'quests') quests.panel.querySelector('.quest-row button:first-child[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' })
     if (tab === 'upgrades') openTree()
     if (tab === 'kingdom') openKingdom()
-    if (tab === 'bestiary' && !bestiary.panel.hasChildNodes()) renderBestiary(bestiary.panel, actions.army())
+    if (typeof target !== 'string') {
+      renderBestiary(bestiary.panel, actions.army(), {
+        page: target.page,
+        back() {
+          if (previous) {
+            bestiary.panel.replaceChildren()
+            selectTab(previous)
+          } else dialog.close()
+          target.back()
+        },
+      })
+    } else if (tab === 'bestiary' && !bestiary.panel.hasChildNodes()) renderBestiary(bestiary.panel, actions.army())
   }
 
   tabs.onkeydown = event => {
@@ -228,5 +243,5 @@ export function renderJournal(dialog: HTMLDialogElement, initial: JournalTab, st
     }
   }, { once: true })
   selectTab(initial)
-  return guideLesson
+  return { guideLesson, selectTab }
 }

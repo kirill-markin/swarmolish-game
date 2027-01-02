@@ -1005,7 +1005,7 @@ function openHandbook(subject: HandbookSubject, district?: number) {
   pauseBattle(request, subject.kind === 'troop' ? subject.id : undefined, district)
 
   const stillOpen = () => handbook.open && sessionId === battle && handbookRequest === request
-  void Promise.all([handbookScreen(), answer]).then(([{ renderHandbook }, snapshot]) => {
+  void Promise.all([handbookScreen(), answer, mapScreen()]).then(([{ renderHandbook }, snapshot]) => {
     if (!stillOpen()) return
     handbookStatus.textContent = renderHandbook(handbookEntry, subject, { level, army, snapshot, field, siteId: site.id, district })
   }, reason => {
@@ -1015,13 +1015,12 @@ function openHandbook(subject: HandbookSubject, district?: number) {
   })
 }
 
-canvas.oncontextmenu = async event => {
-  if (!drawingScale || !current || current.background || !drawn || simulationPaused() || (event instanceof PointerEvent && event.pointerType === 'touch')) return
-  const { left, top, width, height } = actors.getBoundingClientRect()
-  const x = (event.clientX - left) * view.w / width, y = (event.clientY - top) * view.h / height
-  const hit = (await mapScreen()).inspectLayers(x, y, scene)
-  if (hit) openHandbook(hit.subject, hit.id)
-}
+document.addEventListener('contextmenu', event => {
+  if (!current || !drawn || worldPaused() || picker.open || !(event.target instanceof Element)
+    || !event.target.closest('#game, #atlas') || event.target.closest('#spell-target')
+    || (event instanceof PointerEvent && event.pointerType === 'touch')) return
+  void mapScreen().then(atlas => atlas.inspect(event, scene, view, openHandbook)).catch(report)
+})
 
 let strokeArea: 'battle' | 'country' | 'blocked' | undefined
 let measurement: ReturnType<typeof measureBrush> | undefined

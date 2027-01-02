@@ -13,8 +13,8 @@ import {
   atlasStep, atlasTileLevel, atlasTileSize, coversScreen, districtStep, intermediateSteps, overviewStep,
   tileBounds, tileKey, tileRange, tilesFor, tileStep, worldTileApron, type Tile,
 } from './atlas-tiles.ts'
-import type { View } from '../world.ts'
-import { approachDepth, terrainDepth } from './atlas-depth.ts'
+import type { Point, View } from '../world.ts'
+import { approachDepth, terrainContact, terrainDepth } from './atlas-depth.ts'
 import { districtArt, type Settlement } from './settlement-art.ts'
 import { loadSheet } from './sheets.ts'
 import { groveExtent } from './landscape-layout.ts'
@@ -643,6 +643,7 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     districts,
     get depth() { return depth },
     get terrainReady() { return terrainReady },
+    inspectionPoint: (point: Point) => visibleDepth ? terrainContact(cache, depthSize, point) : point,
     get density() { return 1 / Math.min(districtStep, tileStep(depthSize)) },
     approachDepth(x: number, y: number, frame: View) {
       return visibleDepth ? approachDepth(cache, depthSize, x, y, frame) : undefined

@@ -78,13 +78,13 @@ See the [shared schema](../src/analytics-schema.ts) for allowed properties and v
 | `audio_changed` | Committed effects, ambience or music slider change in Settings, including zero percent. Excludes defaults and restored values. |
 | `music_regenerated` | Each accepted Regenerate music action. The event excludes the music and its seed. |
 | `player_color_changed` | The player chooses a different color in Settings. Records the [palette key](../src/content/player-palette.ts). Starting or restoring a campaign does not count. |
-| `menu_opened` | Settings, Journal, handbook, army picker or a Kingdom spell dialog (`kingdomCast` from v12) opens. The points shortcut opens Journal. The [onboarding report](../reports/onboarding.sql) counts both standalone and tab visits to Upgrades. |
+| `menu_opened` | Settings, Journal, handbook, army picker or a Kingdom spell dialog (`kingdomCast` from v12) opens. The points shortcut and handbook links can open Journal. Back can reopen the handbook. The [onboarding report](../reports/onboarding.sql) counts both standalone and tab visits to Upgrades. |
 | `debug_opened` | The shortcut opens the Debug panel. |
 | `debug_closed` | The shortcut or close button hides the panel. |
 | `debug_collapsed` | The user collapses the controls. Initial layout is ignored. |
 | `debug_expanded` | The user expands the controls. Automatic expansion on open is ignored. |
 | `menu_closed` | A tracked dialog closes. Focused milliseconds count the topmost tracked menu only. Sharing enabled mid-menu measures only the remaining time. |
-| `journal_tab_selected` | The player switches to Quests, Upgrades, My Kingdom or Bestiary, or enters Upgrades through the points shortcut. Excludes the default Quests tab on open. |
+| `journal_tab_selected` | The player switches to Quests, Upgrades, My Kingdom or Bestiary, enters Upgrades through the points shortcut or follows a handbook link into Bestiary. Excludes the default Quests tab on open. |
 | `bestiary_category_selected` | The player selects a different Bestiary category tab. Excludes the initial category. |
 | `bestiary_navigation` | The player follows an inline link in the Bestiary or Field Handbook (`link`) or returns with Back (`back`). The gameplay report groups by `via` and destination section (`kind`). |
 | `quest_tracking_changed` | The player stars or unstars a quest. Automatic removal on completion and restoring a save do not count. |

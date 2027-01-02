@@ -33,7 +33,10 @@ import { projection, type GameSnapshot, type Level, type Point, type View } from
 import { wizardTargetRadius } from './wizard.ts'
 import { nearEnemy, westernVillageId, type Lesson } from './onboarding.ts'
 import { createStrays } from './rendering/strays.ts'
-import { inspectLayers } from './input/inspect-field.ts'
+import { inspectLayers, type Scene } from './input/inspect-field.ts'
+import { inspectLevelGround } from './input/inspect-ground.ts'
+import { inspectMagic } from './input/inspect-magic.ts'
+import type { HandbookSubject } from './handbook.ts'
 import { bindLessonArrow } from './input/lesson-arrow.ts'
 import { createBattlefield } from './world-battles.ts'
 import { bindDebug, type DebugActions } from './debug.ts'
@@ -339,6 +342,57 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   function atlasTerrain() {
     return !openingGround || tiles.terrainReady
   }
+  let inspection = 0
+  async function inspect(event: MouseEvent, scene: Scene, frame: View, open: (subject: HandbookSubject, district?: number) => void) {
+    const request = ++inspection
+    const { clientX: x, clientY: y } = event
+    const target = event.target as Element
+    const pin = target.closest<HTMLElement>('.location')
+    if (pin) {
+      const id = Number(pin.dataset.site)
+      const site = world?.byId(id) ?? (last.id === id ? last : undefined)
+      if (site) open({ kind: 'settlement', site, owned: owned.has(id) })
+      return
+    }
+    // The disabled wizard handle lets clicks pass through during the first lessons.
+    const box = wizardPin.getBoundingClientRect()
+    if (target.closest('#wizard, #destination') || (!wizardPin.hidden && x >= box.left && x < box.right && y >= box.top && y < box.bottom)) {
+      return open({ kind: 'wizard' })
+    }
+    if (detailed || campaign.hidden) {
+      const { left, top, width, height } = actors.getBoundingClientRect()
+      if (width && height) {
+        const u = (x - left) * frame.w / width, v = (y - top) * frame.h / height
+        const hit = inspectLayers(u, v, scene)
+        if (hit) return open(hit.subject, hit.id)
+        if (campaign.hidden) {
+          const ground = inspectLevelGround(getLevel(), { x: u - frame.cx, y: (v - frame.cy) / projection })
+          if (ground !== undefined) open({ kind: 'ground', ground })
+          return
+        }
+      }
+      // Districts outside the live simulation have a painted settlement preview.
+      for (const [id, art] of buildings) {
+        if (!art.contains(x, y)) continue
+        const site = world?.byId(id)
+        if (site) return open({ kind: 'settlement', site, owned: owned.has(id) })
+      }
+    }
+    const point = {
+      x: view.x + (x - innerWidth / 2) / view.zoom,
+      y: (view.y + (y - innerHeight / 2) / view.zoom) / projection,
+    }
+    const spell = inspectMagic(point, effects, spellClock, view, innerWidth, innerHeight, matchMedia('(prefers-reduced-motion: reduce)').matches)
+    if (spell) return open({ kind: 'spell', spell })
+    const center = active ?? last
+    const ground = world && atlasTerrain() ? await world.inspectGround(tiles.inspectionPoint(point))
+      : inspectLevelGround(getLevel(), { x: point.x - center.x, y: point.y - center.y })
+    if (request !== inspection || ground === undefined) return
+    if (ground === 'ornamentalTree' || ground === 'sculpture') {
+      return open({ kind: 'scenery', prop: ground, race: ground === 'sculpture' ? 'demons' : 'humans' })
+    }
+    open({ kind: 'ground', ground })
+  }
   let ring: { point: Point, reach: number, target: Point | undefined, view: AtlasView, depth?: typeof tiles.depth, opening?: typeof projected, presence?: typeof strays.presence } | undefined
   function drawRange(point: Point, target: Point | undefined) {
     const opening = detailed && !atlasTerrain() ? projected : undefined
@@ -616,7 +670,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
         center: () => ({ x: view.x, y: view.y / projection }),
       })
     },
-    home, strays, wizard, focusWizard, projectBattle, createBattlefield, inspectLayers,
+    home, strays, wizard, focusWizard, projectBattle, createBattlefield, inspect,
     async warmMarkers() {
       await warmMarkers()
       await rateMarkers()

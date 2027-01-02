@@ -208,7 +208,7 @@ export function showTree(
     button.ariaLabel = button.dataset.tooltip = name
     button.ariaDescription = effect
     button.innerHTML = emblem(marker.key)
-    register({ button, name, effect, status: text.learned, state: 'learned', learned: true, details: () => openWizardAction(marker.key, armyFor(purchased, towns)) })
+    register({ button, name, effect, status: text.learned, state: 'learned', learned: true, details: () => openWizardAction(marker.key) })
   }
   for (const branch of branches()) {
     const sector = document.createElement('div')

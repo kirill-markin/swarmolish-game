@@ -41,6 +41,7 @@
   height: 44px;
   padding-inline: clamp(10px, 2vw, 32px);
 }
+.journal-tabs [aria-selected=true] { cursor: default; }
 .journal-tabs [aria-selected=true], #quest-list .panel[aria-pressed=true] {
   border-color: var(--ui-action);
   color: var(--ui-action);

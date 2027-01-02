@@ -128,9 +128,9 @@ function groups(section: Category, army: Army): Group[] {
 }
 
 type Visit = { page: Page, listTop: number, listLeft: number, articleTop: number, examplesOpen: boolean, tabLeft: number, focus: number }
-type Origin = { page: Page, back: () => void }
+export type HandbookLink = { page: Page, back: () => void }
 
-export function renderBestiary(container: HTMLElement, army: Army, origin?: Origin) {
+export function renderBestiary(container: HTMLElement, army: Army, origin?: HandbookLink) {
   const book = document.createElement('div')
   book.className = 'bestiary'
   book.style.setProperty('--settlement-sheet', settlementSheet)
@@ -190,7 +190,7 @@ export function renderBestiary(container: HTMLElement, army: Army, origin?: Orig
         const label = document.createElement('label')
         const radio = document.createElement('input')
         radio.type = 'radio'
-        radio.name = origin ? 'handbook-bestiary-entry' : 'bestiary-entry'
+        radio.name = 'bestiary-entry'
         radio.value = entry.page
         radio.onchange = () => {
           remember()

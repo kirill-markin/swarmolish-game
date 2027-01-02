@@ -85,9 +85,7 @@ export function bindTooltips() {
 
   document.addEventListener('pointerover', event => {
     if (event.pointerType !== 'mouse' || event.buttons) return
-    const target = event.target
-    if (target instanceof Element && target.closest('.handbook-fact') && !target.closest('svg')) return hide()
-    show(target)
+    show(event.target)
   })
   document.addEventListener('pointerout', event => {
     if (active && !(event.relatedTarget instanceof Node && active.contains(event.relatedTarget))) hide()

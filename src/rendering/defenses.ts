@@ -71,7 +71,7 @@ export function createDefenses(level: Layout) {
   let session: number | undefined
 
   // Straight spans lack the built-in archers of the diagonal rampart sprites.
-  function drawSentries(view: StagingView, now: GameSnapshot, body: (x: number, feet: number, elevation: number, facing: number, frame: number) => void) {
+  function drawSentries(view: StagingView, now: GameSnapshot, body: (x: number, feet: number, elevation: number, facing: number, frame: number, section: number) => void) {
     for (const post of sentries) {
       if (!now.cityWall!.hp[post.index]) continue
       const x = Math.round(view.cx + post.x), y = view.cy + post.y * projection
@@ -85,7 +85,7 @@ export function createDefenses(level: Layout) {
       const inset = post.vertical ? (post.reverse ? -4.5 : 4.5) : post.parapet ? 6 : 0
       const depth = y + (post.vertical ? cityBase : wallBase) + (post.parapet ? -.5 : .5)
       const deck = Math.round(y) - (!post.vertical && post.reverse ? 3.5 : 12)
-      body(x + inset, depth, depth - deck, facing, frame)
+      body(x + inset, depth, depth - deck, facing, frame, keepCount + post.index)
     }
   }
 

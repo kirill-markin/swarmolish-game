@@ -30,6 +30,7 @@
   color: var(--ui-action);
   background: var(--ui-selected);
   border-color: #b98653;
+  cursor: default;
 }
 .bestiary-sections button:active { transform: none; border-color: var(--ui-action); }
 .bestiary label:has(:focus-visible) { outline: 2px solid var(--ui-text); outline-offset: -3px; }
@@ -56,14 +57,8 @@
   padding-inline: 10px;
   margin-bottom: 2px;
 }
-.bestiary-index input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.bestiary-index input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
 .bestiary article { padding: clamp(10px, 2vw, 22px); }
-.bestiary article .settlement-icon {
-  position: static;
-  translate: none;
-  flex: none;
-  width: clamp(44px, 7vw, 76px);
-}
 @media (max-width: 760px) {
   .bestiary { gap: 6px; }
   .bestiary-sections button { font-size: clamp(17px, 4.8vw, 21px); padding: 3px; }
@@ -110,13 +105,3 @@
 }
 .bestiary-sections { scroll-padding-left: 100px; }
 .bestiary-sections button:focus-visible { box-shadow: inset 0 -3px var(--ui-action); }
-#handbook[open]:has(.handbook-bestiary) {
-  inset: 0;
-  margin: auto;
-  width: min(1680px, 100vw - 32px);
-  height: calc(100dvh - 32px);
-  max-height: none;
-  font-size: clamp(20px, 2.4vw, 24px);
-}
-#handbook:has(.handbook-bestiary) #gear { display: none; }
-.handbook-bestiary { min-height: 0; flex: 1; }

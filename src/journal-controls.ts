@@ -1,7 +1,9 @@
 import { track } from './analytics.ts'
+import type { HandbookLink } from './bestiary.ts'
 import type { WorldMap } from './campaign.ts'
 import type { Race } from './content/races.ts'
 import type { Army, KingdomCast } from './input/hotbar-layout.ts'
+import type { JournalTarget, renderJournal } from './journal.ts'
 import { upgradeLabel } from './locale/en/game.ts'
 import { lazy } from './lazy.ts'
 import { finalProgress, finalQuest, focusTarget, goalReady, progress, questDetails, trackedProgress, untrackQuest, viewGoal } from './locale/en/journal.ts'
@@ -63,10 +65,10 @@ export function bindJournal(dialog: HTMLDialogElement, map: WorldMap,
   const loading = dialog.querySelector<HTMLElement>('#journal-loading')!
   let lesson: Lesson | undefined
   let tracked: Quest | undefined
-  let guide: ((step: Lesson | undefined) => void) | undefined
+  let view: ReturnType<typeof renderJournal> | undefined
   let request = 0
 
-  function open(initial: 'quests' | 'upgrades' | 'kingdom', town?: number, focus?: Reward) {
+  function open(initial: JournalTarget, town?: number, focus?: Reward) {
     const current = ++request
     loading.textContent = loadingJournal
     dialog.showModal()
@@ -80,7 +82,7 @@ export function bindJournal(dialog: HTMLDialogElement, map: WorldMap,
       track('menu_opened', { menu: 'journal' })
       finish('openJournal')
       const strays = () => map.strays.troops.reduce((n, troop) => n + Number(troop.erased === undefined), 0)
-      guide = renderJournal(dialog, initial, { available, quests: quests(), tracked: tracked?.id, town },
+      view = renderJournal(dialog, initial, { available, quests: quests(), tracked: tracked?.id, town },
         { army, prepareTree: () => prepareTree(focus), stats, owned, kingdom, worldMap, strays, changeStar, fail })
       showStep(lesson)
     }).catch(fail)
@@ -91,9 +93,14 @@ export function bindJournal(dialog: HTMLDialogElement, map: WorldMap,
     open('quests')
   }
   shortcut.onclick = () => open('upgrades')
+  dialog.addEventListener('bestiary-link', event => {
+    const link = (event as CustomEvent<HandbookLink>).detail
+    if (dialog.open && view) view.selectTab(link)
+    else open(link)
+  })
   dialog.onclose = () => {
     if (dialog.open) return
-    guide = undefined
+    view = undefined
     if (lesson === 'closeUpgrades' || lesson === 'closeJournal') finish(lesson)
     resume()
   }
@@ -134,7 +141,7 @@ export function bindJournal(dialog: HTMLDialogElement, map: WorldMap,
     lesson = step
     shortcut.toggleAttribute('data-guide', step === 'upgrade' && !shortcut.hidden)
     button.toggleAttribute('data-guide', step === 'openJournal' || step === 'starQuest' || step === 'closeJournal')
-    guide?.(step === 'upgrade' && shortcut.hidden ? undefined : step)
+    view?.guideLesson(step === 'upgrade' && shortcut.hidden ? undefined : step)
   }
 
   target.onclick = () => {

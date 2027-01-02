@@ -2,6 +2,7 @@ import type { StagingView } from './frame.ts'
 import { bolt } from '../content/battle-rules.ts'
 import { direction } from '../facing.ts'
 import { citySections, perimeterGeometry } from '../city-wall.ts'
+import { mix } from '../random.ts'
 import { diagonalStep, fortGeometry } from '../fort.ts'
 import { materialFor, type MaterialRecipe } from '../content/materials.ts'
 import { fortMaterial, projection, type Bolt, type BuildingCondition, type GameSnapshot, type Level } from '../world.ts'
@@ -16,7 +17,7 @@ import { sentryShot } from './unit-sheet.ts'
 
 type Layout = Pick<Level, 'race' | 'buildings' | 'fort' | 'cityWall'>
 type Condition = BuildingCondition & Partial<Pick<DisasterFrame, 'tick' | 'bolts' | 'recentHits' | 'beforeImpact'>>
-type Sprite = (index: number, x: number, y: number, u: number, v: number, w: number, h: number, depth?: number, slope?: number) => void
+type Sprite = (index: number, x: number, y: number, u: number, v: number, w: number, h: number, depth?: number, slope?: number, finish?: number) => void
 type Cast = (x: number, y: number, shadow: Shadow) => void
 type Health = (x: number, bottom: number, fraction: number, material: MaterialRecipe) => void
 
@@ -34,6 +35,10 @@ function shotPose(shot: Bolt | undefined, tick: number | undefined) {
 function volley(now: Condition | undefined, x: number, y: number) {
   return shotPose(now?.bolts?.find(b => b.x === x && b.y === y), now?.tick)
 }
+
+// Only the fractional style carries slope. Reuse the integer part for a stable
+// finish without storing a per-section palette or hashing every frame.
+const finishes = Uint8Array.from({ length: 64 }, (_, index) => 1 + mix(index) % 5)
 
 export function createDefenses(level: Layout) {
   const { fort, cityWall, race } = level
@@ -172,7 +177,7 @@ export function createDefenses(level: Layout) {
           }
           const shot = hp && kind >= 4 && kind < 8 ? volley(now, piece.x, piece.y) : undefined
           const { u, v } = shot === undefined ? frames[stage] : firingPost(wall, kind - 4, stage, shot)
-          sprite(index, x - 32, y - 48, u, v, fortTile, fortTile, hp ? base + (corner ? 9 : wallBase) : undefined, hp ? slope * keepSlope : 0)
+          sprite(index, x - 32, y - 48, u, v, fortTile, fortTile, hp ? base + (corner ? 9 : wallBase) : undefined, hp ? slope * keepSlope : 0, hp && kind < 8 ? finishes[index & 63] : 0)
         }
       } else {
         const door = rampartFrames(entry)
@@ -233,7 +238,7 @@ export function createDefenses(level: Layout) {
       else if (hp) cast(x, y, section.archer ? shadows.fort[kind] : shadows.city[kind])
       const shot = hp && section.archer ? volley(now, section.x, section.y) : undefined
       const { u, v } = shot !== undefined ? firingPost(section.art, kind - 4, stage, shot) : frames[stage]
-      sprite(target, x - 32, y - 48, u, v, fortTile, fortTile, hp ? base + wallBase : undefined, hp ? slope * citySlope : 0)
+      sprite(target, x - 32, y - 48, u, v, fortTile, fortTile, hp ? base + wallBase : undefined, hp ? slope * citySlope : 0, hp && !section.gate ? finishes[target & 63] : 0)
     }
   }
 

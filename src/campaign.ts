@@ -14,7 +14,6 @@ import { paintWizardRange, paintWizardTarget } from './rendering/wizard-range.ts
 import type { KingdomStats } from './kingdom-stats.ts'
 import type { SimulationFrame } from './simulation/worker.ts'
 import type { GameCommand } from './simulation/worker-save.ts'
-import type { PlayerColor } from './content/player-color.ts'
 import type { Area, Kingdom, Location } from './generation/campaign.ts'
 import type { WorldLayout } from './generation/campaign-base.ts'
 import type { SettlementFootprint } from './generation/settlement-rank.ts'
@@ -94,7 +93,7 @@ export { battleAutosave } from './battle-autosave.ts'
 
 export type WorldMap = ReturnType<typeof bindCampaign>
 
-export function bindCampaign(capital: Location, layout: WorldLayout, owned: ReadonlyMap<number, Location>, color: PlayerColor, getLevel: () => Level,
+export function bindCampaign(capital: Location, layout: WorldLayout, owned: ReadonlyMap<number, Location>, getLevel: () => Level,
   move: (near: Location | undefined, playing: boolean, sites: Location[]) => void,
   stop: () => void, report: (error: Error) => void, onInput: (action: CameraAction) => void, send: (cmd: GameCommand) => void,
   stats: KingdomStats, togglePause: () => void, wizardOptions: WizardControls, openTown: (id: number) => void, refreshPresence: () => void,
@@ -183,7 +182,6 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   let requestedAt = -Infinity
   let painting: Promise<void> | undefined
   let last: Location = capital
-  surface.style.setProperty('--player-color', color)
   settlements.style.setProperty('--settlement-sheet', settlementSheet)
   function layoutMarkers(kingdom: Kingdom) {
     markers = markerLayout(kingdom.plan.sites.filter(site => !kingdom.scarred(site))

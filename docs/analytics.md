@@ -77,6 +77,7 @@ See the [shared schema](../src/analytics-schema.ts) for allowed properties and v
 | `play_time` | Additional simulation milliseconds. Excludes pauses and background time. From v12 this includes live play at overview scale. |
 | `audio_changed` | Committed effects, ambience or music slider change in Settings, including zero percent. Excludes defaults and restored values. |
 | `music_regenerated` | Each accepted Regenerate music action. The event excludes the music and its seed. |
+| `player_color_changed` | The player chooses a different color in Settings. Records the [palette key](../src/content/player-palette.ts). Starting or restoring a campaign does not count. |
 | `menu_opened` | Settings, Journal, handbook, army picker or a Kingdom spell dialog (`kingdomCast` from v12) opens. The points shortcut opens Journal. The [onboarding report](../reports/onboarding.sql) counts both standalone and tab visits to Upgrades. |
 | `debug_opened` | The shortcut opens the Debug panel. |
 | `debug_closed` | The shortcut or close button hides the panel. |

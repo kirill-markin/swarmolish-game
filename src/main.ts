@@ -270,12 +270,14 @@ function startSimulation() {
 // A failure here is repeated, and shown, when the player needs the result.
 const warnInAdvance = (reason: unknown) => console.warn('Cannot prepare a screen in advance.', { reason })
 const campaign = document.querySelector<HTMLElement>('#campaign')!
+let playerColor = progress.playerColor
+campaign.style.setProperty('--player-color', playerColor)
 const gear = document.querySelector<HTMLButtonElement>('#gear')!
 let map: WorldMap | undefined
 let field: ReturnType<WorldMap['createBattlefield']> | undefined
 const mapScreen = lazy(text.mapResource, async () => {
   const { bindCampaign, battleAutosave, switchDebugFaction, bindJournal, kingdomMagic, createQuestLog } = await import('./campaign.ts')
-  map = bindCampaign(kingdom.capital, layout, owned, progress.playerColor, () => level, moveCamera, () => stop(), report, completeLesson, send, stats, togglePause,
+  map = bindCampaign(kingdom.capital, layout, owned, () => level, moveCamera, () => stop(), report, completeLesson, send, stats, togglePause,
     { start, pose: wizardPose, order() {
       resumeForCommand()
       audio.player?.action('order')
@@ -498,6 +500,11 @@ let gameMenu: ReturnType<typeof bindGameMenu> | undefined
 const menuScreen = lazy(text.gameResource, async () => {
   const { bindGameMenu } = await import('./game-menu.ts')
   return gameMenu = bindGameMenu(menuBody, confirmation, audio, eraseProgress,
+    playerColor, color => {
+      playerColor = color
+      campaign.style.setProperty('--player-color', color)
+      saveProgress(checkpointSite)
+    },
     () => ({ pending, fireballOwned: army?.spells.has('fireball') ?? false, questUnavailable: !!trackedQuest || owned.has(westernVillageId) }),
     gameModes[progress.mode].onboarding ? setLesson : undefined, storage && {
       storage, stats,
@@ -1455,7 +1462,7 @@ function saveProgress(battle: Location | null, snapshot?: LiveBattle) {
   const questCounts = questLog?.counts ?? progress.questCounts
   const saved = storage.save({
     mode: progress.mode, seed: kingdom.seed, layout, wizard, wizardHp, phoenixUsed, points: upgradePoints, rewards,
-    playerColor: progress.playerColor, openingMilestone, trackedQuest, upgradeGoal, questCounts, hotbar: hotbar.bindings, ...saveOnboardings(pending),
+    playerColor, openingMilestone, trackedQuest, upgradeGoal, questCounts, hotbar: hotbar.bindings, ...saveOnboardings(pending),
     owned: Array.from(owned.values(), coordinates), lastVictory: lastVictory && coordinates(lastVictory),
     battle: battle && coordinates(battle), scars, towns, conversionReady, conquestRace,
   }, arena, snapshot).then(() => {

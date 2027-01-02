@@ -3,7 +3,7 @@ SELECT platform, imported, game_version, event_type,
                 properties ->> '$.reason', properties ->> '$.menu', properties ->> '$.tab',
                 properties ->> '$.category', properties ->> '$.quest', properties ->> '$.tool',
                 properties ->> '$.method', properties ->> '$.outcome', properties ->> '$.rows',
-                properties ->> '$.impacts', counter.key) AS kind,
+                properties ->> '$.impacts', properties ->> '$.color', counter.key) AS kind,
        properties ->> '$.via' AS via, SUM(counter.value) AS occurrences,
        properties ->> '$.starred' AS starred,
        properties ->> '$.difficulty' AS difficulty, properties ->> '$.reward' AS reward,
@@ -38,6 +38,6 @@ WHERE event_type IN ('action_totals', 'brush_totals', 'tool_selected', 'control_
                      'journal_tab_selected', 'bestiary_category_selected',
                      'quest_tracking_changed', 'quest_target_focused', 'quest_completed',
                      'campaign_completed', 'campaign_continued',
-                     'audio_changed', 'music_regenerated', 'save_imported', 'save_exported')
+                     'audio_changed', 'music_regenerated', 'player_color_changed', 'save_imported', 'save_exported')
 GROUP BY platform, imported, game_version, event_type, kind, via, starred, difficulty, reward, town_faction, town_level
 ORDER BY actions DESC;

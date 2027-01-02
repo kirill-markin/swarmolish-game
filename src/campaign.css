@@ -347,12 +347,12 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
   shape-rendering: geometricPrecision;
   fill: none;
   stroke: #342333;
-  stroke-width: calc(6.3px * var(--pin));
-  stroke-dasharray: calc(14px * var(--pin)) calc(7.5px * var(--pin));
+  stroke-width: calc(8.5px * var(--pin));
+  stroke-dasharray: calc(14px * var(--pin)) calc(11.5px * var(--pin));
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-#territory use { stroke: var(--player-color); stroke-width: calc(3.7px * var(--pin)); }
+#territory use { stroke: var(--player-color); stroke-width: calc(5.5px * var(--pin)); }
 #settlements .location {
   position: absolute;
   display: grid;

@@ -27,6 +27,7 @@ import { buildingCatalogs } from '../src/content/buildings.ts'
 import { materialId } from '../src/content/materials.ts'
 import { settlementUnit } from '../src/content/creatures.ts'
 import { drawMapMagic } from '../src/rendering/magic.ts'
+import { materialTile } from '../src/rendering/sheet.ts'
 import { sigilX } from '../src/rendering/magic-tiles.ts'
 import { drawHealth, drawLabels, drawMagic, hoverChanged, previewDefenses, projectSites, spellStatus } from '../src/later-battle-ui.ts'
 import { armySlot, unit, unitCatalogs } from '../src/content/units.ts'
@@ -929,6 +930,7 @@ test('learning Sappers mid-assault preserves damage and widens the next breach',
   const before = battle.snapshot()
   assert.ok(before.cityWall.breached)
   assert.equal(before.keepGate.hp, 1)
+  assert.deepEqual(before.recentHits, new Set([before.hp.length + level.fort.walls.length]))
   battle.equip(resolveBattleInput({ ...level, abilities: new Set(['sappers']) }, [unit.worker]), 2)
   battle.expand({ width: 960, height: 840 })
   assert.deepEqual(battle.snapshot().cityWall, before.cityWall)
@@ -947,7 +949,9 @@ test('peace reopens and repairs surviving gates but never replaces a destroyed s
   const gate = walls[secondary]
   assert.ok(battle.spawn({ x: gate.x - 24, y: gate.y - 18 }))
   for (let i = 0; i < 60 && battle.snapshot().cityWall.hp[secondary] === 2; i++) battle.advance()
-  assert.equal(battle.snapshot().cityWall.hp[secondary], 1)
+  const hit = battle.snapshot()
+  assert.equal(hit.cityWall.hp[secondary], 1)
+  assert.deepEqual(hit.recentHits, new Set([hit.hp.length + level.fort.walls.length + 1 + secondary]))
   battle.erase(gate)
   battle.select(unit.engineer)
   const flank = walls[23]
@@ -1465,15 +1469,29 @@ test('arrows show zero on a hut before any separate fire damage', () => {
     battle.select(unit.archer)
     battle.spawn({ x: 100, y: 0 })
     for (let i = 0; i < 30 && !battle.snapshot().arrows.length; i++) battle.advance()
-    const { tick, arrows: [shot] } = battle.snapshot()
+    const { tick, arrows: [shot], recentHits } = battle.snapshot()
+    assert.equal(recentHits, undefined)
     for (let i = tick; i < shot.impact; i++) battle.advance()
     const hit = battle.snapshot()
     assert.deepEqual(hit.impacts.arrowWood, [shot.toX, shot.toY])
+    assert.deepEqual(hit.recentHits, new Set([0]))
+    const bars = []
+    drawHealth(hit, projectSites({ ...level, buildings: [hut] }, { cx: 0, cy: 0 }), [], bars, undefined, 1)
+    assert.deepEqual(bars.map(bar => [bar.material, bar.fraction]), [['wood', 1]])
     assert.deepEqual(hit.damage.map(d => [d.kind, d.amount, d.tick]), [['arrow', 0, shot.impact]])
     assert.equal(hit.hp[0], hut.maxHp)
     assert.equal(hit.hits, 0)
     assert.equal(hit.deflections.length, flaming ? 0 : 1)
-    if (!flaming) continue
+    if (!flaming) {
+      for (let i = 0; i < healthBarTicks && !battle.snapshot().arrows.length; i++) battle.advance()
+      const { tick, arrows: [next] } = battle.snapshot()
+      battle.recallAll()
+      for (let i = tick; i < next.impact + healthBarTicks - 1; i++) battle.advance()
+      assert.deepEqual(battle.snapshot().recentHits, new Set([0]))
+      battle.advance()
+      assert.equal(battle.snapshot().recentHits, undefined)
+      continue
+    }
     for (let i = 0; i < 30 && battle.snapshot().hp[0] === hut.maxHp; i++) battle.advance()
     const burned = battle.snapshot()
     assert.ok(burned.hp[0] < hut.maxHp)
@@ -2706,18 +2724,24 @@ test('health bars retain a visible last HP and move capped damage digits aside a
     function render(target) {
       const labels = []
       drawLabels([{ x: 100, bottom: 87, fraction: .001, ...target }], [hit], zoom, density, false, labels)
-      const [digitX, , , , digitWidth, digitHeight, , , barX, , , , width, height] = labels
+      const [digitX, , , , digitWidth, digitHeight, , , barX, barY, , , width, height] = labels
       assert.ok(digitWidth * zoom <= 18 && digitHeight * zoom <= 24)
       assert.ok(digitX + digitWidth <= barX || digitX >= barX + width)
       const fill = labels.slice(24, 32)
       assert.equal(fill[4] * density, 1)
       assert.ok(fill[5] > 0)
+      if (target.material) {
+        const [x, y, u, v, size] = labels.splice(-8)
+        assert.deepEqual({ u, v: -v }, materialTile(target.material))
+        assert.equal(x, barX)
+        assert.ok(y + size < barY)
+      }
       return { width: width * zoom, height: height * zoom, color: fill[2], ticks: (labels.length - 32) / 8 }
     }
     const imp = render({ kind: 'unit', poseHeight: 19, team: 0 })
     const guard = render({ kind: 'unit', poseHeight: 46, team: 1 })
-    const wall = render({ kind: 'wall', team: 1 })
-    const keep = render({ kind: 'building', radius: 43, team: 1 })
+    const wall = render({ kind: 'wall', team: 1, material: 'wood' })
+    const keep = render({ kind: 'building', radius: 43, team: 1, material: 'stone' })
     assert.ok(imp.width >= 15 && imp.width <= 36 && imp.height > 0 && imp.height <= 8)
     assert.notEqual(imp.color, guard.color)
     assert.equal(wall.color, guard.color)
@@ -2734,14 +2758,14 @@ test('health bars retain a visible last HP and move capped damage digits aside a
 test('damage clears adjacent bars and the training meter stays above building HP', () => {
   const view = { cx: 100, cy: 100, w: 240, h: 200 }
   const hit = { view, time: 0, damage: [{ tick: 0, amount: 2, kind: 'melee', x: 0, y: 0 }] }
-  const site = { kind: 'building', x: 100, bottom: 87, radius: 30, team: 1, fraction: .7 }
+  const site = { kind: 'building', x: 100, bottom: 87, radius: 30, team: 1, fraction: .7, material: 'wood' }
   const labels = []
-  drawLabels([{ ...site, x: 68 }, { ...site, x: 132 }, { kind: 'training', x: 68, bottom: 87, fraction: .4 }],
+  drawLabels([{ ...site, x: 68 }, { ...site, x: 132 }, { kind: 'training', x: 132, bottom: 87, fraction: .4, withHealth: true }],
     [hit], 1, 1, false, labels)
-  const [digitX, , , , digitWidth, , , , left, top, , , width] = labels
+  const [digitX, , , , digitWidth, , , , left, , , , width] = labels
   assert.ok(digitX + digitWidth <= left || digitX >= left + 2 * width)
-  const helmet = labels.slice(-24)
-  assert.ok(helmet[1] + helmet[5] < top)
+  const icon = labels.slice(-32, -24), helmet = labels.slice(-24)
+  assert.ok(helmet[1] + helmet[5] < icon[1])
 })
 
 test('a damaged building keeps its bar after a fully healed defender loses theirs', () => {

@@ -251,6 +251,7 @@ export type GameSnapshot = Snapshot & {
   spawnReadyAt?: Readonly<Partial<Record<UnitSlot, number>>>
   // Keeps followed by all towers, including zeroes for destroyed buildings.
   hp: readonly number[]
+  recentHits?: ReadonlySet<number> // Indices in hp followed by keep walls, keep gate and city sections.
   burning: readonly number[] // Remaining fire ticks in building order.
   repairBudget: readonly number[] // Remaining repair allowance in building order.
   repairs: readonly Repair[] // Latest pulse. Workshop is the repair source in Level.towers. Target indexes hp.

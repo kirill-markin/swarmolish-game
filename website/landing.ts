@@ -76,4 +76,4 @@ export function landing() {
   return { path: '/', title: text.title, description: text.description, body }
 }
 
-export const poster = 'https://assets.swarmolish.com/v1-66a2dadf6531acc441686093b82a4bbe88dbf4a1ff6c7a8761b9dcd5bdb84cf9.webp'
+const poster = 'https://assets.swarmolish.com/v1-66a2dadf6531acc441686093b82a4bbe88dbf4a1ff6c7a8761b9dcd5bdb84cf9.webp'

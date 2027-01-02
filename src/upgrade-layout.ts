@@ -45,7 +45,7 @@ export const wizardSkills = [
 
 const passives: Record<Passive, Point> = {
   wideBrush: innerRing(-117), wideBrushII: polar(-117, 205), wideBrushIII: polar(-117, 263),
-  magicalPresence: innerRing(-63), magicalPresenceII: polar(-63, 205),
+  magicalPresence: innerRing(-63), magicalPresenceII: polar(-72, 294),
   vitality: innerRing(10), regeneration: innerRing(42), sappers: innerRing(58), magicReserve: innerRing(122),
   soulHarvest: innerRing(138), bloodSacrifice: innerRing(170), spellEcho: innerRing(-102), phoenix: innerRing(-78),
 }

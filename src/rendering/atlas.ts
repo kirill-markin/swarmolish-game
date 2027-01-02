@@ -13,7 +13,7 @@ import {
 } from './atlas-tiles.ts'
 import type { View } from '../world.ts'
 import { approachDepth, terrainDepth } from './atlas-depth.ts'
-import type { Settlement } from './settlement-art.ts'
+import { districtArt, type Settlement } from './settlement-art.ts'
 import { loadSheet } from './sheets.ts'
 import { groveExtent } from './landscape-layout.ts'
 
@@ -30,14 +30,16 @@ type Sketch = { bitmap: ImageBitmap, step: number, x: number, y: number }
 type Glint = { x: number, y: number, color: string }
 type CachedTile = { tile: Tile, canvas: HTMLCanvasElement, art: DistrictArt[], depth?: Int16Array, glints?: Glint[], retry?: { at: number, attempt: number } }
 type TileResult = { bitmap: ImageBitmap, settlements: Settlement[], depth?: Int16Array, glints?: Glint[], incomplete: boolean }
-export type DistrictArt = { layout: Settlement, sheet: ImageBitmap }
+type PaintJob = Tile & { revision: number }
+export type DistrictArt = ReturnType<typeof districtArt>
 
 export function landscape(layer: Element, seed: number, layout: WorldLayout, onDistrict: (art: DistrictArt) => void) {
-  const workers = new Map<Worker, Tile | undefined>()
+  let revision = 0
+  const workers = new Map<Worker, PaintJob | undefined>()
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   let paused = false
   const cache = new Map<string, CachedTile>()
-  const waiting = new Map<string, { tile: Tile, result: TileResult }>()
+  const waiting = new Map<string, { tile: PaintJob, result: TileResult }>()
   const sheets = new Map<Settlement['race'], ImageBitmap | undefined>()
   const artBySite = new Map<number, DistrictArt>()
   const districts = new Map<number, DistrictArt>()
@@ -133,7 +135,7 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
       const idle = [...workers].find(([, current], index) => index < capacity && !current)
       if (!idle && workers.size >= capacity) return
       const worker = idle?.[0] ?? startWorker()
-      workers.set(worker, tile)
+      workers.set(worker, { ...tile, revision })
       worker.postMessage(zoomStep !== undefined && tile.size > districtTileSize ? { ...tile, zooming: true } : tile)
       busy.add(id)
     }
@@ -145,7 +147,7 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     if (delay > 0) retryTimer = window.setTimeout(paintNext, delay)
     else {
       const worker = workers.keys().next().value!
-      workers.set(worker, retry)
+      workers.set(worker, { ...retry, revision })
       worker.postMessage(retry)
     }
   }
@@ -455,13 +457,16 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     return { attempt, at: performance.now() + (retryDelays[attempt] ?? Infinity) }
   }
 
-  function publish(tile: Tile, { bitmap: data, settlements, depth, glints, incomplete }: TileResult) {
+  function publish(tile: PaintJob, { bitmap: data, settlements, depth, glints, incomplete }: TileResult) {
     if (settlements.some(layout => !sheets.get(layout.race))) return
     const id = tileKey(tile)
     const art = settlements.map(layout => {
       const current = artBySite.get(layout.id)
-      if (current) return current
-      const item = { layout, sheet: sheets.get(layout.race)! }
+      if (current) {
+        if (current.refresh(layout, tile.revision)) changed.add(layout.id)
+        return current
+      }
+      const item = districtArt(layout, sheets.get(layout.race)!, tile.revision)
       artBySite.set(layout.id, item)
       return item
     })
@@ -556,6 +561,7 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
   }
 
   function invalidate(areas: readonly Area[], update: { scars: readonly Scar[] } | { town: Town }, preview = false) {
+    revision++
     hideOpening()
     function affected({ size, left, top }: Tile) {
       const step = tileStep(size)

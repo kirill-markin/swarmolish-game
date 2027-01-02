@@ -1,4 +1,5 @@
 import { citySections } from '../city-wall.ts'
+import type { PropBlock } from '../generation/neighborhood.ts'
 import type { Location } from '../generation/campaign.ts'
 import { hitBy, troopImpact, type Scar } from '../generation/scars.ts'
 import { segmentIndex } from '../generation/world-grid.ts'
@@ -15,6 +16,7 @@ type Shot = Arrow | Bolt | Shell
 export type DisasterFrame = GameSnapshot & {
   beforeImpact?: BuildingCondition
   wave?: Footprint
+  props?: readonly PropBlock[]
   pulled?: ReadonlyMap<Shot, Point>
 }
 
@@ -28,6 +30,11 @@ function frontFrame(frame: GameSnapshot, level: Level) {
     // Keep troop offsets stable for flying units, mixed attacks and health bars.
     // Isolate the renderer's wall and building collapse clocks while the simulation tick is frozen.
     const result: DisasterFrame = { ...frame, wave, sessionId: ~frame.sessionId, beforeImpact: frame }
+    // Check original anchors before projection, and only for blocks the camera draws.
+    const blocks = level.terrain?.world?.props
+    if (blocks?.length) result.props = blocks.map(block => ({
+      ...block, get props() { return block.props.filter(p => !wave(p.x, p.y)) },
+    }))
     if (razed || !level.town) result.guards = frame.guards.map(g => g.hp && reached(g) ? { ...g, hp: 0 } : g)
     if (!razed) return result
     result.hp = frame.hp.map((hp, i) => reached(structures[i]) ? 0 : hp)

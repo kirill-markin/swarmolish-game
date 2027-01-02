@@ -439,6 +439,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
   let groundChanged = false
   let landmarks: Ground['landmarks'] = []
   let rocks: (Ground['landmarks'][number] & { profile: number })[] = []
+  let propBlocks: DisasterFrame['props']
   let props: ReturnType<typeof visibleProps> = []
   let columns: Ground['columns'] = []
   let districtDefenses: ReturnType<typeof createDefenses> | undefined
@@ -558,9 +559,10 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       if (profile === undefined) landmarks.push(tree)
       else rocks.push({ ...tree, profile })
     }
-    props = visibleProps(level.terrain?.world?.props ?? [], view, prop => ui.propProfile(level.race, prop))
+    propBlocks = undefined
+    props = []
     districtSites = level.buildings.length || level.towers.length ? drawing().projectSites(level, view) : []
-    if (districtSites.length || props.length || rocks.length) shared.prepareFoundations(ui)
+    if (districtSites.length || level.terrain?.world?.props?.length || rocks.length) shared.prepareFoundations(ui)
     towers = districtSites.slice(level.buildings.length)
     defenders = level.guards.map(({ creature }) => ({ x: 0, y: 0, creature }))
     if (level.fort || level.cityWall) districtDefenses ??= drawing().createDefenses(level)
@@ -634,6 +636,12 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     const snap = (value: number) => Math.round(value * density) / density
     // Open country still uses the last district as its coordinate origin.
     const sites = now.background ? [] : districtSites
+    const blocks = now.props ?? battlefield.terrain?.world?.props
+    if (blocks !== propBlocks) {
+      propBlocks = blocks
+      const ui = drawing()
+      props = visibleProps(blocks ?? [], view, prop => ui.propProfile(battlefield.race, prop))
+    }
     const defenses = now.background ? undefined : districtDefenses
     const { data, count, hp, guards, deaths, erasures } = now
     const defenderTeam = battlefield.town ? faction.player : faction.enemy

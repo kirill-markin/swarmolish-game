@@ -304,7 +304,8 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     if (campaign.hidden || live.has(id) || (!layout.buildings.length && !layout.towers.length)) return
     if (!detailed || !visible.has(id) || struck.has(id)) return
     let art = buildings.get(id)
-    if (!art) {
+    if (art?.layout !== layout) {
+      art?.remove()
       art = settlementArt(layout, sheet, previews.get(id))
       buildings.set(id, art)
       field.before(art.canvas)

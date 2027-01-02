@@ -5,7 +5,7 @@ import type { Tree } from './world-understory.ts'
 import { mix } from '../generation/campaign-base.ts'
 import { worldTileApron } from './atlas-tiles.ts'
 import { pixels } from './pixels.ts'
-import { surface, type surfacePainter } from './surface.ts'
+import { surface, type surfaceGrid, type surfacePainter } from './surface.ts'
 
 // Sample sparse world anchors, then discard highlights covered by bridges,
 // canopies or rocks. The core owns each point even where tile aprons overlap.
@@ -57,7 +57,7 @@ export function closeGround(source: ImageData, left: number, top: number, scale:
   depth: Float32Array, refine: Uint8Array, roadAt: (x: number, py: number, k: number) => number | undefined,
   sculpt: (target: ImageData, left: number, top: number, step: number) => void,
   paintLayers: (layer: () => OffscreenCanvasRenderingContext2D, left: number, top: number,
-    width: number, height: number, step: number) => void, shade: ReturnType<typeof surfacePainter>, kinds?: Uint8Array) {
+    width: number, height: number, step: number) => void, shade: ReturnType<typeof surfacePainter>, grid?: ReturnType<typeof surfaceGrid>) {
   const size = (source.width - 2 * worldTileApron) * scale + 2 * worldTileApron
   const start = worldTileApron - worldTileApron / scale
   left += start
@@ -100,10 +100,10 @@ export function closeGround(source: ImageData, left: number, top: number, scale:
   paintLayers(() => ctx, left, top, size, size, 1 / scale)
   ctx.restore()
   function accents(trees: Tree[], tufts: Tuft[], scenery: ReturnType<typeof paintInspection>, channels: Channel[], areas: readonly Footprint[]) {
-    if (!kinds) return
-    if (scale !== 4) return highlights(ctx, output, left, top, scale, kinds, source.width)
+    if (!grid) return
+    if (scale !== 4) return highlights(ctx, output, left, top, scale, grid.kind, source.width)
     return ambientPatches(ctx.getImageData(0, 0, size, size), left, top, areas, {
-      ground: new Uint32Array(output.data.buffer), kinds, road: refine, stride: source.width, trees, tufts, scenery, channels,
+      ground: new Uint32Array(output.data.buffer), grid, road: refine, stride: source.width, trees, tufts, scenery, channels,
     })
   }
   return { canvas, accents }

@@ -18,6 +18,7 @@ import { sheetImage } from './artwork.mjs'
 import { Canvas, Path2D } from '@napi-rs/canvas'
 import { paintWorldAtlas, worldBattleGround } from '../src/rendering/world-ground.ts'
 import { paintWizardRange, paintWizardTarget } from '../src/rendering/wizard-range.ts'
+import { paintPose } from '../src/rendering/ambient-pose.ts'
 import { approachDepth, depthScale, packDepth, terrainDepth } from '../src/rendering/atlas-depth.ts'
 import { actorDensity, atlasStep, atlasTileLevel, atlasTileSize, battleDensity, coversScreen, fineTerrainStep, overviewStep, tileKey, tileRange, tileStep, worldTileApron } from '../src/rendering/atlas-tiles.ts'
 import { fadeDetails } from '../src/rendering/detail-fade.ts'
@@ -2698,7 +2699,7 @@ test('tiles from drawing scale through inspection request local art and match pi
       const scale = 1 / step, size = 256 * step
       // The dry wash and turf bank extend into the shifted tile from beyond its apron.
       if (scale > 1) for (const [x, y, feature] of [
-        [-32, -15032, 'liquid'], [-32, 15303, 'liquid'], [-32, -8612, 'liquid'],
+        [-32, -15032, 'liquid'], [-32, 15303, 'shore'], [-32, -8612, 'liquid'],
         [fissure.x - size * .75, fissure.y - size / 2, 'fissure'],
         [3470 + 30 - size / 2, -5205 - size / 2, 'wash'],
         [4260 + 30 - size / 2, -3376 - size / 2, 'turf'],
@@ -2709,9 +2710,28 @@ test('tiles from drawing scale through inspection request local art and match pi
           worldTileApron + offset, worldTileApron, 128, 256).data
         const pixels = sample(a, 128), sampleRight = sample(b, 0)
         assert.equal(pixels.findIndex((v, i) => v !== sampleRight[i]), -1, [x, y, scale].join(','))
-        if (feature === 'liquid') {
+        if (feature === 'liquid' || feature === 'shore') {
           const lights = a.accents.filter(p => ['glint', 'wave', 'foam', 'coal', 'spark'].includes(p.kind))
           assert.ok(lights.length && lights.length <= (scale === 4 ? 48 : 5))
+          const surf = (tile, offset) => {
+            const crests = []
+            for (const { kind, x, y, hash, pose, dx, dy } of tile.accents ?? []) {
+              if (kind !== 'surf') continue
+              assert.ok(x >= worldTileApron && x + pose.width <= worldTileApron + 256)
+              assert.ok(y >= worldTileApron && y + pose.height <= worldTileApron + 256)
+              assert.ok(dx || dy)
+              const foam = new Uint32Array(pose.width * pose.height)
+              paintPose(foam, pose.changes)
+              foam.forEach((color, k) => {
+                const u = x + k % pose.width - worldTileApron - offset
+                if (color && u >= 0 && u < 128) crests.push([u, y + Math.floor(k / pose.width), color, hash, dx, dy])
+              })
+            }
+            return crests.sort()
+          }
+          const crests = surf(a, 128)
+          assert.equal(crests.length > 0, feature === 'shore' && scale === 4)
+          assert.deepEqual(crests, surf(b, 0))
         }
         if (feature === 'fissure') assertFissure(pixels)
         for (const point of a.accents ?? []) {

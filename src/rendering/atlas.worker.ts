@@ -132,6 +132,9 @@ self.onmessage = ({ data }: MessageEvent<MessagePort | (Tile & { zooming?: boole
     const { canvas, ...result } = job.draw(pages)
     const bitmap = canvas.transferToImageBitmap()
     const transfer = result.depth ? [bitmap, result.depth.buffer] : [bitmap]
+    for (const accent of result.accents ?? []) {
+      if ('pose' in accent) transfer.push(accent.pose.changes.buffer)
+    }
     self.postMessage({ ...result, bitmap, incomplete: !pages }, { transfer })
   }).catch(report)
 }

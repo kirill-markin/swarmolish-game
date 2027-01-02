@@ -594,6 +594,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     },
     setPaused(paused: boolean) {
       plane.classList.toggle('map-paused', paused)
+      tiles.setMotionPaused(paused)
       strays.move(!paused)
       showPause(paused)
     },

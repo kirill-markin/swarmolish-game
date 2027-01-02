@@ -26,8 +26,8 @@ export function districtArt(layout: Settlement, sheet: ImageBitmap, revision: nu
     revision = version
     const before = layout.props ?? [], after = next.props ?? []
     const old = layout.ornaments ?? [], ornaments = next.ornaments ?? []
-    const sameOrnaments = old.length === ornaments.length && old.every(({ x, y, species }, i) =>
-      ornaments[i].x === x && ornaments[i].y === y && ornaments[i].species === species)
+    const sameOrnaments = old.length === ornaments.length && old.every(({ x, y, species, variant }, i) =>
+      ornaments[i].x === x && ornaments[i].y === y && ornaments[i].species === species && ornaments[i].variant === variant)
     if (sameOrnaments && before.length === after.length && before.every(({ props }, i) => {
       const current = after[i].props
       return props.length === current.length && props.every(({ x, y, kind, variant }, j) =>

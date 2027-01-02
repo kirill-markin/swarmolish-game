@@ -1,5 +1,7 @@
 import { emblemAtlas, kingdomAtlas, recallAtlas } from './emblem-atlas.ts'
 import { settlementAtlas } from './settlement-atlas.ts'
+import { groveBounds } from './handbook-groves.ts'
+import { handbookTerrain } from './handbook-terrain.ts'
 import { portraitAtlas } from './portrait-atlas.ts'
 import { disasterDetail } from './disaster-detail.ts'
 import { disasterAtlas } from './disaster-atlas.ts'
@@ -107,6 +109,8 @@ export async function renderSprites(output: URL) {
   const sculptures = await sculptureSheets()
   await save('terrain-sculpture-0-2', sculptures.medium)
   await save('terrain-sculpture-0-' + closeScale, sculptures.close)
+  await writeFile(new URL('handbook-groves.json', output), JSON.stringify(await groveBounds(sculptures.close)))
+  await save('handbook-terrain', await handbookTerrain())
   await save('emblems', await emblemAtlas())
   await save('kingdom-emblems', await kingdomAtlas())
   await save('recall', await recallAtlas())

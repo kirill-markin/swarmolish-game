@@ -45,7 +45,7 @@ export function terrainContact(cache: ReadonlyMap<string, ContactTile>, size: nu
       const radius = (sculpture ? sculptureTile.width : treeTile.width) / 2
       const tolerance = sculpture ? (sculptureTile.height - sculptureTile.top) / projection : .25
       if (Math.abs(layout.x + item.x - x) <= radius && Math.abs(layout.y + item.y - root) <= tolerance) {
-        return { x, y: root, raised: sculpture ? 'sculpture' : 'ornamentalTree' }
+        return { x, y: root, raised: { species: item.species, variant: item.variant } }
       }
     }
   }

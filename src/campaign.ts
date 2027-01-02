@@ -388,8 +388,10 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     const ground = world && atlasTerrain() ? await world.inspectGround(tiles.inspectionPoint(point))
       : inspectLevelGround(getLevel(), { x: point.x - center.x, y: point.y - center.y })
     if (request !== inspection || ground === undefined) return
-    if (ground === 'ornamentalTree' || ground === 'sculpture') {
-      return open({ kind: 'scenery', prop: ground, race: ground === 'sculpture' ? 'demons' : 'humans' })
+    if (typeof ground === 'object') {
+      if ('ground' in ground) return open({ kind: 'ground', ...ground })
+      const { species, variant } = ground
+      return open({ kind: 'scenery', prop: species, variant, race: species === 'sculpture' ? 'demons' : 'humans' })
     }
     open({ kind: 'ground', ground })
   }

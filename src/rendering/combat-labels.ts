@@ -1,7 +1,8 @@
 import { damageTicks, projection, type Damage, type View } from '../world.ts'
 import { random } from '../random.ts'
 import type { Faction } from '../content/creatures.ts'
-import { badgeSize, badgeTile, digitTiles, meterTile } from './sheet.ts'
+import type { MaterialRecipe } from '../content/materials.ts'
+import { badgeSize, badgeTile, digitTiles, materialSize, materialTile, meterTile } from './sheet.ts'
 import { digitStrip, digitFades, unitBar } from './numbers.ts'
 
 const { u, v, width, height } = digitTiles
@@ -10,9 +11,9 @@ export type DamageGroup = { view: View, damage: readonly Damage[], time: number 
 
 export type BattleBar = { x: number, bottom: number } & (
   | { kind: 'unit', fraction: number, team: Faction, poseHeight: number }
-  | { kind: 'building', fraction: number, team: Faction, radius: number }
-  | { kind: 'wall', fraction: number, team: Faction }
-  | { kind: 'training', fraction: number }
+  | { kind: 'building', fraction: number, team: Faction, radius: number, material: MaterialRecipe }
+  | { kind: 'wall', fraction: number, team: Faction, material: MaterialRecipe }
+  | { kind: 'training', fraction: number, withHealth: boolean }
 )
 
 // Four screen pixels per cell keep the search bounded even when hundreds of bars overlap.
@@ -60,6 +61,8 @@ export function drawLabels(bars: readonly BattleBar[], hits: readonly DamageGrou
   }
   const unitWidth = 22 + (zoom - 1) * (zoom < 1 ? 17.5 : 8)
   const unitHeight = zoom < 1 ? 5 : 5 + zoom
+  const icon = fit(materialSize * zoom, 12, 24)
+  const liftIcon = icon + pixel
   const grid = barGrid(zoom)
   const layouts = bars.map(bar => {
     let w: number, h: number
@@ -72,7 +75,7 @@ export function drawLabels(bars: readonly BattleBar[], hits: readonly DamageGrou
       h = fit(6 * zoom, 5, 10)
       const badge = fit(badgeSize * zoom, 12, 24)
       const x = snap(bar.x - (badge + w) / 2)
-      const y = snap(bar.bottom - fit(12 * zoom, 8, 20)) - badge
+      const y = snap(bar.bottom - fit(12 * zoom, 8, 20)) - badge - (bar.withHealth ? liftIcon + pixel : 0)
       if (hits.length) grid.mark(x, y, w + badge, badge)
       return { bar, x, y, w, h, badge }
     } else if (bar.kind === 'wall') {
@@ -84,7 +87,10 @@ export function drawLabels(bars: readonly BattleBar[], hits: readonly DamageGrou
       h = fit(8 * zoom, 6, maxHeight)
     }
     const x = snap(bar.x - w / 2), y = snap(bar.bottom) - h
-    if (hits.length) grid.mark(x, y, w, h)
+    if (hits.length) {
+      grid.mark(x, y, w, h)
+      if (bar.kind !== 'unit') grid.mark(x, y - liftIcon, icon, icon)
+    }
     return { bar, x, y, w, h, badge: 0 }
   })
   for (const group of hits) drawDamageNumbers(group, reduced, Math.min(1, 2 / zoom), grid, labels)
@@ -117,6 +123,10 @@ export function drawLabels(bars: readonly BattleBar[], hits: readonly DamageGrou
         const tick = x + edge + snap(inner * i / 4 - edge / 2)
         labels.push(tick, y, u, -v, edge, 2 * edge, 1, height)
       }
+    }
+    if (bar.kind !== 'unit') {
+      const tile = materialTile(bar.material)
+      labels.push(x, y - liftIcon, tile.u, -tile.v, icon, icon, materialSize, materialSize)
     }
   }
 }

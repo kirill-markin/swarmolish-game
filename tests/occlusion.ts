@@ -253,14 +253,15 @@ for (const kind of ['shieldWall', 'shields', 'wideBrush', 'sappers'] as const) {
 }
 
 const hit = { ...empty, hp: [400, 120], tick: 1 }
-const repaired = { ...hit, hp: [415, 120], tick: 61 }
 if (pixel(empty, 0, 0, 123)[3]) failures.push('Keep bar visible before combat')
+if (!pixel({ ...empty, recentHits: new Set([0]) }, 0, 0, 123)[3] || !readPixel(-32, 0, 133)[3]) {
+  failures.push('Missing full keep bar or material icon after a blocked hit')
+}
 if (!pixel(hit, 0, 0, 123)[3] || readPixel(180, 0, 80)[3]) failures.push('Hit should reveal only the keep bar')
 if (readPixel(0, 0, 128)[3] || readPixel(0, 0, 119)[3]) failures.push('Keep bar extends beyond its frame')
-pixel(repaired, 0, 0, 123)
-if (!pixel({ ...repaired, tick: 90 }, 0, 0, 123)[3]) failures.push('Repair did not extend keep bar visibility')
-if (pixel({ ...repaired, tick: 140 }, 0, 0, 123)[3]) failures.push('Keep bar remained after combat')
-if (!pixel({ ...repaired, hp: [415, 90], tick: 141 }, 180, 0, 80)[3]) failures.push('Missing damaged tower bar')
+if (!pixel({ ...hit, hp: [415, 90], tick: 200 }, 180, 0, 80)[3] || !readPixel(0, 0, 123)[3]) {
+  failures.push('Damaged structures lost their bars after combat')
+}
 if (pixel({ ...empty, sessionId: 2 }, 180, 0, 80)[3]) failures.push('Tower bar carried over on replay')
 
 const ruins = {

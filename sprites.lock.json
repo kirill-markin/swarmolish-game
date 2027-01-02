@@ -1,6 +1,6 @@
 {
-  "inputs": "6f38578a2badebdf3c4dc900db5541ed3b53fcacf58ac4e120a8be5fb56752f0",
-  "manifest": "c9b5e438b294fb953db10b748579b7f909655691430fed504d70c3356ec83504",
+  "inputs": "1517e510fc893b0cff737804b0a1e88690bb1c195e51003705c336d00faf2f07",
+  "manifest": "e984d4c5e697d77aa2c53cf3252aa622b04e61bcb7ba4081718947cb9b062698",
   "sources": {
     "art/architecture/demons-civilian.png": "31120c5eeab653195cd4f9a2973f8998889270261302b0f5d847060c9b43e4ae",
     "art/architecture/demons-props.png": "aaea166ce67d123351c92323f495576382d451dd224693e32471e90777fcab3d",
@@ -63,6 +63,7 @@
     "art/humans-portraits.png": "878397531d9c87c58ccea4ec0c725925614d0e3006b6b2ff59c901d83d5409de",
     "art/kingdom-emblems.png": "9af754e7e890815f87b625d08c10c7a485d18865eb9ee48b9ff95b9470420b4c",
     "art/magic.png": "43e900119a473c1b478fd3c14e809b5ccf80eee460f6252f47b4ca5ad036dbe8",
+    "art/materials.png": "9b5608ddbca49497822828f3bb54a2b616765a7d5a1e688a82ebbd626b75d49d",
     "art/projectiles.png": "99bb5d38c665dc520de4f507af7a74137724faf4da8021bd325a63701a942f3a",
     "art/settlements.png": "048d341fcf35f8d800a7969541ca2972a22ab5d7b43662927e210f80f06c3e97",
     "art/spell-particles.png": "fa71ad34a1bfde81746ffd5188aacbaa5cedf33f390f95112f9fb8e7771aa297",

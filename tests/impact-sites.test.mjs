@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { recordBattleArena } from '../src/battle-checkpoint.ts'
 import { restoreBattleArena } from '../src/restore-battle-checkpoint.ts'
+import { landingOrder, meteorShower } from '../src/meteor-shower.ts'
 import { ground } from '../src/content/ground.ts'
 import { cellAt } from '../src/terrain.ts'
 import { validScars } from '../src/generation/scars.ts'
@@ -39,6 +40,19 @@ test('a strike needs a foundation or wall, including rebuilt towns and off-cente
   assert.deepEqual(scar.destroyed, [castle.id])
   world.impacts.add(scar)
   assert.deepEqual(survey(hit), [[]])
+})
+
+test('overlapping showers raze each site once at its earliest landing across targets', () => {
+  const world = materializeWorld(planWorld(417, 9))
+  const site = world.sites[0]
+  const radius = 450
+  const offset = meteorShower({ x: 0, y: 0 }, radius).at(-1)
+  const late = meteorShower({ x: site.x - offset.x, y: site.y - offset.y }, radius)
+  const direct = meteorShower(site, radius)
+  const hits = impacts => surveyImpacts(world, undefined, impacts)
+    .flatMap((scar, i) => scar.destroyed.includes(site.id) ? [i] : [])
+  assert.deepEqual(hits(late), [late.length - 1])
+  assert.deepEqual(hits(landingOrder([late, direct, direct])), [1])
 })
 
 test('a flooded guard post keeps the surviving village checkpoint loadable with the same shoreline', () => {

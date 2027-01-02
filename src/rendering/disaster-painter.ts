@@ -1,6 +1,7 @@
 import { hitBy, type Scar } from '../generation/scars.ts'
 import { mix } from '../random.ts'
 import { disasterSparks } from './disaster-sparks.ts'
+import { meteorFlight, meteorImpact, moonImpact } from './disaster-timing.ts'
 import type { DisasterWindow } from './disaster-window.ts'
 import { projection } from '../world-core.ts'
 import type { Point } from '../world.ts'
@@ -116,8 +117,8 @@ export function disasterPainter(context: CanvasRenderingContext2D, sheet: ImageB
   }
 
   function moonfall(t: number, crop: DisasterWindow, sparks: Sparks) {
-    const fall = clamp(t / .23)
-    const wave = clamp((t - .23) / .77)
+    const fall = clamp(t / moonImpact)
+    const wave = clamp((t - moonImpact) / (1 - moonImpact))
     const r = 200 * ease(wave * 1.5)
     stamp('ripples', 0, 0, 260 * fall + r, 1)
     if (fall < 1) {
@@ -188,13 +189,14 @@ export function disasterPainter(context: CanvasRenderingContext2D, sheet: ImageB
 
   function armageddon(t: number, _crop: DisasterWindow, sparks: Sparks) {
     for (let i = 0; i < meteors.length; i++) {
-      const age = t - i / meteors.length * .76
-      if (age < 0 || age > .36) continue
+      const sinceImpact = t - meteorImpact(i, meteors.length)
+      if (sinceImpact < -meteorFlight || sinceImpact > .22) continue
       const meteor = meteors[i]
       const x = (meteor.x - center.x) * 200 / radius, y = (meteor.y - center.y) * 200 * projection / radius
       const size = meteor.radius * 480 / radius
-      if (age < .14) {
-        const travel = 1 - (age / .14) ** 1.5
+      if (sinceImpact < 0) {
+        const age = sinceImpact + meteorFlight
+        const travel = 1 - (age / meteorFlight) ** 1.5
         // The meteor can start well above the crop. Its light arrives first.
         const glow = clamp(age * 35) * (.8 - .55 * travel)
         stamp('dust', x, y, size * (.35 + .52 * travel), glow)
@@ -202,9 +204,9 @@ export function disasterPainter(context: CanvasRenderingContext2D, sheet: ImageB
         const px = x + Math.min(180, 246 - x - size * .65) * travel
         const py = y - Math.min(290, 406 + y - size * .6) * travel
         stamp('meteor', px + size * .26, py - size * .24, size, age * 25)
-        sparks.fall(px, py, size, age / .14, false)
+        sparks.fall(px, py, size, age / meteorFlight, false)
       } else {
-        const blast = (age - .14) / .22
+        const blast = sinceImpact / .22
         const opacity = 2.4 * (1 - blast)
         stamp('strike', x, y, size, 1 - blast * 5)
         stamp('fireball', x, y, size, Math.min(blast * 8, 2 - blast * 3))

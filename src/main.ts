@@ -1949,6 +1949,8 @@ function receive(data: SimulationFrame) {
     if (revived || damaged || wizardHp === wizardHealth(army.abilities)) saveWizard()
   }
   if (data.sessionId !== sessionId) return simulation.recycle(data)
+  // A disaster projection borrows the frozen snapshot buffers until the worker resumes.
+  disasterView = undefined
   field?.observe(data)
   if (previous) simulation.recycle(previous)
   previous = current

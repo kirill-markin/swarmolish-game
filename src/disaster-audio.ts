@@ -1,4 +1,5 @@
 import type { LegendarySpell } from './content/spells.ts'
+import { meteorImpact } from './rendering/disaster-timing.ts'
 
 // Each point follows the normalized time of the corresponding disaster animation.
 type Point = [time: number, gain: number, hz: number]
@@ -59,7 +60,7 @@ export function playDisasterAudio(context: AudioContext, output: AudioNode, kind
       const roar: Point[] = [[0, 0, 320], [.13, .09, 1600]]
       const stride = duration < 1 ? 4 : 1
       for (let i = 0; i < count; i += stride) {
-        const hit = .14 + .76 * i / count
+        const hit = meteorImpact(i, count)
         const large = i % 4 === 0
         if (!large && Math.random() < .55) continue
         const tail = Math.min(.09, .7 * stride / count)

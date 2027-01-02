@@ -1,27 +1,27 @@
 import { citySections } from '../city-wall.ts'
 import type { Location } from '../generation/campaign.ts'
 import { hitBy, troopImpact, type Scar } from '../generation/scars.ts'
+import { segmentIndex } from '../generation/world-grid.ts'
 import { arrowPosition, boltPosition, shellPosition } from '../projectile-position.ts'
 import type { createBattlefield } from '../world-battles.ts'
 import { stride, type Arrow, type Bolt, type GameSnapshot, type Level, type Point, type Shell } from '../world.ts'
 import type { OpenCountry } from './strays.ts'
 
 type Troops = OpenCountry['troops']
+type Field = Pick<ReturnType<typeof createBattlefield>, 'districts'>
+type Footprint = (x: number, y: number) => boolean
 export type DisasterView = { frame: DisasterFrame, troops: Troops }
 type Shot = Arrow | Bolt | Shell
 export type DisasterFrame = GameSnapshot & {
-  wave?: (x: number, y: number) => boolean
+  wave?: Footprint
   pulled?: ReadonlyMap<Shot, Point>
 }
 
-function waveFrame(impact: Scar, frame: GameSnapshot, site: Location, level: Level) {
-  const razed = impact.destroyed?.includes(site.id) ?? hitBy(impact, site.x, site.y)
+function frontFrame(frame: GameSnapshot, level: Level) {
   const structures = [...level.buildings, ...level.towers]
-  const city = razed && level.cityWall && citySections(level.cityWall)
-  return (progress: number): DisasterFrame => {
-    const front = { ...impact, radius: progress * impact.radius }
-    const wave = (x: number, y: number) => hitBy(front, site.x + x, site.y + y)
-    const reached = (p: Point) => wave(p.x, p.y) || razed && progress === 1
+  let city: ReturnType<typeof citySections> | undefined
+  return (wave: Footprint, razed: boolean, complete: boolean): DisasterFrame => {
+    const reached = (p: Point) => razed && complete || wave(p.x, p.y)
     const { fort } = level
     const { keepGate, cityWall } = frame
     // Keep troop offsets stable for flying units, mixed attacks and health bars.
@@ -35,8 +35,28 @@ function waveFrame(impact: Scar, frame: GameSnapshot, site: Location, level: Lev
       result.wallHp = frame.wallHp.map((hp, i) => reached(fort.walls[i]) ? 0 : hp)
       if (keepGate && reached(fort.gate)) result.keepGate = { ...keepGate, hp: 0, breached: true }
     }
-    if (city && cityWall) result.cityWall = { ...cityWall, hp: cityWall.hp.map((hp, i) => reached(city[i]) ? 0 : hp) }
+    if (level.cityWall && cityWall) {
+      if (complete) result.cityWall = { ...cityWall, hp: cityWall.hp.map(() => 0), breached: true }
+      else {
+        const sections = city ??= citySections(level.cityWall)
+        result.cityWall = { ...cityWall, hp: cityWall.hp.map((hp, i) => reached(sections[i]) ? 0 : hp) }
+      }
+    }
+    if (complete) {
+      result.arrows = []
+      result.bolts = []
+      result.shells = []
+    }
     return result
+  }
+}
+
+function waveFrame(impact: Scar, frame: GameSnapshot, site: Location, level: Level) {
+  const razed = impact.destroyed?.includes(site.id) ?? hitBy(impact, site.x, site.y)
+  const draw = frontFrame(frame, level)
+  return (progress: number) => {
+    const front = { ...impact, radius: progress * impact.radius }
+    return draw((x, y) => hitBy(front, site.x + x, site.y + y), razed, progress === 1)
   }
 }
 
@@ -87,8 +107,46 @@ function spiral(center: Point, progress: number) {
   }
 }
 
+function districts<T>(frame: GameSnapshot, site: Location, level: Level, field: Field,
+  district: (snapshot: GameSnapshot, origin: Location, arena: Level) => (step: T) => DisasterFrame) {
+  const primary = district(frame, site, level)
+  const neighbors = frame.neighbors?.map(({ id, frame }) => {
+    const entry = field.districts.get(id)
+    return { id, draw: entry ? district(frame, entry.site, entry.level) : () => frame }
+  })
+  return (step: T) => {
+    const current = primary(step)
+    current.neighbors = neighbors?.map(({ id, draw }) => ({ id, frame: draw(step) }))
+    return current
+  }
+}
+
+// Build once per landing. Each visible troop and health bar checks only nearby craters.
+function impactFront(landed: readonly Scar[]) {
+  const size = Math.max(1, ...landed.map(s => s.radius))
+  const nearby = segmentIndex(landed.map(s => ({ a: s, b: s, radius: s.radius })), 0, size)
+  const razed = new Set(landed.flatMap(s => s.destroyed ?? []))
+  function hit(x: number, y: number) {
+    for (const { a } of nearby(x, y)) if (hitBy(a, x, y)) return true
+    return false
+  }
+  return { hit, razed }
+}
+
+export function createImpactFrame(frame: GameSnapshot, site: Location, level: Level, field: Field, troops: Troops) {
+  const project = districts(frame, site, level, field, (snapshot, origin, arena) => {
+    const draw = frontFrame(snapshot, arena)
+    return ({ hit, razed }: ReturnType<typeof impactFront>) =>
+      draw((x, y) => hit(origin.x + x, origin.y + y), razed.has(origin.id), true)
+  })
+  return (landed: readonly Scar[]): DisasterView => {
+    const front = impactFront(landed)
+    return { frame: project(front), troops: troops.filter(p => !front.hit(p.x, p.y)) }
+  }
+}
+
 export function createDisasterFrame(impact: Scar, frame: GameSnapshot, site: Location, level: Level,
-  field: Pick<ReturnType<typeof createBattlefield>, 'districts'>, troops: Troops) {
+  field: Field, troops: Troops) {
   const vortex = impact.spell === 'blackHole'
   const traces: Point[] = []
   const trace = (x: number, y: number) => {
@@ -97,11 +155,7 @@ export function createDisasterFrame(impact: Scar, frame: GameSnapshot, site: Loc
   function district(snapshot: GameSnapshot, origin: Location, arena: Level) {
     return vortex ? vortexFrame(impact, snapshot, origin, arena, trace) : waveFrame(impact, snapshot, origin, arena)
   }
-  const primary = district(frame, site, level)
-  const neighbors = frame.neighbors?.map(({ id, frame }) => {
-    const entry = field.districts.get(id)
-    return { id, draw: entry ? district(frame, entry.site, entry.level) : () => frame }
-  })
+  const project = districts(frame, site, level, field, district)
   const area = troopImpact(impact)
   const country = vortex ? troops.slice() : []
   const affected: number[] = []
@@ -112,8 +166,7 @@ export function createDisasterFrame(impact: Scar, frame: GameSnapshot, site: Loc
     affected.push(i)
   })
   function draw(progress: number) {
-    const current = primary(progress)
-    current.neighbors = neighbors?.map(({ id, draw }) => ({ id, frame: draw(progress) }))
+    const current = project(progress)
     if (vortex) {
       const pull = spiral(impact, progress)
       for (const i of affected) {

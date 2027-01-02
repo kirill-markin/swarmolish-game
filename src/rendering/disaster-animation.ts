@@ -4,10 +4,11 @@ import { preferences } from '../preferences.ts'
 import { projection } from '../world-core.ts'
 import type { Point } from '../world.ts'
 import { disasterPainter } from './disaster-painter.ts'
+import { disasterProgress } from './disaster-timing.ts'
 import { disasterWindow, type DisasterWindow } from './disaster-window.ts'
 
 export function playDisaster(center: Scar, meteors: readonly Scar[], traces: readonly Point[], duration: number,
-  sheet: ImageBitmap, detail: ImageBitmap, view: () => AtlasView, advance: (progress: number) => void) {
+  started: number, sheet: ImageBitmap, detail: ImageBitmap, view: () => AtlasView, advance: (progress: number) => void) {
   const kind = center.spell
   const plane = document.querySelector<HTMLElement>('#plane')!
   const canvas = document.createElement('canvas')
@@ -17,19 +18,17 @@ export function playDisaster(center: Scar, meteors: readonly Scar[], traces: rea
   const paint = disasterPainter(context, sheet, detail, center, meteors, traces)
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches || !preferences.effects
   plane.append(canvas)
-  const started = performance.now()
   const period = reduced ? 950 : duration * 1000
   let frame = -1
+  let t = 0
   let previous: DisasterWindow | undefined
 
   // Finish the paused cast at the last impact. Smoke can fade while play resumes.
   let finish: (() => void) | undefined
   const landed = new Promise<void>(resolve => { finish = resolve })
-  function progress(t: number) {
+  function progress(time: number) {
     if (!finish) return
-    const step = kind === 'armageddon' ? Math.floor((t - .14) / .76 * meteors.length) + 1 : 0
-    const value = reduced || kind === 'moonfall' ? 1
-      : kind === 'armageddon' ? Math.max(0, Math.min(1, step / meteors.length)) : Math.min(1, 2 * t)
+    const value = disasterProgress(kind, time, meteors.length)
     advance(value)
     if (value === 1) {
       finish()
@@ -47,10 +46,11 @@ export function playDisaster(center: Scar, meteors: readonly Scar[], traces: rea
     }
     requestAnimationFrame(render)
     const next = Math.floor(elapsed * 24 / 1000)
-    const t = elapsed / period
     const changed = frame !== next
     if (changed) {
       frame = next
+      // Camera-only repaints must show the same pose as the last impact update.
+      t = elapsed / period
       progress(t)
       canvas.style.opacity = String(Math.min(1, 5 * (1 - t)))
     }
@@ -71,7 +71,7 @@ export function playDisaster(center: Scar, meteors: readonly Scar[], traces: rea
     previous = crop
     paint(crop, t, reduced)
   }
-  if (reduced || kind === 'moonfall') progress(1)
+  if (reduced) progress(1)
   requestAnimationFrame(render)
   return landed
 }

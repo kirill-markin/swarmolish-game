@@ -280,7 +280,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   function detail({ layout, sheet }: DistrictArt) {
     const { id } = layout
     if (campaign.hidden || live.has(id) || (!layout.buildings.length && !layout.towers.length)) return
-    if (!detailed || !visible.has(id)) return
+    if (!detailed || !visible.has(id) || struck.has(id)) return
     let art = buildings.get(id)
     if (!art) {
       art = settlementArt(layout, sheet, previews.get(id))
@@ -434,7 +434,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
         if (zoom >= labelZoom) pin.rate()
       }
       visible.add(site.id)
-      if (site.id === questTarget) questSite = site
+      if (site.id === questTarget && !struck.has(site.id)) questSite = site
     }
     if (questSite) {
       const lift = detailed ? Math.max(38, 100 * zoom) : 38 * pinScale
@@ -648,6 +648,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     refresh: () => draw(view),
     hideImpact(id: number) {
       struck.add(id)
+      removeArt(id)
       buttons.get(id)?.button.remove()
       buttons.delete(id)
       if (questTarget === id) questMarker.style.visibility = 'hidden'

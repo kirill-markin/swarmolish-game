@@ -3,8 +3,8 @@ import { playDisasterAudio } from './disaster-audio.ts'
 import { preferences } from './preferences.ts'
 import { spellStats } from './content/spells.ts'
 import { armyUnitFor } from './content/units.ts'
-import { meteorShower } from './meteor-shower.ts'
-import { createDisasterFrame, type DisasterView } from './rendering/disaster-frame.ts'
+import { landingOrder, meteorShower } from './meteor-shower.ts'
+import { createDisasterFrame, createImpactFrame, type DisasterView } from './rendering/disaster-frame.ts'
 import { troopImpact, type Scar } from './generation/scars.ts'
 import type { Kingdom, Location } from './generation/campaign.ts'
 import type { WorldMap } from './campaign.ts'
@@ -43,7 +43,7 @@ async function cast(targets: readonly Scar[], campaign: Campaign) {
   const { spell, radius } = targets[0]
   const { world, atlas, field, simulation, army, stats, disasters, frame } = campaign
   const showers = targets.map(target => spell === 'armageddon' ? meteorShower(target, target.radius) : [])
-  const survey = await world.survey(spell === 'armageddon' ? showers.flat() : [{ ...targets[0], front: true }])
+  const survey = await world.survey(spell === 'armageddon' ? landingOrder(showers) : [{ ...targets[0], front: true }])
   const { impacts } = survey
   const impact = spell === 'armageddon' ? targets[0] : impacts[0]
   const sites: Location[] = impacts.flatMap(s => s.destroyed.map(id => world.byId(id)!))
@@ -52,28 +52,32 @@ async function cast(targets: readonly Scar[], campaign: Campaign) {
   const timing = spellStats(spell, army.upgrades)
   const project = spell === 'blackHole' || spell === 'cataclysm'
     ? createDisasterFrame(impact, frame(), campaign.site, campaign.level, field, atlas.strays.troops) : undefined
+  const land = spell === 'armageddon' || spell === 'moonfall'
+    ? createImpactFrame(frame(), campaign.site, campaign.level, field, atlas.strays.troops) : undefined
+  const strikes = land ? [] : sites.map(site => {
+    const distance = Math.hypot(site.x - impact.x, site.y - impact.y)
+    return { id: site.id, at: spell === 'cataclysm' ? Math.min(1, distance / radius) : 1 }
+  }).sort((a, b) => a.at - b.at)
+  let next = 0
+  function advance(progress: number) {
+    if (land) {
+      const end = Math.round(progress * impacts.length)
+      if (end <= next) return
+      while (next < end) for (const id of impacts[next++].destroyed) atlas.hideImpact(id)
+      campaign.project(land(impacts.slice(0, end)))
+      return
+    }
+    while (next < strikes.length && strikes[next].at <= progress) atlas.hideImpact(strikes[next++].id)
+    if (project && atlas.visible) campaign.project(project(progress))
+  }
   campaign.sound?.(impact, radius, (context, output) => {
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches || !preferences.effects
     return playDisasterAudio(context, output, spell, reduced ? .95 : timing.duration, timing.count)
   })
-  // The battle clock is frozen. Resolve every footprint together after the last visible hit.
-  await Promise.all(targets.map((target, i) => {
-    const count = showers[i].length
-    const shower = impacts.slice(i * count, (i + 1) * count)
-    const strikes = sites.map(site => {
-      if (shower.length) {
-        const index = shower.findIndex(disk => disk.destroyed.includes(site.id))
-        return { site, at: index < 0 ? Infinity : (index + 1) / shower.length }
-      }
-      const distance = Math.hypot(site.x - target.x, site.y - target.y)
-      return { site, at: spell === 'cataclysm' ? Math.min(1, distance / radius) : 1 }
-    }).sort((a, b) => a.at - b.at)
-    let next = 0
-    return playDisaster(target, shower, project?.traces ?? [], timing.duration, disasters, campaign.disasterDetail, () => atlas.spellView, progress => {
-      while (next < strikes.length && strikes[next].at <= progress) atlas.hideImpact(strikes[next++].site.id)
-      if (project && atlas.visible) campaign.project(project(progress))
-    })
-  }))
+  // All showers share a clock. Commit the paused battle once after the last visible hit.
+  const started = performance.now()
+  await Promise.all(targets.map((target, i) => playDisaster(target, showers[i], project?.traces ?? [],
+    timing.duration, started, disasters, campaign.disasterDetail, () => atlas.spellView, advance)))
   field.detachRegion()
   const losses = atlas.strays.catastrophe(impacts.map(troopImpact))
   simulation.send({ type: 'catastrophe', impacts, sites: sites.map(site => site.id) })

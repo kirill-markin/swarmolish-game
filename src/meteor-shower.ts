@@ -15,3 +15,8 @@ export function meteorShower(center: Point, radius: number): Scar[] {
     }
   })
 }
+
+// The survey assigns a town to the first footprint that touches it.
+export function landingOrder(showers: readonly Scar[][]) {
+  return showers[0].flatMap((_, i) => showers.map(shower => shower[i]))
+}

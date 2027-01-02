@@ -2,12 +2,12 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { disasterWindow } from '../src/rendering/disaster-window.ts'
 import { projection } from '../src/world-core.ts'
-import { createDisasterFrame } from '../src/rendering/disaster-frame.ts'
+import { createDisasterFrame, createImpactFrame } from '../src/rendering/disaster-frame.ts'
 import { createArmyHorde } from '../src/simulation/horde.ts'
 import { armySlot, unit } from '../src/content/units.ts'
 import { settlementUnit } from '../src/content/creatures.ts'
 
-test('the frozen battle projects a wave or vortex in world coordinates without changing the saved units', () => {
+function frozenBattle() {
   const site = { id: 1, x: 510, y: 120 }
   const neighbor = { id: 2, x: 710, y: 120 }
   const slot = armySlot('humans', unit.worker)
@@ -24,6 +24,11 @@ test('the frozen battle projects a wave or vortex in world coordinates without c
   frame.neighbors = [{ id: 2, frame: battle.snapshot() }]
   const troops = [{ x: 540, y: 120 }, { x: 850, y: 120 }]
   const field = { districts: new Map([[2, { site: neighbor, level }]]) }
+  return { site, level, frame, field, troops, shot }
+}
+
+test('the frozen battle projects a wave or vortex in world coordinates without changing the saved units', () => {
+  const { site, level, frame, field, troops, shot } = frozenBattle()
   const project = spell => createDisasterFrame({ ...site, spell, radius: 120 }, frame, site, level, field, troops)
   const wave = project('cataclysm')
   const front = wave(.4)
@@ -45,6 +50,41 @@ test('the frozen battle projects a wave or vortex in world coordinates without c
   assert.equal(frame.data[0], -90)
   assert.ok(frame.guards[0].hp)
   assert.equal(troops[0].x, 540)
+})
+
+test('each meteor clears surveyed settlements and only the troops inside landed craters', () => {
+  const { site, level, frame, field, troops } = frozenBattle()
+  level.fort = { walls: [{ x: -110, y: 0 }], gate: { x: -100, y: 0 } }
+  frame.wallHp = [500]
+  frame.keepGate = { hp: 300, breached: false }
+  frame.civilians = [{ x: -80, y: 0 }]
+  const project = createImpactFrame(frame, site, level, field, troops)
+  const meteor = (x, destroyed) => ({ spell: 'armageddon', front: true, x, y: 120, radius: 65, destroyed })
+  const landed = [meteor(540, [1])]
+  const first = project(landed)
+  assert.deepEqual(first.frame.hp, [0, 0])
+  assert.equal(first.frame.guards[0].hp, 0)
+  assert.deepEqual(first.frame.wallHp, [0])
+  assert.deepEqual(first.frame.keepGate, { hp: 0, breached: true })
+  assert.deepEqual(first.frame.civilians, [])
+  assert.deepEqual(first.frame.arrows, [])
+  assert.deepEqual(first.troops, [troops[1]])
+  assert.equal(first.frame.wave(-90, 0), false)
+  assert.deepEqual(first.frame.neighbors[0].frame.hp, [1200, 1200])
+  landed.push(meteor(640, [2]), meteor(420, []))
+  const last = project(landed)
+  const neighbor = last.frame.neighbors[0].frame
+  assert.deepEqual(neighbor.hp, [0, 0])
+  assert.equal(neighbor.guards[0].hp, 0)
+  assert.equal(neighbor.wave(-90, 0), true)
+  assert.equal(last.frame.wave(-90, 0), true)
+  assert.equal(last.frame.wave(30, 0), true)
+  assert.equal(first.frame.wave(-90, 0), false)
+  assert.deepEqual(frame.hp, [1200, 1200])
+  assert.equal(frame.keepGate.hp, 300)
+  assert.equal(frame.arrows.length, 1)
+  assert.ok(frame.neighbors[0].frame.guards[0].hp)
+  assert.equal(troops.length, 2)
 })
 
 test('legendary art stays anchored inside a bounded crop while zooming through the impact', () => {

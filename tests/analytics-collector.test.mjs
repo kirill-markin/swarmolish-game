@@ -457,7 +457,7 @@ test('v11 groups diagnostics and stores only validated script positions from the
 })
 
 test('v12 records player colors, upgrade goals and Kingdom dialogs and keeps overview pauses historical', async t => {
-  const { db, env } = collector(t, 12)
+  const { db, env } = collector(t, 13)
   const headers = { origin: website, 'CF-Connecting-IP': '192.0.2.1' }
   const post = events => archive.fetch(new Request(endpoint, { method: 'POST', headers, body: JSON.stringify(events) }), env)
   const base = {
@@ -475,6 +475,7 @@ test('v12 records player colors, upgrade goals and Kingdom dialogs and keeps ove
     ['player_color_changed', { color: 'mint' }],
     ['upgrade_goal_changed', { reward: 'unit-32273', starred: true }],
     ['upgrade_goal_focused', { reward: 'unit-32273' }],
+    ['combat_totals', { counts: { 'freehand:iceWall': 1, 'freehand:tornado': 2 } }],
     ['upgrade_goal_changed', { reward: 'unit-32273', starred: false }],
   ].map(([event_type, properties], i) => ({ ...base, event_type, properties, event_seq: i + 1, event_id: crypto.randomUUID() }))
   const paused = { ...batch[2], event_id: crypto.randomUUID(), event_seq: batch.length + 1, properties: { reason: 'overview' } }
@@ -483,6 +484,7 @@ test('v12 records player colors, upgrade goals and Kingdom dialogs and keeps ove
   assert.equal((await post([paused])).status, 400)
   for (const event of [batch[1], ...batch.slice(3)]) assert.equal((await post([{ ...event, schema_version: 11 }])).status, 400)
   assert.equal((await post([...batch, { ...paused, schema_version: 11 }])).status, 204)
+  assert.equal(db.prepare(reportQuery(['combat']).sql).all().find(r => r.counter === 'freehand:tornado').total, 2)
   const rows = db.prepare(reportQuery(['gameplay']).sql).all()
   assert.equal(rows.find(r => r.kind === 'raiseSettlement').via, 'journal')
   assert.equal(rows.find(r => r.event_type === 'player_color_changed').kind, 'mint')

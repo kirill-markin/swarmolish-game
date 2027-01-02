@@ -641,26 +641,17 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
     return false
   }
   const ui = battleUi
-  const legendary = ui.isLegendary(spell)
-  if (!controls.attack || legendary && controls.zoomLimited) {
-    countAction('spell:locked', 1)
-    notices.add(text.learnMap)
-    return false
-  }
+  if (!ui.canAim(spell, controls, notices.add)) return false
   stop()
   aim = ui.aimSpell({
-    spell, army, report, owned, getTowns: () => towns, wizard: () => wizard, presence: () => presence,
+    spell, army, stats, report, owned, getTowns: () => towns, wizard: () => wizard, presence: () => presence,
     view: () => atlas.spellView, focus: atlas.focusSpell, terrain: atlas.impactTerrain,
     dismiss(cast) {
       clearAim()
       if (!cast && controls.step === 'castFireball') showLesson()
     },
     commit(target, end, strike, path) {
-      if (worldPaused() || picker.open || pendingCatastrophe || !current || !army.spells.has(spell)) return false
-      if (ui.spellStatus(spell, current, army).seconds) {
-        countAction('spell:cooldown', 1)
-        return false
-      }
+      if (worldPaused() || picker.open || pendingCatastrophe || !ui.canCast(spell, current, army)) return false
       resumeForCommand()
       if (strike) void castLegendary(strike).catch(report)
       else {

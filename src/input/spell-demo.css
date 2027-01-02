@@ -1,0 +1,39 @@
+.spell-demo {
+  position: absolute;
+  pointer-events: none;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  width: min(340px, 85vw, 68vh);
+  aspect-ratio: 320 / 198;
+  opacity: .85;
+  --draw: 1.8s;
+  --press: .4s;
+  animation: spell-example 3s both;
+}
+.spell-demo image { image-rendering: pixelated; }
+.spell-demo :is(.gesture, .vortex, .crag) {
+  offset-path: var(--route);
+  offset-anchor: 0 0;
+  offset-rotate: 0deg;
+  offset-distance: 100%;
+}
+.spell-demo .crag { offset-distance: calc(100% * var(--step)); }
+.spell-demo .gesture path:last-child { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .spell-demo .trace { animation: spell-trace var(--draw) linear var(--press) both; }
+  .spell-demo .gesture { animation: spell-drag var(--draw) linear var(--press) both; }
+  .spell-demo .gesture path:first-child { animation: spell-open 3s steps(1); }
+  .spell-demo .gesture path:last-child { animation: spell-grip 3s steps(1); }
+  .spell-demo .vortex { animation: spell-drag var(--draw) linear calc(var(--press) + .18s) both; }
+  .spell-demo .crag { animation: spell-rise .16s ease-out calc(var(--press) + var(--step) * var(--draw)) both; }
+}
+@keyframes spell-example {
+  0%, 100% { opacity: 0; }
+  8%, 86% { opacity: .85; }
+}
+@keyframes spell-trace { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes spell-drag { from { offset-distance: 0%; } to { offset-distance: 100%; } }
+@keyframes spell-open { 11% { opacity: 0; } 76% { opacity: 1; } }
+@keyframes spell-grip { 11% { opacity: 1; } 76% { opacity: 0; } }
+@keyframes spell-rise { from { opacity: 0; } to { opacity: 1; } }

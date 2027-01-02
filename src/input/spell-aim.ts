@@ -1,5 +1,5 @@
 import {
-  cancelSpell, castSpell, chooseEnd, chooseSite, chooseTarget, drawPath, outOfRange, permanentImpact, releaseSpell,
+  cancelSpell, castSpell, chooseEnd, chooseSite, chooseTarget, drawPath, learnMap, outOfRange, permanentImpact, releaseSpell,
   lakeImpact, surveyingImpact, impactReward, ringImpact, singleMode, volleyMode, volleyTarget,
 } from '../locale/en/skills.ts'
 import { isLegendary, spellStats } from '../content/spells.ts'
@@ -9,20 +9,24 @@ import { rank } from '../content/training.ts'
 import { troopImpact, type Scar } from '../generation/scars.ts'
 import type { Kingdom, Location } from '../generation/campaign.ts'
 import type { Town } from '../kingdom-army.ts'
+import type { KingdomStats } from '../kingdom-stats.ts'
+import { freehandCount, freehandSpell } from '../freehand.ts'
 import { impactPoints, surveyStrike, type LegendaryImpact } from '../legendary-impact.ts'
 import { countAction } from '../play-metrics.ts'
 import type { Spell } from '../progression.ts'
 import { magicRange } from '../wizard.ts'
 import { projection } from '../world-core.ts'
-import type { Point } from '../world.ts'
+import type { GameSnapshot, Point } from '../world.ts'
 import type { AtlasView } from './atlas.ts'
 import type { Army } from './hotbar-layout.ts'
 import { impactPath, spellInReach, spellPoint, spellStroke } from './spell-geometry.ts'
 import { bindTarget } from './targeting.ts'
-import { spellDetails } from './spells.ts'
+import { spellDetails, spellStatus } from './spells.ts'
+import { spellDemo } from './spell-demo.ts'
 
 type Aim = {
   spell: Spell
+  stats: KingdomStats
   army: Army
   view: () => AtlasView
   wizard: () => Point
@@ -36,7 +40,21 @@ type Aim = {
   report: (error: Error) => void
 }
 
-export function aimSpell({ spell, army, view, wizard, presence, terrain, owned, getTowns, commit, focus, dismiss, report }: Aim) {
+export function canAim(spell: Spell, controls: { attack: boolean, zoomLimited: boolean }, notice: (message: string) => void) {
+  if (controls.attack && (!controls.zoomLimited || !isLegendary(spell))) return true
+  countAction('spell:locked', 1)
+  notice(learnMap)
+  return false
+}
+
+export function canCast(spell: Spell, frame: GameSnapshot | undefined, army: Army) {
+  if (!frame || !army.spells.has(spell)) return false
+  if (!spellStatus(spell, frame, army).seconds) return true
+  countAction('spell:cooldown', 1)
+  return false
+}
+
+export function aimSpell({ spell, stats, army, view, wizard, presence, terrain, owned, getTowns, commit, focus, dismiss, report }: Aim) {
   const legendary = isLegendary(spell)
   const { radius, distance } = spellStats(spell, army.upgrades)
   const split = spell === 'armageddon' && rank(army.upgrades, 'armageddon.volley') > 0
@@ -51,7 +69,7 @@ export function aimSpell({ spell, army, view, wizard, presence, terrain, owned, 
   const range = magicRange(army.abilities) * (legendary ? 8 : 1)
   const fromKingdom = (point: Point) => !!presence()?.casts(point, legendary)
   const reaches = (points: readonly Point[]) => spellInReach(wizard(), range, points, fromKingdom)
-  const directional = spell === 'iceWall' || spell === 'tornado'
+  const directional = freehandSpell(spell)
   const layer = document.createElement('div')
   const controls = document.createElement('div')
   controls.className = 'panel'
@@ -105,6 +123,8 @@ export function aimSpell({ spell, army, view, wizard, presence, terrain, owned, 
     boundary.insertAdjacentHTML('afterbegin', `<circle r="${area.radius}" fill="#b189ff" fill-opacity=".25" stroke="#c7acff" stroke-dasharray="6 4" vector-effect="non-scaling-stroke"/>`)
   }
   const cross = layer.querySelector<SVGPathElement>('.cross')!
+  const demo = directional && !stats.totals().get(freehandCount(spell)) ? spellDemo(spell) : undefined
+  if (demo) layer.append(demo)
   confirm.hidden = !legendary
   const target = (screen: Point) => spellPoint(screen, view(), innerWidth, innerHeight)
   let hover: Point | undefined
@@ -222,6 +242,8 @@ export function aimSpell({ spell, army, view, wizard, presence, terrain, owned, 
   function cast() {
     const valid = paint()
     if (!preview) return
+    // Two taps send only the endpoints. Even a fast drag with just two samples is freehand.
+    const path = tracing ? stroke?.path : undefined
     tracing = false
     if (!valid) {
       stroke = undefined
@@ -229,7 +251,7 @@ export function aimSpell({ spell, army, view, wizard, presence, terrain, owned, 
     }
     if (legendary && confirm.disabled) return
     if (directional && !stroke?.ready) return paint()
-    committed = commit(preview, stroke?.path.at(-1), survey?.result, stroke?.path)
+    committed = commit(preview, stroke?.path.at(-1), survey?.result, path)
     if (committed) close()
     else if (stroke) reset()
   }
@@ -241,6 +263,7 @@ export function aimSpell({ spell, army, view, wizard, presence, terrain, owned, 
   const screen = (e: PointerEvent) => ({ x: e.clientX, y: e.clientY })
   const { close, cancelPress, signal } = bindTarget(layer, controls, cancel, {
     start(e) {
+      demo?.remove()
       hover = screen(e)
       if (directional && !stroke) {
         stroke = spellStroke(target(hover), distance)

@@ -1,6 +1,7 @@
 import { playerColors } from './content/player-palette.ts'
 import { journalTabs } from './journal-tabs.ts'
 import { isQuestId } from './quest-ids.ts'
+import { isFreehandCount } from './freehand.ts'
 
 type Check<T> = (value: unknown) => value is T
 type Fields = Record<string, Check<unknown>>
@@ -183,12 +184,13 @@ const tag = matches(/^[a-z0-9_-]{0,40}$/)
 const factions = ['demons', 'humans'] as const
 const faction = oneOf(...factions)
 const opening = { ...legacyEvents.game_opened, medium: tag, campaign: tag, content: tag }
+const combatStat = (key: string) => combatKey(key) || /^(damage|kills):[A-Za-z0-9 ’'-]{1,48}$/.test(key)
 const v7Events = {
   ...v6Events,
   game_opened: { ...opening, faction },
   session_snapshot: { ...v5Events.session_snapshot, lastAction: oneOf(...v7LastActions) },
   upgrade_purchased: { ...legacyEvents.upgrade_purchased, balance: integer },
-  combat_totals: { counts: counters(key => combatKey(key) || /^(damage|kills):[A-Za-z0-9 ’'-]{1,48}$/.test(key)) },
+  combat_totals: { counts: counters(combatStat) },
   action_totals: { counts: counters(action) },
   brush_totals: { attempts: positive, durationMs: integer, summoned: integer, empty: integer,
     range: integer, cap: integer, cooldown: integer },
@@ -255,6 +257,7 @@ export type Diagnostic = Values<typeof events.game_error>
 const activeMenu = oneOf(...menus, 'kingdomCast')
 const events = {
   ...v11Events,
+  combat_totals: { counts: counters(key => combatStat(key) || isFreehandCount(key)) },
   player_color_changed: { color: (v: unknown): v is keyof typeof playerColors => typeof v === 'string' && Object.hasOwn(playerColors, v) },
   upgrade_goal_changed: { reward: legacyEvents.upgrade_purchased.reward, starred: flag },
   upgrade_goal_focused: { reward: legacyEvents.upgrade_purchased.reward },

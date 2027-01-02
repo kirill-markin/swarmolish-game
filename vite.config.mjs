@@ -6,6 +6,7 @@ import { privateMaps } from './scripts/private-maps.ts'
 import { analyticsEntry } from './scripts/analytics-entry.ts'
 import { feedbackEntry } from './scripts/feedback-entry.ts'
 import { feedbackEndpoint, platforms } from './src/platforms.ts'
+import { pageMetadata } from './website/html.ts'
 
 export { platforms }
 
@@ -17,8 +18,11 @@ export const locale = process.env.SWARM_LOCALE ?? 'en'
 if (!/^[a-z]{2,3}(-[A-Za-z0-9]+)*$/.test(locale)) throw new Error('Invalid SWARM_LOCALE')
 const page = JSON.parse(readFileSync(new URL(`./src/locale/${locale}/page.json`, import.meta.url), 'utf8'))
 
-function localizePage(html) {
+function localizePage(html, target) {
   return html.replace(/\{\{(js\.)?(\w+)\}\}/g, (_, script, key) => {
+    if (key === 'websiteMetadata') {
+      return target === 'website' ? pageMetadata('/play', page.playTitle, page.playDescription, page) : ''
+    }
     const value = key === 'lang' ? locale : page[key]
     if (typeof value !== 'string') throw new Error(`Missing ${locale} page text: ${key}`)
     if (script) return JSON.stringify(value).replaceAll('<', '\\u003c')
@@ -94,7 +98,7 @@ export default defineConfig(({ command, mode }) => gameConfig(buildPlatform(comm
 
 const gameConfig = target => ({
   define: buildDefines(target),
-  plugins: [localeModules(), { name: 'localize-page', transformIndexHtml: { order: 'pre', handler: localizePage } },
+  plugins: [localeModules(), { name: 'localize-page', transformIndexHtml: { order: 'pre', handler: html => localizePage(html, target) } },
     platforms[target].analytics && analyticsEntry(), platforms[target].feedback && feedbackEntry(),
     target === 'website' && privateMaps()],
   build: {

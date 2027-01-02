@@ -15,6 +15,7 @@ import { canopyWidth, landscapeHeight, paintLandmarks } from '../src/rendering/l
 import { pixels } from '../src/rendering/pixels.ts'
 import { paintWorldAtlas } from '../src/rendering/world-ground.ts'
 import { cellAt, walkable } from '../src/terrain.ts'
+import { projection } from '../src/world.ts'
 
 test('Armageddon leaves gaps inside both its single and salvo targeting circles', () => {
   const center = { x: 1500, y: -280 }
@@ -50,10 +51,45 @@ test('legacy lakes constrain growth while new lakes reserve the same shore befor
   }
 })
 
-test('Moonfall cuts roads, submerges three sites and persists at every zoom without flooding neighboring towns', t => {
+function landmarkSheet(t) {
   const previous = globalThis.OffscreenCanvas
   globalThis.OffscreenCanvas = Canvas
   t.after(() => { globalThis.OffscreenCanvas = previous })
+  const groves = pixels(canopyWidth, landscapeHeight)
+  paintLandmarks(groves, 0)
+  return groves.ctx.getImageData(0, 0, canopyWidth, landscapeHeight)
+}
+
+test('Armageddon paints each landing in order and restores the same terrain and depth at both scales', t => {
+  const sheet = landmarkSheet(t)
+  const plan = atlasPlan(planWorld(417, 5))
+  const atlas = paintWorldAtlas(plan, sheet)
+  const scars = meteorShower({ x: 2106, y: -7194 }, 450)
+  const left = 1952, top = -3744
+  function tile(map, step) {
+    const { canvas, depth } = map.tile(left, top, 256, step)
+    return { color: canvas.getContext('2d').getImageData(worldTileApron, worldTileApron, 256, 256).data, depth }
+  }
+  // The first hit removes a pine. Its crown and the second landing share this native tile.
+  const index = ({ x, y }) => (Math.round(y * projection) - top) * 256 + Math.round(x) - left
+  const pine = index({ x: 2100, y: -7292 }), next = index(scars[1])
+  const pixel = (frame, i) => frame.color.subarray(i * 4, i * 4 + 4)
+  const before = tile(atlas, 1)
+  atlas.scars([scars[0]])
+  const first = tile(atlas, 1)
+  assert.notDeepEqual(pixel(first, pine), pixel(before, pine))
+  assert.ok(before.depth[pine] > 0 && first.depth[pine] < 0)
+  assert.deepEqual(pixel(first, next), pixel(before, next))
+  atlas.scars([scars[1]])
+  assert.notDeepEqual(pixel(tile(atlas, 1), next), pixel(before, next))
+  for (const scar of scars.slice(2)) atlas.scars([scar])
+  const restored = paintWorldAtlas({ ...plan, scars }, sheet)
+  assert.deepEqual(tile(atlas, 1), tile(restored, 1))
+  assert.deepEqual(tile(atlas, 4), tile(restored, 4))
+})
+
+test('Moonfall cuts roads, submerges three sites and persists at every zoom without flooding neighboring towns', t => {
+  const image = landmarkSheet(t)
   const plan = planWorld(417, 5)
   const cast = { spell: 'moonfall', x: 0, y: 0, radius: 1825 }
   const world = materializeWorld(plan)
@@ -92,9 +128,6 @@ test('Moonfall cuts roads, submerges three sites and persists at every zoom with
   assert.equal(wizardGround(restored, undefined)(-1100, 720), ground.water)
   assert.deepEqual(restored.impacts.lost, world.impacts.lost)
   assert.deepEqual(restored.impacts.crop(-1825, -1825, 1825, 1825)[0].islands, islands)
-  const groves = pixels(canopyWidth, landscapeHeight)
-  paintLandmarks(groves, 0)
-  const image = groves.ctx.getImageData(0, 0, canopyWidth, landscapeHeight)
   const atlas = paintWorldAtlas({ ...atlasPlan(plan), scars }, image)
   function blue(canvas, x, y) {
     const [red, , blue] = canvas.getContext('2d').getImageData(x, y, 1, 1).data
@@ -118,13 +151,8 @@ test('Moonfall cuts roads, submerges three sites and persists at every zoom with
 })
 
 test('a shoreline preserves the crown and depth of a dry pine until a second strike reaches its root', t => {
-  const previous = globalThis.OffscreenCanvas
-  globalThis.OffscreenCanvas = Canvas
-  t.after(() => { globalThis.OffscreenCanvas = previous })
+  const sheet = landmarkSheet(t)
   const plan = atlasPlan(planWorld(417, 5))
-  const groves = pixels(canopyWidth, landscapeHeight)
-  paintLandmarks(groves, 0)
-  const sheet = groves.ctx.getImageData(0, 0, canopyWidth, landscapeHeight)
   const atlas = paintWorldAtlas(plan, sheet)
   const lake = { spell: 'moonfall', x: 2106, y: -7714, radius: 525, destroyed: [] }
   // The pine stands at (2106, -7194). Its crown projects over water 98 ground units farther north.

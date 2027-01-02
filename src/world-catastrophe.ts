@@ -63,6 +63,10 @@ async function cast(targets: readonly Scar[], campaign: Campaign) {
     if (land) {
       const end = Math.round(progress * impacts.length)
       if (end <= next) return
+      // The final batch goes straight to the committed terrain, including skipped and reduced-motion casts.
+      if (end < impacts.length) {
+        atlas.landMeteors(impacts.slice(next, end), survey.areas.filter(area => area.index >= next && area.index < end))
+      }
       while (next < end) for (const id of impacts[next++].destroyed) atlas.hideImpact(id)
       campaign.project(land(impacts.slice(0, end)))
       return

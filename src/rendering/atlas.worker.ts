@@ -99,7 +99,7 @@ self.onmessage = ({ data }: MessageEvent<MessagePort | (Tile & { zooming?: boole
   if ('scars' in data || 'town' in data) {
     void ready.then(atlas => {
       if ('town' in data) atlas.rebuild(data.town)
-      else atlas.scars(data.scars)
+      else if (data.scars.length) atlas.scars(data.scars)
       if (data.overview) sendOverview(atlas)
     }).catch(report)
     return

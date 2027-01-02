@@ -642,8 +642,8 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     if (sessionId !== now.sessionId) {
       sessionId = now.sessionId
       fallen.length = 0
-      hp.forEach((value, i) => { if (!value) fallen[i] = -Infinity })
-      lastHp = hp
+      lastHp = now.beforeImpact?.hp ?? hp
+      lastHp.forEach((value, i) => { if (!value) fallen[i] = -Infinity })
       for (const { index } of sites) chippedAt[index] = -Infinity
     }
     const extraTicks = idleSince === undefined ? 0 : Math.max(0, time - idleSince) / stepMs

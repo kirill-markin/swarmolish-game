@@ -6,6 +6,9 @@ import { resolveDamage, resolveGarrisonDamage } from '../src/content/matchups.ts
 import { unit, unitCatalogs } from '../src/content/units.ts'
 import { materialId } from '../src/content/materials.ts'
 import { fireballFlightTicks } from '../src/fireball.ts'
+import { createDisasterFrame, createImpactFrame } from '../src/rendering/disaster-frame.ts'
+import { projectSites } from '../src/rendering/site-art.ts'
+import { drawSupport } from '../src/rendering/support.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 
 const town = { seed: 54, width: 1200, height: 800, race: 'humans',
@@ -203,6 +206,32 @@ test('a Magma Cannon strikes at its base and leaves damaging lava through a relo
   assert.equal(hit.siteEffects[0].kind, 'lava')
   const restored = resume(level, battle)
   assert.ok(advance(restored, 10).damage.some(d => d.tick > hit.tick && d.kind === 'incoming'))
+})
+
+test('a paused disaster hides training bars only as each producer falls', () => {
+  const creature = settlementUnit('demons', unit.worker)
+  const level = { ...town, race: 'demons', buildings: [{ buildingId: 8231, x: 0, y: 0, maxHp: 140 }],
+    towers: [{ buildingId: 9067, x: 240, y: 0, maxHp: 960 }],
+    guards: [{ creature, x: 0, y: 100, reserveFor: 1 }, { creature, x: 240, y: 100, reserveFor: 0 }] }
+  const battle = createHorde(level, 1, unitCatalogs.humans)
+  assert.ok(battle.spawn({ x: 110, y: 0 }))
+  battle.recallAll()
+  const frame = advance(battle, 10)
+  const view = { cx: 400, cy: 300, w: 800, h: 600 }
+  const sites = projectSites(level, view)
+  function meters(now) {
+    const bars = []
+    drawSupport(level, now, sites, sites.slice(1), [], false, () => {}, () => {}, bars, view, now, 0, () => {})
+    return bars.map(bar => bar.x)
+  }
+  const site = { id: 1, x: 0, y: 0 }
+  const field = { districts: new Map() }
+  const hit = { x: 0, y: 0, radius: 400, destroyed: [1] }
+  const wave = createDisasterFrame({ ...hit, spell: 'cataclysm' }, frame, site, level, field, [])
+  const meteor = createImpactFrame(frame, site, level, field, [])
+  assert.deepEqual(meters(wave(.25).frame), [sites[1].x])
+  assert.deepEqual(meters(meteor([{ ...hit, spell: 'armageddon' }]).frame), [])
+  assert.deepEqual(meters(frame), sites.map(site => site.x))
 })
 
 test('a Hell Portal trains Imps through the stronghold slot until destroyed', () => {

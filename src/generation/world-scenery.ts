@@ -47,10 +47,12 @@ export function ridgeHit(ridge: Ridge, impact: Scar) {
 
 export function affectedRidges(ridges: readonly Ridge[], impacts: readonly Scar[]) {
   // Invalidate the peak, its shadow and the base even on tiles beyond the strike.
-  return ridges.filter(ridge => impacts.some(impact => ridgeHit(ridge, impact)))
-    .map(({ x, y, radius, depth, lean, rise }) => ({
-      x, y, radius: Math.hypot(radius + rise + depth, (1.25 * rise + depth) / projection + Math.abs(lean)),
-    }))
+  return ridges.flatMap(ridge => {
+    const index = impacts.findIndex(impact => ridgeHit(ridge, impact))
+    if (index < 0) return []
+    const { x, y, radius, depth, lean, rise } = ridge
+    return [{ index, x, y, radius: Math.hypot(radius + rise + depth, (1.25 * rise + depth) / projection + Math.abs(lean)) }]
+  })
 }
 
 export function worldRidges(relief: WorldRelief, water: ReturnType<typeof waterways>, sites: readonly Point[]) {

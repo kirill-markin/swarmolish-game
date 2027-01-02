@@ -1,4 +1,4 @@
-import { hitBy, impactFringe, touches, type Scar, type SurveyedScar } from './scars.ts'
+import { hitBy, touches, type Scar, type SurveyedScar } from './scars.ts'
 import { pursuitRadius } from '../world-core.ts'
 import type { CampaignProgress } from '../campaign-codec.ts'
 import type { Ability } from '../progression.ts'
@@ -19,7 +19,7 @@ export type GuardianParcel = { radius: number, edges: Int32Array, contains: Retu
 type Plan = Pick<WorldPlan, 'sites' | 'capital' | 'crossings'> & { roads: Pick<WorldRoad, 'a' | 'b'>[] }
 type Progress = Pick<CampaignProgress, 'mode' | 'layout' | 'battle' | 'scars' | 'towns' | 'owned' | 'rewards'>
 export type Area = Point & { radius: number }
-type Survey = { impacts: readonly SurveyedScar[], ridges: Area[] }
+type Survey = { impacts: readonly SurveyedScar[], areas: (Area & { index: number })[] }
 type Size = Pick<Level, 'width' | 'height'>
 
 // A change can affect road aprons and tree cover beyond both the old and new corners.
@@ -345,11 +345,10 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     worker.postMessage({ survey, impacts })
     return response.promise
   }
-  function scar({ impacts, ridges }: Survey) {
+  function scar({ impacts, areas: surveyed }: Survey) {
     scars.push(...impacts)
     revision++
-    const areas: Area[] = impacts.map(({ x, y, radius }) => ({ x, y, radius: radius + impactFringe }))
-    areas.push(...ridges)
+    const areas: Area[] = [...surveyed]
     for (const impact of impacts) for (const id of impact.destroyed) {
       const site = campaign.byId(id)!
       lost.add(id)

@@ -60,6 +60,9 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
   let overviewReady = false
   let altered = false
   const invalidated = new WeakSet<Worker>()
+  const stale = new WeakSet<CachedTile>()
+  const landed: Scar[] = []
+  const landingAreas: Area[] = []
   let wanted: Tile[] = []
   let wantedKeys = new Set<string>()
   let key = ''
@@ -116,7 +119,7 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     for (const tile of wanted) {
       const id = tileKey(tile)
       const cached = cache.get(id)
-      if (cached) {
+      if (cached && !stale.has(cached)) {
         if (cached.retry && cached.retry.at < due) {
           due = cached.retry.at
           retry = tile
@@ -187,10 +190,13 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
         canvas.style.transform = 'translate(-50%, -50%) scale(' + step + ')'
         canvas.getContext('bitmaprenderer')!.transferFromImageBitmap(bitmap)
         if (step === overviewStep) {
-          layer.querySelector('.atlas-sketch.overview')?.remove()
+          const previous = layer.querySelector('.atlas-sketch.overview')
           canvas.classList.add('overview')
-          layer.append(canvas)
-          fadeIn(canvas)
+          if (previous) previous.replaceWith(canvas)
+          else {
+            layer.append(canvas)
+            fadeIn(canvas)
+          }
           overviewReady = true
           paintNext()
         } else layer.prepend(canvas)
@@ -206,6 +212,8 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     }
     if (!workers.size && !overviewReady) started.postMessage({ seed, layout })
     connectPainter?.(started)
+    // The planner only knows committed casts. New painters also need the shower so far.
+    if (landed.length) started.postMessage({ scars: landed, overview: false })
     return started
   }
 
@@ -422,7 +430,7 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     const id = tileKey(tile)
     const cached = cache.get(id)
     if (!wantedKeys.has(id)) result.bitmap.close()
-    else if (cached?.retry) {
+    else if (cached?.retry && !stale.has(cached)) {
       if (result.incomplete) {
         result.bitmap.close()
         cached.retry = retryAfter(cached.retry.attempt + 1)
@@ -457,7 +465,8 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
       artBySite.set(layout.id, item)
       return item
     })
-    const canvas = document.createElement('canvas')
+    const previous = cache.get(id)
+    const canvas = previous?.canvas ?? document.createElement('canvas')
     canvas.width = data.width
     canvas.height = data.height
     const step = tileStep(tile.size)
@@ -472,7 +481,11 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     cache.set(id, entry)
     present(entry)
     showScale(tile.size)
-    refreshDepth(depth ? tile : undefined)
+    if (previous && tile.size === depthSize) {
+      showDistricts(art)
+      if (previous.glints || glints) syncGlints()
+    }
+    refreshDepth(depth || previous?.depth ? tile : undefined)
     trim()
   }
 
@@ -493,6 +506,10 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     key = next
     if (visible && !atlasOverlaps(visible, screen)) {
       for (const scale of scales.values()) scale.classList.remove('ready')
+    }
+    // Below the coarsest tile band, the overview itself supplies the land.
+    if (landed.length && step >= overviewStep && tileStep(primarySize) < overviewStep) {
+      workers.keys().next().value?.postMessage({ scars: [], overview: true })
     }
     primarySize = primary.size
     setCapacity(primarySize > districtTileSize ? mapCapacity : battleCapacity)
@@ -538,7 +555,7 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     layer.querySelector('.atlas-sketch.capital')?.remove()
   }
 
-  function invalidate(areas: readonly Area[], update: { scars: readonly Scar[] } | { town: Town }) {
+  function invalidate(areas: readonly Area[], update: { scars: readonly Scar[] } | { town: Town }, preview = false) {
     hideOpening()
     function affected({ size, left, top }: Tile) {
       const step = tileStep(size)
@@ -553,18 +570,24 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
         invalidated.add(worker)
         worker.postMessage('cancel')
       }
-      worker.postMessage({ ...update, overview: worker === first })
+      const overview = worker === first && (!preview || landed.length > 0 && tileStep(primarySize) >= overviewStep)
+      worker.postMessage({ ...update, overview })
     }
     for (const [id, { tile, result }] of waiting) {
       if (!affected(tile)) continue
       result.bitmap.close()
       waiting.delete(id)
     }
-    for (const [id, { tile, canvas }] of cache) {
-      if (!affected(tile)) continue
-      canvas.remove()
-      cache.delete(id)
+    for (const [id, entry] of cache) {
+      if (!affected(entry.tile)) continue
+      // Keep the bitmap and its matching depth until their replacement arrives.
+      if (landed.length && entry.canvas.isConnected) stale.add(entry)
+      else {
+        entry.canvas.remove()
+        cache.delete(id)
+      }
     }
+    if (preview) return paintNext()
     syncGlints()
     key = ''
     depth = visibleDepth ? terrainDepth(cache, depthSize) : () => undefined
@@ -572,7 +595,23 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
 
   workers.set(startWorker(), undefined)
   return {
-    scars: (scars: readonly Scar[], areas: readonly Area[]) => invalidate(areas, { scars }),
+    landMeteors(impacts: readonly Scar[], areas: readonly Area[]) {
+      landed.push(...impacts)
+      landingAreas.push(...areas)
+      invalidate(areas, { scars: impacts }, true)
+    },
+    cancelLandings() {
+      if (!landed.length) return
+      // A failed cast must discard the painters' speculative world, including cleared towns and ridges.
+      landed.length = 0
+      for (const worker of workers.keys()) connectPainter!(worker)
+      invalidate(landingAreas, { scars: [] }, true)
+      landingAreas.length = 0
+    },
+    scars(scars: readonly Scar[], areas: readonly Area[]) {
+      invalidate(areas, { scars: scars.slice(landed.length) })
+      landed.length = landingAreas.length = 0
+    },
     rebuild(town: Town, area: Area) {
       artBySite.delete(town.id)
       districts.delete(town.id)

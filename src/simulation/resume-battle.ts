@@ -183,7 +183,17 @@ export function resumeBattle(state: LiveBattle, saved: SavedHorde) {
   restorePosts(state.idlePosts, saved.idlePosts)
   copyMap(state.hurtUntil, saved.hurtUntil)
   if (saved.summonedAt) copyMap(state.summonedAt, saved.summonedAt)
-  copyMap(state.flights, saved.flights)
+  // Older saves carry the attack as it was at release, before weapons had penetration.
+  for (const [tick, shots] of saved.flights) {
+    state.flights.set(tick, shots.map(shot => {
+      const { attack } = shot
+      if (attack.penetration === undefined) {
+        return { ...shot, attack: { ...attack, penetration: attack.profile === 'siege' ? 7 : 0 } }
+      }
+      if (!Number.isSafeInteger(attack.penetration) || attack.penetration < 0) throw new RangeError('Invalid saved penetration.')
+      return shot
+    }))
+  }
   for (const key of ['stopped', 'marked', 'poisoned', 'lifted', 'dives'] as const) copyMap(state.timers[key], saved.timers[key])
   if (saved.timers.remainders) {
     for (const [target, remainder] of saved.timers.remainders) {
@@ -220,7 +230,7 @@ export function resumeBattle(state: LiveBattle, saved: SavedHorde) {
     for (const [i, cycle] of saved.mixedPowers) {
       state.mixedPowers.set(i, { ...cycle, actions: cycle.actions.map(migrate), pursuits: cycle.pursuits.map(migrate) })
     }
-    for (const [tick, shots] of saved.flights) {
+    for (const [tick, shots] of state.flights) {
       state.flights.set(tick, shots.map(shot => ({ ...shot, target: migrate(shot.target) })))
     }
     if (formations) formations = { ...formations, groups: formations.groups.map(g => ({ ...g, target: migrate(g.target) })) }

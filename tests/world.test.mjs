@@ -33,7 +33,7 @@ import { clipSettlementRoads, regionalLines } from '../src/generation/settlement
 import { settlement } from '../src/generation/settlement-rank.ts'
 import { ground } from '../src/content/ground.ts'
 import { materialFor, materialId } from '../src/content/materials.ts'
-import { bodyClass, resolveDamage } from '../src/content/matchups.ts'
+import { resolveDamage } from '../src/content/matchups.ts'
 import { settlementUnit } from '../src/content/creatures.ts'
 import { armySlot, unit, unitCatalogs, unitFor } from '../src/content/units.ts'
 import { protectedBrush } from '../src/simulation/enclosures.ts'
@@ -1767,7 +1767,7 @@ test('generated districts leave dry objectives, clear gates and recruit exits, a
         if (spec.plot) assert.ok(level.terrain.plots.length, label)
         if (site.difficulty <= 5) {
           const material = materialFor(siteMaterial(level, i))
-          for (const { powers } of starters) assert.ok(resolveDamage(powers[0], material) > 0, label)
+          for (const { powers } of starters) assert.ok(resolveDamage(powers[0], { material, armor: spec.armor }) > 0, label)
         }
       }
 
@@ -1825,7 +1825,7 @@ test('generated districts leave dry objectives, clear gates and recruit exits, a
           assert.ok(!fort || !initialFortOverlap(fort, moat, door, size), label)
         }
         if (site.difficulty <= 5) {
-          for (const { powers } of starters) assert.ok(resolveDamage(powers[0], bodyClass(creature.body)) > 0, label)
+          for (const { powers } of starters) assert.ok(resolveDamage(powers[0], creature.body.armor) > 0, label)
         }
       }
     }

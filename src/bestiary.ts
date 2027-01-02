@@ -1,5 +1,6 @@
 import { track } from './analytics.ts'
 import { bestiaryIcon, type Entry } from './bestiary-icon.ts'
+import { armor } from './content/armor.ts'
 import { buildingCatalogs, recruitAt, type BuildingSpec } from './content/buildings.ts'
 import { materialFor, materialId, materialRecipes } from './content/materials.ts'
 import type { Race } from './content/races.ts'
@@ -12,7 +13,7 @@ import { renderCard } from './handbook-card.ts'
 import { spellFacts } from './handbook-spells.ts'
 import { unitFacts, interval } from './handbook-units.ts'
 import * as tips from './locale/en/handbook-facts.ts'
-import { buildingEffectiveness, type Row } from './handbook-damage.ts'
+import { armorRow, buildingEffectiveness, type Row } from './handbook-damage.ts'
 import { isKingdomCast, type Army } from './input/hotbar-layout.ts'
 import * as text from './locale/en/bestiary.ts'
 import { buildingName, raceName, spellText, unitName } from './locale/en/content.ts'
@@ -36,6 +37,7 @@ function buildingEntry(race: Race, spec: BuildingSpec): Entry {
   const category = raceName(race)
   const name = buildingName(spec)
   const illustration = { race, recipe: spec.art, material: materialFor(spec.defaultMaterial).art }
+  rows.unshift(armorRow(spec.armor))
   if (spec.art === 'gate') rows.unshift(['gate', tips.door, tips.doorTypes])
   if ('garrison' in spec && spec.garrison) rows.push(...garrisonRows(spec.garrison, 'tactic' in spec ? spec.tactic : undefined))
   if (spec.art === 'gate' || spec.art === 'rampart') {
@@ -73,7 +75,7 @@ function basics(army: Army): Group[] {
     { title: text.materials, cards: materialRecipes.map((recipe): Entry => ({
       name: facts.materialNames[recipe], category: text.materials, description: tips.attacks, symbol: recipe,
       illustration: { race: 'humans', recipe: 'rampart', material: recipe },
-      priority: [ignitionRow(recipe)], defenses: buildingEffectiveness(materialFor(materialId[recipe])), rows: [],
+      priority: [ignitionRow(recipe)], defenses: buildingEffectiveness({ material: materialFor(materialId[recipe]), armor: armor.unarmored }), rows: [],
     })) },
     { title: text.conquest, cards: [
       { name: facts.nativeTerrain, category, description: text.terrainGuide, symbol: 'terrain',

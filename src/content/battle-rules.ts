@@ -12,6 +12,10 @@ export function canAttack(powers: PowerList): boolean {
   return powers[0].shape !== 'heal' || (powers.length > 1 && powers.some(power => power.shape !== 'heal'))
 }
 
+export function canBreach(power: Power): power is Extract<Power, { breach: boolean }> & { breach: true } {
+  return 'breach' in power && power.breach
+}
+
 export function actionFrame(power: Power): number {
   return power.impactTick - (power.shape === 'arrow' ? power.flightTicks : 0)
 }

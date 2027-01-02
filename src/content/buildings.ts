@@ -12,7 +12,7 @@ export type BuildingId = number & { readonly [buildingBrand]: true }
 export type Garrison = Readonly<{ shots: number, reloadTicks: number, range: number }>
 type StructureMaterials = Readonly<{ defaultMaterial: MaterialId, materialSchedule: MaterialSchedule }>
 
-type Identity = Readonly<{ contentId: number, name: string }> & StructureMaterials
+type Identity = Readonly<{ contentId: number, name: string, armor: number }> & StructureMaterials
 export type SiteTactic = 'beam' | 'magma' | 'collapse' | 'explosive'
 type Footprint = Readonly<{ radius: number, height: number, garrison?: Garrison, tactic?: SiteTactic }>
 type Recruit = Readonly<{
@@ -122,6 +122,9 @@ export function defineBuildingCatalogs(
       const { contentId, art } = entry
       if (!Number.isSafeInteger(contentId) || contentId < 1 || claimed.has(contentId)) {
         throw new RangeError(`Invalid or duplicated ${race} building ID ${contentId}`)
+      }
+      if (!Number.isSafeInteger(entry.armor) || entry.armor < 0) {
+        throw new RangeError(`Invalid armor for ${race} building ${contentId}`)
       }
       const validArt = 'durability' in entry ? art === 'keep' || siteRecipes.some(recipe => recipe === art)
         : 'maxHp' in entry ? siteRecipes.some(recipe => recipe === art) : art === 'rampart' || art === 'gate'

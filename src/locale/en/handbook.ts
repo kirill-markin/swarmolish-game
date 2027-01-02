@@ -25,8 +25,8 @@ export const activeFor = (remaining: number) => `Active · ${remaining} s left`
 export const trainingLeft = (remaining: number) => `Training · ${remaining} s left`
 export const recruitedAt = (building: string) => `Recruited at ${building}`
 export { materialNames }
-export const buildingMaterial = (recipe: MaterialRecipe) => `${materialNames[recipe]} building`
-export const wallMaterial = (recipe: MaterialRecipe) => `${materialNames[recipe]} wall`
+export const structureMaterial = (recipe: MaterialRecipe, kind: 'building' | 'keep' | 'gate' | 'wall') =>
+  `${materialNames[recipe]} ${kind}`
 export const powerDamage = (index: number) => `Power ${index} damage per target`
 export const burnDescription = (damage: string, ticks: number, seconds: string, pulses: number) =>
   `Wooden buildings take ${damage} every ${seconds} s (${ticks} ticks) for ${pulses} pulses. More hits refresh the burn without delaying the next pulse.`
@@ -46,8 +46,6 @@ export const siteEffectLabels: Record<SiteEffect['kind'], string> = {
 }
 
 export const maxHP = 'Max HP'
-export const bodyClass = 'Body class'
-export const light = 'Light'
 export const nativeTerrain = 'Native terrain'
 export function terrainName(race: Race, active: boolean | undefined): string {
   const name = biomeFor(races[race].homeland).name
@@ -64,7 +62,6 @@ export const strike = 'Strike'
 export const damage = 'Damage'
 export const none = 'None'
 export const targets = 'Targets'
-export const nominalWallDamage = 'Base wall damage'
 export const minimumRange = 'Minimum range'
 export const sweepRadius = 'Sweep radius'
 export const summonCooldown = 'Summon cooldown'
@@ -162,8 +159,6 @@ export const recallCooldown = 'Recall does not reset summon cooldowns.'
 export const troopSplash = 'Ground splash'
 export const fireCone = 'Full cone before terrain and shields. Excludes the quake.'
 export const beforeShields = 'Before terrain, shields and other effects.'
-export const lightAttackers = 'Light attackers'
-export const armoredAttackers = 'Armored attackers'
 export const walls = 'Walls'
 export const ignition = 'Ignition'
-export const garrisonDamagePerArrow = 'Damage from one arrow before terrain and shields.'
+export const garrisonDamagePerArrow = 'One arrow with no armor penetration, before terrain and shields.'

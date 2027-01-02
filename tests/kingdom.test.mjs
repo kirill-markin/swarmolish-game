@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { settlementUnit } from '../src/content/creatures.ts'
+import { armor } from '../src/content/armor.ts'
 import { resolveDamage } from '../src/content/matchups.ts'
 import { materialFor, materialId } from '../src/content/materials.ts'
 import { armySlot, unit, unitFor } from '../src/content/units.ts'
@@ -78,9 +79,9 @@ test('doubling a settlement doubles its combat bonuses without overcoming immuni
     const breach = trainUnit(ram, undefined, bonuses).powers[0]
     const heal = trainUnit(unitFor('humans', unit.medic), ranks, bonuses).powers[0]
     assert.equal(claws.damage, imp.powers[0].damage * (1 + level / 10))
-    assert.equal(resolveDamage(claws, stone), 0)
-    assert.equal(resolveDamage(breach, 'light'), 0)
-    assert.equal(breach.wallDamage, ram.powers[0].wallDamage * (1 + level / 10))
+    assert.equal(resolveDamage(claws, { material: stone, armor: 0 }), 0)
+    assert.equal(resolveDamage(breach, 0), 0)
+    assert.equal(resolveDamage(breach, { wall: stone, armor: armor.wall }), 300 * (1 + level / 10))
     assert.equal(heal.amount, medic.powers[0].amount * (1 + level / 2))
   }
 })

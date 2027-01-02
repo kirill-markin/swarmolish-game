@@ -1,59 +1,52 @@
-import { bolt, fireArrows } from './battle-rules.ts'
+import { armor, armorDamage } from './armor.ts'
+import { bolt, canBreach, fireArrows } from './battle-rules.ts'
 import { role } from './combat-roles.ts'
 import type { Ranks } from './training.ts'
 import type { MaterialCombat, MaterialRecipe } from './materials.ts'
-import type { Attack, Body } from './units.ts'
+import type { Attack } from './units.ts'
 
-export type BodyClass = 'light' | 'armored'
-export type DamageTarget = BodyClass | MaterialCombat | Readonly<{ wall: MaterialCombat }>
-type Resistance = Readonly<Record<BodyClass | MaterialRecipe, number>>
+export type DamageTarget = number | Readonly<{ armor: number } & ({ material: MaterialCombat } | { wall: MaterialCombat })>
 
 const matchups = {
-  blade:   { light: 1, armored: .5,   wood: 1,   stone: 0 },
-  cleave:  { light: 1, armored: .25,  wood: .25, stone: 0 },
-  breaker: { light: 1, armored: 1.25, wood: .5,  stone: 0 },
-  bow:     { light: 1, armored: .25,  wood: 0,   stone: 0 },
-  siege:   { light: 0, armored: 0,    wood: 1,   stone: 1.5 },
-} as const satisfies Record<string, Resistance>
+  blade:   { wood: 1,   stone: 0 },
+  cleave:  { wood: .25, stone: 0 },
+  breaker: { wood: .5,  stone: 0 },
+  bow:     { wood: 0,   stone: 0 },
+  siege:   { wood: 1,   stone: 1.5 },
+} as const satisfies Record<string, Record<MaterialRecipe, number>>
 export type DamageProfile = keyof typeof matchups
-
-export function bodyClass(body: Body): BodyClass {
-  return body.armor ?? 'light'
-}
-
-function wholeDamage(damage: number): number {
-  return damage > 0 ? Math.max(1, Math.round(damage)) : 0
-}
 
 export function demolitionTroopSplash(damage: number): number {
   return Math.round(damage * .35)
 }
 
-export function demolitionDirectDamage(damage: number, upgradedStoneWall: boolean): number {
-  return upgradedStoneWall ? damage * 2 : damage
-}
-
-// Damage before remaining HP, temporary shields and immunity.
+// Direct damage before temporary shields, terrain and remaining HP.
 export function resolveDamage(attack: Attack, target: DamageTarget, kind?: number, upgrades?: Ranks): number {
-  const body = typeof target === 'string'
-  const wall = !body && 'wall' in target
-  if (wall && !('wallDamage' in attack)) return 0
-  const surface = body ? target : (wall ? target.wall : target).resistance
-  const matchup = attack.profile === undefined || surface === undefined ? 1 : matchups[attack.profile][surface]
-  if (!matchup) return 0
-  const base = wall && 'wallDamage' in attack ? attack.wallDamage : attack.damage
-  const damage = wholeDamage(base * matchup)
-  if (upgrades) {
-    if (kind === role.peasant && surface === 'wood' && upgrades['humans.worker.woodDamage']) return damage * 3
-    if (kind === role.ram && wall && upgrades['humans.engineer.breachDamage']) return damage * 3
-    if (kind === role.crusher && surface === 'armored' && upgrades['demons.infantry.armorDamage']) return Math.round(damage * 2.5)
-    if (kind === role.demolition) return demolitionDirectDamage(damage, wall && surface === 'stone' && !!upgrades['demons.engineer.stone'])
+  const { profile, penetration } = attack
+  if (typeof target === 'number') {
+    if (profile === 'siege') return 0
+    const breaker = profile === 'breaker' && target > 0
+    const damage = armorDamage(breaker ? attack.damage * 1.25 : attack.damage, target, penetration)
+    return breaker && kind === role.crusher && upgrades?.['demons.infantry.armorDamage'] ? Math.round(damage * 2.5) : damage
   }
+
+  const wall = 'wall' in target
+  if (wall && !canBreach(attack)) return 0
+  const surface = (wall ? target.wall : target.material).resistance
+  const scale = profile && surface ? matchups[profile][surface] : 1
+  if (!scale) return 0
+  const breach = wall && profile === 'siege' ? 4 / 3 : 1
+  const damage = armorDamage(attack.damage * scale * breach, target.armor, penetration)
+  if (kind === role.peasant && surface === 'wood' && upgrades?.['humans.worker.woodDamage']) return damage * 3
+  if (kind === role.ram && wall && upgrades?.['humans.engineer.breachDamage']) return damage * 3
+  if (kind === role.demolition && wall && surface === 'stone' && upgrades?.['demons.engineer.stone']) return damage * 2
   return damage
 }
 
-export function resolveGarrisonDamage(target: BodyClass): number {
-  return wholeDamage(bolt.damage * matchups.bow[target])
+const bolts = Array.from({ length: armor.wall + 1 }, (_, defense) => armorDamage(bolt.damage, defense, 0))
+
+export function resolveGarrisonDamage(defense: number): number {
+  return bolts[defense] ?? armorDamage(bolt.damage, defense, 0)
 }
 
 export type ArrowBurn = Readonly<{ duration: number, damage: number, interval: number }>

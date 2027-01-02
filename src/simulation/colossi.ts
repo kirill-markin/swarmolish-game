@@ -1,5 +1,6 @@
 import { role, type CombatRole } from '../content/combat-roles.ts'
 import type { BattleUnit } from '../content/creatures.ts'
+import { resolveDamage, type DamageTarget } from '../content/matchups.ts'
 import { colossusStep } from '../colossus-step.ts'
 import type { Power, UnitSlot } from '../content/units.ts'
 import type { GuardSnapshot, Point } from '../world.ts'
@@ -10,7 +11,7 @@ type Kind = 'presence' | 'judgment' | 'sacredGround' | 'pillar' | 'hellfire' | '
 export type ColossusEffect = Readonly<Point & {
   kind: Kind, facing: number, length: number, width: number, tick: number, until: number
 }>
-type Field = ColossusEffect & { source: number, damage: number, wallDamage?: number, ux: number, uy: number }
+type Field = ColossusEffect & { source: number, damage: number, ux: number, uy: number }
 type Harvest = { healAt: number, gateAt: number, firstKill: number, kills: number }
 type Battle = {
   tick: number
@@ -26,6 +27,7 @@ type Battle = {
   nearby: (player: boolean, p: Point, reach: number) => number[]
   point: (target: number) => Point | undefined
   sizeOf: (target: number) => number
+  damageTarget: (target: number) => DamageTarget
   airborne: (target: number) => boolean
   frozen: (p: Point) => boolean
   heal: (target: number, amount: number) => void
@@ -142,6 +144,12 @@ export function createColossi(battle: Battle) {
     }
   }
 
+  function primary(source: number) {
+    const power = spec(source).powers[0]
+    if (power.shape !== 'forwardCircle') throw new RangeError('A colossus needs a directional attack.')
+    return power
+  }
+
   function pulse(area: Field) {
     const { source, kind, x, y, damage } = area
     if (kind === 'sacredGround') {
@@ -154,17 +162,19 @@ export function createColossi(battle: Battle) {
     const indirect = kind === 'fireTrail' || kind === 'fissures' || kind === 'pillar'
     const quake = kind === 'quake'
     const fire = kind === 'hellfire' || kind === 'fireTrail' || kind === 'fissures'
+    const attack = kind === 'judgment' || kind === 'hellfire' ? { ...primary(source), damage } : undefined
+    const amount = (target: number) => attack ? resolveDamage(attack, battle.damageTarget(target)) : damage
     troops(area, source >= 0, target => {
       if ((quake || fire) && battle.airborne(target)) return
       if (quake) battle.knockBack(target, area, 35)
-      battle.hit(target, damage, area, fire ? 'fire' : 'melee', attacker, indirect)
+      battle.hit(target, amount(target), area, fire ? 'fire' : 'melee', attacker, indirect)
     })
     if (source >= 0) return
     if (!quake) {
       for (let i = 0; i < buildings; i++) {
         const site = battle.buildings[i]
         if (!inside(area, site, battle.sizeOf(i)) || !battle.point(i)) continue
-        battle.hit(i, damage, area, fire ? 'fire' : 'melee', attacker, indirect)
+        battle.hit(i, amount(i), area, fire ? 'fire' : 'melee', attacker, indirect)
         if (fire) battle.ignite(i, x, y)
       }
     }
@@ -175,7 +185,7 @@ export function createColossi(battle: Battle) {
       if (!walls.hp[i]) return false
       const p = walls.aim(i, x, y)
       const target = wallBase + i
-      if (inside(area, p, battle.sizeOf(target))) battle.hit(target, area.wallDamage ?? damage, area, 'melee', attacker, indirect)
+      if (inside(area, p, battle.sizeOf(target))) battle.hit(target, quake ? damage * 10 : amount(target), area, 'melee', attacker, indirect)
       return false
     })
   }
@@ -197,21 +207,19 @@ export function createColossi(battle: Battle) {
 
   function release(source: number) {
     const origin = battle.point(source)!
-    const unit = spec(source), power = unit.powers[0], direction = facing(source)
-    if (power.shape !== 'forwardCircle') throw new RangeError('A colossus needs a directional attack.')
+    const power = primary(source), direction = facing(source)
     battle.slam(origin.x, origin.y)
-    if (unit.race === 'humans') {
+    if (spec(source).race === 'humans') {
       const area = field(source, 'sacredGround', origin, cleave(source), 20, direction,
         enhanced(source, 'humans.legendary.cleave') ? 120 : 70, 0)
-      pulse({ ...area, kind: 'judgment', damage: power.damage, wallDamage: power.wallDamage })
+      pulse({ ...area, kind: 'judgment', damage: power.damage })
       if (enhanced(source, 'humans.legendary.blind')) {
         troops({ ...area, length: 72, width: 0 }, false, target => battle.blind(target - buildings, 14))
       }
     } else {
       const wide = enhanced(source, 'demons.legendary.hellfire')
-      const cone: Field = field(source, 'hellfire', origin, wide ? 184 : 136, wide ? 94 : 59, direction, 36, Math.ceil(power.damage / 6))
-      cone.wallDamage = Math.ceil(power.wallDamage / 6)
-      pulse({ ...field(source, 'quake', origin, 80, 0, 0, 15, 35), wallDamage: 350 })
+      const cone = field(source, 'hellfire', origin, wide ? 184 : 136, wide ? 94 : 59, direction, 36, Math.ceil(power.damage / 6))
+      pulse(field(source, 'quake', origin, 80, 0, 0, 15, 35))
       if (enhanced(source, 'demons.legendary.fissures')) field(source, 'fissures', origin, 80, 0, 0, 65, 30)
       pulse(cone)
     }

@@ -26,7 +26,7 @@ const scale = 3
 export const wheelRadius = scale * 900
 export const width = 2 * scale * 1100
 export const height = width
-const center: Point = [width / 2, height / 2]
+export const center: Point = [width / 2, height / 2]
 const project = (x: number, y: number): Point => [center[0] + x * scale, center[1] + y * scale]
 
 function polar(degrees: number, radius: number): Point {

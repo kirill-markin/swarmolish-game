@@ -43,7 +43,7 @@ Use the *Path of Exile 2* passive skill tree as inspiration for exploring a dens
 
 ### One circle with asymmetric branches
 
-Put the wizard at the center. Space Move to Point, Recall and Recall All evenly around the first ring among the [shared passives](#wizard-passives). Across the top, place **Destruction**, **Control** and **[Kingdom](#kingdom-magic)** from left to right. Continue clockwise through Humans, Technocrats, Insects, Undead, Mystics and Demons. Connect every sector directly to the wizard, including Coming soon factions. Keep basic choices close to the center and place colossi and legendary spells near the rim.
+Put the wizard at the center. Space Move to Point, Recall and Recall All evenly around the first ring among the [shared passives](#wizard-passives). Connect these starting actions directly to the wizard with learned paths. Across the top, place **Destruction**, **Control** and **[Kingdom](#kingdom-magic)** from left to right. Continue clockwise through Humans, Technocrats, Insects, Undead, Mystics and Demons. Connect every sector directly to the wizard, including Coming soon factions. Keep basic choices close to the center and place colossi and legendary spells near the rim.
 
 Within each branch, place more expensive [main nodes](../src/upgrade-coordinates.ts) farther from the wizard so distance hints at price. Keep direct connections close regardless of cost and group training around its owner.
 

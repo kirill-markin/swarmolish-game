@@ -16,6 +16,7 @@ import type { FieldSubject } from './input/inspect-field.ts'
 import { summonLimit, trainUnit, type Spell, type armyFor } from './progression.ts'
 import { abilityLabels, learnedTraining, trainingLabel } from './progression-labels.ts'
 import type { Card } from './handbook-card.ts'
+import { worldCard, type WorldSubject } from './handbook-world.ts'
 import { renderFieldCard, type FieldCard } from './handbook-links.ts'
 import { interval, unitFacts, type UnitEntry } from './handbook-units.ts'
 import { spellFacts } from './handbook-spells.ts'
@@ -26,7 +27,7 @@ import { secondsLeft } from './roster.ts'
 import type { createBattlefield } from './world-battles.ts'
 import { fortMaterial, fortSpec, siteMaterial, siteSpec, producerAt, type GameSnapshot, type InspectedTroop, type Level } from './world.ts'
 
-export type HandbookSubject = FieldSubject | { kind: 'tool', tool: UnitSlot | WizardAction } | { kind: 'spell', spell: Spell }
+export type HandbookSubject = FieldSubject | WorldSubject | { kind: 'tool', tool: UnitSlot | WizardAction } | { kind: 'spell', spell: Spell }
   | { kind: 'kingdom', ability: KingdomCast }
 type HandbookContext = Readonly<{
   level: Level
@@ -221,6 +222,8 @@ function defenseCard(index: number, context: HandbookContext): FieldCard {
 }
 
 function cardFor(subject: HandbookSubject, context: HandbookContext): FieldCard {
+  if (subject.kind === 'wizard' || subject.kind === 'settlement' || subject.kind === 'ground'
+    || subject.kind === 'resident' || subject.kind === 'scenery') return worldCard(subject, context.army, context.snapshot)
   if (subject.kind === 'kingdom') {
     const { name, effect } = abilityLabels[subject.ability]
     return { page: `ability:${subject.ability}`, name, icon: emblem(subject.ability), category: sectorNames.kingdom, description: effect, rows: [['magic', activation, kingdomActivation]] }
@@ -264,6 +267,6 @@ export function renderHandbook(container: HTMLElement, subject: HandbookSubject,
   const arena = district === undefined || district === siteId ? level : field?.districts.get(district)?.level
   if (!local || !arena) return text.missingEntry
   const frame = local === snapshot ? local : { ...local, inspectedTroop: snapshot.inspectedTroop }
-  renderFieldCard(container, cardFor(subject, { level: arena, army, snapshot: frame }), army)
+  renderFieldCard(container, cardFor(subject, { level: arena, army, snapshot: frame }))
   return ''
 }

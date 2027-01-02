@@ -926,8 +926,8 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       drawBody(art, d, frame, x, feet, elevation, race, creature.equipment ?? defenderTeam, stomachs?.get(i) ?? 0, -i - 1)
       if (art === 'legendary') aura(race, x, feet, elevation, current.runPhase, current.facing)
     }
-    defenses?.drawSentries(view, now, (x, y, height, d, frame) =>
-      drawBody('archer', d, frame, x, y, height, battlefield.race, untinted, sentryTransform, undefined))
+    defenses?.drawSentries(view, now, (x, y, height, d, frame, section) =>
+      drawBody('archer', d, frame, x, y, height, battlefield.race, untinted, sentryTransform, -1 - guards.length - section))
     const airborne = now.airborne?.length ? new Set(now.airborne) : undefined
     for (let i = 0; i < count * stride; i += stride) {
       if (now.wave?.(data[i], data[i + 1])) continue
@@ -1055,7 +1055,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     lastHp = hp
     if (sites.length || now.civilians?.length) {
       drawing().drawSupport(battlefield, now, sites, towers, defenders, reducedMotion.matches, sprite, emblem, shared.bars, view, old, alpha,
-        (d, frame, x, feet, pose) => drawBody('civilian', d, frame, snap(x), feet, 0, battlefield.race, untinted, pose, 0))
+        (d, frame, x, feet, pose) => drawBody('civilian', d, frame, snap(x), feet, 0, battlefield.race, untinted, pose, -1))
     }
     for (const heal of now.unitHeals ?? []) {
       if (now.tick - heal.tick + extraTicks < effectTicks) {

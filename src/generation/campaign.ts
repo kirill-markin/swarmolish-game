@@ -7,6 +7,7 @@ import { indexLand, townPresence } from '../town-presence.ts'
 import { LoadError } from '../lazy.ts'
 import { parcelRadius, territoryPath, type Territory } from '../rendering/territory.ts'
 import type { Level, Point } from '../world.ts'
+import type { GroundHit, GroundPoint } from '../input/inspect-ground.ts'
 import { identity, type Location } from './campaign-base.ts'
 import { districtBounds } from './settlement-size.ts'
 import type { Footprint } from './impact-terrain.ts'
@@ -83,6 +84,7 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
   const ready = deferred<Plan & { lost: Set<number>, footprints: readonly Footprint[] }>()
   const surveys = new Map<number, ReturnType<typeof deferred<Survey>>>()
   const probes = new Map<number, ReturnType<typeof deferred<boolean>>>()
+  const inspections = new Map<number, ReturnType<typeof deferred<GroundHit>>>()
   const listeners = new Map<number, ReturnType<typeof deferred<Soundscape>>>()
   const walks = new Map<number, ReturnType<typeof deferred<Point[]>>>()
   const approaches = new Map<number, ReturnType<typeof deferred<BattleGround>>>()
@@ -103,6 +105,8 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     ratings.clear()
     for (const probe of probes.values()) probe.reject(failure)
     probes.clear()
+    for (const request of inspections.values()) request.reject(failure)
+    inspections.clear()
     for (const request of surveys.values()) request.reject(failure)
     surveys.clear()
     for (const request of listeners.values()) request.reject(failure)
@@ -142,7 +146,7 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
   }
   worker.onmessage = ({ data }: MessageEvent<(DistrictRating & { id: number, level: Level, revision: number }) | { probe: number, open: boolean }
     | (DistrictRating & { town: Town, level: Level }) | { town: Town, error: string } | { town: Town, blocked: true }
-    | { listen: number, scene: Soundscape } | (Survey & { survey: number })
+    | { listen: number, scene: Soundscape } | { inspect: number, surface: GroundHit } | (Survey & { survey: number })
     | (DistrictRating & { id: number }) | { walk: number, path: Point[] }
     | { approach: number, ground: BattleGround } | { border: number, territory: Territory }>) => {
     if ('town' in data) {
@@ -197,6 +201,11 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
       probes.delete(data.probe)
       return
     }
+    if ('inspect' in data) {
+      inspections.get(data.inspect)!.resolve(data.surface)
+      inspections.delete(data.inspect)
+      return
+    }
     const { id, level } = data
     if (data.revision !== revision) {
       worker.postMessage(id)
@@ -228,6 +237,14 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     const response = deferred<Soundscape>()
     listeners.set(listen, response)
     worker.postMessage({ listen, area: { x, y, width, height } })
+    return response.promise
+  }
+  async function inspectGround(point: GroundPoint) {
+    if (failure) throw failure
+    const inspect = ++sequence
+    const response = deferred<GroundHit>()
+    inspections.set(inspect, response)
+    worker.postMessage({ inspect, point })
     return response.promise
   }
   async function openGround(point: Point, radius: number) {
@@ -379,7 +396,7 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
   const scarred = (site: Pick<Location, 'id'>) => lost.has(site.id)
   const bounds = (site: Location) => sizes.get(site.id)!
   return { seed, plan, bounds, footprints, scars, scar, scarred, survey, get revision() { return revision }, wizardRefuge, wizardLanding, capital: plan.capital, rate, overview, district, approach, openGround, soundscape, wizardRoute, wizardTarget, border, connectPainter,
-    rebuild, affectedByTown: (id: number) => townChange(id).affected, townArea: (id: number) => townChange(id).area, ...campaign }
+    inspectGround, rebuild, affectedByTown: (id: number) => townChange(id).affected, townArea: (id: number) => townChange(id).area, ...campaign }
 }
 
 export type Kingdom = Awaited<ReturnType<typeof createKingdom>>

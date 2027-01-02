@@ -1,10 +1,13 @@
+import { ground } from '../content/ground.ts'
+import type { WorldSubject } from '../handbook-world.ts'
 import type { UnitSlot } from '../content/units.ts'
 import { backgroundDepth, type DistrictFrame } from '../rendering/frame.ts'
 import type { createScene } from '../rendering/scene.ts'
 import { contactOffset } from '../rendering/contact-profile.ts'
 import { profilePoints } from '../rendering/foundations.ts'
 import { wallDepthLimit } from '../rendering/rampart.ts'
-import { ridgeX } from '../rendering/landscape-layout.ts'
+import { propFrame, propKinds } from '../rendering/prop-layout.ts'
+import { ridgeX, treeTile, treeWidth, ridgeHeight } from '../rendering/landscape-layout.ts'
 import { landscapeY } from '../rendering/sheet.ts'
 import { teamCount, unitTransforms } from '../rendering/unit-effects.ts'
 import { unitPageWidth } from '../rendering/unit-sheet.ts'
@@ -17,8 +20,22 @@ export type FieldSubject =
   | { kind: 'tool', tool: UnitSlot }
 
 let pixelReader: OffscreenCanvasRenderingContext2D | undefined
-type Scene = Pick<ReturnType<typeof createScene>, 'pick'>
-export function inspectLayers(x: number, y: number, scene: Scene): { subject: FieldSubject, id?: number } | undefined {
+export type Scene = Pick<ReturnType<typeof createScene>, 'pick'>
+type Hit = { subject: FieldSubject | WorldSubject, id?: number }
+
+const props = new Map(propKinds.map(kind => [propFrame({ kind, x: 0, y: 0 }).u, kind]))
+
+function scenery(layer: DistrictFrame, offset: number): WorldSubject {
+  const { instances, race } = layer
+  const u = instances[offset + 2], v = instances[offset + 3] - landscapeY
+  const prop = v < 0 && props.get(u)
+  if (prop) return { kind: 'scenery', race, prop }
+  if (v < ridgeHeight && u >= ridgeX) return { kind: 'ground', ground: ground.mountain }
+  if (v < ridgeHeight && u >= treeWidth) return { kind: 'scenery', race, prop: 'sculpture' }
+  return { kind: 'ground', ground: v === treeTile.height ? ground.needle : ground.tree }
+}
+
+export function inspectLayers(x: number, y: number, scene: Scene): Hit | undefined {
   const view = scene.pick()
   if (!view) return
   const { frame, density, depthMargin, height, units } = view
@@ -59,15 +76,19 @@ export function inspectLayers(x: number, y: number, scene: Scene): { subject: Fi
     const index = order[i], owner = owners[index], layer = layers[owner]
     const local = index - starts[owner], target = layer.targets[local]
     if (!target || !covers(upload, actors + i * 8, layer)) continue
-    if (local >= layer.countryStart) return { subject: { kind: 'tool', tool: (target - 1) as UnitSlot } }
+    // Country troops use slot + 1. Residents follow them in the same pass.
+    if (local >= layer.countryStart) return target < 0 ? { subject: { kind: 'resident', race: layer.race } }
+      : { subject: { kind: 'tool', tool: (target - 1) as UnitSlot } }
     const guard = -target - 1
+    // Sentry targets continue after the guards and identify their wall section.
+    if (guard >= layer.guards.length) return { id: layer.id, subject: { kind: 'defense', index: guard - layer.guards.length } }
     const subject: FieldSubject = target > 0 ? { kind: 'troop', id: target }
       : { kind: 'defender', index: guard, spawnedAt: layer.guards[guard].spawnedAt }
     return { subject, id: layer.id }
   }
 
   let nearest = -Infinity, terrain = -Infinity
-  let hit: { subject: FieldSubject, id?: number } | undefined
+  let hit: Hit | undefined
   const depth = (value: number) => Math.max(-depthMargin, Math.min(height + depthMargin, value))
   for (let n = layers.length - 1; n >= 0; n--) {
     const layer = layers[n]
@@ -83,8 +104,12 @@ export function inspectLayers(x: number, y: number, scene: Scene): { subject: Fi
       const row = depth(feet + offset)
       if (row <= nearest || !covers(instances, i, layer)) continue
       nearest = row
+      if (i < siteStart) {
+        hit = { subject: scenery(layer, i) }
+        continue
+      }
       const target = siteTargets[(i - siteStart) / 8]
-      hit = i < siteStart ? undefined : { id: layer.id, subject: target < 0
+      hit = { id: layer.id, subject: target < 0
         ? { kind: 'defense', index: -1 - target } : { kind: 'site', index: target } }
     }
     for (let i = terrainStart; i < sceneryStart; i += 8) {

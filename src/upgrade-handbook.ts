@@ -25,8 +25,8 @@ function showEntry() {
   track('menu_opened', { menu: 'handbook' })
 }
 
-export function openWizardAction(tool: WizardAction, army: ReturnType<typeof armyFor>) {
-  renderFieldCard(entry, wizardActionCard(tool), army)
+export function openWizardAction(tool: WizardAction) {
+  renderFieldCard(entry, wizardActionCard(tool))
   showEntry()
 }
 
@@ -50,11 +50,11 @@ export function openUpgrade(purchased: Rewards, { reward, cost }: TreeNode, stat
     const rank = army.unitRanks[reward.troop]
     if (limits && rank) rows.push(['troops', text.currentLimit, String(limits[rank - 1])])
     renderFieldCard(entry, { name: unitName(base), category: text.withDetail(raceName(race), status), description: unitJob(race, id),
-      figure: troop, priority: rows, ...sheet }, army)
+      figure: troop, priority: rows, ...sheet })
   } else if (reward.kind === 'spell') {
     const { name, effect } = spellText(reward.id)
     renderFieldCard(entry, { page: `spell:${reward.id}`, name, category: text.withDetail(text.spell, status), description: effect, icon: emblem(reward.id),
-      priority: rows, ...spellFacts(reward.id, army) }, army)
+      priority: rows, ...spellFacts(reward.id, army) })
   } else {
     const details = reward.kind === 'ability' ? abilityLabels[reward.id] : trainingLabel(reward.id, army.bonuses)
     let category: string
@@ -71,7 +71,7 @@ export function openUpgrade(purchased: Rewards, { reward, cost }: TreeNode, stat
       rows.push(['magic', text.activation, text.automatic])
     }
     renderFieldCard(entry, { page: reward.kind === 'ability' ? `ability:${reward.id}` : undefined,
-      name: details.name, category: text.withDetail(category, status), description: details.effect, icon: emblem(reward.id), rows }, army)
+      name: details.name, category: text.withDetail(category, status), description: details.effect, icon: emblem(reward.id), rows })
   }
   showEntry()
 }

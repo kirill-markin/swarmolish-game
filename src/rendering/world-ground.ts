@@ -767,7 +767,8 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
       const settlements = levels.map((level, i) => {
         const { id, x, y } = sites[i]
         const { width, height, race, buildings, towers, fort, cityWall } = level
-        return { id, x, y, width, height, race, buildings, towers, fort, cityWall, props: level.terrain!.world!.props }
+        const { props, ornaments } = level.terrain!.world!
+        return { id, x, y, width, height, race, buildings, towers, fort, cityWall, props, ornaments }
       })
       const lights = areas.length && step !== .25 ? accents?.filter(g => !impactAt(areas, west + g.x * step, (north + g.y * step) / projection, 0)) : accents
       return { canvas, settlements, accents: lights, depth: depth && step <= districtStep ? packDepth(depth, top, native) : undefined }

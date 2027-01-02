@@ -1,4 +1,7 @@
 import { impactAt } from './impact-terrain.ts'
+import { naturalAsh } from './biome-surface.ts'
+import { inspectLevelGround, type GroundHit, type GroundPoint } from '../input/inspect-ground.ts'
+import { canopyTile, treeTile } from '../rendering/landscape-layout.ts'
 import type { Town } from '../kingdom.ts'
 import { maxTownCapacity } from './town.ts'
 import { beltBank, settlementMoat } from '../city-moat.ts'
@@ -345,6 +348,45 @@ export function settlementLayout(world: GeneratedWorld, site: WorldSite, recorde
 // A tile may need an outlying grove clearance without needing the settlement's movement grid.
 export function atlasDistricts(world: GeneratedWorld, x: number, y: number, halfWidth: number, halfHeight: number) {
   return districtsFor(world, world.recorded).nearby(x, y, halfWidth, halfHeight)
+}
+
+export function inspectWorldGround(world: GeneratedWorld, recorded: RecordedDistrict | undefined, point: GroundPoint): GroundHit {
+  const { x, y, raised } = point
+  if (world.indexAt(x, y) < 0) return
+  if (typeof raised === 'string') return raised
+  const impact = world.impacts.at(x, y, 0)
+  if (impact) return impact.spell === 'moonfall' ? terrainId.water : terrainId.ash
+  const districts = districtsFor(world, recorded).nearby(x, y, groveSpacing, groveSpacing)
+  const { lots, paths } = groundFeatures(districts)
+  const footpath = (u: number, v: number) => segmentDepth(u, v, paths)
+  // The atlas stores the base row under each opaque pixel, even off the trunk.
+  if (raised && world.rockAt(x, y, tile)) return terrainId.mountain
+  const trees = worldTrees(world, x - groveSpacing, y - groveSpacing, x + groveSpacing, y + groveSpacing,
+    lots, footpath, groveSpacing, worldVersion, districtGrove(districts))
+  for (const tree of trees) {
+    const { base } = tree
+    const dx = x - base.x + tile / 2, dy = y - base.y + tile / 2
+    const radius = (tree.growth ? canopyTile.width : treeTile.width) / 2
+    if (raised ? Math.abs(tree.x - x) <= radius && Math.abs(tree.y - y) <= (tree.inferno ? tile : 0)
+      : dx >= 0 && dx < base.size && dy >= 0 && dy < base.size) return tree.inferno ? terrainId.needle : terrainId.tree
+  }
+  let roads = world.findRoad(x, y)
+  for (const { site, level, moat, network } of districts) {
+    const dx = x - site.x, dy = y - site.y
+    if (moat && overlapsWater(moat, dx, dy, 0)) return biomeFor(level.biome).landscape.liquid
+    if (recorded?.id === site.id) {
+      const saved = inspectLevelGround(recorded, { x: dx, y: dy })
+      if (saved !== undefined && saved !== terrainId.grass && saved !== terrainId.ash) return saved
+    }
+    if (network.streets) roads = clipSettlementRoads(site, network.edge, roads).roads
+  }
+  if (world.bridgeAt(x, y) >= 0) return 'road'
+  const wet = world.water.wetness(x, y, world.relief.elevation(x, y))
+  if (wet >= 0) return terrainId.water
+  if (world.fire(x, y, world.relief.inferno(x, y), wet) >= 0) return terrainId.lava
+  if (world.rockAt(x, y, 0)) return terrainId.mountain
+  if (segmentDepth(x, y, roads) >= 0 || footpath(x, y) >= 0) return 'road'
+  return naturalAsh(world.seed)(Math.floor(x / 4) * 4 + 2, Math.floor(y / 4) * 4 + 2) ? terrainId.ash : terrainId.grass
 }
 
 export function wizardGround(world: GeneratedWorld, recorded: RecordedDistrict | undefined) {

@@ -1,6 +1,7 @@
 import type { PreviewDetail } from './preview-detail.ts'
 import { closeScale } from './unit-sheet.ts'
 import type { PropBlock } from '../generation/neighborhood.ts'
+import type { Ornament } from '../content/ornaments.ts'
 import { propFrame, propHeight, propWidth } from './prop-layout.ts'
 import type { TerrainDepth } from './atlas-depth.ts'
 import { wallDepthLimit, wallSlope, wallTile } from './rampart.ts'
@@ -15,7 +16,7 @@ import { siteShadow, type Shadow } from './shadows.ts'
 import { standingFrame, collapseFrame } from './site-art.ts'
 
 export type Settlement = Pick<Level, 'width' | 'height' | 'race' | 'buildings' | 'towers' | 'fort' | 'cityWall'> & {
-  id: number, x: number, y: number, props?: readonly PropBlock[]
+  id: number, x: number, y: number, props?: readonly PropBlock[], ornaments?: readonly Ornament[]
 }
 
 // All tiles for a settlement share this layout. A late tile must not undo a hit or its rollback.
@@ -24,7 +25,10 @@ export function districtArt(layout: Settlement, sheet: ImageBitmap, revision: nu
     if (version <= revision) return false
     revision = version
     const before = layout.props ?? [], after = next.props ?? []
-    if (before.length === after.length && before.every(({ props }, i) => {
+    const old = layout.ornaments ?? [], ornaments = next.ornaments ?? []
+    const sameOrnaments = old.length === ornaments.length && old.every(({ x, y, species }, i) =>
+      ornaments[i].x === x && ornaments[i].y === y && ornaments[i].species === species)
+    if (sameOrnaments && before.length === after.length && before.every(({ props }, i) => {
       const current = after[i].props
       return props.length === current.length && props.every(({ x, y, kind, variant }, j) =>
         x === current[j].x && y === current[j].y && kind === current[j].kind && variant === current[j].variant)
@@ -298,5 +302,12 @@ export function settlementArt(level: Settlement, sheet: ImageBitmap, state: Prev
       }
     })
   }
-  return { layout: level, canvas, draw, remove() { controller?.abort(); canvas.remove() } }
+  function contains(x: number, y: number) {
+    const rect = canvas.getBoundingClientRect()
+    if (x < rect.left || y < rect.top || x >= rect.right || y >= rect.bottom) return false
+    const u = Math.floor((x - rect.left) * canvas.width / rect.width)
+    const v = Math.floor((y - rect.top) * canvas.height / rect.height)
+    return ctx.getImageData(u, v, 1, 1).data[3] !== 0
+  }
+  return { layout: level, canvas, draw, contains, remove() { controller?.abort(); canvas.remove() } }
 }

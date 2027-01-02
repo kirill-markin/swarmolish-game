@@ -82,7 +82,7 @@ const server = await createServer({
             ]
             hotbar.bindings = saveBindings(armyFor(choices), [
               'eraser', unit.worker, unit.archer, unit.fast, unit.legendary,
-              'recallAll', 'fireball', 'healing', 'shockWave',
+              'recallAll', 'fireball', 'healing', undefined, 'shockWave',
               unit.flier, unit.infantry, unit.medic, 'tornado',
             ])
             applyUpgrades(choices, 0, openingMilestones.expeditionAvailable)

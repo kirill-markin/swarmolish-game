@@ -50,8 +50,9 @@ function nearest(a: Location | undefined, b: Location | undefined) {
 }
 
 type Group = { count: number, total: number, next?: Location }
+type Suggestion = (site: Location) => boolean
 
-function tally(sites: readonly Location[], owned: ReadonlyMap<number, Location>) {
+function tally(sites: readonly Location[], owned: ReadonlyMap<number, Location>, canSuggest: Suggestion) {
   const group = (): Group => ({ count: 0, total: 0 })
   const all = group(), castles = group(), forts = group(), cities = group(), citadels = group(), metropolises = group()
   const humans = group(), demons = group()
@@ -60,23 +61,24 @@ function tally(sites: readonly Location[], owned: ReadonlyMap<number, Location>)
   }
   const farmId = identity(-3, 0)
   let farm: Location | undefined, metropolis: Location | undefined, clearing: Location | undefined
-  function count(group: Group, site: Location, captured: boolean) {
+  function count(group: Group, captured: boolean, candidate: Location | undefined) {
     group.total++
     if (captured) group.count++
-    else group.next = nearest(group.next, site)
+    else if (candidate) group.next = nearest(group.next, candidate)
   }
   for (const site of sites) {
     const captured = owned.has(site.id)
+    const candidate = !captured && canSuggest(site) ? site : undefined
     if (site.id === 0) {
-      if (!captured) clearing = site
+      clearing = candidate
       continue
     }
-    if (site.id === farmId && !captured) farm = site
+    if (site.id === farmId) farm = candidate
     if (site.kind === 'Metropolis') metropolis = nearest(metropolis, site)
-    count(all, site, captured)
-    count(site.race === 'humans' ? humans : demons, site, captured)
+    count(all, captured, candidate)
+    count(site.race === 'humans' ? humans : demons, captured, candidate)
     const type = byKind[site.kind]
-    if (type) count(type, site, captured)
+    if (type) count(type, captured, candidate)
   }
   return { all, castles, forts, cities, citadels, metropolises, humans, demons, farm, metropolis, clearing }
 }
@@ -97,7 +99,7 @@ function quest(chapter: number, objective: Objective): Quest {
 }
 
 export function campaignQuests(sites: readonly Location[], owned: ReadonlyMap<number, Location>,
-  killed: number, destroyed: number): readonly Quest[] {
+  killed: number, destroyed: number, canSuggest: Suggestion): readonly Quest[] {
   const village = quest(1, {
     id: 'village', goal: 1, progress: Number(owned.has(westernVillageId)),
     target: { id: westernVillageId, kind: 'Village', race: 'humans' },
@@ -106,7 +108,7 @@ export function campaignQuests(sites: readonly Location[], owned: ReadonlyMap<nu
   const result = [village]
   if (!sites.length || village.status === 'open') return result
 
-  const { all, castles, forts, cities, citadels, metropolises, humans, demons, farm, metropolis, clearing } = tally(sites, owned)
+  const { all, castles, forts, cities, citadels, metropolises, humans, demons, farm, metropolis, clearing } = tally(sites, owned, canSuggest)
   const goals = conquestGoals(all.total)
   for (let index = 1; index < chapterIds.length; index++) {
     const id = chapterIds[index]
@@ -142,7 +144,8 @@ export function campaignQuests(sites: readonly Location[], owned: ReadonlyMap<nu
       }
       case 'giants':
         add({ id: 'enemies', goal: killGoal, progress: killed })
-        if (metropolis) add({ id: 'metropolis', goal: 1, progress: Number(owned.has(metropolis.id)), target: metropolis })
+        if (metropolis) add({ id: 'metropolis', goal: 1, progress: Number(owned.has(metropolis.id)),
+          target: canSuggest(metropolis) ? metropolis : undefined })
         break
       case 'empires':
         add({ id: 'citadels', goal: Math.ceil(citadels.total / 2), progress: citadels.count, target: citadels.next })

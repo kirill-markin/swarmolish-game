@@ -175,10 +175,15 @@ export function bindJournal(dialog: HTMLDialogElement, map: WorldMap,
     star.ariaLabel = star.dataset.tooltip = untrackQuest(quest.title)
   }
 
+  function refreshTargets() {
+    showQuest(tracked?.id)
+    view?.refreshTargets(quests(), tracked?.id)
+  }
+
   function announceFinal() {
     notice(finalQuest)
     button.classList.add('final-quest')
   }
 
-  return { showPoints, showStep, showQuest, announceFinal, prepare: screen, open: () => button.click(), openTown: (id: number) => open('kingdom', id) }
+  return { showPoints, showStep, showQuest, refreshTargets, announceFinal, prepare: screen, open: () => button.click(), openTown: (id: number) => open('kingdom', id) }
 }

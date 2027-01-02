@@ -1555,6 +1555,7 @@ function equipArmy(swap?: ReturnType<typeof import('./debug-faction.ts').switchD
 
 function setRewards(purchased: Rewards) {
   rewards = purchased
+  if (questLog?.updateTargets(rewards)) journal?.refreshTargets()
   if (upgradeGoal) {
     const key = rewardKey(upgradeGoal)
     if (purchased.some(reward => rewardKey(reward) === key)) upgradeGoal = undefined

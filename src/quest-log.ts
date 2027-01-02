@@ -1,10 +1,14 @@
 import { track } from './analytics.ts'
 import type { CampaignProgress } from './campaign-codec.ts'
 import type { Location } from './generation/campaign-base.ts'
+import { defenseTier } from './generation/settlement-size.ts'
+import { woodenBuildings } from './generation/settlement-material.ts'
 import type { Counts } from './kingdom-stats.ts'
 import { nextChapter, optionalCompleted } from './locale/en/journal.ts'
+import type { Rewards } from './progression.ts'
 import { destructionGoal, killGoal } from './quest-ids.ts'
 import { campaignQuests, type TrackedQuest } from './quests.ts'
+import { canDestroyStone } from './stone-counters.ts'
 
 type Combat = NonNullable<CampaignProgress['questCounts']>
 
@@ -28,7 +32,9 @@ type Effects = {
 export function createQuestLog(progress: CampaignProgress, totals: () => Counts, sites: () => readonly Location[],
   owned: ReadonlyMap<number, Location>, effects: Effects) {
   let counts = progress.questCounts ?? combatCounts([0, 0], totals())
-  const evaluate = () => campaignQuests(sites(), owned, ...counts)
+  let canBreakStone = canDestroyStone(progress.rewards)
+  const evaluate = () => campaignQuests(sites(), owned, ...counts,
+    site => canBreakStone || woodenBuildings(site.kind, defenseTier(site), progress.layout, progress.mode))
   let quests = evaluate()
   // Campaigns saved before chapters have no quest counters or optional rewards.
   if (!progress.questCounts) {
@@ -38,6 +44,14 @@ export function createQuestLog(progress: CampaignProgress, totals: () => Counts,
 
   function open(id: TrackedQuest) {
     return quests.find(q => q.id === id && q.status === 'open')?.id
+  }
+
+  function updateTargets(rewards: Rewards) {
+    const next = canDestroyStone(rewards)
+    if (next === canBreakStone) return false
+    canBreakStone = next
+    quests = evaluate()
+    return true
   }
 
   function refresh(tracked: TrackedQuest) {
@@ -76,7 +90,7 @@ export function createQuestLog(progress: CampaignProgress, totals: () => Counts,
 
   return {
     get counts() { return counts },
-    open, refresh, combat,
+    open, refresh, combat, updateTargets,
     list: () => quests.map(q => q.id === 'enemies' ? { ...q, progress: counts[0] }
       : q.id === 'buildings' ? { ...q, progress: counts[1] } : q),
   }

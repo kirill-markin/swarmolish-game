@@ -11,6 +11,7 @@ import { campaignSites } from '../src/generation/campaign.ts'
 import { materializeWorld, planWorld } from '../src/generation/world-network.ts'
 import { districtDifficulty, worldDistrict } from '../src/generation/world-settlements.ts'
 import { markerLayout } from '../src/rendering/atlas-markers.ts'
+import { impactPoints } from '../src/legendary-impact.ts'
 import { armyFor, impReward, openingMilestones, trainUnit, victoryPoints } from '../src/progression.ts'
 import { createArmyHorde } from '../src/simulation/horde.ts'
 import { obstruction } from '../src/terrain.ts'
@@ -145,11 +146,11 @@ test('the fifth capture adds one point exactly once and unlocks no extra troops 
   const fifth = { ...sites[4], difficulty: districtDifficulty(materializeWorld(world), sites[4]) }
   assert.equal(victoryPoints(sites[3], captured), 0)
   const points = victoryPoints(fifth, captured)
-  assert.equal(points, Math.ceil(Math.sqrt(fifth.difficulty / 2)) + 1)
+  assert.equal(points, victoryPoints(fifth, new Map()) + 1)
   captured.set(fifth.id, fifth)
   assert.equal(victoryPoints(fifth, captured), 0)
   const sixth = { ...sites[5], difficulty: districtDifficulty(materializeWorld(world), sites[5]) }
-  assert.equal(victoryPoints(sixth, captured), Math.ceil(Math.sqrt(sixth.difficulty / 2)))
+  assert.equal(victoryPoints(sixth, captured), victoryPoints(sixth, new Map()))
   const after = {
     ...freshCampaign(seed, true), runId: 'fifth-capture', revision: 10,
     owned, lastVictory: owned.at(-1), battle: null, points,
@@ -158,6 +159,21 @@ test('the fifth capture adds one point exactly once and unlocks no extra troops 
   assert.deepEqual(campaignCodec.decode(encoded), { campaign: after, rewrite: false })
   const duplicate = [...owned, { ...after.lastVictory }]
   assert.throws(() => campaignCodec.decode({ ...encoded, owned: duplicate }), InvalidCampaignSave)
+})
+
+test('a legendary strike previews only new captures and awards the fifth bonus once across the area', () => {
+  const owned = new Map(world.sites.slice(0, 3).map(site => [site.id, site]))
+  const towns = [{ id: 0, race: 'humans', level: 100 }]
+  const targets = [world.sites[0], { id: -1, difficulty: 4 }, { id: -2, difficulty: 512 }, { id: -3, difficulty: 1024 }]
+  const preview = impactPoints(targets, owned, towns)
+  assert.equal(preview, 1 + (16 + 8 + 1) + (23 + 10))
+  let total = 0
+  for (const target of targets) {
+    total += victoryPoints(target, owned, towns, 'legendary')
+    owned.set(target.id, target)
+  }
+  assert.equal(total, preview)
+  assert.equal(impactPoints(targets, owned, towns), 0)
 })
 
 test('the first checkpoint and first capture can both be away from the capital with no purchases', () => {

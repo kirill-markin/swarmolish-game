@@ -1,13 +1,15 @@
 import {
   cancelSpell, castSpell, chooseEnd, chooseSite, chooseTarget, drawDirection, outOfRange, permanentImpact,
-  lakeImpact, surveyingLake, ringImpact, singleMode, volleyMode, volleyTarget,
+  lakeImpact, surveyingImpact, impactReward, ringImpact, singleMode, volleyMode, volleyTarget,
 } from '../locale/en/skills.ts'
 import { isLegendary, spellStats } from '../content/spells.ts'
 import { prepareSpell } from '../rendering/spell-focus.ts'
 import { track } from '../analytics.ts'
 import { rank } from '../content/training.ts'
 import { troopImpact, type Scar } from '../generation/scars.ts'
-import type { Kingdom } from '../generation/campaign.ts'
+import type { Kingdom, Location } from '../generation/campaign.ts'
+import type { Town } from '../kingdom-army.ts'
+import { impactPoints, surveyStrike, type LegendaryImpact } from '../legendary-impact.ts'
 import { countAction } from '../play-metrics.ts'
 import type { Spell } from '../progression.ts'
 import { magicRange } from '../wizard.ts'
@@ -26,13 +28,15 @@ type Aim = {
   wizard: () => Point
   presence: () => import('../town-presence.ts').Presence | undefined
   terrain: () => Kingdom | undefined
-  commit: (start: Point, end: Point | undefined, impacts: readonly Scar[]) => boolean
+  owned: ReadonlyMap<number, Location>
+  getTowns: () => readonly Town[]
+  commit: (start: Point, end: Point | undefined, strike: LegendaryImpact | undefined) => boolean
   focus: (range: number) => void
   dismiss: (cast: boolean) => void
   report: (error: Error) => void
 }
 
-export function aimSpell({ spell, army, view, wizard, presence, terrain, commit, focus, dismiss, report }: Aim) {
+export function aimSpell({ spell, army, view, wizard, presence, terrain, owned, getTowns, commit, focus, dismiss, report }: Aim) {
   const legendary = isLegendary(spell)
   const { radius, distance } = spellStats(spell, army.upgrades)
   const split = spell === 'armageddon' && rank(army.upgrades, 'armageddon.volley') > 0
@@ -108,18 +112,23 @@ export function aimSpell({ spell, army, view, wizard, presence, terrain, commit,
   let preview: Point | undefined
   let end: Point | undefined
   let previousHint: string | undefined
-  let shore: { point: Point, revision: number, flooded?: number } | undefined
+  let survey: { point: Point, revision: number, result?: LegendaryImpact } | undefined
   let committed = false
 
-  function surveyLake(world: Kingdom, point: Point) {
-    if (shore?.point === point && shore.revision === world.revision) return
+  function surveyTarget(world: Kingdom, point: Point) {
+    if (survey?.point === point && survey.revision === world.revision) return
     const request = { point, revision: world.revision }
-    shore = request
-    void world.survey([impactAt(point)]).then(({ impacts }) => {
-      if (signal.aborted || shore !== request) return
-      shore.flooded = impacts[0].destroyed.length
+    survey = request
+    void surveyStrike(world, [...chosen, point].map(impactAt)).then(result => {
+      if (signal.aborted || survey !== request) return
+      survey.result = result
       paint()
     }).catch(report)
+  }
+
+  function impactDescription({ sites }: LegendaryImpact) {
+    const warning = spell === 'moonfall' ? lakeImpact(sites.length) : outerRing ? ringImpact : permanentImpact
+    return impactReward(warning, impactPoints(sites, owned, getTowns()))
   }
 
   const outlines = new Map<SVGPathElement, Scar>()
@@ -140,12 +149,11 @@ export function aimSpell({ spell, army, view, wizard, presence, terrain, commit,
     preview = anchor ?? point
     end = directional && anchor && point ? spellEnd(anchor, point, distance, spell) : undefined
     const valid = preview && reaches(preview, end) && chosen.every(p => reaches(p))
-    const world = spell === 'moonfall' && fixed ? terrain() : undefined
-    if (world && fixed) surveyLake(world, fixed)
-    else shore = undefined
+    const world = legendary && fixed ? terrain() : undefined
+    if (world && fixed && valid) surveyTarget(world, fixed)
+    else survey = undefined
     const description = preview && !valid ? outOfRange
-      : spell === 'moonfall' && fixed ? shore?.flooded === undefined ? surveyingLake : lakeImpact(shore.flooded)
-      : fixed ? outerRing ? ringImpact : permanentImpact
+      : fixed ? survey?.result ? impactDescription(survey.result) : surveyingImpact
       : volley ? volleyTarget(chosen.length + 1)
       : legendary ? chooseSite
       : directional ? anchor ? chooseEnd : drawDirection
@@ -154,7 +162,7 @@ export function aimSpell({ spell, army, view, wizard, presence, terrain, commit,
       previousHint = description
       hint.textContent = description
     }
-    confirm.disabled = !fixed || !valid || spell === 'moonfall' && shore?.flooded === undefined
+    confirm.disabled = !valid || !survey?.result
     const screenX = (p: Point) => innerWidth / 2 + (p.x - camera.x) * zoom
     const screenY = (p: Point) => innerHeight / 2 + (p.y * projection - camera.y) * zoom
     const ground = `scale(${zoom} ${zoom * projection})`
@@ -207,7 +215,7 @@ export function aimSpell({ spell, army, view, wizard, presence, terrain, commit,
     if (!reaches(preview, end)) return countAction('spell:range', 1)
     if (legendary && confirm.disabled) return
     if (directional && !end) return
-    committed = commit(preview, end, legendary ? [...chosen, preview].map(impactAt) : [])
+    committed = commit(preview, end, survey?.result)
     if (committed) close()
   }
   function reset() {

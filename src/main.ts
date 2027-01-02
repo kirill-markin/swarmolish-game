@@ -10,7 +10,7 @@ import { createKingdomStats } from './kingdom-stats.ts'
 import { startAnalytics, setPlaying, track, trackFailure } from './analytics.ts'
 import { createGameMetrics } from './game-metrics.ts'
 import { preferences, restorePreferences } from './preferences.ts'
-import type { Town } from './kingdom.ts'
+import type { CaptureMethod, Town } from './kingdom.ts'
 import type { Race } from './content/races.ts'
 import { adjustDebugPoints, armyFor, bonusCapture, openingMilestones, rewardKey, starterSlot, victoryPoints, type Reward, type Rewards } from './progression.ts'
 import { lazy, LoadError } from './lazy.ts'
@@ -642,19 +642,20 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
   }
   stop()
   aim = ui.aimSpell({
-    spell, army, report, wizard: () => wizard, presence: () => presence, view: () => atlas.spellView, focus: atlas.focusSpell, terrain: atlas.impactTerrain,
+    spell, army, report, owned, getTowns: () => towns, wizard: () => wizard, presence: () => presence,
+    view: () => atlas.spellView, focus: atlas.focusSpell, terrain: atlas.impactTerrain,
     dismiss(cast) {
       clearAim()
       if (!cast && controls.step === 'castFireball') showLesson()
     },
-    commit(target, end, impacts) {
+    commit(target, end, strike) {
       if (worldPaused() || picker.open || pendingCatastrophe || !current || !army.spells.has(spell)) return false
       if (ui.spellStatus(spell, current, army).seconds) {
         countAction('spell:cooldown', 1)
         return false
       }
       resumeForCommand()
-      if (legendary) void castLegendary(impacts).catch(report)
+      if (strike) void castLegendary(strike).catch(report)
       else {
         const session = sessionId
         const apply = (ready: boolean) => {
@@ -1609,9 +1610,9 @@ async function prepareTree(focus?: Reward) {
 }
 
 let celebrateCapture = false
-function claim(site: Location) {
+function claim(site: Location, method: CaptureMethod) {
   celebrateCapture = true
-  const points = victoryPoints(site, owned, towns)
+  const points = victoryPoints(site, owned, towns, method)
   owned.set(site.id, site)
   if (conquestRace && army.abilities.has('divineConquest') && !plannedWorld?.scarred(site)) {
     foundations.push({ site, race: conquestRace })
@@ -1636,12 +1637,12 @@ function claim(site: Location) {
   return points
 }
 
-function claimAll(sites: readonly Location[]) {
+function claimAll(sites: readonly Location[], method: CaptureMethod) {
   let total = 0
   let final = false
   for (const target of sites) {
     if (progress.mode === 'campaign' && plannedWorld?.isLastEnemy(owned, target.id)) final = true
-    total += claim(target)
+    total += claim(target, method)
   }
   questLog?.refresh(trackedQuest)
   if (final) {
@@ -1654,7 +1655,7 @@ function claimAll(sites: readonly Location[]) {
 
 function capture(site: Location) {
   if (owned.has(site.id)) return
-  const points = claimAll([site])
+  const points = claimAll([site], 'assault')
   if (foundations.length) resolveKingdom()
   else saveProgress(checkpointSite)
   autosave?.changed()
@@ -1736,8 +1737,7 @@ async function applyKingdomEvents() {
   }
 }
 
-async function castLegendary(impacts: readonly import('./generation/scars.ts').Scar[]) {
-  const { spell } = impacts[0]
+async function castLegendary(strike: import('./legendary-impact.ts').LegendaryImpact) {
   pendingCatastrophe = true
   try {
     const [world, atlas, { resolveCatastrophe }, disasters, disasterDetail] = await Promise.all([
@@ -1746,12 +1746,10 @@ async function castLegendary(impacts: readonly import('./generation/scars.ts').S
     ])
     if (!wizardHp) return
     await autosave?.hold()
-    const { sites, affected } = await resolveCatastrophe(impacts, {
+    const { sites, affected } = await resolveCatastrophe(strike, {
       site, level, project: view => { disasterView = view },
       world, atlas, field: field!, simulation, army, stats, disasters, disasterDetail, sound: audio.player?.catastrophe, frame: () => current!,
     })
-    track('spell_cast', { spell })
-    if (spell === 'armageddon') track('armageddon_cast', { impacts: impacts.length === 3 ? 3 : 1 })
     metrics?.flush()
     needsSnapshot = !!storage
     scars = world.scars.slice()
@@ -1761,7 +1759,7 @@ async function castLegendary(impacts: readonly import('./generation/scars.ts').S
       restoredLayouts.delete(id)
     }
     const captured = sites.filter(site => !owned.has(site.id))
-    const points = claimAll(captured)
+    const points = claimAll(captured, 'legendary')
     const remaining = towns.filter(town => !world.scarred(town))
     const townLost = remaining.length !== towns.length
     if (townLost) {

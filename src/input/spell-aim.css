@@ -29,7 +29,7 @@ body:has(#spell-aim.move-wizard) #spell-target { cursor: crosshair; }
 #spell-aim button[hidden] { display: none; }
 #spell-aim button:disabled { opacity: .46; cursor: default; }
 #spell-aim.legendary { width: min(460px, 100vw - 24px); }
-#spell-aim.legendary div { min-height: 56px; }
+#spell-aim.legendary div { min-height: 73px; }
 #spell-aim .volley { min-width: 46px; }
 #spell-aim .volley[aria-pressed=true] { border-color: #ffcd55; color: var(--ui-action); }
 #spell-aim .cast:not(:disabled) { background: #972e29; border-color: #ffcd55; }
@@ -38,6 +38,9 @@ body:has(#spell-aim.move-wizard) #spell-target { cursor: crosshair; }
 }
 @media (max-width: 480px) {
   #spell-aim svg { display: none; }
+}
+@media (max-width: 390px) {
+  #spell-aim.legendary div { min-height: 90px; }
 }
 @media (max-width: 700px), (max-height: 480px), (pointer: coarse) {
   body:has(#spell-aim.move-wizard) #hint[data-demo=wizard] { visibility: hidden; }

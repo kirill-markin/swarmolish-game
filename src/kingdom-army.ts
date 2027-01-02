@@ -1,3 +1,4 @@
+import { interpolate } from './curve.ts'
 import type { Race } from './content/races.ts'
 import type { Ability } from './progression.ts'
 
@@ -36,7 +37,16 @@ export function conquestBonus(towns: readonly Town[]) {
   return Math.floor(Math.sqrt(development))
 }
 
-export function conquestPoints(difficulty: number, towns: readonly Town[]) {
+export type CaptureMethod = 'assault' | 'legendary'
+
+const assaultRewards = [
+  [4, 1], [8, 2], [16, 3], [32, 5], [64, 8], [128, 16], [512, 32], [1024, 48],
+] as const
+
+export function conquestPoints(difficulty: number, towns: readonly Town[], method?: CaptureMethod) {
+  if (!difficulty) throw new RangeError('Rate the settlement before awarding capture points.')
   if (difficulty === 1) return 2
-  return Math.ceil(Math.sqrt(difficulty / 2)) + conquestBonus(towns)
+  const assault = Math.round(interpolate(assaultRewards, difficulty))
+  const base = method === 'legendary' ? Math.min(assault, Math.ceil(Math.sqrt(difficulty / 2))) : assault
+  return base + Math.min(Math.floor(base / 2), conquestBonus(towns))
 }

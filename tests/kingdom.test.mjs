@@ -49,10 +49,21 @@ test('towns contribute independently to faction strength and improve rewards on 
   assert.deepEqual(bonuses, { humans: { limit: 3, health: 3, damage: 3 }, demons: { limit: 1, health: 1, damage: 1 } })
   assert.equal(kingdomLimit(20, bonuses.humans.limit), 80)
   assert.equal(kingdomHealth(10, bonuses.demons.health), 15)
-  assert.equal(conquestPoints(1, []), 2)
-  assert.equal(conquestPoints(2, []), 1)
-  assert.ok(conquestPoints(2, towns) > conquestPoints(2, []))
-  assert.ok(conquestPoints(256, towns) > conquestPoints(2, towns))
+  assert.equal(conquestPoints(1, towns), 2)
+  assert.equal(conquestPoints(2, towns), 1)
+  assert.equal(conquestPoints(16, towns), 4)
+  assert.equal(conquestPoints(256, towns), 23)
+})
+
+test('assaults reward large settlements and legendary destruction caps the base before adding development', () => {
+  const levels = [2, 4, 5, 6, 8, 11, 12, 16, 32, 64, 128, 256, 512, 1024, 1110]
+  assert.deepEqual(levels.map(level => conquestPoints(level, [], 'assault')),
+    [1, 1, 1, 2, 2, 2, 3, 3, 5, 8, 16, 21, 32, 48, 48])
+  const towns = [{ id: 0, race: 'humans', level: 32, capital: true }, { id: 1, race: 'demons', level: 4 }]
+  assert.equal(conquestPoints(4, towns, 'legendary'), 1)
+  assert.equal(conquestPoints(512, towns, 'assault'), 42)
+  assert.equal(conquestPoints(512, towns, 'legendary'), 24)
+  assert.equal(conquestPoints(1024, towns, 'legendary'), 33)
 })
 
 test('doubling a settlement doubles its combat bonuses without overcoming immunities', () => {

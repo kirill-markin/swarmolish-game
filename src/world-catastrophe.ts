@@ -1,11 +1,12 @@
+import { track } from './analytics.ts'
 import type { DisasterSound } from './audio.ts'
 import { playDisasterAudio } from './disaster-audio.ts'
 import { preferences } from './preferences.ts'
 import { spellStats } from './content/spells.ts'
 import { armyUnitFor } from './content/units.ts'
-import { landingOrder, meteorShower } from './meteor-shower.ts'
+import { surveyStrike, type LegendaryImpact } from './legendary-impact.ts'
 import { createDisasterFrame, createImpactFrame, type DisasterView } from './rendering/disaster-frame.ts'
-import { troopImpact, type Scar } from './generation/scars.ts'
+import { troopImpact } from './generation/scars.ts'
 import type { Kingdom, Location } from './generation/campaign.ts'
 import type { WorldMap } from './campaign.ts'
 import type { Army } from './input/hotbar-layout.ts'
@@ -30,25 +31,22 @@ type Campaign = {
   frame: () => GameSnapshot
 }
 
-export async function resolveCatastrophe(targets: readonly Scar[], campaign: Campaign) {
+export async function resolveCatastrophe(strike: LegendaryImpact, campaign: Campaign) {
   try {
-    return await cast(targets, campaign)
+    const { world } = campaign
+    return await cast(strike.revision === world.revision ? strike : await surveyStrike(world, strike.targets), campaign)
   } finally {
     campaign.project(undefined)
     campaign.atlas.finishImpacts()
   }
 }
 
-async function cast(targets: readonly Scar[], campaign: Campaign) {
+async function cast({ targets, showers, survey, sites }: LegendaryImpact, campaign: Campaign) {
   const { spell, radius } = targets[0]
   const { world, atlas, field, simulation, army, stats, disasters, frame } = campaign
-  const showers = targets.map(target => spell === 'armageddon' ? meteorShower(target, target.radius) : [])
-  const survey = await world.survey(spell === 'armageddon' ? landingOrder(showers) : [{ ...targets[0], front: true }])
   const { impacts } = survey
   const impact = spell === 'armageddon' ? targets[0] : impacts[0]
-  const sites: Location[] = impacts.flatMap(s => s.destroyed.map(id => world.byId(id)!))
-  const [refuge] = await Promise.all([world.wizardRefuge(impact, atlas.wizard.point),
-    ...sites.filter(site => !site.town).map(site => world.rate(site))])
+  const refuge = await world.wizardRefuge(impact, atlas.wizard.point)
   const timing = spellStats(spell, army.upgrades)
   const project = spell === 'blackHole' || spell === 'cataclysm'
     ? createDisasterFrame(impact, frame(), campaign.site, campaign.level, field, atlas.strays.troops) : undefined
@@ -93,11 +91,13 @@ async function cast(targets: readonly Scar[], campaign: Campaign) {
   atlas.strays.resettle(result.survivors)
   for (const [slot, count] of result.losses) losses.set(slot, (losses.get(slot) ?? 0) + count)
   stats.receive(new Map([...losses].map(([slot, count]) => ['fallen:' + armyUnitFor(slot).contentId, count])))
-  for (const id of result.conquered) sites.push(field.byId.get(id)!)
-  await Promise.all(sites.filter(site => !site.difficulty).map(site => world.rate(site)))
+  const conquered = result.conquered.map(id => field.byId.get(id)!)
+  await Promise.all(conquered.map(site => world.rate(site)))
   const { affected, areas } = world.scar(survey)
   atlas.scars(impacts, areas)
   for (const id of affected) field.districts.delete(id)
   if (spell === 'moonfall') atlas.wizard.relocate(refuge, impact)
-  return { sites, affected }
+  track('spell_cast', { spell })
+  if (spell === 'armageddon') track('armageddon_cast', { impacts: targets.length === 3 ? 3 : 1 })
+  return { sites: sites.concat(conquered), affected }
 }

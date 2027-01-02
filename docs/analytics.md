@@ -47,6 +47,7 @@ See the [shared schema](../src/analytics-schema.ts) for allowed properties and v
 | `campaign_reset` | A successful reset from Settings, defeat or the victory dialog (v9), recorded under the old campaign before reload. Cancelling the confirmation never counts. The next campaign gets a new ID. |
 | `session_snapshot` | Last observed screen, lesson, settlements owned, upgrade points and whether a quest is tracked. Quests uses `journal`. Other Journal tabs use their own keys. From v12, `overview` identifies the camera scale even during live play and `kingdomCast` identifies a Kingdom spell dialog. V7 also stores the latest observed action category, including camera use, drawing or a blocked command. |
 | `game_ready` | Milliseconds from page load until the battle first accepts input. |
+| `graphics_startup` | A WebGL 2 or Canvas 2D context was unavailable on launch (`failed`) or retry (`retry_failed`). A successful retry records `recovered` against the last unavailable context. Count these separately from `game_error`. |
 | `army_drawn` | First observed summon in the session. |
 | `brush_totals` | Completed or interrupted troop strokes, total duration, summons and empty strokes. A stroke can hit range, capacity and cooldown limits and still place troops. [Delayed placements](../src/brush-metrics.ts) count toward their original stroke. |
 | `brush_width_changed` | The player switches the summoning brush to 1, 3, 7 or 15 rows. Automatic width changes are excluded. |

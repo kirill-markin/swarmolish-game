@@ -31,3 +31,4 @@ export const nextChapter = (number: number, title: string) => `${chapter(number,
 export const optionalCompleted = (titles: readonly string[]) => titles.length === 1
   ? `${titles[0]} · +1 upgrade point`
   : `${formatNumber(titles.length)} optional quests complete · +${formatNumber(titles.length)} upgrade points`
+export const upgradeLabel = (points: number) => `Upgrades · ${points} upgrade ${points === 1 ? 'point' : 'points'}`

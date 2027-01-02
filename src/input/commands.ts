@@ -21,6 +21,7 @@ export function bindGameKeys(send: (command: ControlCommand) => void, moveSlot: 
   window.addEventListener('keydown', e => {
     const command = keyCommand(e, e.shiftKey ? moveSlot() : undefined)
     if (!command) return
+    if (e.target instanceof HTMLButtonElement && e.target.closest('#error')) return
     if (e.target instanceof HTMLInputElement) {
       if (e.target.type === 'radio' && command === 'journal') return send(command)
       if (e.target.type !== 'checkbox' || command === 'pause') return

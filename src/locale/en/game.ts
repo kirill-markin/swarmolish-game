@@ -25,6 +25,10 @@ export const drawReinforcements = 'Draw reinforcements to help your troops'
 export const drawForRecall = 'Draw soldiers to recall'
 export const dragAcrossGround = 'Drag across open ground'
 export const restoreFailed = 'Could not load your saved battle.'
+export const graphicsUnavailable = {
+  webgl2: 'Could not draw the battlefield. WebGL 2 is unavailable. Try turning on hardware acceleration or using another browser.',
+  canvas2d: 'Could not draw the battlefield. Canvas 2D is unavailable. Try updating your browser or using another one.',
+}
 export const campaignConflict = 'Campaign data changed in another tab or was cleared. Reload to continue saving.'
 export const campaignSaveError = 'Campaign progress could not be saved. Check your browser’s site data settings.'
 export const loadingMenu = 'Loading game menu…'
@@ -40,10 +44,7 @@ export const gameResource = 'game menu'
 export const raidResource = 'Peasant raid'
 export const backgroundResource = 'background preparation'
 
-export const upgradeLabel = (points: number) => `Upgrades · ${points} upgrade ${points === 1 ? 'point' : 'points'}`
 export const settlements = (count: number) => count + ' settlements'
 export const capture = (name: string, points: number) => name + ' captured · +' + points + (points === 1 ? ' point' : ' points')
-export const autoFound = (name: string, level: number) => `Divine Conquest · ${name} rebuilt at ★ ${level}`
-export const secondLife = (name: string) => `Second Life · You sacrificed ${name} to return. Choose a new capital.`
 export const missingSettlement = (x: number, y: number) => `The saved settlement at ${x},${y} is missing from this campaign layout.`
 export const groundHint = (blocked: Ground | 'edge') => (blocked === 'edge' ? undefined : grounds[blocked].brushHint) ?? openGround

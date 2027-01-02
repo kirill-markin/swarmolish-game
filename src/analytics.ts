@@ -1,4 +1,4 @@
-import type { AnalyticsEvent, GameErrorKind, PauseReason, TrackArgs } from './analytics-schema.ts'
+import type { AnalyticsEvent, GameErrorKind, GraphicsStartup, PauseReason, TrackArgs } from './analytics-schema.ts'
 
 declare global {
   interface Window { swarmEntry?: AbortController }
@@ -15,16 +15,24 @@ let active = false
 let stopped = false
 let load: (() => void) | undefined
 
+function urgent(fact: Observation) {
+  return fact.event_type === 'game_error' || fact.event_type === 'graphics_startup'
+}
+
 function observe(fact: Observation) {
   if (sink) sink.accept(fact)
   // Reserve space for the first failure and Debug marker during a slow startup.
-  else if (backlog.length < 32 || ((fact.event_type === 'game_error' || fact.event_type.startsWith('debug_'))
+  else if (backlog.length < 32 || ((urgent(fact) || fact.event_type.startsWith('debug_'))
     && !backlog.some(item => item.event_type === fact.event_type))) backlog.push(fact)
-  if (fact.event_type === 'game_ready' || fact.event_type === 'game_error') load?.()
+  if (fact.event_type === 'game_ready' || urgent(fact)) load?.()
 }
 
 export function track(...[event_type, properties]: TrackArgs) {
   if (import.meta.env?.VITE_SWARM_ANALYTICS === 'true' && !stopped) observe({ event_type, properties, occurred_at: Date.now() })
+}
+
+export function trackGraphics(code: GraphicsStartup['code'], outcome: GraphicsStartup['outcome']) {
+  track('graphics_startup', { code, outcome })
 }
 
 export function trackFailure(kind: GameErrorKind, cause: unknown) {
@@ -72,7 +80,7 @@ export function startAnalytics(run: string | undefined, returning: boolean, impo
       }
     })
   }
-  if (backlog.some(item => item.event_type === 'game_error')) load()
+  if (backlog.some(urgent)) load()
   // Also count slow or stalled launches that never get a first frame.
   setTimeout(() => load?.(), 10000)
 }

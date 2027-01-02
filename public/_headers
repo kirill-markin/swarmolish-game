@@ -6,3 +6,5 @@
   Cache-Control: no-cache
 /bestiary/*
   Cache-Control: no-cache
+/release.json
+  Cache-Control: no-store

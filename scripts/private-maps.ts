@@ -1,6 +1,7 @@
 import { mkdir, readFile, readdir, rename, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import type { Plugin } from 'vite'
+import { hash } from './art-cdn.ts'
 import { bucket } from './art-sources.ts'
 
 const staging = '.wrangler/private-maps'
@@ -22,6 +23,18 @@ export function privateMaps(): Plugin {
   }
 }
 
+// Keep unique statements recognizable after line shifts without publishing source text.
+function lineKeys(content: string | null) {
+  if (!content) return null
+  const lines = content.split('\n')
+  const seen = new Set<string>(), repeated = new Set<string>()
+  for (const line of lines) {
+    if (seen.has(line)) repeated.add(line)
+    seen.add(line)
+  }
+  return lines.map(line => !line.trim() || repeated.has(line) ? null : hash(Buffer.from(line)).slice(0, 16))
+}
+
 export async function publishMaps(version: string, files: string[]) {
   const storage = bucket('swarmolish-maps')
   // Generated import-only wrappers have no original source and Vite omits their maps.
@@ -31,6 +44,7 @@ export async function publishMaps(version: string, files: string[]) {
   async function publish() {
     for (const file of queue) {
       const map = JSON.parse(await readFile(resolve(staging, file), 'utf8'))
+      map.x_lines = map.sourcesContent?.map(lineKeys)
       delete map.sourcesContent
       const bytes = Buffer.from(JSON.stringify(map))
       await storage.put(version + '/' + file, bytes, 'application/json')

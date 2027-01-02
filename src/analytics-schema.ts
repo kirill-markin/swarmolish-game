@@ -284,6 +284,7 @@ const events = {
   site_view: { page, medium: tag, campaign: tag, content: tag },
   site_play: { page },
   game_opened: { ...opening, playClick: (v: unknown): v is string => v === '' || uuid(v) },
+  graphics_startup: { code: oneOf('webgl2', 'canvas2d'), outcome: oneOf('failed', 'retry_failed', 'recovered') },
 }
 
 type Properties<T extends Fields> = keyof T extends never ? Record<string, never> : Values<T>
@@ -294,6 +295,7 @@ export type EventName = keyof typeof events
 export type MenuName = Values<typeof events.menu_opened>['menu']
 export type ScreenName = Values<typeof events.session_snapshot>['screen']
 export type PauseReason = Values<typeof events.game_paused>['reason']
+export type GraphicsStartup = Values<typeof events.graphics_startup>
 export type TrackArgs = { [K in EventName]: [K, Properties<typeof events[K]>] }[EventName]
 export type EventContext = Omit<Values<typeof envelope>, 'event_id' | 'occurred_at' | 'event_seq'>
 export type AnalyticsEvent =

@@ -69,3 +69,5 @@ export const hits = new Map([
 ])
 export const chooseSettlement = 'Choose a captured region.'
 export const captureFirst = 'Capture this region first.'
+export const autoFound = (name: string, level: number) => `Divine Conquest · ${name} rebuilt at ★ ${level}`
+export const secondLife = (name: string) => `Second Life · You sacrificed ${name} to return. Choose a new capital.`

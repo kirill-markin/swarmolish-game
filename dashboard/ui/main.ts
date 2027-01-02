@@ -8,6 +8,7 @@ const form = document.querySelector('form')!
 const from = form.querySelector<HTMLInputElement>('[name=from]')!
 const to = form.querySelector<HTMLInputElement>('[name=to]')!
 const audience = form.querySelector('fieldset')!
+const issueFilter = document.querySelector<HTMLFieldSetElement>('#issue-filter')!
 const status = document.querySelector('#status')!
 const results = document.querySelector('#results')!
 const day = 86_400_000
@@ -16,6 +17,7 @@ let active: AbortController | undefined
 function clearResults() {
   active?.abort()
   results.replaceChildren()
+  for (const count of issueFilter.querySelectorAll('small')) count.remove()
   status.textContent = 'Apply your dates to update this report.'
   const span = (to.valueAsNumber - from.valueAsNumber) / day
   to.setCustomValidity(span < 0 || span >= 366 ? 'Select 1 to 366 consecutive UTC days.' : '')
@@ -33,6 +35,7 @@ async function load(page: number) {
   const today = new Date().toISOString().slice(0, 10)
   from.max = to.max = today
   audience.hidden = tab === 'feedback'
+  issueFilter.hidden = tab !== 'errors'
   results.classList.toggle('inbox', tab !== 'overview')
   const qa = !audience.hidden && form.querySelector<HTMLInputElement>('[name=audience]:checked')!.value === 'qa'
   document.body.classList.toggle('qa', qa)
@@ -41,6 +44,7 @@ async function load(page: number) {
   active = controller
   const params = new URLSearchParams({ from: from.value, to: to.value })
   if (!audience.hidden) params.set('audience', qa ? 'qa' : 'players')
+  if (!issueFilter.hidden) params.set('status', issueFilter.querySelector<HTMLInputElement>('input:checked')!.value)
   if (page) params.set('page', String(page))
   status.textContent = 'Loading ' + tab + '…'
   try {
@@ -87,6 +91,7 @@ form.onsubmit = event => {
   refresh()
 }
 audience.onchange = refresh
+issueFilter.onchange = refresh
 form.querySelector<HTMLButtonElement>('#week')!.onclick = lastWeek
 window.onhashchange = refresh
 lastWeek()

@@ -21,7 +21,7 @@ export function reportId(value: unknown) {
   return value
 }
 
-export function failure(value: unknown) {
+export function group(value: unknown) {
   const r = row(value)
   return {
     id: reportId(r.id), build: text(r.build), kind: text(r.kind), exception: optional(r.exception),
@@ -66,4 +66,39 @@ export function resolvedDetail(value: unknown) {
   const sources = list(row(value).sources, optional)
   if (sources.length !== report.frames.length) throw new Error('Unexpected source count')
   return { ...report, sources }
+}
+
+export function decision(value: unknown) {
+  const r = row(value)
+  const status = r.status
+  if (status !== 'open' && status !== 'resolved' && status !== 'ignored') throw new RangeError('Invalid error status.')
+  if (typeof r.note !== 'string' || r.note.length > 500) throw new RangeError('Use up to 500 characters for the note.')
+  if (typeof r.revision !== 'number' || !Number.isSafeInteger(r.revision) || r.revision < 0) throw new RangeError('Invalid revision.')
+  return { status, note: r.note.trim(), revision: r.revision } as const
+}
+
+export function failure(value: unknown) {
+  const r = row(value)
+  const regression = r.status === 'regression'
+  const state = decision(regression ? { ...r, status: 'resolved' } : r)
+  return {
+    ...group(r), ...state, status: regression ? 'regression' as const : state.status,
+    changed: r.changed === null ? null : count(r.changed), closedBuild: optional(r.closedBuild),
+  }
+}
+
+export function graphics(value: unknown) {
+  const r = row(value)
+  const code = r.code
+  if (code !== 'webgl2' && code !== 'canvas2d') throw new Error('Invalid graphics failure')
+  return { code, failed: count(r.failed), retry_failed: count(r.retry_failed), recovered: count(r.recovered) } as const
+}
+
+export function errorReport(value: unknown) {
+  const r = row(value)
+  const c = row(r.counts)
+  return {
+    items: list(r.items, failure), graphics: list(r.graphics, graphics),
+    counts: { open: count(c.open), resolved: count(c.resolved), ignored: count(c.ignored), all: count(c.all) },
+  }
 }

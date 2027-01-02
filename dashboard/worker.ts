@@ -9,7 +9,9 @@ import { pageLoads, type TrafficEnv } from './traffic.ts'
 import errors from './errors.sql?raw'
 import errorDetail from './error-detail.sql?raw'
 import inbox from './feedback.sql?raw'
-import { detail, failure, feedback, pageSize, reportId } from './reports.ts'
+import graphicsQuery from './graphics.sql?raw'
+import { editRequest, filterIssues, save, statuses, type StatusDatabase } from './issues.ts'
+import { detail, group, graphics, feedback, pageSize, reportId } from './reports.ts'
 import { resolveFrames, type MapBucket } from './source-maps.ts'
 import config from '../wrangler.jsonc?raw'
 
@@ -20,6 +22,7 @@ const databaseId: string = JSON.parse(config).d1_databases.find(
 interface Env extends Access, TrafficEnv {
   ASSETS: { fetch(request: Request): Promise<Response> }
   MAPS: MapBucket
+  STATUS: StatusDatabase
   CLOUDFLARE_ACCOUNT_ID: string
   SWARMOLISH_D1_READ_TOKEN: string
 }
@@ -33,14 +36,27 @@ function take(filters: URLSearchParams, name: string) {
 
 async function serve(request: Request, env: Env) {
   if (!await authorized(request, env, keys)) return new Response('Forbidden', { status: 403 })
-  if (request.method !== 'GET') return new Response(null, { status: 405, headers: { Allow: 'GET' } })
   const { pathname, searchParams } = new URL(request.url)
+  const method = pathname === '/api/error-status' ? 'POST' : 'GET'
+  if (request.method !== method) return new Response(null, { status: 405, headers: { Allow: method } })
   if (!pathname.startsWith('/api/')) return env.ASSETS.fetch(request)
 
   try {
     const now = Date.now()
     const read = (sql: string, params: (number | string)[]) =>
       readD1(env.CLOUDFLARE_ACCOUNT_ID, databaseId, env.SWARMOLISH_D1_READ_TOKEN, JSON.stringify({ sql, params }))
+    const audience = searchParams.get('audience') ?? 'players'
+    if (pathname === '/api/error-status') {
+      const edit = await editRequest(request)
+      if (searchParams.size !== 1 || !searchParams.has('audience')) throw new RangeError('Choose an audience.')
+      const query = overviewQuery(errors, searchParams, now)
+      const [row] = await read(query.sql, [0, now + 1, now, 1, 0, edit.id])
+      if (!row) return Response.json({ error: 'Error no longer matches this audience.' }, { status: 404 })
+      if (!await save(env.STATUS, env.MAPS, audience, group(row), edit)) {
+        return Response.json({ error: 'Status changed. Refresh and try again.' }, { status: 409 })
+      }
+      return Response.json({ ok: true })
+    }
     if (pathname === '/api/screenshot') {
       const id = reportId(take(searchParams, 'id'))
       if (searchParams.size) throw new RangeError('Unsupported screenshot filter.')
@@ -56,9 +72,24 @@ async function serve(request: Request, env: Env) {
       if (!/^\d{1,6}$/.test(page)) throw new RangeError('Invalid page number.')
       const messages = pathname === '/api/feedback'
       if (messages && searchParams.has('audience')) throw new RangeError('Feedback has no player tracking.')
-      const query = overviewQuery(messages ? inbox : errors, searchParams, now)
-      const rows = await read(query.sql, [...query.params, pageSize + 1, Number(page) * pageSize])
-      return Response.json(messages ? rows.map(feedback) : rows.map(failure))
+      if (messages) {
+        const query = overviewQuery(inbox, searchParams, now)
+        const rows = await read(query.sql, [...query.params, pageSize + 1, Number(page) * pageSize])
+        return Response.json(rows.map(feedback))
+      }
+      const filter = take(searchParams, 'status') ?? 'open'
+      const query = overviewQuery(errors, searchParams, now)
+      const summary = overviewQuery(graphicsQuery, searchParams, now)
+      const groups: ReturnType<typeof group>[] = []
+      for (;;) {
+        const rows = await read(query.sql, [...query.params, 500, groups.length, ''])
+        groups.push(...rows.map(group))
+        if (rows.length < 500) break
+      }
+      const [items, outcomes] = await Promise.all([
+        statuses(env.STATUS, env.MAPS, audience, groups), read(summary.sql, summary.params),
+      ])
+      return Response.json({ ...filterIssues(items, filter, Number(page)), graphics: outcomes.map(graphics) })
     }
     if (pathname === '/api/error') {
       const id = reportId(take(searchParams, 'id'))

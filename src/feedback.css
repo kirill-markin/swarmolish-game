@@ -10,7 +10,6 @@
   #feedback svg { width: 24px; }
   #feedback span { display: none; }
 }
-#error:not([hidden]) { box-sizing: border-box; max-height: 66dvh; overflow-y: auto; pointer-events: auto; }
 #feedback-dialog { width: min(490px, 100vw - 28px); overscroll-behavior: contain; }
 #feedback-title { text-align: center; font-size: clamp(30px, 8vw, 46px); }
 #feedback-dialog form:not([hidden]) { display: grid; gap: 12px; margin-top: 12px; }

@@ -450,7 +450,23 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
 }
 .location .wood { background-image: url('./input/wood.svg'); }
 .location .stone { background-image: url('./input/stone.svg'); }
-.location span span { padding: 0 4px; font-size: 12px; }
+.location span span {
+  position: absolute;
+  top: calc(100% + 3px);
+  width: max-content;
+  padding: 1px 5px 2px;
+  font-size: 12px;
+  background: #302734;
+  border-radius: 2px;
+  box-shadow: inset 0 1px #624449, inset 0 -1px #201d2b, 0 0 0 1px #201d2b, 0 2px #15172577;
+  text-shadow: 0 1px #181925;
+}
+/* Keep the name clickable across the gap below the icons. */
+.location span span::before {
+  content: '';
+  position: absolute;
+  inset: -3px 0 100%;
+}
 .location > span b {
   padding: 1px 3px 1px calc(3px + 1em);
   background: #2a2030 url('./input/upgrades.svg') 2px center / 1em no-repeat;

@@ -306,7 +306,7 @@ test('keyboard commands use hotbar slots and leave movement and modified keys al
     for (const key of '67890') assert.equal(keyCommand({ code: prefix + key }), undefined)
   }
   let slot = 5
-  for (const key of 'QERFZXCV') assert.deepEqual(keyCommand({ code: 'Key' + key }), { slot: slot++ })
+  for (const key of 'QERTFZXCV') assert.deepEqual(keyCommand({ code: 'Key' + key }), { slot: slot++ })
   for (const key of 'WASD') assert.equal(keyCommand({ code: 'Key' + key }), undefined)
   assert.equal(keyCommand({ code: 'F1' }), undefined)
   assert.equal(keyCommand({ code: 'KeyB' }), 'army')
@@ -336,9 +336,22 @@ test('Move to Point prefers E without replacing an older shortcut and stays remo
   assert.deepEqual(restoreSlots(army, campaignCodec.decode(saved).campaign.hotbar), removed)
 })
 
+test('adding T keeps saved F and ZXCV bindings and lets T hold a new assignment across reloads', () => {
+  const hotbar = { 0: 8, '-2': 9, '-3': 10, [spellIds.fireball]: 11, [spellIds.healing]: 12 }
+  const { campaign } = campaignCodec.decode({ ...midgame, hotbar })
+  const army = armyFor(campaign.rewards)
+  const slots = restoreSlots(army, campaign.hotbar)
+  const t = keyCommand({ code: 'KeyT' }).slot
+  assert.deepEqual(slots.slice(t), [undefined, 'eraser', 'recallAll', 'moveWizard', 'fireball', 'healing'])
+  const assigned = assign(slots, army.roster[0], t)
+  const saved = campaignCodec.encode({ ...campaign, hotbar: saveBindings(army, assigned) })
+  assert.equal(saved.hotbar[midgame.rewards[0]], 13)
+  assert.deepEqual(restoreSlots(army, campaignCodec.decode(saved).campaign.hotbar), assigned)
+})
+
 test('hotbar keeps swaps and cleared slots across reload, including both recall skills and spells', () => {
   const q = shortcuts.indexOf('Q'), e = shortcuts.indexOf('E'), v = shortcuts.indexOf('V'), z = shortcuts.indexOf('Z')
-  const hotbar = { '-3': z, [spellIds.fireball]: e, [spellIds.healing]: shortcuts.indexOf('R') }
+  const hotbar = { '-3': 9, [spellIds.fireball]: e, [spellIds.healing]: shortcuts.indexOf('R') }
   const { campaign } = campaignCodec.decode({ ...midgame, hotbar })
   const worker = armySlot('humans', unit.worker)
   const infantry = armySlot('humans', unit.infantry)

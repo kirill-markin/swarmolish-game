@@ -417,6 +417,19 @@ body:has(#game:active) #cursor.tracking::before {
   font-size: calc(.44 * var(--slot));
   color: var(--ui-action);
 }
+@media not all and (min-width: 701px) and (min-height: 481px) and (pointer: fine) {
+  body:has(#campaign[hidden], #campaign.drawing) #brush-controls:has(+ #brush-slots > #brush-width) {
+    margin-right: calc(var(--slot) + 6px);
+  }
+  #brush-slots #brush-width {
+    position: absolute;
+    right: 0;
+    bottom: calc(var(--rows) + 6px);
+    height: 32px;
+    font-size: min(15px, .44 * var(--slot));
+  }
+  #army-picker #brush-width { display: none; }
+}
 #brushes .empty { cursor: pointer; }
 #brush-slots .spell svg { width: 65%; }
 #drag-icon {

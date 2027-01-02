@@ -2,7 +2,10 @@ import { armyUnitFor } from '../content/units.ts'
 import { abilityIds, spellIds, type Ability, type armyFor, type Spell } from '../progression.ts'
 import type { Tool } from '../world.ts'
 
-export const shortcuts = '12345QERFZXCV'
+export const shortcuts = '12345QERTFZXCV'
+// Saves store key indices. Append new keys here regardless of their position on screen.
+const savedKeys = '12345QERFZXCVT'
+
 export type Army = ReturnType<typeof armyFor>
 const kingdomCasts = ['raiseSettlement', 'transfiguration', 'teleport', 'capital', 'alliance', 'divineConquest'] as const satisfies readonly Ability[]
 export type KingdomCast = typeof kingdomCasts[number]
@@ -49,16 +52,19 @@ function actions(army: Army): Action[] {
 
 export function saveBindings(army: Army, slots: Slots): Bindings {
   // A missing binding is a new unlock. An explicit -1 keeps a removed action off the bar.
-  return Object.fromEntries(actions(army).map(action => [contentId(action), slots.indexOf(action)]))
+  return Object.fromEntries(actions(army).map(action => {
+    const slot = slots.indexOf(action)
+    return [contentId(action), slot < 0 ? -1 : savedKeys.indexOf(shortcuts[slot])]
+  }))
 }
 
 export function restoreSlots(army: Army, bindings: Bindings | undefined): Slots {
   const slots = new Array<Action | undefined>(shortcuts.length).fill(undefined)
   const added = new Set<Action>()
   for (const action of actions(army)) {
-    const index = bindings?.[contentId(action)]
-    if (index === undefined) added.add(action)
-    else if (index >= 0) slots[index] = action
+    const saved = bindings?.[contentId(action)]
+    if (saved === undefined) added.add(action)
+    else if (saved >= 0) slots[shortcuts.indexOf(savedKeys[saved])] = action
   }
   const defaults = [['eraser', '1'], [army.roster[0], '2'], ['recallAll', 'Q'], ['moveWizard', 'E']] as const
   for (const [action, key] of defaults) {

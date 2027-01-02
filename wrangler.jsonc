@@ -1,6 +1,6 @@
 {
   "name": "swarmolish",
-  "main": "worker/archive.ts",
+  "main": "worker/index.ts",
   "build": { "command": "node scripts/archive-release.ts" },
   "compatibility_date": "2026-12-01",
   "workers_dev": true,

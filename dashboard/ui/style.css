@@ -105,11 +105,12 @@ footer { margin-top: 6px; font-size: 12px; }
 .inbox strong { text-transform: capitalize; color: var(--accent); }
 .inbox img { display: block; max-width: 100%; margin-top: 12px; border-radius: 8px; }
 .inbox .message { white-space: pre-wrap; margin: 10px 0; }
+.inbox .actions button:first-child { color: var(--accent); background: var(--tint); }
 .inbox ol { padding-left: 20px; margin-top: 4px; }
 .inbox code { font-size: 13px; }
 .inbox footer { align-items: center; }
 .inbox section p:last-child { margin-bottom: 0; }
-#issue-filter { margin: 0 0 16px; width: fit-content; max-width: 100%; min-width: 0; flex-wrap: wrap; }
+#issue-filter, #feedback-status { margin: 0 0 16px; width: fit-content; max-width: 100%; min-width: 0; flex-wrap: wrap; }
 #issue-filter small { font: inherit; color: inherit; font-weight: 450; }
 .inbox .badge {
   display: inline-block;
@@ -126,7 +127,7 @@ footer { margin-top: 6px; font-size: 12px; }
 .inbox .open { background: #fff0dc; color: #8d4611; }
 .inbox .regression { background: #ffe8de; color: #a3371c; }
 .inbox .ignored { background: #edf0ed; color: var(--muted); }
-.issue-controls, .issue-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.issue-controls, .issue-actions, .inbox .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .issue-controls > :first-child:has(h3, p) { width: 100%; }
 .issue-controls > :last-child { flex: 1 1 340px; min-width: 0; }
 .issue-actions input { flex: 1 1 170px; }

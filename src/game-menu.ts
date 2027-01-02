@@ -1,6 +1,8 @@
 import { lessons, type Lesson, type Onboardings } from './onboarding.ts'
 import { CampaignConflict, UnsupportedCampaignSave } from './campaign-save.ts'
 import { preferences, savePreferences } from './preferences.ts'
+import type { PlayerColor } from './content/player-color.ts'
+import { playerColors } from './content/player-palette.ts'
 import { bindSaveMenu, type SaveAccess } from './save-menu.ts'
 import * as text from './locale/en/menu.ts'
 import { track } from './analytics.ts'
@@ -18,6 +20,10 @@ const menuMarkup = `
       <label><span>${text[key]}</span><input type="range" id="${key}" min="0" max="100"><output for="${key}"></output></label>
     `).join('')}
     <button id="regenerate-music" type="button" class="panel">${text.regenerateMusic}</button>
+  </fieldset>
+  <fieldset id="player-color">
+    <legend>${text.playerColor}</legend>
+    <div></div>
   </fieldset>
   <fieldset>
     <legend>${text.graphics}</legend>
@@ -41,6 +47,7 @@ const menuMarkup = `
 export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogElement,
   audio: ReturnType<typeof startAudio>,
   eraseProgress: (() => Promise<void>) | undefined,
+  playerColor: PlayerColor, setPlayerColor: (color: PlayerColor) => void,
   onboarding: () => { pending: Onboardings, questUnavailable: boolean, fireballOwned: boolean },
   setLesson: ((lesson: Lesson, enabled: boolean) => void) | undefined, files: SaveAccess | undefined) {
   const template = document.createElement('template')
@@ -54,6 +61,23 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
   regenerate.onclick = async event => {
     if (await audio.regenerate(event)) track('music_regenerated', {})
     updateMusicButton()
+  }
+  const palette = body.querySelector<HTMLFieldSetElement>('#player-color')!
+  const swatches = palette.querySelector('div')!
+  for (const color of Object.keys(playerColors) as (keyof typeof playerColors)[]) {
+    const input = document.createElement('input')
+    input.type = 'radio'
+    input.name = 'player-color'
+    input.value = color
+    input.ariaLabel = input.dataset.tooltip = text.colorNames[color]
+    input.style.backgroundColor = playerColors[color]
+    input.checked = playerColors[color] === playerColor.toLowerCase()
+    input.onchange = event => {
+      event.stopPropagation()
+      setPlayerColor(playerColors[color])
+      track('player_color_changed', { color })
+    }
+    swatches.append(input)
   }
   for (const key of channels) {
     const slider = body.querySelector<HTMLInputElement>('#' + key)!
@@ -162,6 +186,7 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
 
   function show(ready: boolean) {
     updateMusicButton()
+    palette.disabled = !ready
     if (audio.unavailable) for (const slider of content.querySelectorAll<HTMLInputElement>('input[type=range]')) {
       slider.disabled = true
       slider.ariaDescription = slider.dataset.tooltip = text.audioUnavailable

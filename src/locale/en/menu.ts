@@ -1,4 +1,5 @@
 import type { Lesson } from '../../onboarding.ts'
+import type { playerColors } from '../../content/player-palette.ts'
 import { formatDate, formatNumber } from './format.ts'
 
 export const sound = 'Sound'
@@ -8,6 +9,11 @@ export const music = 'Music'
 export const regenerateMusic = 'Regenerate music'
 export const volumeLevel = (percent: number) => `${formatNumber(percent)}%`
 export const audioUnavailable = 'Audio unavailable'
+export const playerColor = 'Player color'
+export const colorNames: Record<keyof typeof playerColors, string> = {
+  yellow: 'Yellow', amber: 'Amber', coral: 'Coral', pink: 'Pink', lilac: 'Lilac', violet: 'Violet',
+  blue: 'Blue', sky: 'Sky blue', cyan: 'Cyan', mint: 'Mint', green: 'Green', lime: 'Lime',
+}
 export const graphics = 'Graphics'
 export const numbers = 'Damage numbers'
 export const effects = 'Visual effects'

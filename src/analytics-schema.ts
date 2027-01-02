@@ -1,3 +1,4 @@
+import { playerColors } from './content/player-palette.ts'
 import { journalTabs } from './journal-tabs.ts'
 import { isQuestId } from './quest-ids.ts'
 
@@ -254,6 +255,7 @@ export type Diagnostic = Values<typeof events.game_error>
 const activeMenu = oneOf(...menus, 'kingdomCast')
 const events = {
   ...v11Events,
+  player_color_changed: { color: (v: unknown): v is keyof typeof playerColors => typeof v === 'string' && Object.hasOwn(playerColors, v) },
   upgrade_goal_changed: { reward: legacyEvents.upgrade_purchased.reward, starred: flag },
   upgrade_goal_focused: { reward: legacyEvents.upgrade_purchased.reward },
   tool_selected: { ...v11Events.tool_selected, via: oneOf(...selectors, 'journal') },

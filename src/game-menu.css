@@ -6,6 +6,26 @@
 #menu-body label:has(input[type=range]) span { width: 4.5em; }
 #menu-body input[type=range] { min-width: 0; flex: 1; }
 #menu-body output { min-width: 2em; text-align: right; color: var(--ui-text); }
+#player-color div { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+#player-color input {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 40px;
+  border: 2px solid #211928;
+  box-shadow: inset 0 3px #ffffff59, inset 0 -4px #21192840;
+}
+#player-color input:is(:hover, :focus-visible, :checked) { border-color: var(--ui-text); }
+#player-color input:checked::before {
+  content: '';
+  width: 7px;
+  height: 14px;
+  border: solid #211928;
+  border-width: 0 4px 4px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+#player-color:disabled { opacity: .6; }
 #preferences-error:empty { display: none; }
 #regenerate-music, #open-advanced { margin-top: 10px; width: 100%; }
 #reset-progress { margin-top: 14px; width: 100%; color: #ffb1a4; }

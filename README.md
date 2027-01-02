@@ -4,9 +4,9 @@
 
 Swarmolish is a free real-time strategy game (RTS). Draw a line of Imps with your mouse or finger. When the guards turn to fight them, draw another line behind them.
 
-**[Play Swarmolish in your browser](https://swarmolish.com/)** · No download or account needed
+**[Play Swarmolish in your browser](https://swarmolish.com/play)** · No download or account needed · [Bestiary](https://swarmolish.com/bestiary/)
 
-[![A wand draws a curved line of Imps as Hellhounds charge the gate and the Lord of the Inferno sets houses ablaze.](https://assets.swarmolish.com/v1-f1b331742d5e0b0f3ab244bacab1dd9da62ba433ecd29560b12dbaf46e29f298.png)](https://swarmolish.com/)
+[![A wand draws a curved line of Imps as Hellhounds charge the gate and the Lord of the Inferno sets houses ablaze.](https://assets.swarmolish.com/v1-f1b331742d5e0b0f3ab244bacab1dd9da62ba433ecd29560b12dbaf46e29f298.png)](https://swarmolish.com/play)
 
 | ![A winged guardian defends the snowy city of Greenhold behind stone walls and a moat.](https://assets.swarmolish.com/v1-7572c2874c3ce43ef68e1cf679bd39f0b6b71d70e64815742a72e80bd42343e9.png) | ![The upgrade tree branches out from the wizard into troops, spells and kingdom upgrades.](https://assets.swarmolish.com/v1-3bae4baa848a5473d36578a0a64e0bf302d6ffca91b17d98f33ac1f59b940f41.png) |
 | --- | --- |
@@ -31,7 +31,7 @@ npm ci
 npm run dev
 ```
 
-Open the local URL Vite prints. Press backtick to toggle the [debug panel](docs/procedural-generation.md#inspecting-battles). Run `npm run build` to type-check and write the production build to `dist/`.
+Open the local URL Vite prints to develop the game. Press backtick to toggle the [debug panel](docs/procedural-generation.md#inspecting-battles). Run `npm run build` to type-check and write the production build to `dist/`. Preview the [full website](docs/platforms.md#builds) with `npx vite preview`.
 
 These commands use [published artwork](docs/art-deployment.md) without a Cloudflare login. Follow that guide before editing sprites, running art tests or deploying.
 

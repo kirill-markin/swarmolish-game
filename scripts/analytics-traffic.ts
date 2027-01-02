@@ -1,4 +1,4 @@
-import { get, rootHtml, singleZone, site, timestamp, windowFilter, zoneQuery } from './analytics-zone.ts'
+import { bestiaryHtml, get, playHtml, rootHtml, singleZone, site, timestamp, windowFilter, zoneQuery } from './analytics-zone.ts'
 
 const dayMs = 86_400_000
 
@@ -20,6 +20,8 @@ const query = `query Traffic($zone: String!, $start: Time!, $end: Time!) {
   viewer { zones(filter: { zoneTag: $zone }) {
     website: ${statuses(site)}
     rootHtml: ${statuses(rootHtml)}
+    playHtml: ${statuses(playHtml)}
+    bestiaryHtml: ${statuses(bestiaryHtml)}
     config: ${statuses(`${get}, clientRequestPath: "/analytics/config"`)}
     assets: ${statuses(`${get}, clientRequestPath_like: "/assets/%"`)}
     cdn: ${statuses(`${windowFilter}, clientRequestHttpHost: "assets.swarmolish.com", clientRequestHttpMethodName: "GET"`)}
@@ -57,7 +59,8 @@ export function trafficReport(data: unknown) {
     throw new Error('Invalid Cloudflare origin timing')
   }
   return {
-    website: totals(zone.website), rootHtml: totals(zone.rootHtml), config: totals(zone.config),
+    website: totals(zone.website), rootHtml: totals(zone.rootHtml), playHtml: totals(zone.playHtml),
+    bestiaryHtml: totals(zone.bestiaryHtml), config: totals(zone.config),
     assets: totals(zone.assets), cdn: totals(zone.cdn),
     origin: { timedRequests: origin[0]?.count ?? 0, averageMs: ms ?? null },
   }

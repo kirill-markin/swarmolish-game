@@ -1,4 +1,4 @@
-import { parseOverview } from './overview.ts'
+import { parseOverview, type PageLoads } from './overview.ts'
 import { progression } from './progression.ts'
 
 const day = 86_400_000
@@ -34,7 +34,7 @@ export function overviewQuery(sql: string, filters: URLSearchParams, now: number
 
 type Row = Record<string, string | number | null>
 
-export function overviewResult([start, end]: number[], rows: Row[], progress: Row[], pageLoads: number | null) {
+export function overviewResult([start, end]: number[], rows: Row[], progress: Row[], traffic: PageLoads | null, conversion: Row[]) {
   const [current, previous, ...daily] = rows
   if (current?.period !== 'current' || previous?.period !== 'previous' ||
       daily.length !== (end - start) / day ||
@@ -43,6 +43,6 @@ export function overviewResult([start, end]: number[], rows: Row[], progress: Ro
   }
   return parseOverview({
     from: iso(start), to: iso(end - day), previousFrom: iso(start - (end - start)), previousTo: iso(start - day),
-    current, previous, daily, pageLoads, progression: progression(progress),
+    current, previous, daily, traffic, conversion, progression: progression(progress),
   })
 }

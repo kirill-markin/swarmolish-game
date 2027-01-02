@@ -2,6 +2,7 @@ import { authorized, keys, type Access } from './access.ts'
 import { readD1 } from '../scripts/analytics-d1.ts'
 import { overviewQuery, overviewResult } from './query.ts'
 import overview from './overview.sql?raw'
+import conversion from './conversion.sql?raw'
 import progression from './progression.sql?raw'
 import { paths } from './progression.ts'
 import { pageLoads, type TrafficEnv } from './traffic.ts'
@@ -72,13 +73,15 @@ async function serve(request: Request, env: Env) {
     if (pathname !== '/api/overview') return new Response(null, { status: 404 })
     const query = overviewQuery(overview, searchParams, now)
     const funnel = overviewQuery(progression, searchParams, now)
+    const website = overviewQuery(conversion, searchParams, now)
     const [start, end] = query.params
-    const [rows, progress, loads] = await Promise.all([
+    const [rows, progress, loads, visits] = await Promise.all([
       read(query.sql, query.params),
       read(funnel.sql, [...funnel.params, JSON.stringify(paths)]),
       pageLoads(env, start, Math.min(end, now)),
+      read(website.sql, website.params),
     ])
-    return Response.json(overviewResult(query.params, rows, progress, loads))
+    return Response.json(overviewResult(query.params, rows, progress, loads, visits))
   } catch (error) {
     if (error instanceof RangeError) return Response.json({ error: error.message }, { status: 400 })
     console.error('Dashboard unavailable', { reason: error instanceof Error ? error.name : 'unknown' })

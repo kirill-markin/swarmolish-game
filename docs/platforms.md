@@ -2,6 +2,10 @@
 
 ## Builds
 
+The [website build](../scripts/build-website.ts) serves the landing page at `/` and the game at `/play` on the same origin. Check for an existing campaign without opening it for play. Preserve player storage, [attribution and privacy choices](analytics.md) across both. Keep website files outside the game entry and portal packages.
+
+For SEO, publish the entire [Bestiary](../website/bestiary.ts) as linked static HTML at [`/bestiary/`](https://swarmolish.com/bestiary/). Generate it and the sitemap during each website build from the [in-game entries](../src/bestiary.ts), using base stats and upgrade effects. Keep links stable when renaming entries. Leave upcoming factions in the index until playable. All content must be readable without JavaScript.
+
 Add a target to the [platform table](../src/platforms.ts). [Vite](../vite.config.mjs) selects capabilities at build time. Game code checks the capability it needs. Keep host APIs and SDKs outside the simulation and out of builds that do not use them. Check [analytics](analytics.md) and the server schema before enabling a new origin.
 
 [Portal packages](art-deployment.md) include all game assets. The standalone build must play, save and reload without external network access. Serve it over local HTTP from a stable origin so module workers and browser storage work. See the [package audit](../scripts/portal-files.ts) and [offline save test](../tests/battle-checkpoint.test.mjs).

@@ -13,7 +13,7 @@ const simulationEntry = '/src/simulation/worker.ts'
 export const portals = Object.keys(platforms).filter(key => platforms[key].packaged)
 
 // One locale per build. Keep HTML available before JS, including failure recovery.
-const locale = process.env.SWARM_LOCALE ?? 'en'
+export const locale = process.env.SWARM_LOCALE ?? 'en'
 if (!/^[a-z]{2,3}(-[A-Za-z0-9]+)*$/.test(locale)) throw new Error('Invalid SWARM_LOCALE')
 const page = JSON.parse(readFileSync(new URL(`./src/locale/${locale}/page.json`, import.meta.url), 'utf8'))
 
@@ -26,7 +26,7 @@ function localizePage(html) {
   })
 }
 
-function localeModules() {
+export function localeModules() {
   if (locale === 'en') return
   return {
     name: 'locale-modules',
@@ -43,7 +43,7 @@ function buildPlatform(command, mode) {
   return command === 'build' ? target : 'dev'
 }
 
-function buildDefines(platform) {
+export function buildDefines(platform) {
   const version = existsSync('.git')
     ? execFileSync('git', ['rev-parse', '--short=12', 'HEAD'], { encoding: 'utf8' }).trim()
     : 'source'

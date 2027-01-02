@@ -3,11 +3,13 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { database } from '../tests/analytics-database.mjs'
 import { overviewQuery, overviewResult } from './query.ts'
+import { trafficRanges } from './traffic.ts'
 import { milestones, paths } from './progression.ts'
 import { lessons } from '../src/onboarding.ts'
 import { chapterIds, questIds } from '../src/quest-ids.ts'
 
 const progression = readFileSync(new URL('./progression.sql', import.meta.url), 'utf8')
+const conversion = readFileSync(new URL('./conversion.sql', import.meta.url), 'utf8')
 const raw = readFileSync(new URL('./overview.sql', import.meta.url), 'utf8')
 const day = 86_400_000
 const today = Date.parse('2026-03-10')
@@ -39,10 +41,53 @@ function fixture(t) {
   }
   function overview(filters) {
     const { sql, params } = overviewQuery(raw, new URLSearchParams(filters), now)
-    return overviewResult(params, db.prepare(sql).all(...params), progressRows(filters), null)
+    const website = overviewQuery(conversion, new URLSearchParams(filters), now)
+    return overviewResult(params, db.prepare(sql).all(...params), progressRows(filters), null, db.prepare(website.sql).all(...params))
   }
-  return { visit, overview }
+  return { db, visit, overview }
 }
+
+test('website conversions count each page once and link only the matching player, click and active session', t => {
+  const { db, overview } = fixture(t)
+  const send = db.prepare(`INSERT INTO events
+    (event_id, occurred_at, received_at, schema_version, player_id, session_id, campaign_id,
+     platform, game_version, device, source, event_type, properties, is_test)
+    VALUES (?, ?, ?, 13, ?, ?, 'campaign', 'website', 'build', 'desktop', 'demo', ?, ?, ?)`)
+  function event(id, player, session, offset, action, fields) {
+    send.run(id, today + offset, today + offset, player, session, action, JSON.stringify(fields), Number(player === 'qa'))
+  }
+  for (const [player, page] of [['a', 'landing'], ['b', 'bestiary'], ['qa', 'bestiary']]) {
+    event(player + '-view', player, 'view', -3, 'site_view', { page })
+    event(player + '-click', player, 'view', -2, 'site_play', { page })
+    event(player + '-open', player, 'game', 0, 'game_opened', { ...restored, playClick: player + '-click' })
+    event(player + '-play', player, 'game', 1, 'play_time', { activeMs: player === 'b' ? 0 : 100 })
+  }
+  event('repeat', 'a', 'view', -1, 'site_play', { page: 'landing' })
+  event('bounce', 'a', 'back', -1, 'site_view', { page: 'landing' })
+  event('mismatch', 'a', 'wrong', 0, 'game_opened', { ...fresh, playClick: 'b-click' })
+  event('wrong', 'a', 'wrong', 1, 'play_time', { activeMs: 100 })
+  event('direct', 'b', 'direct', 0, 'game_opened', fresh)
+  event('direct-play', 'b', 'direct', 1, 'play_time', { activeMs: 100 })
+  const range = 'from=2026-03-09&to=2026-03-09'
+  const result = overview(range)
+  assert.equal(result.current.new_players, 0)
+  assert.deepEqual(result.conversion, [
+    { page: 'landing', views: 2, clicked: 1, clicks: 2, opened: 1, played: 1 },
+    { page: 'bestiary', views: 1, clicked: 1, clicks: 1, opened: 1, played: 0 },
+  ])
+  assert.equal(overview(range + '&audience=qa').conversion[1].played, 1)
+  assert.equal(overview('from=2026-03-10').conversion[0].views, 0)
+})
+
+test('HTTP reporting splits historical homepage loads from game loads at deployment and caps query length', () => {
+  const launch = '2026-03-09T14:00:00Z'
+  assert.throws(() => trafficRanges(today - day, now, undefined), /SWARMOLISH_PLAY_LAUNCHED_AT/)
+  assert.deepEqual(trafficRanges(today - 31 * day, today, launch), [
+    { before: true, start: '2026-02-07T00:00:00Z', end: '2026-03-09T00:00:00Z' },
+    { before: true, start: '2026-03-09T00:00:00Z', end: launch },
+    { before: false, start: launch, end: '2026-03-10T00:00:00Z' },
+  ])
+})
 
 test('overview compares equal ranges, weights active sessions and isolates the first fresh visit from QA and reloads', t => {
   const { visit, overview } = fixture(t)

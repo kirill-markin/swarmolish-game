@@ -4,7 +4,10 @@ export const timestamp = (ms: number) => new Date(ms).toISOString().slice(0, 19)
 export const windowFilter = 'datetime_geq: $start, datetime_lt: $end, requestSource: "eyeball"'
 export const site = `${windowFilter}, clientRequestHttpHost: "swarmolish.com"`
 export const get = `${site}, clientRequestHttpMethodName: "GET"`
-export const rootHtml = `${get}, clientRequestPath: "/", edgeResponseContentTypeName: "html", edgeResponseStatus: 200`
+const html = `${get}, edgeResponseContentTypeName: "html", edgeResponseStatus: 200`
+export const rootHtml = `${html}, clientRequestPath: "/"`
+export const playHtml = `${html}, clientRequestPath: "/play"`
+export const bestiaryHtml = `${html}, clientRequestPath_like: "/bestiary/%"`
 
 export async function zoneQuery(zone: string | undefined, token: string | undefined, query: string,
   range: { start: string, end: string }): Promise<unknown> {

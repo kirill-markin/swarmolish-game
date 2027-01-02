@@ -12,24 +12,28 @@ The [overview query](../dashboard/overview.sql) compares 1–366 inclusive UTC d
 - DAU, WAU and MAU count active players over 1, 7 and 30 days ending on the last selected day. Session duration and frequency use positive play samples inside the period. A session crossing midnight can contribute to both days.
 - D1, D7 and D30 use **return dates** in the period. For each completed date, divide exact-day returns by players first active that many days earlier, pooling counts across dates. An empty denominator means the rate is unknown.
 
+[Website conversion](../dashboard/conversion.sql) follows recorded landing and Bestiary views in the selected period through today. A view can produce several Play or Continue clicks but counts once per step. Attribute the opening to the page with the matching click and browser ID. Require positive play time in that game session for **Played**. Direct game loads, imports and unmatched events receive no conversion credit. Percentages use recorded views with sharing enabled.
+
 [Errors](https://analytics.swarmolish.com/#errors) uses the same dates and audience, including failures without an opening. [Groups](../dashboard/errors.sql) rank by affected players per build, kind, exception, stage and first recorded location. Older reports have only a kind and build. Inspect the latest occurrence to see its environment and up to eight preceding events from that session, even across a date boundary. The private `MAPS` binding resolves frames on demand. A missing map leaves the bundled location visible.
 
 [Feedback](https://analytics.swarmolish.com/#feedback) lists [voluntary submissions](../dashboard/feedback.sql) by receipt date, newest first. It has no audience filter or link to analytics IDs. Treat messages, reply addresses and screenshots as private, untrusted content. Screenshots load only when requested.
 
 The [separate Worker](../dashboard/wrangler.jsonc) protects every asset and report endpoint including screenshot requests with Cloudflare Access. Keep the whole hostname behind one allow policy for the owner with Google as the only login method. Keep previews and workers.dev off. The [Worker](../dashboard/access.ts) also checks the signed app token, issuer, audience, origin and owner. Keep only `OWNER_EMAIL`, `CLOUDFLARE_ACCOUNT_ID`, `SWARMOLISH_D1_READ_TOKEN`, `SWARMOLISH_ZONE_ID` and `SWARMOLISH_ZONE_READ_TOKEN` in its secrets. Keep player identifiers and custom SQL out of the web API.
 
-Deploy separately from the game after dashboard changes. With root dependencies installed, run the following in a trusted checkout. Supply deployment credentials to Wrangler only. Verify anonymous requests to `/` and all [report endpoints](../dashboard/worker.ts) redirect to Access and the owner can load all three tabs.
+Deploy separately from the game after dashboard changes. On the first deployment after the move, append `--var "SWARMOLISH_PLAY_LAUNCHED_AT:$launch"` with `launch` set to the game deployment’s actual UTC timestamp ending in `Z`. Preserve this value on subsequent deployments. Missing or invalid values disable HTTP estimates.
+
+With root dependencies installed, run the following in a trusted checkout. Supply deployment credentials to Wrangler only. Verify anonymous requests to `/` and all [report endpoints](../dashboard/worker.ts) redirect to Access and the owner can load all three tabs.
 
 ```sh
 npm ci --prefix dashboard
 npm --prefix dashboard test
 npm --prefix dashboard run build
-npx wrangler@4.177.0 deploy --config dashboard/wrangler.jsonc --no-bundle
+npx wrangler@4.177.0 deploy --config dashboard/wrangler.jsonc --no-bundle --keep-vars
 ```
 
 ### Progression
 
-The [ordered funnel](../dashboard/progression.sql) follows each platform and player ID from its first observed non-imported opening in the selected period across subsequent visits through now. It pools sharing modes. Website loads are a separate [Cloudflare estimate](#cloudflare-http-traffic) for both audiences, unavailable if any part of the range falls outside the zone’s rolling 31 days. Never use loads as the conversion denominator.
+The [ordered funnel](../dashboard/progression.sql) follows each platform and player ID from its first observed non-imported opening in the selected period across subsequent visits through now. It pools sharing modes. Website loads are a separate [Cloudflare estimate](#cloudflare-http-traffic) for both audiences. Never use loads as the conversion denominator.
 
 - Require a first summon and each applicable lesson in order. Count each player once per step. An explicit skip of the next lesson stops that path. Missing or early events earn no credit. A drop can reflect missing observations or a restored save.
 - The opening build fixes the [lesson sequence](../dashboard/progression.ts). Onboarding completion requires the whole applicable sequence.
@@ -50,7 +54,8 @@ npm run --silent analytics:traffic -- "$(date -u +%F)"
 The default window is the last 24 hours. Supply a UTC date (`YYYY-MM-DD`) for one calendar day, cut off at the current time. The JSON range includes `start` and excludes `end`. Cloudflare limits available history and can [sample requests](https://developers.cloudflare.com/analytics/graphql-api/sampling/). Recent totals may change.
 
 - `website` covers incoming requests to the apex domain. `requests` counts requests, `responseBytes` measures transfer and `byStatus` counts responses by HTTP code. Check 4xx and 5xx separately.
-- Three subsets of `website` narrow the question. `rootHtml` counts GET / returning HTML with status 200. `config` counts GET /analytics/config, including calls before a choice. `assets` counts GET requests under /assets/. Do not add these to the website total.
+- `rootHtml`, `playHtml` and `bestiaryHtml` count successful HTML GETs to `/`, `/play` and `/bestiary/*`. The [dashboard](../dashboard/traffic.ts) counts `/` as game loads before the move and landing loads afterward, when `/play` becomes the game. Estimates include tests, bots and reloads. They are unavailable outside the rolling 31-day window.
+- `config` counts GET /analytics/config, including calls before a choice. `assets` counts GET requests under /assets/. Do not add these subsets to the website total.
 - `cdn` covers GET requests to assets.swarmolish.com separately. Builds and automated checks also fetch resources. Portal-hosted pages and locally cached files may never reach Cloudflare.
 - `origin` covers website requests with a positive origin response duration. The average is `null` when none are measured. It cannot establish browser load time or FPS.
 

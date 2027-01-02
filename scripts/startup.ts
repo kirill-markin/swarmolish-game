@@ -30,7 +30,8 @@ async function open(name: string): Promise<File> {
 const entries = await readdir(dist, { recursive: true, withFileTypes: true }).catch(cause => {
   throw new Error('Cannot read dist/. Run npm run build first.', { cause })
 })
-const names = entries.filter(entry => entry.isFile() && entry.name !== '_headers')
+const names = entries.filter(entry => entry.isFile() &&
+  (entry.name === 'play.html' || entry.name === 'favicon.svg' || entry.parentPath.endsWith('/assets')))
   .map(({ parentPath, name }) => relative(fileURLToPath(dist), join(parentPath, name)))
 const files = new Map(await Promise.all(names.map(async name => ['/' + name, await open(name)] as const)))
 const measuringPage = await readFile(new URL('startup.html', import.meta.url))

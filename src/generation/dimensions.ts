@@ -1,19 +1,6 @@
+import { interpolate, type Curve } from '../curve.ts'
 import type { random } from '../random.ts'
 import { openingHealth } from './opening-level.ts'
-
-type Curve = readonly (readonly [number, number])[]
-
-function interpolate(points: Curve, x: number): number {
-  if (x <= points[0][0]) return points[0][1]
-  for (let i = 1; i < points.length; i++) {
-    const [end, b] = points[i]
-    if (x <= end) {
-      const [start, a] = points[i - 1]
-      return a + (b - a) * (x - start) / (end - start)
-    }
-  }
-  return points.at(-1)![1]
-}
 
 const opening = {
   count: 1, bombardCount: 0, supportCount: 0, watchCount: 0, hospitalCount: 0, houseCount: 0,

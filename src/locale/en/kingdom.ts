@@ -52,7 +52,7 @@ export const blocked = {
 export const armyBonuses = 'Kingdom bonuses'
 export const factionBonus = (faction: string, limit: number, health: number, damage: number) =>
   `${faction} · ${growthBonus(limit, health, damage)}`
-export const conquestBonus = (bonus: number) => `+${points(bonus)} per new capture`
+export const conquestBonus = (bonus: number) => `Up to +${points(bonus)} per capture, capped at half the base reward`
 export const presence = 'Summon any unlocked troop near your settlements.'
 export const borderlands = 'Summon troops anywhere on your land.'
 export const towers = 'Cast ordinary spells near settlements.'

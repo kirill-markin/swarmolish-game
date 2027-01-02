@@ -191,7 +191,7 @@ See the [spell catalog](../src/content/spells.ts) for targeting, cooldowns and u
 - Armageddon leaves gaps between individual meteor strikes. Use the same footprints for aiming, land damage and casualties. An enemy or friendly settlement falls when a strike touches a building foundation, tower or defensive wall, including a cliff that closes the perimeter. The empty opening clearing uses its center. Count overlapping hits once per soldier and settlement, including a three-target salvo.
 - Black Hole pulls in troops and projectiles. Its outer ring spares buildings. Cataclysm sweeps outward from the center. Apply each cast once to sleeping and unvisited districts. Preview the Moonfall shoreline and affected settlement count before confirmation.
 
-- Show the footprint of legendary spells within [casting range](brush.md#wizard) and require confirmation. Friendly troops can die. The wizard survives his own magic. Award full capture points once for every enemy settlement destroyed, even when one impact takes several cities.
+- Show the footprint of legendary spells within [casting range](brush.md#wizard) and require confirmation. Friendly troops can die. The wizard survives his own magic. Preview the [capture reward](#capture-rewards) for enemy sites in the destruction footprint. Resolve additional victories from killing the last defenders at impact.
 - Keep permanent changes compact. Store the [impact footprints](../src/generation/scars.ts) with the seed. Rebuild only affected areas. Check warm and cold loads after repeated casts as well as a fresh world. The animation and resulting terrain can gain detail later without changing the saved geometry.
 - Make the aftermath playable. A new shoreline cuts roads and changes where armies can cross or deploy. Keep surviving settlements reachable. Save permanent changes with the [seeded world](procedural-generation.md#zoom-across-scales) so the overview, close terrain, settlement state and movement agree after travel and reload.
 - Test Moonfall by revisiting the shore after a reload and zooming out to see the same lake across all three sites. Keep [large effects](rendering.md#large-units-and-effects) readable with decoration off. Bound debris and particle counts independently of the destruction area and avoid simulating every fragment or drop of water.
@@ -368,12 +368,17 @@ Show all [faction icons](../src/faction-icons.ts) when choosing a faction, inclu
 ## Endless progression between sessions
 
 - The wizard has no faction. A faction is unlocked when at least one of its troops is unlocked, regardless of hotbar assignments. Start with only the Imp unlocked and selected. Spend one point on the Peasant to open the Human branch. Mix troops from any faction in one battle. Debug swaps matching troop slots, limits and common stat tracks between rosters. Unique traits stay with their owners. Spells and shortcuts remain available. Roads suggest routes. With onboarding off, the wizard can lead the first attack at any settlement.
-- On [capture](#war-and-peace), keep the camera in place and award points once per settlement. Give two points for the opening clearing. Elsewhere, scale [rewards](../src/kingdom.ts) with the defeated settlement’s level and the development of the player’s kingdom. Preview the next capture reward on enemy map labels and when centered on an enemy district at drawing scale. Waiting earns no points.
-- Award one extra upgrade point on the fifth capture. Keep siege specialists in the upgrade tree.
+- On [capture](#war-and-peace), keep the camera in place and award [points](#capture-rewards) once per settlement. Waiting earns no points. Keep siege specialists in the upgrade tree.
 - [Upgrades](#upgrade-tree) share one point balance. No purchase permanently closes another path. A player with enough points can own the entire tree. Calibrate total available rewards separately from prerequisites.
 - Recall, Recall All and Move to Point are free wizard skills. Select upgrades to preview the result. **Buy** applies the selection. Closing the tree discards pending choices. Unspent points carry forward.
 - Save the campaign when progress changes. [Resume saved fights](procedural-generation.md#checkpoint-recovery) with survivors, cooldowns, damage and ruins intact. Time away never advances combat or repairs. Confirm **Reset all progress** to start with a fresh seed and tutorial.
 - The roster and tree overhaul resets earlier campaigns once. Preserve saves written under the new rules, including permanent landscape changes and Phoenix use.
+
+### Capture rewards
+
+- Reward difficult sieges enough to make returning with a stronger army worthwhile. Small wooden settlements should fund early recruits and a route to siege troops. A metropolis should pay for a major upgrade or a substantial part of a legendary recruit. When changing [rewards](../src/kingdom-army.ts) or [prices](../src/upgrade-trees/definition.ts), check the balance after five captures and the Fireball purchase. Compare large assaults with clearing nearby villages, both with and without a developed kingdom.
+- Use the original enemy level and the interpolated assault curve for ordinary victories, including those assisted by regular spells. Show the next assault reward on map labels and at drawing scale. Captures caused by a legendary strike use the lower of the assault reward and the square-root limit, once per site even across overlapping impacts.
+- Cap the kingdom bonus at half of each site's applicable base reward, rounded down. The opening clearing gives two points regardless of development. Add the [one-time fifth capture point](../src/progression.ts) after calculating the reward, including during a multi-site strike.
 
 ## Future modes
 

@@ -11,7 +11,9 @@ export const volleyMode = 'Aim three smaller impacts'
 export const singleMode = 'Aim one large impact'
 export const ringImpact = 'Outer ring consumes troops · Allies at risk'
 export const volleyTarget = (next: number) => `Choose target ${next} of 3`
-export const surveyingLake = 'Checking settlements…'
+export const surveyingImpact = 'Checking settlements…'
+export const impactReward = (warning: string, points: number) =>
+  `${warning} · +${points} ${points === 1 ? 'point' : 'points'} for razed sites`
 export const lakeImpact = (count: number) => `Permanent lake · ${count} ${count === 1 ? 'settlement' : 'settlements'} · Allies at risk`
 export const chooseSite = 'Choose impact site'
 export const chooseEnd = 'Choose the end point'

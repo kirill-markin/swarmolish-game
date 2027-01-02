@@ -3,7 +3,7 @@ import type { Spell } from './content/spell-ids.ts'
 import { rank, type Ranks } from './content/training.ts'
 import type { Upgrade } from './content/training-ids.ts'
 import type { Location } from './generation/campaign.ts'
-import { conquestPoints, kingdomBonuses, kingdomDamage, kingdomHealth, kingdomLimit, type Town } from './kingdom-army.ts'
+import { conquestPoints, kingdomBonuses, kingdomDamage, kingdomHealth, kingdomLimit, type CaptureMethod, type Town } from './kingdom-army.ts'
 
 export { spellIds, type Spell } from './content/spell-ids.ts'
 export type { Upgrade, Ranks }
@@ -114,11 +114,13 @@ export function trainUnit<T extends Pick<UnitDefinition, 'art' | 'body' | 'power
 
 export const bonusCapture = 5
 
-export function victoryPoints(site: Location, owned: ReadonlyMap<number, Location>, towns?: readonly Town[]): number {
+export function capturePoints(difficulty: number, ordinal: number, towns: readonly Town[], method: CaptureMethod) {
+  return conquestPoints(difficulty, towns, method) + Number(ordinal === bonusCapture)
+}
+
+export function victoryPoints(site: Location, owned: ReadonlyMap<number, Location>, towns?: readonly Town[], method?: CaptureMethod): number {
   if (owned.has(site.id)) return 0
-  if (!site.difficulty) throw new RangeError('Rate the settlement before awarding capture points.')
-  const base = conquestPoints(site.difficulty, towns ?? [])
-  return owned.size + 1 === bonusCapture ? base + 1 : base
+  return capturePoints(site.difficulty, owned.size + 1, towns ?? [], method ?? 'assault')
 }
 
 export function rewardKey(reward: Reward): string {

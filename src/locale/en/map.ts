@@ -18,7 +18,7 @@ export function mapLevel(level: number, capacity?: number) {
 
 export const mapReward = (points: number) => `+${formatNumber(points)}`
 export const capturePreview = (name: string, points: number) =>
-  `${name} · ${mapReward(points)} upgrade ${points === 1 ? 'point' : 'points'} if captured next`
+  `${name} · ${mapReward(points)} upgrade ${points === 1 ? 'point' : 'points'} if taken next by assault`
 
 export function settlementLabel(site: Location, kind: Location['kind'] | 'Clearing', taken: boolean, capacity: number | undefined, level?: number, points?: number) {
   const ruins = taken && !site.town

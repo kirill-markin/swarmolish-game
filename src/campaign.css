@@ -240,7 +240,7 @@ body:has(#campaign:not([hidden], .drawing)) > #brushes #brush-slots > div { disp
 body:has(#campaign:not([hidden], .drawing)) > #brushes :is(#brush-info, [data-pan], #brush-slots button:not(.overview)) { display: none; }
 body:has(#journal[open]) #hint { visibility: hidden; }
 body:has(#campaign:not([hidden])) #hint { max-width: calc(100vw - 140px); }
-body:has(#campaign:not([hidden], .drawing)) :is(#scout, #hint) { bottom: calc(var(--bar-bottom) + var(--rows) + 52px); }
+body:has(#campaign:not([hidden], .drawing)) #hint { bottom: calc(var(--bar-bottom) + var(--rows) + 52px); }
 :is(#home, #closer, #farther):disabled {
   opacity: .48;
   cursor: default;
@@ -354,6 +354,8 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
 }
 #territory use { stroke: var(--player-color); stroke-width: calc(5.5px * var(--pin)); }
 #settlements .location {
+  --icon-width: var(--icon-size);
+  --icon-base: calc(5px + (var(--icon-width) * 13 / 28 - 5px) * var(--pin-center));
   position: absolute;
   display: grid;
   place-items: center;
@@ -376,9 +378,9 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
 .settlement-icon {
   position: absolute;
   left: 50%;
-  bottom: 17px;
-  translate: -50% calc((50% - 5px) * var(--pin-center));
-  width: var(--icon-size);
+  bottom: 50%;
+  translate: -50% var(--icon-base);
+  width: var(--icon-width);
   aspect-ratio: 14 / 13;
   background: var(--settlement-sheet) no-repeat;
   background-size: 1100% 200%;
@@ -412,9 +414,11 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
   box-shadow: inset 0 0 0 1px #292237;
   clip-path: polygon(0 0, 100% 0, 76% 50%, 100% 100%, 0 100%);
 }
-.regional .location:is([data-scale=city], [data-scale=citadel], [data-scale=metropolis]) .settlement-icon {
+.regional #settlements .location:is([data-scale=city], [data-scale=citadel], [data-scale=metropolis]) {
   --overview-width: min(var(--icon-min), var(--icon-size) * (1 + var(--pin-center)));
-  width: max(var(--icon-size), var(--overview-width) / var(--pin-scale));
+  --icon-width: max(var(--icon-size), var(--overview-width) / var(--pin-scale));
+}
+.regional .location:is([data-scale=city], [data-scale=citadel], [data-scale=metropolis]) .settlement-icon {
   --rim: calc(2px * var(--pin-center) / var(--pin-scale));
   --ink: #1c1225;
   filter: drop-shadow(var(--rim) 0 var(--ink)) drop-shadow(calc(-1 * var(--rim)) 0 var(--ink))
@@ -461,7 +465,8 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
   box-shadow: inset 0 1px #624449, inset 0 -1px #201d2b, 0 0 0 1px #201d2b, 0 2px #15172577;
   text-shadow: 0 1px #181925;
 }
-/* Keep the name clickable across the gap below the icons. */
+/* Keep the whole label clickable across the gaps between rows. */
+.regional .location > span::before,
 .location span span::before {
   content: '';
   position: absolute;
@@ -486,7 +491,13 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
 .overview .location > span { font-size: 18px; }
 .overview .location span span { font-size: 14px; }
 .regional #settlements .location { will-change: transform; }
-.regional .location > span { display: none; }
+.regional #settlements .location.hovered { z-index: 8; }
+.regional .location:not(.hovered) > span { display: none; }
+.regional .location.hovered > span {
+  top: calc(50% + var(--icon-base) + 3px / var(--pin-scale));
+  transform-origin: top center;
+  scale: calc(1 / var(--pin-scale));
+}
 #quest-marker {
   position: absolute;
   top: 50%;
@@ -506,7 +517,6 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
 #campaign > :is(.panel, .map-tools) { position: absolute; }
 #scout {
   --tool-space: calc(var(--edge) + var(--slot) + 12px);
-  padding: 10px 18px;
   width: max-content;
   max-width: calc(100vw - 2 * var(--tool-space));
   justify-content: center;
@@ -514,7 +524,6 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
   font-size: .9em;
   pointer-events: none;
   left: 50%;
-  bottom: var(--edge);
   translate: -50% 0;
 }
 @media (max-width: 900px) {

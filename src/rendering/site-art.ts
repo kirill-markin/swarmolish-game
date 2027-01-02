@@ -5,7 +5,7 @@ import type { Race } from '../content/races.ts'
 import { chimneys } from './outposts.ts'
 import { debris, embers, towerFrames } from './damage.ts'
 import { buildingProfile, frontOffset } from './foundations.ts'
-import { damageY, siteFrames, siteFrameWidth, siteHeight, smoke } from './sheet.ts'
+import { damageY, debrisY, siteFrames, siteFrameWidth, siteHeight, smoke } from './sheet.ts'
 import { siteMotion } from './site-motion.ts'
 import { siteShadow, type Shadow } from './shadows.ts'
 import { flame, keepFrames } from './soldier.ts'
@@ -74,7 +74,7 @@ export function drawSiteEffects(site: Site, race: Race, now: GameSnapshot, stage
   const age = Math.floor((now.tick - chippedAt) / 1.5)
   if (effects && age < debris.frames) {
     const side = (Math.floor(chippedAt / 10) + index) % 2 ? 1 : -1
-    draw(x + side * Math.round(artRadius * (tower ? .7 : .9)) - 32, y - 57, debris.u + age * debris.size, damageY, debris.size, debris.size, base)
+    draw(x + side * Math.round(artRadius * (tower ? .7 : .9)) - 32, y - 57, debris.u + age * debris.size, debrisY(site.art), debris.size, debris.size, base)
   }
   if (effects && stage === 3) {
     const frame = reduced ? 0 : Math.floor((now.tick + index * 5) / 4) % embers.frames

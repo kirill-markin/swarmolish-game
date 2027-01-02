@@ -1,7 +1,8 @@
+import type { MaterialRecipe } from '../content/materials.ts'
 import { closeScale } from './unit-sheet.ts'
 import type { SiteRecipe } from '../content/building-art.ts'
 import type { Race } from '../content/races.ts'
-import { breakTop, crack, paintDamage, stones } from './damage.ts'
+import { breakTop, crack, paintDamage, scatter, type DamageTile } from './damage.ts'
 import { gold, ink, light, type Brush } from './masonry.ts'
 import {
   arrival, meterTile, siteDamageX, type OutpostRecipe,
@@ -10,14 +11,14 @@ import {
 // Chimney tops, relative to the ground point.
 export const chimneys: Record<Race, Partial<Record<SiteRecipe | 'keep', readonly (readonly [number, number])[]>>> = {
   humans: {
-    hut: [[6, -57]], house: [[14, -52]], manor: [[27, -77]], inn: [[11, -48]],
-    bakery: [[13, -47]], smithy: [[13, -46]], lodge: [[16, -37]],
+    hut: [[7, -59]], house: [[15, -57]], manor: [[27, -77]], inn: [[11, -51]],
+    bakery: [[12, -50]], smithy: [[12, -48]], lodge: [[16, -39]],
   },
-  demons: { house: [[16, -54]], bakery: [[12, -48]], smithy: [[11, -50]], lodge: [[9, -43]] },
+  demons: { house: [[16, -54]], bakery: [[12, -50]], smithy: [[11, -53]], lodge: [[9, -46]] },
 }
 
 // Knock out part of the roofline, following the silhouette of the building.
-function cave(tile: Brush, from: number, to: number, depth: number) {
+function cave(tile: DamageTile, from: number, to: number, depth: number) {
   const { width, height } = tile.canvas
   const { data } = tile.ctx.getImageData(0, 0, width, height)
   const heights: number[] = []
@@ -37,21 +38,21 @@ function cave(tile: Brush, from: number, to: number, depth: number) {
   if (heights.length) breakTop(tile, start, heights)
 }
 
-export function paintOutpost(brush: Brush, race: Race, kind: OutpostRecipe, intact: OffscreenCanvas) {
+export function paintOutpost(brush: Brush, race: Race, kind: OutpostRecipe, intact: OffscreenCanvas, material: MaterialRecipe) {
   const { ctx } = brush
   const eye = race === 'demons' && kind === 'watchtower'
   ctx.drawImage(intact, 0, 0, 144, 152)
-  return paintDamage(ctx, intact, siteDamageX, 0, [
+  return paintDamage(ctx, intact, siteDamageX, 0, material, [
     tile => {
       crack(tile, 60, 92, 1)
-      stones(tile, 61, 126)
+      scatter(tile, 61, 126)
     },
     tile => {
       // The beam still leaves the pupil after both horns break.
       if (eye) breakTop(tile, 76, [14, 18, 24, 27, 30, 30])
       else cave(tile, 76, 104, 7)
       crack(tile, 84, 96, -1)
-      stones(tile, 90, 124)
+      scatter(tile, 90, 124)
     },
     tile => {
       if (eye) breakTop(tile, 40, [31, 30, 29, 24, 19, 15])

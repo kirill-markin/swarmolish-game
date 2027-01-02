@@ -26,7 +26,7 @@ export async function artwork({ race }: UnitCatalog) {
   const props = await strip(prefix + 'props.png', propWidth * closeScale * propKinds.length, propHeight * closeScale)
   const gateposts = await strip('architecture/gateposts.png', 4 * 72, 2 * 176)
   const walls = await strip(prefix + 'walls.png', 8 * 256, materialRecipes.length * 4 * 256)
-  const ruins = await strip(prefix + 'ruins.png', 2048, 1536)
-  const destruction = await strip('destruction.png', 1152, 864)
+  const ruins = await strip(prefix + 'ruins.png', 2048, 2304)
+  const destruction = await strip('destruction.png', 1152, 1440)
   return { race, ruins, destruction, portraits, sites, siteRows, civilian, props, walls, gateposts, guards: await standingArchers(race) }
 }

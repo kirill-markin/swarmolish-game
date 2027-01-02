@@ -27,7 +27,7 @@ export const siteMotion: Record<Race, Partial<Record<SiteRecipe | 'keep', SiteMo
   humans: {
     keep: [
       ...flags(0, 79, 5, 30),
-      { ...fire(2, 35, 96, 14), material: 'wood' }, { ...fire(3, 70, 105, 14), material: 'wood' },
+      { ...fire(2, 34, 94, 14), material: 'wood' }, { ...fire(3, 70, 109, 14), material: 'wood' },
       { ...fire(15, 35, 96, 14), material: 'stone' }, { ...fire(16, 70, 105, 14), material: 'stone' },
     ],
     manor: flags(4, 73, 18, 27),
@@ -61,9 +61,9 @@ export const siteMotion: Record<Race, Partial<Record<SiteRecipe | 'keep', SiteMo
       fire(18, 43, 109, 10), fire(19, 82, 122, 12),
     ],
     workshop: [fire(20, 72, 58, 22), coals(21, 54, 105)],
-    bakery: [coals(22, 27, 53)],
-    smithy: [coals(23, 36, 56)],
-    chapel: [fire(24, 36, 21, 18)],
+    bakery: [coals(22, 28, 53)],
+    smithy: [coals(23, 36, 54)],
+    chapel: [fire(24, 36, 22, 18)],
     bombard: [fire(25, 102, 100, 10)],
   },
 }

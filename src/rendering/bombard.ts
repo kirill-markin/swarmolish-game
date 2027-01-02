@@ -1,6 +1,7 @@
+import type { MaterialRecipe } from '../content/materials.ts'
 import { closeScale } from './unit-sheet.ts'
 import { arrowSize, arrowY } from './archer.ts'
-import { chip, crack, paintDamage, stones, towerFrames } from './damage.ts'
+import { chip, crack, paintDamage, scatter, towerFrames } from './damage.ts'
 import { ink, type Brush } from './masonry.ts'
 
 export const towerY = arrowY + arrowSize
@@ -17,18 +18,18 @@ function breach({ ctx, box }: Brush, edge: number, top: number, widths: number[]
   }
 }
 
-export function paintBombard(brush: Brush, u: number, v: number, damageX: number, tower: OffscreenCanvas) {
+export function paintBombard(brush: Brush, u: number, v: number, damageX: number, tower: OffscreenCanvas, material: MaterialRecipe) {
   const { ctx } = brush
   ctx.drawImage(tower, u, v, 144, 152)
-  return paintDamage(ctx, tower, u + damageX, v, [
+  return paintDamage(ctx, tower, u + damageX, v, material, [
     copy => {
       crack(copy, 58, 83, 1)
-      stones(copy, 62, 124)
+      scatter(copy, 62, 124)
     },
     copy => {
       breach(copy, 46, 75, [7, 9, 10, 12, 9, 7, 5])
       crack(copy, 84, 94, -1)
-      stones(copy, 86, 126)
+      scatter(copy, 86, 126)
     },
     copy => {
       breach(copy, 98, 74, [-6, -7, -8, -9, -11, -9, -7, -6])

@@ -1,4 +1,4 @@
-import type { SiteRecipe } from '../src/content/building-art.ts'
+import { siteRecipes, type SiteRecipe } from '../src/content/building-art.ts'
 import type { MaterialRecipe } from '../src/content/materials.ts'
 import { bottomRows, contactStrip } from '../src/rendering/contact.ts'
 import { rubbleContact, towerFrames } from '../src/rendering/damage.ts'
@@ -11,21 +11,17 @@ import type { artwork } from './art.ts'
 type Art = Pick<Awaited<ReturnType<typeof artwork>>, 'race' | 'ruins' | 'destruction'>
 type Site = SiteRecipe | 'keep'
 
-// Sheet cell and visible width, in world pixels. A fallen tower spreads past its base.
-const remains: Record<Site, [number, number]> = {
-  keep: [0, 123], bombard: [1, 68], house: [2, 73], market: [6, 54], watchtower: [7, 61],
-  mill: [8, 63], abbey: [9, 94], manor: [10, 98], barracks: [11, 86], hospital: [12, 81],
-  aviary: [12, 81], stables: [13, 84], smithy: [14, 53], workshop: [15, 80], menagerie: [15, 96],
-  hut: [16, 70], inn: [17, 54], bakery: [18, 54], granary: [19, 53], chapel: [20, 48],
-  cottage: [21, 44], lodge: [22, 52],
+// A fallen tower spreads past its base. Widths are in world pixels.
+const rubbleWidth: Record<Site, number> = {
+  keep: 123, hut: 70, manor: 98, abbey: 94, house: 73, mill: 63, watchtower: 61,
+  barracks: 86, hospital: 81, workshop: 80, stables: 84, aviary: 81, menagerie: 96, bombard: 68,
+  market: 54, inn: 54, bakery: 54, granary: 53, smithy: 53, chapel: 48, cottage: 44, lodge: 52,
 }
 
 function wreckage(art: Art, kind: Site, material: MaterialRecipe) {
-  const [index, width] = remains[kind]
-  const cell = kind === (art.race === 'demons' ? 'workshop' : 'hut') ? 23
-    : kind === 'house' && material === 'stone' ? 3
-    : material === 'wood' && (kind === 'keep' || kind === 'bombard') ? index + 4 : index
-  const w = width * scale, h = w / 2
+  const index = kind === 'keep' ? 0 : siteRecipes.indexOf(kind) + 1
+  const cell = material === 'wood' ? index : siteRecipes.length + 1 + index
+  const w = rubbleWidth[kind] * scale, h = w / 2
   const { ctx, canvas } = pixels(144 * scale, 152 * scale)
   ctx.imageSmoothingEnabled = true
   ctx.imageSmoothingQuality = 'high'
@@ -37,7 +33,7 @@ function wreckage(art: Art, kind: Site, material: MaterialRecipe) {
 
 // Sink the falling walls behind the front of the rubble along both ground axes.
 function clipFootprint(ctx: OffscreenCanvasRenderingContext2D, kind: Site, front = .22) {
-  const half = remains[kind][1] * scale / 2
+  const half = rubbleWidth[kind] * scale / 2
   ctx.save()
   ctx.beginPath()
   for (let x = 0; x < 144 * scale; x += 2) {
@@ -47,12 +43,12 @@ function clipFootprint(ctx: OffscreenCanvasRenderingContext2D, kind: Site, front
   ctx.clip()
 }
 
-function plume(ctx: OffscreenCanvasRenderingContext2D, art: Art, kind: Site, t: number) {
-  const width = Math.round(remains[kind][1] * scale * (.68 + .46 * t))
+function plume(ctx: OffscreenCanvasRenderingContext2D, art: Art, kind: Site, material: MaterialRecipe, t: number) {
+  const width = Math.round(rubbleWidth[kind] * scale * (.68 + .46 * t))
   const height = Math.round(width * (.46 + .15 * Math.sin(Math.PI * t)))
   ctx.save()
   ctx.globalAlpha = Math.min(1, (1 - t) * 2.7)
-  dust(ctx, art.destruction, 0, Math.min(2, t * 2.55), 72 * scale, 115 * scale + width * (.16 - t * .1), width, height)
+  dust(ctx, art.destruction, material, 0, Math.min(2, t * 2.55), 72 * scale, 115 * scale + width * (.16 - t * .1), width, height)
   ctx.restore()
 }
 
@@ -71,7 +67,7 @@ export function collapseKeep(art: Art, parts: ReturnType<typeof paintKeep>, mate
       ctx.drawImage(image, 0, 0, image.width, height, shift * scale, drop * scale, image.width, height)
     }
     ctx.restore()
-    plume(ctx, art, 'keep', frame / (collapseFrames - 1))
+    plume(ctx, art, 'keep', material, frame / (collapseFrames - 1))
     return canvas
   })
 }
@@ -119,9 +115,9 @@ export function collapseSite(ctx: OffscreenCanvasRenderingContext2D, art: Art, k
       fall(ctx, damaged, kind, frame, explosive)
       if (explosive) {
         const width = (64 + frame * 12) * scale
-        dust(ctx, art.destruction, 1, (frame - 1) * .7, (88 - frame * 3) * scale, (121 - 4 * frame) * scale, width, width * .75)
+        dust(ctx, art.destruction, material, 1, (frame - 1) * .7, (88 - frame * 3) * scale, (121 - 4 * frame) * scale, width, width * .75)
       }
-      plume(ctx, art, kind, (frame - 1) / (towerFrames - 2))
+      plume(ctx, art, kind, material, (frame - 1) / (towerFrames - 2))
     }
     ctx.restore()
   }

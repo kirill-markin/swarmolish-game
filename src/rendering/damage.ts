@@ -1,9 +1,11 @@
+import type { MaterialRecipe } from '../content/materials.ts'
 import { contactInk } from './contact.ts'
 import { closeScale as scale } from './unit-sheet.ts'
 import { pixels, random } from './pixels.ts'
 
 type Brush = ReturnType<typeof pixels>
-type Damage = (tile: Brush) => void
+export type DamageTile = Brush & { material: MaterialRecipe }
+type Damage = (tile: DamageTile) => void
 
 export function damageStage(hp: number, maxHp: number) {
   return Math.min(3, Math.floor(4 * (maxHp - hp) / maxHp))
@@ -15,8 +17,8 @@ export const embers = { u: debris.u + debris.size * debris.frames, size: 32, fra
 
 // Accumulate the scars once at atlas creation. The last silhouette also starts the collapse.
 export function paintDamage(ctx: OffscreenCanvasRenderingContext2D, source: OffscreenCanvas, u: number, v: number,
-  stages: [Damage, Damage, Damage]) {
-  const tile = pixels(source.width, source.height)
+  material: MaterialRecipe, stages: [Damage, Damage, Damage]) {
+  const tile = { ...pixels(source.width, source.height), material }
   tile.ctx.drawImage(source, 0, 0)
   for (const [i, damage] of stages.entries()) {
     damage(tile)
@@ -47,11 +49,13 @@ export function crack({ ctx, line }: Brush, x: number, y: number, side: number) 
   ctx.restore()
 }
 
-export function breakTop({ ctx, box }: Brush, left: number, heights: number[]) {
+export function breakTop({ ctx, box, material }: DamageTile, left: number, heights: number[]) {
   ctx.save()
   ctx.globalCompositeOperation = 'source-atop'
   const span = 5 * scale
   const rand = random(left + heights.length)
+  const wood = material === 'wood'
+  const shade = wood ? '#884529' : '#756075', light = wood ? '#c97c39' : '#ae9083'
   for (const [i, y] of heights.entries()) {
     const x = (left + i * 5) * scale
     const next = heights[i + 1] ?? y
@@ -60,8 +64,8 @@ export function breakTop({ ctx, box }: Brush, left: number, heights: number[]) {
       const top = Math.round((y + (next - y) * j / span) * scale) + bevel
       ctx.clearRect(x + j, 0, 1, top)
       box(x + j, top, 1, 14 - bevel, '#302438')
-      box(x + j, top + 3, 1, 9 - bevel, next > y ? '#ae9083' : '#756075')
-      if (j > 3 && bevel < 5) box(x + j, top + 3, 1, 5 - bevel, '#edcea3')
+      box(x + j, top + 3, 1, 9 - bevel, next > y ? light : shade)
+      if (j > 3 && bevel < 5) box(x + j, top + 3, 1, 5 - bevel, wood ? '#ffcb78' : '#edcea3')
     }
   }
   ctx.restore()
@@ -92,11 +96,28 @@ export function fragment({ box }: Pick<Brush, 'box'>, x: number, y: number, widt
 
 export const rubbleContact = { thickness: 1.5 * scale, ink: contactInk }
 
-export function chip(tile: Brush, x: number, y: number) {
+function splinter({ line }: Pick<Brush, 'line'>, x: number, y: number, dx: number, dy: number, size: number) {
+  const edge = Math.max(1, Math.round(size / 5))
+  line(x, y, x + dx * .78, y + dy * .78, '#381e21', size)
+  line(x + dx * .6, y + dy * .6, x + dx * 1.1, y + dy * 1.1, '#381e21', size - edge)
+  line(x + edge, y + edge, x + dx * .78 + edge, y + dy * .78 + edge, '#934622', size - 2 * edge)
+  line(x + edge, y + edge, x + dx + edge, y + dy + edge, '#dc8439', size - 3 * edge)
+  line(x + edge, y + edge, x + dx * .6 + edge, y + dy * .6 + edge, '#ffd184', edge)
+  line(x + dx * .8, y + dy * .8 + 2 * edge, x + dx * 1.2, y + dy * 1.2 + 2 * edge, '#e69540', edge)
+}
+
+export function chip(tile: DamageTile, x: number, y: number) {
+  if (tile.material === 'wood') return splinter(tile, x * scale, y * scale, 16, 8, 8)
   fragment(tile, Math.round(x * scale), Math.round(y * scale), 5 * scale, 3 * scale, '#ae9083')
 }
 
-export function stones(tile: Brush, x: number, y: number) {
+export function scatter(tile: DamageTile, x: number, y: number) {
+  if (tile.material === 'wood') {
+    splinter(tile, (x - 4) * scale, (y - 1) * scale, 26, 13, 9)
+    splinter(tile, (x - 4) * scale, (y + 3) * scale, 32, -16, 11)
+    splinter(tile, (x + 6) * scale, (y + 2) * scale, 14, 7, 6)
+    return
+  }
   const pieces = [[-5, 0, 18, 8], [1, -3, 22, 10], [3, 1, 17, 7], [10, 3, 11, 6], [-12, 4, 13, 5]]
   for (const [dx, dy, w, h] of pieces) fragment(tile, (x + dx) * scale, (y + dy) * scale, w, h, '#ae9083')
 }

@@ -1,3 +1,4 @@
+import type { Topic } from '../../bestiary-pages.ts'
 import type { FactIcon } from '../../handbook-icons.ts'
 import type { Row } from '../../handbook-damage.ts'
 import type { Location } from '../../generation/campaign-base.ts'
@@ -7,6 +8,7 @@ export const categories = {
   creatures: 'Creatures', spells: 'Spells', buildings: 'Buildings',
   settlements: 'Settlements', basics: 'Basics',
 }
+export const back = 'Back'
 export const sections = 'Bestiary sections'
 export const gettingStarted = 'Getting started'
 export const materials = 'Materials'
@@ -27,39 +29,39 @@ export const terrainRows: Row[] = [
   ['info', 'Both on home ground', 'Bonuses cancel.'],
   ['magic', 'Unchanged', 'Spells, healing and immunities.'],
 ]
-type Topic = [symbol: FactIcon, name: string, description: string, rows: Row[]]
-export const firstSteps: Topic[] = [
-  ['magic', 'Summoning', 'Choose a troop. Drag on open ground or hold for a steady stream.', [
+type Guide = [id: Topic, symbol: FactIcon, name: string, description: string, rows: Row[]]
+export const firstSteps: Guide[] = [
+  ['summon', 'magic', 'Summoning', 'Choose a troop. Drag on open ground or hold for a steady stream.', [
     ['range', 'In reach', 'Near your wizard or a friendly settlement.'],
     ['training', 'Kingdom upgrades', 'Extend reach to roads and captured land.'],
   ]],
-  ['training', armyTitle, 'Mix troops from any faction.', [
+  ['army', 'training', armyTitle, 'Mix troops from any faction.', [
     ['move', 'Assign a shortcut', 'Drag a troop or spell onto the bar.'],
   ]],
-  ['troops', 'World limits', 'Recall troops to free slots.', [
+  ['limits', 'troops', 'World limits', 'Recall troops to free slots.', [
     ['troops', 'Imps and Peasants', 'Unlimited'],
     ['info', 'Other troops', 'One limit per type across the map.'],
   ]],
 ]
-export const conquestTopics: Topic[] = [
-  ['sword', 'Capture', 'Destroy every building and defeat every guard.', [
+export const conquestTopics: Guide[] = [
+  ['capture', 'sword', 'Capture', 'Destroy every building and defeat every guard.', [
     ['cost', 'Earn more points', 'Attack tougher targets and expand your kingdom.'],
     ['training', 'Spend points', 'Buy upgrades or build settlements.'],
   ]],
-  ['building', 'Kingdom', 'Learn Raise Settlement in Upgrades.', [
+  ['kingdom', 'building', 'Kingdom', 'Learn Raise Settlement in Upgrades.', [
     ['building', 'Found', 'Move near captured ruins and cast there.'],
     ['cost', 'Confirm', 'Choose an unlocked faction and pay the cost.'],
     ['magic', 'Grow', 'Cast again on your settlement.'],
   ]],
-  ['shield', 'Garrisons', 'An alarm calls every guard.', [
+  ['garrisons', 'shield', 'Garrisons', 'An alarm calls every guard.', [
     ['building', 'Reinforcements', 'Military buildings keep training guards.'],
     ['shield', 'Your guards', 'Use your upgrades and take no summon slots.'],
   ]],
-  ['wall', 'Walls', 'Breach each ring to draw inside.', [
+  ['walls', 'wall', 'Walls', 'Breach each ring to draw inside.', [
     ['wood', 'Wooden doors', 'Send Imps or Peasants.'],
     ['stone', 'Stone defenses', 'Use a Battering Ram or Demolition Demons.'],
   ]],
-  ['ground', 'World map', 'Battles continue while you scout.', [
+  ['map', 'ground', 'World map', 'Battles continue while you scout.', [
     ['magic', 'Cast spells', 'At any zoom'],
     ['troops', 'Draw troops', 'Zoom in'],
   ]],

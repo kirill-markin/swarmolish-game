@@ -14,7 +14,8 @@ import { activation, kingdomActivation, sectorNames } from './locale/en/upgrades
 import type { FieldSubject } from './input/inspect-field.ts'
 import { summonLimit, trainUnit, type Spell, type armyFor } from './progression.ts'
 import { abilityLabels, learnedTraining, trainingLabel } from './progression-labels.ts'
-import { renderCard, type Card } from './handbook-card.ts'
+import type { Card } from './handbook-card.ts'
+import { renderFieldCard, type FieldCard } from './handbook-links.ts'
 import { interval, unitFacts, type UnitEntry } from './handbook-units.ts'
 import { spellFacts } from './handbook-spells.ts'
 import * as facts from './locale/en/handbook-facts.ts'
@@ -82,14 +83,14 @@ function defenderCard(index: number, context: HandbookContext): Card {
   return { name: unitName(unitFor(race, id)), category, description: unitJob(race, id), figure: entry, ...sheet, rows: [...rows, ...sheet.rows] }
 }
 
-function spellCard(spell: Spell, { army, snapshot }: HandbookContext): Card {
+function spellCard(spell: Spell, { army, snapshot }: HandbookContext): FieldCard {
   const { name, effect } = spellText(spell)
   const status = spellStatus(spell, snapshot, army)
   const rows: Row[] = []
   rows.push(['magic', text.status, status.active ? text.activeFor(status.seconds)
     : status.seconds ? text.readyIn(status.seconds) : text.ready])
   if (status.capacity) rows.push(['magic', text.charges, status.capacity])
-  return { name, category: text.spell, description: effect, icon: emblem(spell), priority: rows, ...spellFacts(spell, army) }
+  return { page: `spell:${spell}`, name, category: text.spell, description: effect, icon: emblem(spell), priority: rows, ...spellFacts(spell, army) }
 }
 
 export function ignitionRow(recipe: MaterialRecipe): Row {
@@ -125,7 +126,7 @@ export function siteDescription(spec: ReturnType<typeof siteSpec>, garrison: Gar
   return [job, spec.tactic && text.tacticJobs[spec.tactic]].filter(Boolean).join(' ')
 }
 
-function siteCard(index: number, { level, snapshot }: HandbookContext): Card {
+function siteCard(index: number, { level, snapshot }: HandbookContext): FieldCard {
   const towerIndex = index - level.buildings.length
   const tower = level.towers[towerIndex]
   const site = tower ?? level.buildings[index]
@@ -164,7 +165,7 @@ function siteCard(index: number, { level, snapshot }: HandbookContext): Card {
 
   const condition = { hp: snapshot.hp[index], maxHp: site.maxHp }
   const illustration = { race: level.race, recipe: spec.art, material: material.art, condition }
-  return { name: buildingName(spec), category: text.category(raceName(level.race), text.building), description, illustration,
+  return { page: `building:${spec.contentId}`, name: buildingName(spec), category: text.category(raceName(level.race), text.building), description, illustration,
     statsRows, defenses: buildingEffectiveness(material), rows }
 }
 
@@ -195,7 +196,7 @@ function defenseInfo(index: number, { level, snapshot }: HandbookContext) {
   }
 }
 
-function defenseCard(index: number, context: HandbookContext): Card {
+function defenseCard(index: number, context: HandbookContext): FieldCard {
   const { name, gate, stoneDoor, open, breached, hp, max, material, garrison } = defenseInfo(index, context)
   const priority: Row[] = [
     ['health', text.hp, text.durability(hp, max)],
@@ -210,14 +211,14 @@ function defenseCard(index: number, context: HandbookContext): Card {
       : text.wallDefense
   const illustration = { level: context.level, state: context.snapshot, index }
   const wall = materialFor(gate && !stoneDoor ? materialId.wood : material)
-  return { name, category: text.category(raceName(context.level.race), text.defense), description, illustration, priority,
+  return { page: 'topic:walls', name, category: text.category(raceName(context.level.race), text.defense), description, illustration, priority,
     defenses: hp ? buildingEffectiveness({ wall }) : [], rows }
 }
 
-function cardFor(subject: HandbookSubject, context: HandbookContext): Card {
+function cardFor(subject: HandbookSubject, context: HandbookContext): FieldCard {
   if (subject.kind === 'kingdom') {
     const { name, effect } = abilityLabels[subject.ability]
-    return { name, icon: emblem(subject.ability), category: sectorNames.kingdom, description: effect, rows: [['magic', activation, kingdomActivation]] }
+    return { page: `ability:${subject.ability}`, name, icon: emblem(subject.ability), category: sectorNames.kingdom, description: effect, rows: [['magic', activation, kingdomActivation]] }
   }
   if (subject.kind === 'spell') return spellCard(subject.spell, context)
   if (subject.kind === 'defense') return defenseCard(subject.index, context)
@@ -238,13 +239,13 @@ function cardFor(subject: HandbookSubject, context: HandbookContext): Card {
   return typeof subject.tool === 'number' ? troopCard(subject.tool, context) : wizardActionCard(subject.tool)
 }
 
-export function wizardActionCard(tool: WizardAction): Card {
+export function wizardActionCard(tool: WizardAction): Card & { page: `action:${WizardAction}` } {
   const { name, effect } = wizardActions[tool]
   const rows: Row[] = [['time', text.cooldown, text.none]]
   if (tool !== 'moveWizard') rows.push(['shield', text.casualties, text.recallCasualties], ['troops', text.summons, text.recallCooldown])
-  return { name, icon: emblem(tool), category: text.learnedSkill, description: effect, rows }
+  return { page: `action:${tool}`, name, icon: emblem(tool), category: text.learnedSkill, description: effect, rows }
 }
 
 export function renderHandbook(container: HTMLElement, subject: HandbookSubject, context: HandbookContext): void {
-  renderCard(container, cardFor(subject, context))
+  renderFieldCard(container, cardFor(subject, context), context.army)
 }

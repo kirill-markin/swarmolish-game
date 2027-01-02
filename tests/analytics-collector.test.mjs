@@ -456,8 +456,8 @@ test('v11 groups diagnostics and stores only validated script positions from the
   assert.deepEqual(JSON.parse(db.prepare('SELECT properties FROM player_events').get().properties), properties)
 })
 
-test('v12 records player colors, upgrade goals and Kingdom dialogs and keeps overview pauses historical', async t => {
-  const { db, env } = collector(t, 13)
+test('v12 records player colors, upgrade goals, Bestiary links and Kingdom dialogs and keeps overview pauses historical', async t => {
+  const { db, env } = collector(t, 17)
   const headers = { origin: website, 'CF-Connecting-IP': '192.0.2.1' }
   const post = events => archive.fetch(new Request(endpoint, { method: 'POST', headers, body: JSON.stringify(events) }), env)
   const base = {
@@ -476,10 +476,15 @@ test('v12 records player colors, upgrade goals and Kingdom dialogs and keeps ove
     ['upgrade_goal_changed', { reward: 'unit-32273', starred: true }],
     ['upgrade_goal_focused', { reward: 'unit-32273' }],
     ['combat_totals', { counts: { 'freehand:iceWall': 1, 'freehand:tornado': 2 } }],
+    ['bestiary_navigation', { via: 'link', destination: 'basics' }],
+    ['bestiary_navigation', { via: 'back', destination: 'handbook' }],
     ['upgrade_goal_changed', { reward: 'unit-32273', starred: false }],
   ].map(([event_type, properties], i) => ({ ...base, event_type, properties, event_seq: i + 1, event_id: crypto.randomUUID() }))
   const paused = { ...batch[2], event_id: crypto.randomUUID(), event_seq: batch.length + 1, properties: { reason: 'overview' } }
   assert.equal((await post([{ ...batch[6], properties: { color: '#123456' } }])).status, 400)
+  for (const properties of [{ via: 'tab', destination: 'basics' }, { via: 'link', destination: 'unbounded' }]) {
+    assert.equal((await post([{ ...batch[0], event_type: 'bestiary_navigation', properties }])).status, 400)
+  }
   assert.equal((await post([{ ...batch.at(-1), properties: { reward: 'unit-32273', starred: 1 } }])).status, 400)
   assert.equal((await post([paused])).status, 400)
   for (const event of [batch[1], ...batch.slice(3)]) assert.equal((await post([{ ...event, schema_version: 11 }])).status, 400)
@@ -489,6 +494,8 @@ test('v12 records player colors, upgrade goals and Kingdom dialogs and keeps ove
   assert.equal(rows.find(r => r.kind === 'raiseSettlement').via, 'journal')
   assert.equal(rows.find(r => r.event_type === 'player_color_changed').kind, 'mint')
   assert.equal(rows.find(r => r.event_type === 'upgrade_goal_focused').reward, 'unit-32273')
+  assert.deepEqual(rows.filter(r => r.event_type === 'bestiary_navigation').map(r => [r.via, r.kind]).sort(),
+    [['back', 'handbook'], ['link', 'basics']])
   assert.deepEqual(rows.filter(r => r.event_type === 'upgrade_goal_changed').map(r => r.starred).sort(), [0, 1])
   assert.equal(rows.find(r => r.kind === 'kingdomCast' && r.event_type === 'menu_closed').avg_menu_focused_seconds, 1.3)
   assert.equal(rows.some(r => r.event_type === 'kingdom_action'), false)

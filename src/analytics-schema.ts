@@ -177,7 +177,7 @@ const v7LastActions = [...actions, 'none', 'draw', 'camera', 'erase', 'menu_open
 const v8LastActions = [...v7LastActions, 'brush_width_changed', 'armageddon_mode_changed',
   'kingdom_action', 'settlement_focused'] as const
 const v9LastActions = [...v8LastActions, 'campaign_continued', 'conquest_faction_changed'] as const
-export const isLastAction = oneOf(...v9LastActions, 'upgrade_goal_changed', 'upgrade_goal_focused')
+export const isLastAction = oneOf(...v9LastActions, 'upgrade_goal_changed', 'upgrade_goal_focused', 'bestiary_navigation')
 export type Action = typeof actions[number]
 export type LastAction = typeof isLastAction extends Check<infer V> ? V : never
 const tag = matches(/^[a-z0-9_-]{0,40}$/)
@@ -261,6 +261,10 @@ const events = {
   player_color_changed: { color: (v: unknown): v is keyof typeof playerColors => typeof v === 'string' && Object.hasOwn(playerColors, v) },
   upgrade_goal_changed: { reward: legacyEvents.upgrade_purchased.reward, starred: flag },
   upgrade_goal_focused: { reward: legacyEvents.upgrade_purchased.reward },
+  bestiary_navigation: {
+    via: oneOf('link', 'back'),
+    destination: oneOf('handbook', 'basics', 'creatures', 'buildings', 'settlements', 'spells'),
+  },
   tool_selected: { ...v11Events.tool_selected, via: oneOf(...selectors, 'journal') },
   menu_opened: { menu: activeMenu },
   menu_closed: { menu: activeMenu, focusedMs: integer },

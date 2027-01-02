@@ -4,9 +4,9 @@
 
 ### Zoom across scales
 
-Keep the seed and [map layout](../src/generation/campaign-base.ts) together across saves, planning, preview and battles. Preserve the bounds, addresses, terrain and settlement geometry of layouts 3–10 so unfinished battles in those campaigns still match their defenders and buildings.
+Keep the seed and [map layout](../src/generation/campaign-base.ts) together across saves, planning, preview and battles. Preserve the bounds, addresses, terrain and settlement geometry of layouts 3–11 so unfinished battles in those campaigns still match their defenders and buildings.
 
-New campaigns and Free Play use layout 11. Shift the [world bounds](../src/generation/world-grid.ts) so the capital lies between 25% and 75% along each axis. The [campaign opening](../src/generation/campaign-start.ts) requires a large connected landmass after lakes form. Keep this rule separate from general terrain generation so other modes can allow island starts.
+New campaigns and Free Play use layout 12. Shift the [world bounds](../src/generation/world-grid.ts) so the capital lies between 25% and 75% along each axis. The [campaign opening](../src/generation/campaign-start.ts) requires a large connected landmass after lakes form. Keep this rule separate from general terrain generation so other modes can allow island starts.
 
 The [relief generator](../src/generation/world-relief.ts) varies landform scale, fragmentation, sea level, relief and rainfall continuously by seed. Keep the outer ocean, let drainage follow the terrain, and derive biomes and inhabitants from local conditions. Avoid map templates. Only the giant cities have a guaranteed count per faction. Regional clustering varies independently of local site suitability. Compare density per unit of dry land across seeds.
 
@@ -75,6 +75,8 @@ Initial enemy building counts include the central stronghold and suburbs. Terrai
 In a Metropolis every defensive line closes on itself. Give each [guardian](game-design.md#colossi) a separate sun mosaic for Humans or a ring of volcanic runes for Demons. Grow the city toward gentler terrain. Offset the keep and wrap the inner wall around the market. Extend the middle wall and its moat around uneven gate districts. Extend the outer wall farther on one side for a second market. Group specialty buildings around their squares. Detached guard posts along the roads share the city’s alarm and capture objective. Every Metropolis has separate [moats](../src/city-moat.ts) around the armored keep and middle wall with bridges at the gates. Share the same geometry across rendering, pathfinding and [breach access](brush.md). Spread archers along each wall and cover gates with watchtowers and bombard fire.
 
 From layout 11, run a broad [paved avenue](../src/generation/settlement-avenue.ts) inside the outer wall of each Metropolis. Connect parallel residential streets through short side streets. Before placing homes, [reserve towers](../src/generation/city-batteries.ts) inside corners and cover exposed neighborhoods near water and mountains. Cluster barracks at a drill yard. Giant cities have several parade grounds with different troop formations.
+
+From layout 12, reserve two to four parade grounds per ordinary Metropolis and one per non-colossal unit in each giant city. Give each formation a patrolling officer. Reserve [matching training buildings and exits](../src/generation/regiments.ts) before housing in giant cities, including rebuilt ones. Allocate homes along each suburban lane before filling the remaining lots. Leave roads between settlements open.
 
 Each [fortified suburb](../src/generation/outwork.ts) can replace a residential branch on the approach to a fortress, citadel or metropolis. Giant cities can fit up to four. Reserve space before placing homes. Keep through roads clear and connect the drill yard through its own gates. Breaching this perimeter opens only the yard. Its towers, patrol and buildings belong to the parent settlement.
 

@@ -4,12 +4,13 @@ import { recordBattleArena } from '../src/battle-checkpoint.ts'
 import { citySections, insideCity, sideStart } from '../src/city-wall.ts'
 import { outworks } from '../src/fort.ts'
 import { squareKind } from '../src/generation/settlement-squares.ts'
+import { unit } from '../src/content/units.ts'
 import { ground } from '../src/content/ground.ts'
 import { campaignSites } from '../src/generation/campaign.ts'
 import { cityBridges } from '../src/generation/city-river.ts'
 import { fortifiedGiantCapacity, giantCapacity } from '../src/generation/settlement-size.ts'
 import { atlasPlan, materializeWorld, planWorld } from '../src/generation/world-network.ts'
-import { worldDistrict } from '../src/generation/world-settlements.ts'
+import { applyTown, worldDistrict } from '../src/generation/world-settlements.ts'
 import { restoreBattleArena } from '../src/restore-battle-checkpoint.ts'
 import { cellAt, distanceToSegmentSquared, obstruction } from '../src/terrain.ts'
 import { siteSpec } from '../src/world.ts'
@@ -99,6 +100,39 @@ test('fortified capitals keep separate courts, manned drill yards, corner batter
     for (const yard of yards) {
       assert.ok(towers.some(p => insideCity(yard, p.x, p.y, 0)))
       assert.ok(guards.some(p => insideCity(yard, p.x, p.y, 0)))
+    }
+  }
+})
+
+test('giant cities drill and train the full ordinary roster, even after rebuilding for the other faction', () => {
+  const seed = 417, layout = 12
+  const world = materializeWorld(planWorld(seed, layout))
+  const roster = new Set(Object.values(unit).filter(id => id !== unit.legendary))
+  const capitals = world.sites.filter(site => site.giant)
+  assert.deepEqual(new Set(capitals.map(site => site.race)), new Set(['humans', 'demons']))
+  for (const site of capitals) {
+    const progress = { seed, layout, battle: site }
+    const arena = recordBattleArena(progress, worldDistrict(world, site))
+    const original = restoreBattleArena(arena)
+    assert.deepEqual(recordBattleArena(progress, original), arena)
+    const homes = [...original.buildings, ...original.towers]
+    const lanes = original.terrain.streets.filter(s => s.kind === 'lane' && Math.hypot(s.b.x, s.b.y) > 1500)
+    assert.ok(lanes.length)
+    for (const { a, b } of lanes) assert.ok(homes.some(p => distanceToSegmentSquared(p, a, b) < 110 ** 2))
+
+    applyTown(world, site, { id: site.id, level: 129, race: site.race === 'humans' ? 'demons' : 'humans' })
+    for (const { guards, terrain } of [original, worldDistrict(world, site)]) {
+      assert.equal(guards.filter(g => g.creature.id === unit.legendary).length, 2)
+      assert.deepEqual(new Set(guards.filter(g => g.reserveFor !== undefined).map(g => g.creature.id)), roster)
+      const yards = terrain.streets.filter(s => squareKind(s) === 'parade')
+      assert.equal(yards.length, roster.size)
+      const companies = yards.map(({ a, b, radius }) => {
+        const troops = guards.filter(g => !g.patrol && g.reserveFor === undefined && distanceToSegmentSquared(g, a, b) < radius ** 2)
+        assert.ok(troops.length >= 4 && troops.every(g => g.creature.id === troops[0].creature.id))
+        assert.ok(guards.some(g => g.patrol?.length === 2 && g.patrol.every(p => distanceToSegmentSquared(p, a, b) < 1)))
+        return troops[0].creature.id
+      })
+      assert.deepEqual(new Set(companies), roster)
     }
   }
 })

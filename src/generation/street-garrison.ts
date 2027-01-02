@@ -10,6 +10,7 @@ import { roadBetween } from './battle-roads.ts'
 import { mix } from './campaign-base.ts'
 import { hasSupportTarget } from './outskirts.ts'
 import { postRadius } from './recruits.ts'
+import { paradeUnits } from './regiments.ts'
 import { squareKind } from './settlement-squares.ts'
 import { streetPatrol } from './street-patrol.ts'
 import { segmentIndex, type Segment } from './world-grid.ts'
@@ -22,7 +23,33 @@ function along(a: Point, b: Point, length: number, flank: number): Point {
   return { x: a.x + dx * length - dy * flank, y: a.y + dy * length + dx * flank }
 }
 
-export function streetGarrison(level: Level, streets: readonly Street[]): readonly GuardHome[] {
+function drillCompanies({ race, seed }: Level, squares: readonly Street[]): GuardHome[] {
+  const units = paradeUnits(race, seed, squares)
+  const captain = settlementUnit(race, race === 'humans' ? unit.fast : unit.infantry)
+  const deputy = settlementUnit(race, race === 'humans' ? unit.infantry : unit.archer)
+  const guards: GuardHome[] = []
+  for (const [i, { a, b, radius }] of squares.entries()) {
+    const creature = settlementUnit(race, units[i])
+    const commander = creature.id === captain.id ? deputy : captain
+    const center = distance(a, b) / 2
+    // Both turnarounds must fit within the commander's leash from the midpoint.
+    const reach = Math.min(center - 8, commander.behavior.leash - 4)
+    const turn = i % 2 ? -reach : reach
+    guards.push({ ...along(a, b, center, 0), creature: commander,
+      patrol: [along(a, b, center + turn, 0), along(a, b, center - turn, 0)] })
+    const size = postRadius(creature)
+    const heavy = creature.body.radius >= 12
+    const gap = heavy ? 72 : Math.max(26, size * 2 + 8)
+    const count = Math.min(heavy ? 2 : 5, 1 + Math.floor(2 * reach / gap))
+    for (let j = 0; j < count; j++) {
+      const depth = center + (j - (count - 1) / 2) * gap
+      for (const sign of [-1, 1]) guards.push({ ...along(a, b, depth, sign * (radius - size - 6)), creature })
+    }
+  }
+  return guards
+}
+
+export function streetGarrison(level: Level, streets: readonly Street[], regiments: boolean): readonly GuardHome[] {
   const { race, buildings, towers, fort, cityWall } = level
   const guards = [...level.guards]
   const map = { ...level, guards }
@@ -30,7 +57,9 @@ export function streetGarrison(level: Level, streets: readonly Street[]): readon
   const moat = fort && settlementMoat(fort, buildings[fort.keep], level.cityWall)
   const gates = cityWall?.bastion ? walls.filter(w => w.gate && !(w.zones & outworkMask)) : cityWall?.gates.map(index => walls[index])
   const yards = outworks(cityWall)
+  const squares = cityWall?.bastion ? streets.filter(s => squareKind(s) === 'parade') : []
   const sanctums = cityWall?.bastion ? streets.filter(s => squareKind(s) === 'sanctum') : []
+  const reserved = regiments && squares.length ? sanctums.concat(squares) : sanctums
   const inPost = (p: Point) => yards.some(yard => insideCity(yard, p.x, p.y, 0))
   const strongpoints = cityWall?.bastion && fort && gates ? [fort.gate, ...gates] : []
   const obstacles: Segment[] = [...buildings, ...towers].map((p, i) => ({
@@ -70,7 +99,7 @@ export function streetGarrison(level: Level, streets: readonly Street[]): readon
     const barriers = sections && short ? sections(x, y).map(s => s.a) : walls
     if (crossesCityWall(barriers, a, b, size + 2) || (moat && crossesWater(moat, a.x, a.y, b.x, b.y, size + 2))) return false
     return (a === b ? [a] : roadBetween(a, b, 0)).every(p =>
-      sanctums.every(s => distanceToSegmentSquared(p, s.a, s.b) >= (s.radius + size) ** 2)
+      reserved.every(s => distanceToSegmentSquared(p, s.a, s.b) >= (s.radius + size) ** 2)
       && !obstruction(level, p.x, p.y, size + 2)
       && !protectedGround(level, p.x, p.y, size + 2))
   }
@@ -184,7 +213,9 @@ export function streetGarrison(level: Level, streets: readonly Street[]): readon
   }
   const free = (a: Point, b: Point, size: number, home?: GuardHome) => clear(a, b, size, home)
     && assigned.every(p => (home && p.owner === home) || distanceToSegmentSquared(p, a, b) >= (p.size + size + 8) ** 2)
-  const patrols = cityWall?.bastion ? standing : Math.min(2, Math.floor(standing / 2))
+  // Regiments already cover the training buildings. Keep mobile patrols at the gates.
+  const patrols = regiments && sanctums.length === 2 ? Math.min(standing, strongpoints.length)
+    : cityWall?.bastion ? standing : Math.min(2, Math.floor(standing / 2))
   for (let i = 0; i < patrols; i++) {
     const target = strongpoints[i] ?? production[i - strongpoints.length] ?? buildings[0]
     const index = level.number < 7 ? guards.findIndex(g => g.reserveFor === undefined
@@ -211,9 +242,9 @@ export function streetGarrison(level: Level, streets: readonly Street[]): readon
       break
     }
   }
-  // Form ranks down both edges of a parade square, leaving the center for patrols.
-  if (cityWall?.bastion) {
-    const squares = streets.filter(s => squareKind(s) === 'parade')
+  if (regiments && squares.length) {
+    guards.push(...drillCompanies(level, squares))
+  } else if (cityWall?.bastion) {
     const elite = race === 'humans' ? unit.flier : unit.medic
     const companies = [
       [unit.infantry, unit.archer],

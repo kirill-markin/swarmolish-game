@@ -20,6 +20,7 @@ const page = JSON.parse(readFileSync(new URL(`./src/locale/${locale}/page.json`,
 
 function localizePage(html, target) {
   return html.replace(/\{\{(js\.)?(\w+)\}\}/g, (_, script, key) => {
+    if (key === 'playTitle' && target !== 'website') return 'Swarmolish'
     if (key === 'websiteMetadata') {
       return target === 'website' ? pageMetadata('/play', page.playTitle, page.playDescription, page) : ''
     }

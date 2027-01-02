@@ -1,8 +1,10 @@
-import { mkdir, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build, type InlineConfig } from 'vite'
 import { website } from '../src/platforms.ts'
+import { request } from './art-cdn.ts'
+import { sitemap } from './sitemap.ts'
 import { buildDefines, locale, localeModules } from '../vite.config.mjs'
 
 const shared = {
@@ -35,20 +37,20 @@ await build({ ...shared, build: {
 }] })
 const { render }: typeof import('../website/pages.ts') = await import('../.wrangler/website/pages.mjs')
 const pages = await render(locale, script.fileName, style.fileName)
-const paths = new Set(pages.map(page => page.path))
-if (paths.size !== pages.length) throw new Error('Duplicate public page path')
+const allPages = [...pages, { path: '/play', html: await readFile('dist/play.html', 'utf8') }]
+const paths = new Set(allPages.map(page => page.path))
+if (paths.size !== allPages.length) throw new Error('Duplicate public page path')
 for (const { path, html } of pages) {
   for (const [, href] of html.matchAll(/<a\b[^>]*\bhref="(\/[^"#?]*)/g)) {
-    if (href !== '/play' && !paths.has(href)) throw new Error(`Broken link on ${path}: ${href}`)
+    if (!paths.has(href)) throw new Error(`Broken link on ${path}: ${href}`)
   }
   const file = 'dist' + path + (path.endsWith('/') ? 'index.html' : '.html')
   await mkdir(dirname(file), { recursive: true })
   await writeFile(file, html, { flag: 'wx' })
 }
-const urls = [...paths].map(path => `  <url><loc>${website}${path}</loc></url>`)
-await writeFile('dist/sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${urls.join('\n')}
-</urlset>\n`)
+const previous = process.env.WORKERS_CI === '1'
+  ? await (await request(website + '/sitemap.xml?analytics=off', {})).text()
+  : ''
+await writeFile('dist/sitemap.xml', sitemap(allPages, previous, new Date().toISOString().slice(0, 10)))
 await writeFile('dist/robots.txt', `User-agent: *\nAllow: /\nSitemap: ${website}/sitemap.xml\n`)
 console.log('Generated public HTML pages', paths.size)

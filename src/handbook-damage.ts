@@ -1,7 +1,7 @@
 import * as text from './locale/en/handbook.ts'
 import * as facts from './locale/en/handbook-facts.ts'
 import { canBreach } from './content/battle-rules.ts'
-import { armor, remainingArmor } from './content/armor.ts'
+import { armor } from './content/armor.ts'
 import { materialFor, materialId, materialRecipes } from './content/materials.ts'
 import { demolitionTroopSplash, materialBurn, resolveDamage, resolveGarrisonDamage, type DamageTarget } from './content/matchups.ts'
 import { unitCatalogs, unitFor, type Attack } from './content/units.ts'
@@ -37,9 +37,8 @@ export function troopTargets(ground: boolean, air: boolean): Row[] {
 }
 
 function explainArmor(power: Attack, defense: number, amount: number): string {
-  const left = remainingArmor(defense, power.penetration)
-  if (!left) return facts.pierced
-  return facts.reduced(power.penetration, left, amount)
+  if (power.penetration >= defense) return facts.pierced
+  return facts.reduced(power.penetration, defense - power.penetration, amount)
 }
 
 function structureRows(power: Attack, hit: (target: DamageTarget) => number, fire: boolean, hint: string) {

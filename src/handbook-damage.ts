@@ -35,7 +35,7 @@ export function contextualDamageRows({ side, stats, race, id }: UnitEntry, upgra
     const blast = player && combatRole === role.demolition
     const pitch = player && combatRole === role.catapult && rank(upgrades, 'humans.flier.burningShots') > 0
     const targets = troopTargets(hit('light') > 0 && !blast, reachesAir(power, stats.movement))
-    if (blast) targets[0] = ['ground', facts.ground, facts.splash, text.troopSplash, 'yes']
+    if (blast) targets[0] = ['ground', facts.ground, facts.splash, undefined, 'yes']
     if (pitch) targets[0] = ['ground', facts.ground, facts.burn, facts.pitchTip, 'yes']
     rows.push(...targets)
     if (blast) {
@@ -88,7 +88,7 @@ export function buildingEffectiveness(target: MaterialCombat | { wall: MaterialC
   const attacks = [
     ['sword', facts.melee, effective.has('sword') ? facts.woodTip : facts.stoneTip],
     ['bow', facts.arrows, wall ? facts.wallArrowTip : facts.arrowTip],
-    ['siege', wall ? facts.battering : facts.siege, wall ? facts.breachTip : facts.attacks],
+    ['siege', wall ? facts.battering : facts.siege, wall ? facts.breachTip : undefined],
     ['star', facts.colossi, facts.colossiTip],
   ] as const
   return attacks.map(([icon, label, tip]): Row => [icon, label, effective.has(icon) ? facts.effective : facts.resists,

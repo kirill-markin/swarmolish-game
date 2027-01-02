@@ -1,6 +1,8 @@
 import type { BuildingSpec } from './content/buildings.ts'
 import type { MaterialRecipe } from './content/materials.ts'
 import type { Race } from './content/races.ts'
+import demons from './generated/demons.webp.ts'
+import humans from './generated/humans.webp.ts'
 import wizard from './generated/wizard-close.webp.ts'
 import { gatePanel } from './rendering/city-art.ts'
 import { architectureIndex } from './rendering/close-architecture.ts'
@@ -20,6 +22,7 @@ type Building = {
 type Defense = { level: Level, state: BuildingCondition, index: number }
 export type HandbookArt = Building | Defense | 'wizard'
 type Layer = { x: number, y: number, u: number, v: number, depth?: number }
+const iconSize = 28
 
 function buildingLayers({ race, recipe, material, condition }: Building): Layer[] {
   if (recipe === 'gate' || recipe === 'rampart') {
@@ -46,20 +49,29 @@ function defenseLayers({ level, state, index }: Defense) {
   return layers.sort((a, b) => (a.depth ?? -Infinity) - (b.depth ?? -Infinity))
 }
 
-async function crops(art: HandbookArt) {
+async function crops(art: HandbookArt, size: number) {
   if (art === 'wizard') {
     const { default: frames } = await import('./generated/wizard-close.json')
     const start = wizardFrame.initialFacing * 6
     const [u, v, left, top, right, bottom] = frames.slice(start, start + 6)
     return [{ x: 0, y: 0, u, v, w: right - left, h: bottom - top, url: wizard }]
   }
-  const { tiles, ready } = architectureIndex('level' in art ? art.level.race : art.race)
+  const race = 'level' in art ? art.level.race : art.race
+  const { tiles, ready } = architectureIndex(race)
   const layers = 'level' in art ? defenseLayers(art) : buildingLayers(art)
   await ready
   return layers.map(({ x, y, u, v }) => {
     const tile = tiles.get(v * unitPageWidth + u)
     if (!tile) throw new RangeError(`Missing handbook illustration at ${u},${v}`)
     const { page, index, left, top, right, bottom } = tile
+    // The full index shares two scenery sheets instead of loading a close-up page per building.
+    if (size <= iconSize) {
+      const dx = Math.floor(left), dy = Math.floor(top)
+      return {
+        x: x + dx, y: y + dy, w: Math.ceil(right) - dx, h: Math.ceil(bottom) - dy,
+        url: { humans, demons }[race], u: u + dx, v: v + dy,
+      }
+    }
     return {
       x: (x + left) * closeScale, y: (y + top) * closeScale,
       w: (right - left) * closeScale, h: (bottom - top) * closeScale,
@@ -68,14 +80,22 @@ async function crops(art: HandbookArt) {
   })
 }
 
-export async function illustrate(figure: HTMLElement, art: HandbookArt) {
-  const layers = await crops(art)
+export function illustrate(figure: HTMLElement, art: HandbookArt) {
+  return draw(figure, art, 112)
+}
+
+export function illustrateIcon(figure: HTMLElement, art: HandbookArt) {
+  return draw(figure, art, iconSize)
+}
+
+async function draw(figure: HTMLElement, art: HandbookArt, size: number) {
+  const layers = await crops(art, size)
   if (!figure.isConnected) return
   if (!layers.length) throw new RangeError('No sprites for the inspected defense')
   const left = Math.min(...layers.map(layer => layer.x)), top = Math.min(...layers.map(layer => layer.y))
   const width = Math.max(...layers.map(layer => layer.x + layer.w)) - left
   const height = Math.max(...layers.map(layer => layer.y + layer.h)) - top
-  const scale = Math.min(1, 112 / Math.max(width, height))
+  const scale = Math.min(1, size / Math.max(width, height))
   for (const { x, y, w, h, url, u, v } of layers) {
     const element = document.createElement('span')
     const dx = (x - left - width / 2) * scale, dy = (y - top - height / 2) * scale

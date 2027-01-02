@@ -21,9 +21,8 @@
 }
 .handbook-heading > div > span { color: #e7bd82; white-space: nowrap; }
 .handbook-heading p { margin: 4px 0 0; text-wrap: pretty; }
-.handbook-emblem { width: 64px; height: auto; flex: none; cursor: help; border: 0; background: transparent; }
+.handbook-emblem { width: 64px; flex: none; }
 .handbook-emblem svg { display: block; width: 100%; image-rendering: pixelated; }
-.handbook-emblem:is(:focus-visible, :hover) { background: #553b40; }
 .handbook-heading .unit-figure, .handbook-illustration {
   flex: 0 0 112px;
   height: 112px;
@@ -45,7 +44,7 @@
 .handbook-stats { grid-template-columns: repeat(auto-fit, minmax(min(100px, 24%), 1fr)); }
 .handbook-hits { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .handbook-priority { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: 4px; }
-.handbook-priority button { min-height: 32px; padding-block: 3px; }
+.handbook-priority .handbook-fact { min-height: 32px; padding-block: 3px; }
 .handbook-details { grid-template-columns: minmax(0, 1fr); gap: 0; }
 .handbook-card > div > small {
   display: flex;
@@ -57,6 +56,7 @@
 .handbook-card > div > small::after { content: ''; flex: 1; height: 2px; background: #624449; }
 .handbook-fact {
   display: grid;
+  box-sizing: border-box;
   grid-template-columns: auto minmax(0, 2fr) minmax(0, 3fr);
   align-items: center;
   justify-content: start;
@@ -71,16 +71,15 @@
   text-align: left;
   text-shadow: inherit;
   overflow-wrap: anywhere;
-  cursor: pointer;
 }
-.handbook-fact svg { cursor: help; }
+button.handbook-fact svg { cursor: help; }
 .handbook-fact > svg { width: 24px; height: 24px; image-rendering: pixelated; }
 .handbook-fact > span:first-of-type { color: #e7bd82; }
 .handbook-fact :is(.yes, .no) { display: flex; align-items: center; gap: 4px; }
 .handbook-fact .yes { color: var(--ui-success); }
 .handbook-fact .no { color: #ffab99; }
 .handbook-fact span svg { flex: none; width: 14px; height: 14px; }
-.handbook-stats button {
+.handbook-stats .handbook-fact {
   background: #392e3c;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 0 6px;
@@ -88,31 +87,31 @@
   border-bottom: 2px solid #624449;
 }
 .handbook-stats svg { grid-row: span 2; }
-.handbook-stats button > span:first-of-type { font-size: .88em; }
-.handbook-stats button > span:last-child { font-size: 1.16em; }
-.handbook-hits button {
+.handbook-stats .handbook-fact > span:first-of-type { font-size: .88em; }
+.handbook-stats .handbook-fact > span:last-child { font-size: 1.16em; }
+.handbook-hits .handbook-fact {
   grid-template-columns: auto minmax(0, 1fr) fit-content(52%);
   background: #302734;
   border: none;
 }
-.handbook-hits button:last-child:nth-child(even) { grid-column: 1 / -1; }
-.handbook-hits button > span:first-of-type { color: var(--ui-text); }
-.handbook-fact:is(:hover, :focus-visible) { background: #553b40; color: var(--ui-text); }
-.handbook-fact:active { transform: none; }
+.handbook-hits .handbook-fact:last-child:nth-child(even) { grid-column: 1 / -1; }
+.handbook-hits .handbook-fact > span:first-of-type { color: var(--ui-text); }
+button.handbook-fact:is(:hover, :focus-visible) { background: #553b40; color: var(--ui-text); }
+button.handbook-fact:active { transform: none; }
 @container (max-width: 450px) {
   .handbook-heading { gap: 6px; }
   .handbook-heading .unit-figure, .handbook-illustration { zoom: .75; }
-  .handbook-stats button { grid-template-columns: minmax(0, 1fr); justify-items: center; padding: 5px 1px; }
-  .handbook-hits button {
+  .handbook-stats .handbook-fact { grid-template-columns: minmax(0, 1fr); justify-items: center; padding: 5px 1px; }
+  .handbook-hits .handbook-fact {
     grid-template-columns: auto minmax(0, 1fr);
     gap: 0 5px;
     padding: 4px;
   }
-  .handbook-hits button > svg { grid-row: span 2; }
+  .handbook-hits .handbook-fact > svg { grid-row: span 2; }
   .handbook-fact { font-size: 19px; }
 }
 @container (max-width: 320px) {
   .handbook-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .handbook-heading > div > span { white-space: normal; }
-  .handbook-hits button > svg { width: 18px; height: 18px; }
+  .handbook-hits .handbook-fact > svg { width: 18px; height: 18px; }
 }

@@ -249,7 +249,6 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
         reward.textContent = mapReward(points)
         label.append(reward)
       }
-      if (button.isConnected && button.classList.contains('hovered')) summary.textContent = button.ariaLabel
     }
     let requested = false
     function rate() {
@@ -261,12 +260,9 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     function inspect() {
       rate()
       button.classList.add('hovered')
-      summary.textContent = button.ariaLabel
-      summary.hidden = false
     }
     function leave() {
       button.classList.remove('hovered')
-      summary.hidden = true
     }
     button.onfocus = inspect
     button.onblur = leave

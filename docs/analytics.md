@@ -85,7 +85,8 @@ See the [shared schema](../src/analytics-schema.ts) for allowed properties and v
 | `debug_expanded` | The user expands the controls. Automatic expansion on open is ignored. |
 | `menu_closed` | A tracked dialog closes. Focused milliseconds count the topmost tracked menu only. Sharing enabled mid-menu measures only the remaining time. |
 | `journal_tab_selected` | The player switches to Quests, Upgrades, My Kingdom or Bestiary, or enters Upgrades through the points shortcut. Excludes the default Quests tab on open. |
-| `bestiary_category_selected` | The player switches Bestiary categories. Excludes the initial category. |
+| `bestiary_category_selected` | The player selects a different Bestiary category tab. Excludes the initial category. |
+| `bestiary_navigation` | The player follows an inline link in the Bestiary or Field Handbook (`link`) or returns with Back (`back`). The gameplay report groups by `via` and destination section (`kind`). |
 | `quest_tracking_changed` | The player stars or unstars a quest. Automatic removal on completion and restoring a save do not count. |
 | `quest_target_focused` | The camera accepts a request from the tracked quest title to focus on its target. The flight can be interrupted. |
 | `quest_completed` | A campaign objective is met, even if the quest was never starred. Restoring completed quests does not count. From v10, quest events support all [active IDs](../src/quest-ids.ts). Completion records upgrade points earned (zero for a main quest) and the resulting balance. |

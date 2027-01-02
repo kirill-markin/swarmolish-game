@@ -86,3 +86,37 @@
   .bestiary-sections { flex-wrap: nowrap; }
   .bestiary-sections button { min-height: 34px; }
 }
+.bestiary-sections .bestiary-back {
+  position: sticky;
+  left: 0;
+  flex: none;
+  gap: 7px;
+  padding-inline: 12px;
+  color: var(--ui-action);
+  border-color: #b98653;
+}
+.bestiary-back::before {
+  content: '';
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  clip-path: polygon(0 50%, 50% 0, 50% 35%, 100% 35%, 100% 65%, 50% 65%, 50% 100%);
+}
+.bestiary-sections .bestiary-back:disabled {
+  color: #b9a7a5;
+  border-color: transparent;
+  cursor: default;
+  background: #302734;
+}
+.bestiary-sections { scroll-padding-left: 100px; }
+.bestiary-sections button:focus-visible { box-shadow: inset 0 -3px var(--ui-action); }
+#handbook[open]:has(.handbook-bestiary) {
+  inset: 0;
+  margin: auto;
+  width: min(1680px, 100vw - 32px);
+  height: calc(100dvh - 32px);
+  max-height: none;
+  font-size: clamp(20px, 2.4vw, 24px);
+}
+#handbook:has(.handbook-bestiary) #gear { display: none; }
+.handbook-bestiary { min-height: 0; flex: 1; }

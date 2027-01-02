@@ -25,12 +25,14 @@ export type Card = Readonly<{
   rows: readonly Row[]
 }>
 
-function heading(card: Card) {
+type WriteText = (container: HTMLElement, value: string) => void
+
+function heading(card: Card, write: WriteText) {
   const box = document.createElement('div')
   box.className = 'handbook-heading'
   const copy = document.createElement('div')
   const category = document.createElement('small')
-  category.textContent = card.category
+  write(category, card.category)
   const title = document.createElement('h3')
   title.textContent = card.name
   copy.append(category, title)
@@ -64,28 +66,35 @@ function heading(card: Card) {
   }
   if (card.description) {
     const description = document.createElement('p')
-    description.textContent = card.description
+    write(description, card.description)
     copy.append(description)
   }
   box.append(copy)
   return box
 }
 
-function fact([icon, label, value, hint, tone]: Row) {
+function fact([icon, label, value, hint, tone]: Row, write: WriteText) {
+  const name = document.createElement('span')
+  const result = document.createElement('span')
+  write(name, label)
+  write(result, value)
   let row: HTMLElement
   if (hint && hint !== label && hint !== value) {
     const button = document.createElement('button')
     button.type = 'button'
     button.ariaLabel = button.dataset.tooltip = text.result(label, value)
     button.ariaDescription = hint
-    row = button
-  } else row = document.createElement('div')
+    button.innerHTML = factIcon(icon)
+    if (name.childElementCount || result.childElementCount) {
+      button.className = 'handbook-tip'
+      row = document.createElement('div')
+      row.append(button)
+    } else row = button
+  } else {
+    row = document.createElement('div')
+    row.innerHTML = factIcon(icon)
+  }
   row.className = 'handbook-fact'
-  row.insertAdjacentHTML('afterbegin', factIcon(icon))
-  const name = document.createElement('span')
-  name.textContent = label
-  const result = document.createElement('span')
-  result.textContent = value
   if (tone) {
     result.className = tone
     result.insertAdjacentHTML('afterbegin', factIcon(tone === 'yes' ? 'check' : 'cross'))
@@ -94,7 +103,7 @@ function fact([icon, label, value, hint, tone]: Row) {
   return row
 }
 
-function group(style: string, rows: readonly Row[], label?: string) {
+function group(style: string, rows: readonly Row[], write: WriteText, label?: string) {
   const block = document.createElement('div')
   block.className = style
   if (label) {
@@ -102,19 +111,20 @@ function group(style: string, rows: readonly Row[], label?: string) {
     title.textContent = label
     block.append(title)
   }
-  block.append(...rows.map(fact))
+  block.append(...rows.map(row => fact(row, write)))
   return block
 }
 
-export function renderCard(container: HTMLElement, card: Card): void {
+export function renderCard(container: HTMLElement, card: Card, links?: WriteText): void {
+  const write: WriteText = links ?? ((target, value) => { target.textContent = value })
   container.classList.add('handbook-card')
   const content = document.createDocumentFragment()
-  content.append(heading(card))
-  if (card.statsRows) content.append(group('handbook-stats', card.statsRows))
-  if (card.priority?.length) content.append(group('handbook-priority', card.priority))
-  if (card.hits?.length) content.append(group('handbook-hits', card.hits, card.figure ? text.direct : targets))
-  if (card.defenses?.length) content.append(group('handbook-hits', card.defenses, text.incoming))
-  if (card.rows.length) content.append(group('handbook-details', card.rows, card.statsRows ? text.details : undefined))
+  content.append(heading(card, write))
+  if (card.statsRows) content.append(group('handbook-stats', card.statsRows, write))
+  if (card.priority?.length) content.append(group('handbook-priority', card.priority, write))
+  if (card.hits?.length) content.append(group('handbook-hits', card.hits, write, card.figure ? text.direct : targets))
+  if (card.defenses?.length) content.append(group('handbook-hits', card.defenses, write, text.incoming))
+  if (card.rows.length) content.append(group('handbook-details', card.rows, write, card.statsRows ? text.details : undefined))
   container.replaceChildren(content)
   container.scrollTop = 0
 }

@@ -1,3 +1,5 @@
+import type { Page } from './bestiary-pages.ts'
+import type { Race } from './content/races.ts'
 import { unitPortrait } from './faction-icons.ts'
 import type { Location } from './generation/campaign-base.ts'
 import type { Card } from './handbook-card.ts'
@@ -5,9 +7,9 @@ import { factIcon, type FactIcon } from './handbook-icons.ts'
 import { marker } from './rendering/atlas-settlements.ts'
 import './bestiary-icon.css'
 
-export type Entry = Card & { kind?: Location['kind'], symbol?: FactIcon }
+export type Entry = Card & { page: Page, faction?: Race, kind?: Location['kind'], symbol?: FactIcon }
 
-export function bestiaryIcon(entry: Entry): HTMLElement {
+export function bestiaryIcon(entry: Pick<Entry, 'name' | 'icon' | 'figure' | 'illustration' | 'kind' | 'symbol'>): HTMLElement {
   const icon = document.createElement('span')
   icon.className = 'bestiary-icon'
   icon.ariaHidden = 'true'

@@ -1007,16 +1007,7 @@ function openHandbook(subject: HandbookSubject, district?: number) {
   const stillOpen = () => handbook.open && sessionId === battle && handbookRequest === request
   void Promise.all([handbookScreen(), answer]).then(([{ renderHandbook }, snapshot]) => {
     if (!stillOpen()) return
-    const local = district === undefined || (!snapshot.neighbors && district === site.id)
-      ? snapshot : field?.frame(snapshot, district)
-    const arena = district === undefined || district === site.id ? level : field?.districts.get(district)?.level
-    if (!local || !arena) {
-      handbookStatus.textContent = text.missingEntry
-      return
-    }
-    const frame = local === snapshot ? local : { ...local, inspectedTroop: snapshot.inspectedTroop }
-    renderHandbook(handbookEntry, subject, { level: arena, army, snapshot: frame })
-    handbookStatus.textContent = ''
+    handbookStatus.textContent = renderHandbook(handbookEntry, subject, { level, army, snapshot, field, siteId: site.id, district })
   }, reason => {
     if (!stillOpen()) return
     console.error('Cannot load the handbook entry.', { reason })

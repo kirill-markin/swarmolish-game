@@ -6,7 +6,7 @@ WITH observations AS (
                                   'tool_selected', 'brush_width_changed', 'armageddon_mode_changed',
                                   'upgrade_goal_changed', 'upgrade_goal_focused',
                                   'lesson_skipped', 'journal_tab_selected', 'conquest_faction_changed', 'settlement_focused',
-                                  'bestiary_category_selected', 'quest_tracking_changed', 'quest_target_focused',
+                                  'bestiary_category_selected', 'bestiary_navigation', 'quest_tracking_changed', 'quest_target_focused',
                                   'audio_changed', 'music_regenerated', 'player_color_changed',
                                   'campaign_reset', 'campaign_continued',
                                   'save_imported', 'save_exported')
@@ -39,7 +39,7 @@ history AS (
 SELECT platform, imported, last_action,
        COALESCE(detail ->> '$.tool', detail ->> '$.menu', detail ->> '$.spell', detail ->> '$.reward',
                 detail ->> '$.outcome', detail ->> '$.quest', detail ->> '$.lesson', detail ->> '$.tab',
-                detail ->> '$.category', detail ->> '$.kind', detail ->> '$.reason',
+                detail ->> '$.category', detail ->> '$.destination', detail ->> '$.kind', detail ->> '$.reason',
                 detail ->> '$.rows', detail ->> '$.impacts', detail ->> '$.faction', detail ->> '$.color') AS action_detail,
        snapshot ->> '$.lastAction' AS last_intent, snapshot ->> '$.screen' AS screen, snapshot ->> '$.lesson' AS lesson,
        COUNT(*) AS sessions, COUNT(DISTINCT player_id) AS players,

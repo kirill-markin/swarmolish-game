@@ -1,0 +1,23 @@
+.faction-roster {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(154px, 24%)), 1fr));
+  gap: 3px;
+  margin-top: 14px;
+}
+.faction-roster button {
+  display: flex;
+  align-items: center;
+  justify-content: start;
+  gap: 8px;
+  min-height: 42px;
+  height: auto;
+  padding: 5px 8px;
+  border: none;
+  background: #392e3c;
+  color: var(--ui-action);
+  text-align: left;
+  text-shadow: inherit;
+  overflow-wrap: anywhere;
+}
+.faction-roster button:is(:hover, :focus-visible) { background: #553b40; color: var(--ui-text); }
+.faction-roster button:active { transform: none; background: var(--ui-selected); }

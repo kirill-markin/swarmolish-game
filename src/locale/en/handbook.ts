@@ -6,6 +6,7 @@ import type { MaterialRecipe } from '../../content/materials.ts'
 import { races, type Race } from '../../content/races.ts'
 import type { SiteEffect } from '../../world.ts'
 
+export const missingEntry = 'This settlement left the active area. Move back and inspect it again.'
 export const number = (value: number) => String(Math.round(value * 100) / 100)
 export const distance = (value: number) => number(value) + ' px'
 export const seconds = (value: number) => number(value) + ' s'

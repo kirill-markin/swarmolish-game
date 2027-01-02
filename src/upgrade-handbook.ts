@@ -7,6 +7,7 @@ import { armyUnit, unitFor } from './content/units.ts'
 import { emblem } from './emblems.ts'
 import { wizardActionCard } from './handbook.ts'
 import { renderCard } from './handbook-card.ts'
+import { renderFieldCard } from './handbook-links.ts'
 import { spellFacts } from './handbook-spells.ts'
 import { unitFacts } from './handbook-units.ts'
 import type { Row } from './handbook-damage.ts'
@@ -24,8 +25,8 @@ function showEntry() {
   track('menu_opened', { menu: 'handbook' })
 }
 
-export function openWizardAction(tool: WizardAction) {
-  renderCard(entry, wizardActionCard(tool))
+export function openWizardAction(tool: WizardAction, army: ReturnType<typeof armyFor>) {
+  renderFieldCard(entry, wizardActionCard(tool), army)
   showEntry()
 }
 
@@ -48,12 +49,12 @@ export function openUpgrade(purchased: Rewards, { reward, cost }: TreeNode, stat
     rows.push(['troops', text.limitByRank, limits?.join(' → ') ?? text.unlimited])
     const rank = army.unitRanks[reward.troop]
     if (limits && rank) rows.push(['troops', text.currentLimit, String(limits[rank - 1])])
-    renderCard(entry, { name: unitName(base), category: text.withDetail(raceName(race), status), description: unitJob(race, id),
-      figure: troop, priority: rows, ...sheet })
+    renderFieldCard(entry, { name: unitName(base), category: text.withDetail(raceName(race), status), description: unitJob(race, id),
+      figure: troop, priority: rows, ...sheet }, army)
   } else if (reward.kind === 'spell') {
     const { name, effect } = spellText(reward.id)
-    renderCard(entry, { name, category: text.withDetail(text.spell, status), description: effect, icon: emblem(reward.id),
-      priority: rows, ...spellFacts(reward.id, army) })
+    renderFieldCard(entry, { page: `spell:${reward.id}`, name, category: text.withDetail(text.spell, status), description: effect, icon: emblem(reward.id),
+      priority: rows, ...spellFacts(reward.id, army) }, army)
   } else {
     const details = reward.kind === 'ability' ? abilityLabels[reward.id] : trainingLabel(reward.id, army.bonuses)
     let category: string
@@ -69,7 +70,8 @@ export function openUpgrade(purchased: Rewards, { reward, cost }: TreeNode, stat
       category = text.passive
       rows.push(['magic', text.activation, text.automatic])
     }
-    renderCard(entry, { name: details.name, category: text.withDetail(category, status), description: details.effect, icon: emblem(reward.id), rows })
+    renderFieldCard(entry, { page: reward.kind === 'ability' ? `ability:${reward.id}` : undefined,
+      name: details.name, category: text.withDetail(category, status), description: details.effect, icon: emblem(reward.id), rows }, army)
   }
   showEntry()
 }

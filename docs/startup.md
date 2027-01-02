@@ -57,4 +57,4 @@ Timings vary between runs, so no build checks them. Compare medians from the sam
 
 Each time starts with the request for the page and ends when a stroke can summon troops or when the first battle frame is drawn. It leaves out connection setup and the display's own delay. The page has its own browser storage, so campaigns saved at other addresses stay untouched.
 
-For the laptop target, run `npx vite preview` after a build, clear the site data of its address, and record a reload with the cache disabled in the browser's performance tools. Look for the `battle-playable` and `battle-drawn` marks.
+For the laptop target, run `npx vite preview` after a build, open `/play`, clear the site data of its address, and record a reload with the cache disabled in the browser's performance tools. Look for the `battle-playable` and `battle-drawn` marks.

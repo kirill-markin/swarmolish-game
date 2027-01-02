@@ -1,13 +1,13 @@
 import { diagnostic, errorFilter } from './analytics-errors.ts'
-import { device } from './device.ts'
-import { analyticsPlatform, type AnalyticsPlatform } from './platforms.ts'
+import { access, eventContext, setSharing, takePlayClick } from './analytics-access.ts'
+import { attribution } from './analytics-attribution.ts'
 import { isLastAction } from './analytics-schema.ts'
 import { noteAction, startActions, stopActions, takeActions } from './play-metrics.ts'
 import { analyticsTotals } from './stat-content.ts'
 import type { Fact, Sink } from './analytics.ts'
 import type { AnalyticsEvent, EventContext, MenuName, PauseReason, TrackArgs } from './analytics-schema.ts'
-import { automaticKey, choiceKey, permission, playerKey, sharingChoice, testMode } from './analytics-consent.ts'
-import { delivery, endpoint, requestOptions } from './analytics-delivery.ts'
+import { choiceKey, sharingChoice } from './analytics-consent.ts'
+import { delivery } from './analytics-delivery.ts'
 import { startCameraMetrics, stopCameraMetrics, takeCameraMetrics } from './camera-metrics.ts'
 import * as privacy from './locale/en/privacy.ts'
 import { welcome } from './analytics-choice.ts'
@@ -16,28 +16,6 @@ import { journalTabs } from './journal-tabs.ts'
 import { sampleState, type ReadState } from './analytics-state.ts'
 import './analytics.css'
 
-const campaignKey = 'swarmolish.analyticsCampaign'
-const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/
-
-function attribution() {
-  const params = new URLSearchParams(location.search)
-  function tag(name: string) {
-    const value = params.get('utm_' + name)?.toLowerCase()
-    return value && /^[a-z0-9_-]{1,40}$/.test(value) ? value : ''
-  }
-  return { medium: tag('medium'), campaign: tag('campaign'), content: tag('content') }
-}
-
-function source(platform: string) {
-  const tag = new URLSearchParams(location.search).get('utm_source')?.toLowerCase()
-  if (tag && /^[a-z][a-z0-9_-]{0,31}$/.test(tag)) return tag
-  if (platform === 'itch') return 'itch'
-  if (!document.referrer) return 'direct'
-  const host = new URL(document.referrer).hostname
-  return ['reddit', 'discord', 'youtube', 'tiktok', 'google', 'bing', 'facebook', 'x', 'itch']
-    .find(site => host === site + '.com' || host.endsWith('.' + site + '.com') || host === site + '.io') ?? 'other'
-}
-
 const dialogs = new Map<string, MenuName>([
   ['menu', 'settings'], ['army-picker', 'army'], ['journal', 'journal'], ['handbook', 'handbook'],
   ['kingdom-cast', 'kingdomCast'],
@@ -45,24 +23,21 @@ const dialogs = new Map<string, MenuName>([
 
 const assets = import.meta.url.slice(0, import.meta.url.lastIndexOf('/') + 1)
 
-function eventContext(platform: AnalyticsPlatform, collection_mode: EventContext['collection_mode'], is_test: boolean,
-  run: string | undefined): EventContext {
-  const stored = localStorage.getItem(playerKey)
-  const player_id = stored && uuid.test(stored) ? stored : crypto.randomUUID()
-  if (stored !== player_id) localStorage.setItem(playerKey, player_id)
-  // A new campaign, import or opt-out breaks the link with the previous campaign.
-  const [previous, id] = (localStorage.getItem(campaignKey) ?? '').split(':')
-  const campaign_id = run && previous === run && uuid.test(id)
-    ? id : crypto.randomUUID()
-  if (run && id !== campaign_id) localStorage.setItem(campaignKey, run + ':' + campaign_id)
-  return {
-    player_id, platform, campaign_id, session_id: crypto.randomUUID(), schema_version: 12, collection_mode, is_test,
-    is_debug: document.getElementById('debug')?.hidden === false,
-    game_version: import.meta.env.VITE_SWARM_VERSION, source: source(platform), device: device(),
+function incomingPlayClick(): string {
+  if (import.meta.env.VITE_SWARM_PLATFORM !== 'website') return ''
+  try {
+    const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
+    return takePlayClick(sessionStorage, navigation?.type, Math.round(performance.timeOrigin))
+  } catch (error) {
+    // A blocked tab store must not prevent the game's independent session from starting.
+    if (!(error instanceof DOMException)) throw error
+    console.warn('Cannot read the Play click from session storage.', error)
+    return ''
   }
 }
 
-function session(context: EventContext, returning: boolean, imported: boolean, read: ReadState): Sink {
+function session(context: EventContext, returning: boolean, imported: boolean, read: ReadState,
+  marketing: Omit<ReturnType<typeof attribution>, 'source'>): Sink {
   const out = delivery()
   const firstFailure = errorFilter()
   let ready = false
@@ -87,7 +62,8 @@ function session(context: EventContext, returning: boolean, imported: boolean, r
   }
 
   startActions()
-  enqueue({ event_type: 'game_opened', properties: { returning, imported, ...attribution() },
+  const playClick = incomingPlayClick()
+  enqueue({ event_type: 'game_opened', properties: { returning, imported, ...marketing, playClick },
     occurred_at: Math.round(performance.timeOrigin) })
   let since: number | undefined
   let playing: boolean | undefined
@@ -241,25 +217,18 @@ export async function connect(launch: Launch | Event): Promise<Sink | undefined>
     }
     return
   }
-  if (navigator.webdriver || params.getAll('analytics').includes('off')) return
-  const detected = analyticsPlatform(location.origin)
-  if (!detected || detected !== import.meta.env.VITE_SWARM_PLATFORM) return
-  const platform = detected
-  if ((navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl) return
-  const isTest = testMode(localStorage, params.get('analytics'))
-  const config = await fetch(endpoint + 'config', { ...requestOptions, signal: AbortSignal.timeout(5000) })
-  if (!config.ok) return
-  const policy = await config.json()
-  if (policy.enabled !== true) return
+  const policy = await access(params)
+  if (!policy) return
+  const { platform, isTest, requireConsent } = policy
+  const { source, ...marketing } = attribution(platform, params, document.referrer)
   if (launch instanceof Event) {
     // No reliable save metadata or working UI exists yet. Do not invent a fresh opening or show a prompt.
-    const choice = sharingChoice(localStorage, policy.requireConsent !== false)
+    const choice = sharingChoice(localStorage, requireConsent)
     if (choice === 'explicit' || choice === 'automatic') {
-      if (choice === 'automatic') localStorage.setItem(automaticKey, 'v2')
       const cause = launch instanceof PromiseRejectionEvent ? launch.reason : launch
       const kind = launch.target instanceof HTMLScriptElement ? 'load' : 'runtime'
       const properties = diagnostic(kind, 'entry', cause, assets, navigator.userAgent)
-      delivery().add({ ...eventContext(platform, choice, isTest, undefined), event_id: crypto.randomUUID(),
+      delivery().add({ ...eventContext(platform, choice, isTest, undefined, source), event_id: crypto.randomUUID(),
         event_seq: 1, occurred_at: Math.round(performance.timeOrigin + launch.timeStamp), event_type: 'game_error', properties })
     }
     return
@@ -288,23 +257,17 @@ export async function connect(launch: Launch | Event): Promise<Sink | undefined>
     stopSharing()
     try {
       if (acceptedTerms) localStorage.setItem('swarmolish.terms', 'v1')
-      localStorage.setItem(choiceKey, enabled ? permission : 'no')
+      setSharing(enabled)
       if (enabled) refresh()
-      else {
-        localStorage.removeItem(playerKey)
-        localStorage.removeItem(campaignKey)
-        localStorage.removeItem(automaticKey)
-      }
     } catch (error) {
       console.warn('Cannot update game analytics preference.', error)
     }
   }
   function refresh() {
-    const choice = sharingChoice(localStorage, policy.requireConsent !== false)
+    const choice = sharingChoice(localStorage, requireConsent)
     if (choice === 'off') return
     if (choice === 'explicit' || choice === 'automatic') {
-      if (choice === 'automatic') localStorage.setItem(automaticKey, 'v2')
-      client = session(eventContext(platform, choice, isTest, run), returning, imported, read)
+      client = session(eventContext(platform, choice, isTest, run, source), returning, imported, read, marketing)
       if (ready) client.accept(ready)
       if (playing !== undefined) {
         resetMetrics?.()

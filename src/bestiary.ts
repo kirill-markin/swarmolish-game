@@ -28,9 +28,9 @@ import { marker, settlementSheet } from './rendering/atlas-settlements.ts'
 import { magicRange, wizardHealth } from './wizard.ts'
 import './bestiary.css'
 
-const categoryOrder = ['basics', 'settlements', 'buildings', 'spells', 'creatures'] as const
-type Category = typeof categoryOrder[number]
-type Group = { title: string, page?: Page, cards: Entry[] }
+export const categoryOrder = ['basics', 'settlements', 'buildings', 'spells', 'creatures'] as const
+export type Category = typeof categoryOrder[number]
+export type Group = { title: string, page?: Page, cards: Entry[] }
 
 function buildingEntry(race: Race, spec: BuildingSpec): Entry {
   const rows: Row[] = spec.materialSchedule.map(([, id], index) => {
@@ -95,7 +95,7 @@ function basics(army: Army): Group[] {
   ]
 }
 
-function groups(section: Category, army: Army): Group[] {
+export function groups(section: Category, army: Army): Group[] {
   const category = text.categories[section]
   switch (section) {
     case 'basics': return basics(army)

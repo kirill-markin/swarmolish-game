@@ -49,11 +49,29 @@ function funnel(current: Summary, previous: Summary) {
   return panel
 }
 
-function progression(steps: Overview['progression'], pageLoads: Overview['pageLoads']) {
-  const traffic = element('p', 'Estimated website loads · ',
-    element('b', pageLoads === null ? 'Unavailable for this period' : count(pageLoads)),
-    element('small', 'Cloudflare counts successful homepage requests, including reloads, bots and tests. This estimate is separate from player counts.'))
+function website(conversion: Overview['conversion'], loads: Overview['traffic']) {
+  const traffic = element('p', 'Estimated page loads · ', element('b', loads === null ? 'Unavailable for this period' :
+    `Landing ${count(loads.landing)} · Bestiary ${count(loads.bestiary)} · Game ${count(loads.game)}`),
+    element('small', 'Cloudflare includes reloads, bots and tests. Conversion rates use only recorded views with sharing enabled.'))
   traffic.className = 'traffic'
+  const table = element('table', element('thead', element('tr',
+    ...['Page', 'Views', 'Clicked', 'Opened', 'Played'].map(title => element('th', title)))))
+  const body = table.createTBody()
+  for (const { page, views, clicks, clicked, opened, played } of conversion) {
+    const heading = element('th', element('div', element('span', page === 'landing' ? 'Landing' : 'Bestiary'), bar(played, views)))
+    heading.scope = 'row'
+    const step = (value: number) => element('td', element('b', count(value)), element('small', rate(value, views)))
+    body.append(element('tr', heading, element('td', count(views),
+      element('small', count(clicks) + (clicks === 1 ? ' click' : ' clicks'))), step(clicked), step(opened), step(played)))
+  }
+  const panel = element('section', element('h2', 'Website conversion'),
+    element('p', 'Each page view in this period counts once per step. Follow Play or Continue clicks to the linked game opening and active play through today.'),
+    table, traffic)
+  panel.className = 'progression website'
+  return panel
+}
+
+function progression(steps: Overview['progression']) {
   const table = element('table', element('thead', element('tr',
     ...['Step', 'Players', 'Of start', 'Step rate'].map(title => element('th', title)))))
   const body = table.createTBody()
@@ -73,7 +91,7 @@ function progression(steps: Overview['progression'], pageLoads: Overview['pageLo
     row.dataset.step = id
     body.append(row)
   })
-  const panel = element('section', element('h2', 'Progression'), traffic,
+  const panel = element('section', element('h2', 'Progression'),
     element('p', 'Players first seen in this period count once per step across visits through today. ',
       'After onboarding, each main or optional mission counts once, in any order. ',
       'Bars show the share of eligible starters. Step rates use the previous milestone unless marked otherwise.'), table)
@@ -143,7 +161,7 @@ function chart(days: Day[], title: string, key: 'dau' | 'new_players' | 'avg_sec
     element('footer', days[0].date, element('span', days.at(-1)!.date)))
 }
 
-export function render(results: Element, { current: c, previous: p, daily, progression: steps, pageLoads }: Overview) {
+export function render(results: Element, { current: c, previous: p, daily, progression: steps, conversion, traffic }: Overview) {
   const audience = element('section', element('h2', 'Audience'),
     element('p', 'New players in this period and active players over the last 1, 7 and 30 days through the end date.'),
     element('dl', metric('New players', count(c.new_players), count(p.new_players)),
@@ -162,5 +180,5 @@ export function render(results: Element, { current: c, previous: p, daily, progr
       element('div', chart(daily, 'New players', 'new_players'), chart(daily, 'Active players', 'dau'),
         chart(daily, 'Average session', 'avg_seconds'))))
   }
-  results.append(progression(steps, pageLoads))
+  results.append(website(conversion, traffic), progression(steps))
 }

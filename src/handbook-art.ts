@@ -27,7 +27,7 @@ type Building = {
 type Defense = { level: Level, state: BuildingCondition, index: number }
 export type HandbookArt = Building | Defense | WorldArt | 'wizard'
 type Layer = { x: number, y: number, u: number, v: number, depth?: number }
-const iconSize = 28
+export const iconSize = 28
 
 function buildingLayers({ race, recipe, material, condition }: Building): Layer[] {
   if (recipe === 'gate' || recipe === 'rampart') {
@@ -107,19 +107,26 @@ export function illustrateIcon(figure: HTMLElement, art: HandbookArt) {
   return draw(figure, art, iconSize)
 }
 
-async function draw(figure: HTMLElement, art: HandbookArt, size: number) {
+export async function illustrationStyles(art: HandbookArt, size: number) {
   const layers = await crops(art, size)
-  if (!figure.isConnected) return
   if (!layers.length) throw new RangeError('No sprites for the inspected defense')
   const left = Math.min(...layers.map(layer => layer.x)), top = Math.min(...layers.map(layer => layer.y))
   const width = Math.max(...layers.map(layer => layer.x + layer.w)) - left
   const height = Math.max(...layers.map(layer => layer.y + layer.h)) - top
   const scale = Math.min(1, size / Math.max(width, height))
-  for (const { x, y, w, h, url, u, v } of layers) {
-    const element = document.createElement('span')
+  return layers.map(({ x, y, w, h, url, u, v }) => {
     const dx = (x - left - width / 2) * scale, dy = (y - top - height / 2) * scale
-    element.style.cssText = `width:${w}px;height:${h}px;background:url("${url}") -${u}px -${v}px no-repeat;
+    return `width:${w}px;height:${h}px;background:url("${url}") -${u}px -${v}px no-repeat;
       transform:translate(${dx}px,${dy}px) scale(${scale})`
+  })
+}
+
+async function draw(figure: HTMLElement, art: HandbookArt, size: number) {
+  const styles = await illustrationStyles(art, size)
+  if (!figure.isConnected) return
+  for (const style of styles) {
+    const element = document.createElement('span')
+    element.style.cssText = style
     figure.append(element)
   }
 }

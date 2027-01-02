@@ -99,7 +99,7 @@ const server = await createServer({
             map.wizard.relocate({ x: town.x - 190, y: town.y + 420 })
           },
           draw() {
-            if (site.id !== 123572 || changing || !playing || pointer.isConnected) throw new Error('Start a fresh take at South Stonefall')
+            if (site.id !== 123572 || changing || workerPaused || pointer.isConnected) throw new Error('Start a fresh take at South Stonefall')
             const orders: [number, string, ...[number, number][]][] = [
               [0, '5', [362, 116]],
               [1320, 'Z', [275, 385]],

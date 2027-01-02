@@ -17,7 +17,7 @@
     "analytics:traffic": "node scripts/analytics-traffic.ts",
     "analytics:query": "node scripts/analytics-query.ts",
     "analytics:audit": "node scripts/analytics-query.ts audit",
-    "bundle": "tsc --noEmit && vite build && node scripts/budget.ts",
+    "bundle": "tsc --noEmit && vite build && node scripts/budget.ts && node scripts/build-website.ts",
     "startup": "node scripts/startup.ts"
   },
   "dependencies": {

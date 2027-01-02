@@ -500,3 +500,29 @@ test('v12 records player colors, upgrade goals, Bestiary links and Kingdom dialo
   assert.equal(rows.find(r => r.kind === 'kingdomCast' && r.event_type === 'menu_closed').avg_menu_focused_seconds, 1.3)
   assert.equal(rows.some(r => r.event_type === 'kingdom_action'), false)
 })
+
+test('v13 links permitted website clicks to openings without adding website views to game sessions', async t => {
+  const { db, env } = collector(t, 12)
+  const post = events => archive.fetch(new Request(endpoint, { method: 'POST',
+    headers: { origin: website, 'CF-Connecting-IP': '192.0.2.1' }, body: JSON.stringify(events) }), env)
+  const marketing = { medium: 'social', campaign: 'jan', content: 'post_3' }
+  const view = {
+    schema_version: 13, collection_mode: 'explicit', occurred_at: Date.now(), is_test: false, is_debug: false,
+    player_id: crypto.randomUUID(), session_id: crypto.randomUUID(), campaign_id: crypto.randomUUID(),
+    platform: 'website', game_version: 'abc123456789', device: 'desktop', source: 'reddit',
+    event_type: 'site_view', event_id: crypto.randomUUID(), event_seq: 1, properties: { page: 'bestiary', ...marketing },
+  }
+  const click = { ...view, event_type: 'site_play', event_id: crypto.randomUUID(), event_seq: 2, properties: { page: 'bestiary' } }
+  const game = { ...view, event_type: 'game_opened', event_id: crypto.randomUUID(), session_id: crypto.randomUUID(),
+    campaign_id: crypto.randomUUID(), properties: { returning: true, imported: false, ...marketing, playClick: click.event_id } }
+  for (const change of [{ schema_version: 12 }, { platform: 'itch' }, { properties: { page: '/private' } }]) {
+    assert.equal((await post([view, { ...click, ...change }])).status, 400)
+  }
+  assert.equal((await post([{ ...game, properties: { ...game.properties, playClick: 'untrusted' } }])).status, 400)
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM events').get().n, 0)
+  assert.equal((await post([view, click])).status, 204)
+  assert.equal((await post([game])).status, 204)
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM player_events').get().n, 3)
+  assert.equal(db.prepare('SELECT session_id FROM player_openings').get().session_id, game.session_id)
+  for (const report of ['audit', 'delivery']) assert.equal(db.prepare(reportQuery([report]).sql).get().sessions, 1)
+})

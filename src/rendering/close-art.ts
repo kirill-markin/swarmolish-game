@@ -4,6 +4,8 @@ export const closeBatch = 8
 export const wizardPage = 3
 export const structurePage = wizardPage + 1
 
+// Resolve the circular bands and sixteen ticks on the current drawing grid.
+// Sample their baked colors halfway between ticks, before the 2:1 projection.
 export const closeArt = `
 uniform float detail;
 uniform sampler2D pages[${closeBatch}];
@@ -24,8 +26,6 @@ vec4 sceneryColor() {
   base.rgb += detail * shade * smoothstep(.16, .46, max(base.r, max(base.g,base.b)));
   return base;
 }
-// Resolve the circular bands and sixteen ticks on the current drawing grid.
-// Sample their baked colors halfway between ticks, before the 2:1 projection.
 vec2 ringSample(vec2 point) {
   vec2 q = abs(point - 24.);
   float r = length(q);

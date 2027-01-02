@@ -14,6 +14,7 @@ export function dressProp(source: OffscreenCanvas, kind: Prop['kind'], variant: 
   const frame = ctx.getImageData(0, 0, width, height)
   const data = frame.data
   const [red, green, blue] = [[1, 1, 1], [1.48, .71, .48], [.48, 1.15, 1.07], [1.43, 1.09, .43]][variant]
+  const produce = [[1, 1, 1], [.8, 1.38, .48], [1.32, .76, 1.44], [1.96, 1.31, .35]][variant]
   for (let i = 0; i < data.length; i += 4) {
     if (!data[i + 3]) continue
     const x = (i / 4 % width) / width, y = Math.floor(i / 4 / width) / closeScale
@@ -25,6 +26,11 @@ export function dressProp(source: OffscreenCanvas, kind: Prop['kind'], variant: 
       : kind === 'bench' || kind === 'crate' ? b > r * 1.25 && b > g || r > 200 && g < 105 && b < 70
       : kind === 'lamp' && (b > r || r > 200)
     const light = flip ? 1 + (.5 - x) * .55 : 1
+    const across = flip ? 1 - x : x
+    if (kind === 'stall' && across > .45 && across < .8 && y > 24 - (across - .45) * 11 && y < 28 - (across - .45) * 11 && r > 90 && r > g * 1.85 && g > b * 1.2) {
+      for (let c = 0; c < 3; c++) data[i + c] = value * produce[c] * light
+      continue
+    }
     const strength = dye && value > 43 && value < 214 ? .86 : 0
     data[i] = light * (r * (1 - strength) + value * red * strength)
     data[i + 1] = light * (g * (1 - strength) + value * green * strength) * (variant === 2 ? .93 : 1)

@@ -24,6 +24,17 @@ const oakColors = [
 ]
 const pineColors = ['#263e38', '#304d3d', '#507046', '#638448', '#7d9950']
 
+// Match the three crown tints of the close views at sprite build time.
+function crown(colors: string[], variant: number) {
+  if (variant === 1) return colors
+  return colors.map(hex => {
+    const rgb = parseInt(hex.slice(1), 16)
+    const r = rgb >> 16, g = rgb >> 8 & 255, b = rgb & 255
+    const tint = variant === 0 ? [r * 1.14 + g * .098, g * 1.06, b * .89] : [r * .79, g * .96, b * 1.07 + g * .155]
+    return '#' + tint.map(c => Math.round(c).toString(16).padStart(2, '0')).join('')
+  })
+}
+
 // Project each horizontal ring at the map's tilt, carrying the light and camera depth across its faces.
 function mesh({ x, y, z, width, depth, height, profile, twist, tint }: Bough): Vertex[][] {
   return profile.map(([rise, r], i) => {
@@ -165,7 +176,7 @@ function trunk({ box }: Ink, x: number, y: number, height: number, radius: numbe
   }
 }
 
-export function paintOak(brush: Ink, x: number, y: number, r: number, roll: ReturnType<typeof random>, width: number, top: number) {
+export function paintOak(brush: Ink, x: number, y: number, r: number, roll: ReturnType<typeof random>, width: number, top: number, variant: number) {
   trunk(brush, x, y, r, Math.round(r / 6.8))
 
   const spin = roll(628) / 100
@@ -183,7 +194,7 @@ export function paintOak(brush: Ink, x: number, y: number, r: number, roll: Retu
       profile: rounded, twist: angle, tint: (roll(25) - 12) / 100,
     })
   }
-  canopy(brush, x, y, width, top, boughs, oakColors[roll(oakColors.length)], roll(4096))
+  canopy(brush, x, y, width, top, boughs, crown(oakColors[roll(oakColors.length)], variant), roll(4096))
 }
 
 export function paintPine(brush: Ink, x: number, y: number, size: number, lean: number, width = 24, top = 23) {
@@ -201,5 +212,5 @@ export function paintPine(brush: Ink, x: number, y: number, size: number, lean: 
       tint: mature ? (taper - 1) * .12 + lean * .05 : taper * .04,
     }
   })
-  canopy(brush, x, y, width, top, boughs, pineColors, size * 17 + lean)
+  canopy(brush, x, y, width, top, boughs, crown(pineColors, lean + 1), size * 17 + lean)
 }

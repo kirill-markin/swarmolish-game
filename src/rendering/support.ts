@@ -23,7 +23,7 @@ export function drawSupport(
   emblem: (x: number, y: number, kind: Badge) => void, bars: BattleBar[],
   view: StagingView, old: GameSnapshot, alpha: number, resident: DrawResident,
 ) {
-  drawResidents(view, old, now, alpha, reducedMotion, resident)
+  drawResidents(view, old, now, alpha, reducedMotion, resident, battlefield.race)
   if (!sites.length) return
   const { guards, hp, tick, repairs, heals, training } = now
 

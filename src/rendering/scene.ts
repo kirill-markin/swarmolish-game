@@ -61,6 +61,9 @@ const stripRows = 256
 const troopMargin = 184
 const firstDeathPose = deathTransform(0)
 const transforms = unitTransforms.map(components => `vec4(${components.map(value => value.toFixed(5)).join(',')})`).join(',')
+// Shadow strips follow the bodies and have a different row height.
+// Untinted residents add their dye to a pose. Foundation styles subtract it.
+// Only defense vertices use the integer team field for wall finishes.
 const vertex = `#version 300 es
 layout(location=0) in vec2 position;
 layout(location=1) in vec2 source;
@@ -97,12 +100,15 @@ void main(){
   silhouette = float(pose == ${shadowTransform});
   vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
   float base = depthAndTeam.x;
-  if (depthAndTeam.y < -1.) team -= fract(-depthAndTeam.y) * 1024.;
+  float slope = 0.;
+  if (!label && team == -1.) team -= fract(depthAndTeam.y <= -2. ? -depthAndTeam.y : depthAndTeam.y) * 1024.;
   if (gl_VertexID >= 12) {
     vec2 point = texelFetch(foundations, ivec2((gl_VertexID - 12) >> 1, -2 - int(depthAndTeam.y)), 0).rg;
     corner = vec2(point.x / size.x, gl_VertexID & 1);
     base += point.y;
   } else if (gl_VertexID >= 4) {
+    slope = 2. * (depthAndTeam.y - round(depthAndTeam.y));
+    if (team > 0.) team += 10.;
     float edge = .5 - ${wallDepthLimit} / size.x;
     vec4 columns = vec4(0., edge, 1. - edge, 1.);
     corner = vec2(columns[(gl_VertexID - 4) >> 1], gl_VertexID & 1);
@@ -126,7 +132,6 @@ void main(){
         selection = vec2(float(i),weights[i].x);
         int index = int(at.y / ${unitPageWidth}.);
         if (!structure) {
-          // Shadow strips follow the bodies and have a different row height.
           int row = int(round(at.y / size.y));
           int views = int(round(r.z / size.x));
           int frames = int(weights[i].z);
@@ -147,7 +152,6 @@ void main(){
   bool landscape = page == 0. && source.y >= ${landscapeY}. && source.y < ${landscapeY + landscapeHeight}.;
   foliage = float(landscape);
   opacity *= landscape ? landscapeOpacity : 1.;
-  float slope = depthAndTeam.y < -1. ? 0. : 2. * (depthAndTeam.y - round(depthAndTeam.y));
   float row = (base + slope * clamp(local.x - size.x * .5, -${wallDepthLimit}, ${wallDepthLimit}) + ${depthMargin}.) / (viewport.y + ${2 * depthMargin}.);
   float depth = clamp(1. - 2. * row, -1., 1.);
   vec2 p = pixel / viewport;
@@ -167,7 +171,7 @@ uniform sampler2D demonUnits;
 uniform sampler2D wizardUnits;
 uniform bool terrainDepth;
 uniform bool obscured;
-uniform vec4 eaves[8], roofMask[8], trimMask[8], roofs[40], trim[6];
+uniform vec4 eaves[12], roofMask[12], trimMask[12], roofs[60], trim[9], patina[5];
 out vec4 color;
 ${closeArt}
 void main(){
@@ -177,13 +181,18 @@ void main(){
   }
   color = closeColor();
   if (color.a == 0.) discard;
-  if (team < -1.) {
+  if (team > 10.) {
+    vec4 stone = patina[int(team) - 11];
+    float weight = clamp((${wallDepthLimit} - abs(local.x - 32.)) * .2, 0., 1.);
+    stone.rgb -= vec3(.15, .02, .19) * stone.a * smoothstep(40., 51., local.y);
+    color.rgb = min(vec3(color.a), color.rgb * mix(vec3(1.), stone.rgb, weight));
+  } else if (team < -1.) {
     int code = int(-team) - 2;
     int model = code / 45;
     vec4 edge = eaves[model];
     bool roof = local.y >= edge.w && local.y + abs(local.x - edge.x) * edge.z < edge.y && dot(color, roofMask[model]) > 0.;
     vec3 c = color.rgb;
-    bool accent = model != 1 || (local.x > 81. && local.y + .5 * local.x < 159.);
+    bool accent = model == 11 ? local.y > 32. && local.y < 51. && local.x < 48. : model != 1 || (local.x > 81. && local.y + .5 * local.x < 159.);
     if (roof || (accent && dot(color, trimMask[model]) > 0.)) {
       vec4 dye = roof ? roofs[code / 9] : trim[model / 4 * 3 + code % 3];
       float light = (max(c.r, max(c.g, c.b)) + min(c.r, min(c.g, c.b))) * .5;
@@ -209,7 +218,7 @@ void main(){
       color.rgb = vec3(min(color.a, c.r * 1.28), c.g * .58, c.b * .7);
   }
   if (obscured) {
-    if (team == ${untinted}.) discard;
+    if (team <= ${untinted}.) discard;
     if (team == ${neutral}.) {
       color.rgb = vec3(dot(color.rgb, vec3(.299, .587, .114)));
     } else {
@@ -746,7 +755,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     }
     // Fractional styles carry half the wall slope or the palette below a negative foundation ID.
     defenses?.draw(view, now, demolitionTime, reducedMotion.matches, cast,
-      (i, x, y, u, v, w, h, depth, slope) => siteSprite(-1 - i, x, y, u, v, w, h, depth ?? backgroundDepth, (slope ?? 0) * wallSlope / 2),
+      (i, x, y, u, v, w, h, depth, slope, finish) => siteSprite(-1 - i, x, y, u, v, w, h, depth ?? backgroundDepth, (finish ?? 0) + (slope ?? 0) * wallSlope / 2),
       (x, bottom, fraction, material) => shared.bars.push({ kind: 'wall', x, bottom, fraction, team: defenderTeam, material }))
     const defenseEnd = used
     if (sites.length) drawing().drawStandingSites(sites, battlefield.race, hp, reducedMotion.matches ? 0 : now.tick + idleTicks, siteSprite)
@@ -763,7 +772,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     function siteEffect(x: number, y: number, u: number, v: number, w: number, h: number, base: number) {
       actor(x, y, u, v, w, h, base, untinted)
     }
-    function drawBody(art: FieldArt, d: number, frame: number, x: number, y: number, elevation: number, race: Race, team: Faction | typeof untinted | Equipment, pose: number, target: number | undefined) {
+    function drawBody(art: FieldArt, d: number, frame: number, x: number, y: number, elevation: number, race: Race, team: Faction | typeof untinted | Equipment, pose: number, target: number | undefined, dye: number) {
       const falling = pose >= firstDeathPose && pose < summonTransform(0)
       const summoning = pose >= summonTransform(0) && pose < shadowTransform
       if (elevation > 0 && (pose === 0 || summoning) && frame >= standFrame) frame = animate ? hoverFrame(art, race, now.tick + extraTicks, target ?? 0) : 0
@@ -803,7 +812,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
         write(instances, shadowStart, left + castX(elevation) + (falling ? tile.shadowOffset * shear : 0), shadowY + castY(elevation),
           source, row, tile.width, tile.shadowRows, y, teamCount * pose)
       }
-      actor(left, top, source, v, tile.width, tile.height, y, team + teamCount * pose, undefined, target)
+      actor(left, top, source, v, tile.width, tile.height, y, team + teamCount * pose + dye, undefined, target)
     }
     // A strike upfield belongs above its victims but behind the guard. Use the
     // nearest depth so structures cannot hide the impact in the actor pass.
@@ -843,14 +852,14 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     function drawTroop(art: UnitArt, d: number, frame: number, x: number, y: number, elevation: number, race: Race,
       team: Faction | Equipment, target: number | undefined, age: number, pose: number) {
       if (!animate || age >= summonTicks) {
-        drawBody(art, d, frame, x, y, elevation, race, team, pose, target)
+        drawBody(art, d, frame, x, y, elevation, race, team, pose, target, 0)
         return
       }
       const index = Math.floor(Math.max(0, age) * materialize.length / summonTicks)
       const { u, v, size, feet } = summon
       const col = u + index * size, left = x - size / 2, top = snap(y) - feet
       actor(left, top, col, v, size, size, y, team)
-      drawBody(art, d, frame, x, y, elevation, race, team, summonTransform(index), target)
+      drawBody(art, d, frame, x, y, elevation, race, team, summonTransform(index), target, 0)
       actor(left, top - elevation, col, v + size, size, size, y, team)
     }
     function vanish(x: number, y: number, d: number, age: number, elevation: number, race: Race, art: UnitArt, team: Faction | Equipment) {
@@ -859,7 +868,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       const u = atlasWidth - (directions - d) * tile
       if (frame < squash.length) {
         cast(x + castX(elevation), snap(y) + castY(elevation), shade.vanish[frame], y)
-        drawBody(art, d, 0, x, y, elevation + squash[frame][2], race, team, eraseTransform(frame), undefined)
+        drawBody(art, d, 0, x, y, elevation + squash[frame][2], race, team, eraseTransform(frame), undefined, 0)
       }
       actor(x - 16, snap(y) - 23 - elevation, u, vanishRow(frame), tile, tile, y)
     }
@@ -880,7 +889,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
         y += 54 * t * Math.sin(facing) * projection
         elevation += 104 * t * (1 - t)
       }
-      drawBody(art, direction(facing), deathFrame(art, race, frame, reducedMotion.matches), x, y, elevation, race, team, deathTransform(frame), undefined)
+      drawBody(art, direction(facing), deathFrame(art, race, frame, reducedMotion.matches), x, y, elevation, race, team, deathTransform(frame), undefined, 0)
     }
     for (let i = 0; i < deaths.length; i += deathStride) {
       const age = now.tick - deaths[i + 3] + (idleSince !== undefined ? extraTicks : alpha)
@@ -928,11 +937,11 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       if (!count && !elevation && !battlefield.guards[current.template ?? i].patrol && current.runPhase < 0 && current.attackTick < 0) {
         frame = relaxedFrame(frame, current.rest)
       }
-      drawBody(art, d, frame, x, feet, elevation, race, creature.equipment ?? defenderTeam, stomachs?.get(i) ?? 0, -i - 1)
+      drawBody(art, d, frame, x, feet, elevation, race, creature.equipment ?? defenderTeam, stomachs?.get(i) ?? 0, -i - 1, 0)
       if (art === 'legendary') aura(race, x, feet, elevation, current.runPhase, current.facing)
     }
     defenses?.drawSentries(view, now, (x, y, height, d, frame, section) =>
-      drawBody('archer', d, frame, x, y, height, battlefield.race, untinted, sentryTransform, -1 - guards.length - section))
+      drawBody('archer', d, frame, x, y, height, battlefield.race, untinted, sentryTransform, -1 - guards.length - section, 0))
     const airborne = now.airborne?.length ? new Set(now.airborne) : undefined
     for (let i = 0; i < count * stride; i += stride) {
       if (now.wave?.(data[i], data[i + 1])) continue
@@ -1060,7 +1069,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     lastHp = hp
     if (sites.length || now.civilians?.length) {
       drawing().drawSupport(battlefield, now, sites, towers, defenders, reducedMotion.matches, sprite, emblem, shared.bars, view, old, alpha,
-        (d, frame, x, feet, pose) => drawBody('civilian', d, frame, snap(x), feet, 0, battlefield.race, untinted, pose, -1))
+        (d, frame, x, feet, pose, dye) => drawBody('civilian', d, frame, snap(x), feet, 0, battlefield.race, untinted, pose, -1, dye))
     }
     for (const heal of now.unitHeals ?? []) {
       if (now.tick - heal.tick + extraTicks < effectTicks) {

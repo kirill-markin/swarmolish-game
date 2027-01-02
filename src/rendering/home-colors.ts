@@ -15,7 +15,7 @@ export function homeStyles(level: Level): Uint16Array {
   for (let i = 0; i < codes.length; i++) {
     const site = i < level.buildings.length ? level.buildings[i] : level.towers[i - level.buildings.length]
     const { art } = siteSpec(level, i)
-    const model = homes.findIndex(kind => kind === art)
+    const model = art === 'market' ? homes.length : homes.findIndex(kind => kind === art)
     if (model < 0 || siteMaterial(level, i) !== materialId.wood) continue
     const { x, y } = site
     const key = mix(level.seed ^ Math.imul(Math.round(x), 317) ^ Math.round(y))
@@ -26,7 +26,7 @@ export function homeStyles(level: Level): Uint16Array {
     let roof = key % 5
     while (used !== 0b11111 && (used & (1 << roof))) roof = (roof + 1) % 5
     nearby.add({ a: site, b: site, radius: 0, model, roof })
-    const group = model + (level.race === 'demons' ? homes.length : 0)
+    const group = art === 'market' ? 10 + Number(level.race === 'demons') : model + (level.race === 'demons' ? homes.length : 0)
     codes[i] = 1 + group * 45 + roof * 9 + Math.floor(key / 5) % 9
   }
   styles.set(level, codes)
@@ -64,8 +64,21 @@ const finishes: Record<Level['race'], Record<typeof homes[number], Finish>> = {
   },
 }
 
+// Groups 8 and 9 fit below half a style step, preserving the resident pose on rounding.
+export function residentDye(race: Level['race'], slot: number) {
+  return (1 + (8 + Number(race === 'demons')) * 45 + slot % 5 * 9 + 3 + slot % 3) / 1024
+}
+
+const cloth: Palette = [original, [1.53, .58, .54, .96], [.75, .81, 1.48, .98], [1.56, 1.15, .41, .98], [.6, 1.25, .75, .95]]
+const textiles: Finish[] = [
+  { eaves: [16, 32, 0, 0], roof: [-1, 0, 1, -.02], trim: [-.66, 0, 1, -.035], colors: cloth },
+  { eaves: [16, 32, 0, 11], roof: [-.54, 0, 1, -.025], trim: original, colors: cloth },
+  { eaves: [36, 76, 0, 0], roof: [-1, 1, 0, -.035], trim: [0, -1, 1, -.035], colors: cloth },
+  { eaves: [36, 49, .31, 23], roof: [.06, -1, 1, -.046], trim: [.38, -1, .12, -.014], colors: infernal },
+]
+
 export function uploadHomeColors(gl: WebGL2RenderingContext, program: WebGLProgram) {
-  const models = [...homes.map(kind => finishes.humans[kind]), ...homes.map(kind => finishes.demons[kind])]
+  const models = [...homes.map(kind => finishes.humans[kind]), ...homes.map(kind => finishes.demons[kind]), ...textiles]
   function upload(name: string, rows: Vector[]) {
     gl.uniform4fv(gl.getUniformLocation(program, name), rows.flat())
   }
@@ -73,8 +86,13 @@ export function uploadHomeColors(gl: WebGL2RenderingContext, program: WebGLProgr
   upload('roofMask', models.map(m => m.roof))
   upload('trimMask', models.map(m => m.trim))
   upload('roofs', models.flatMap(m => m.colors))
+  upload('patina', [
+    [.88, .91, 1.08, 0], [1.05, .93, .82, 0], [.98, 1.04, .94, 0],
+    [.86, .88, .94, 0], [.96, .98, .93, 1],
+  ])
   upload('trim', [
     original, [.55, 1.14, 1, .9], [1.23, .62, .98, .93],
     original, [1.42, .89, .52, .78], [1.1, .65, 1.39, .75],
+    original, [.71, 1.01, 1.22, .76], [1.24, .81, .61, .8],
   ])
 }

@@ -46,7 +46,7 @@ export function paintLandmarks(brush: Ink, row: number) {
   for (const { u, radius } of trees) {
     const x = u + treeTile.width / 2, y = row + treeTile.top
     const variant = u / treeTile.width % treeVariants
-    paintOak(brush, x, y, radius, roll, treeTile.width, treeTile.top)
+    paintOak(brush, x, y, radius, roll, treeTile.width, treeTile.top, variant)
     needles(brush, x, y + treeTile.height, radius, lava)
     basaltGrove(brush, x, y + basaltRow, radius, variant, 1)
     paintPine(brush, x, y + pineRow, Math.min(15, radius + 1), variant - 1, treeTile.width, treeTile.top)
@@ -56,7 +56,7 @@ export function paintLandmarks(brush: Ink, row: number) {
     const radius = canopyRadii[Math.floor(i / treeVariants)]
     const x = (i + .5) * canopyTile.width
     const stride = canopyFrames * canopyTile.width
-    paintOak(brush, x, y, radius, roll, canopyTile.width, canopyTile.top)
+    paintOak(brush, x, y, radius, roll, canopyTile.width, canopyTile.top, i % treeVariants)
     paintPine(brush, x + stride, y, radius, i % treeVariants - 1, canopyTile.width, canopyTile.top)
     basaltGrove(brush, x + 2 * stride, y, radius, i % treeVariants, 1)
   }

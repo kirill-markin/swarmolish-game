@@ -20,19 +20,30 @@ test('faction and recruitment names link to the correct Bestiary entries', () =>
   }
 })
 
-function targets(race, id, ranks) {
-  const rows = contextualDamageRows({ race, id, side: 'player', stats: unitFor(race, id) }, ranks)
-  return rows.filter(row => row[4] === 'yes').map(row => row[0])
+function card(race, id, ranks) {
+  return contextualDamageRows({ race, id, side: 'player', stats: unitFor(race, id) }, ranks)
 }
 
-test('handbook distinguishes building hits, gate hits, wall hits and indirect damage', () => {
-  const hound = unitFor('demons', unit.fast)
-  const hits = contextualDamageRows({ race: 'demons', id: hound.slot, side: 'player', stats: hound }, {})
-  assert.deepEqual(hits.filter(row => row[0] === 'wood').map(row => row[2]), [16, 8, 4, 3].map(health))
-  assert.deepEqual(targets('humans', unit.archer, {}), ['ground', 'air', 'light', 'armor'])
-  assert.deepEqual(targets('humans', unit.archer, { 'humans.archer.fireArrows': 1 }),
-    ['ground', 'air', 'light', 'armor', 'wood', 'wood', 'fire'])
-  assert.deepEqual(targets('humans', unit.flier, {}), ['wood', 'stone', 'wood', 'stone'])
-  assert.deepEqual(targets('humans', unit.flier, { 'humans.flier.burningShots': 1 }), ['ground', 'wood', 'stone', 'wood', 'stone'])
-  assert.deepEqual(targets('humans', unit.medic, {}), [])
+function targets(race, id, ranks) {
+  return card(race, id, ranks).hits.filter(row => row[4] === 'yes').map(row => row[0])
+}
+
+test('handbook shows one hit per material and explains armor in separate examples', () => {
+  const { hits, examples } = card('demons', unit.fast, {})
+  assert.deepEqual(hits.map(row => row[0]), ['ground', 'air', 'wood', 'stone', 'wall'])
+  assert.equal(hits[2][2], health(16))
+  assert.deepEqual(examples.filter(row => row[0] === 'wood').map(row => row[2]), [16, 8, 4, 3].map(health))
+  assert.equal(examples.filter(row => row[0] === 'stone').length, 1)
+  assert.ok(examples.every(row => row[3]))
+  assert.deepEqual(targets('demons', unit.flier, {}), ['ground', 'wood'])
+  const ram = card('humans', unit.engineer, { 'humans.engineer.breachDamage': 1 })
+  assert.deepEqual(ram.examples.filter(row => row[0] === 'wood').map(row => row[2]), [150, 150, 600].map(health))
+})
+
+test('handbook keeps indirect hits distinct from direct damage and omits attacks for healers', () => {
+  assert.deepEqual(targets('humans', unit.archer, {}), ['ground', 'air'])
+  assert.deepEqual(targets('humans', unit.archer, { 'humans.archer.fireArrows': 1 }), ['ground', 'air', 'wood', 'fire'])
+  assert.deepEqual(targets('humans', unit.flier, {}), ['wood', 'stone'])
+  assert.deepEqual(targets('humans', unit.flier, { 'humans.flier.burningShots': 1 }), ['ground', 'wood', 'stone'])
+  assert.deepEqual(card('humans', unit.medic, {}), { hits: [], examples: [] })
 })

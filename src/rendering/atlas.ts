@@ -244,9 +244,12 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
         const x = tile.left + (accent.x - worldTileApron) * step
         const y = tile.top + (accent.y - worldTileApron) * step
         const pose = 'pose' in accent ? accent.pose : undefined
-        if (x + (pose?.width ?? 28) * step <= screen.left || x >= screen.right + 8 * step ||
-          y + (pose?.height ?? 4) * step <= screen.top || y >= screen.bottom + 16 * step) continue
-        points.push({ accent, x, y, hash: accent.kind === 'crown' || accent.kind === 'foam' ? accent.hash / 3 : accent.hash })
+        const surf = accent.kind === 'surf'
+        const dx = surf ? accent.dx : 0, dy = surf ? accent.dy : 0
+        if (x + ((pose?.width ?? 32) - Math.min(0, dx)) * step <= screen.left || x >= screen.right + Math.max(8, dx) * step ||
+          y + ((pose?.height ?? 8) - Math.min(0, dy)) * step <= screen.top || y >= screen.bottom + 22 * step) continue
+        const priority = surf ? 12 : accent.kind === 'crown' || accent.kind === 'foam' ? 3 : 1
+        points.push({ accent, x, y, hash: accent.hash / priority })
       }
     }
     // Bound layer count even on wide screens. World order is independent of tile arrival.

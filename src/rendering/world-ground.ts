@@ -426,7 +426,7 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
           return color
         }
         const { canvas: close, accents } = closeGround(image, left, top, 1 / spacing, depth, refine.road, roadAt,
-          sculpt, paintLayers, surfacePainter(image, refine.grid, noise, ocean, edgeAt), inspection ? refine.grid.kind : undefined)
+          sculpt, paintLayers, surfacePainter(image, refine.grid, noise, ocean, edgeAt), inspection ? refine.grid : undefined)
         const s = 1 / spacing, pad = worldTileApron
         let scenery: ReturnType<typeof paintInspection>
         if (areas?.length || inspection && (inspection.trees.length || inspection.ridges.length)) {

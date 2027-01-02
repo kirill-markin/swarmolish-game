@@ -3,15 +3,17 @@ import { impactAt, type Footprint } from '../generation/impact-terrain.ts'
 import { projection } from '../world-core.ts'
 import { mix } from '../random.ts'
 import { worldTileApron as pad } from './atlas-tiles.ts'
-import { surface } from './surface.ts'
+import { sparsePose, type Pose } from './ambient-pose.ts'
+import { surf } from './surf.ts'
+import { surface, type surfaceGrid } from './surface.ts'
 import type { paintInspection } from './inspection.ts'
 import type { Tree } from './world-understory.ts'
 
 type Light = 'wave' | 'foam' | 'coal' | 'spark' | 'dust' | 'bubble' | 'snow'
-type Pose = { width: number, height: number, changes: Uint32Array }
 export type Accent = { x: number, y: number, hash: number } & (
   | { kind: Light }
   | { kind: 'glint', color: string }
+  | { kind: 'surf', dx: number, dy: number, pose: Pose }
   | { kind: 'crown' | 'grass', pose: Pose }
 )
 export type Channel = { moat: Moat, x: number, y: number, material: number }
@@ -29,9 +31,8 @@ function bend(pixels: Uint32Array, ground: Uint32Array, size: number, scenery: T
   const west = Math.max(pad, x - radius), east = Math.min(size - pad, x + radius)
   const north = Math.max(pad, y - height), south = Math.min(size - pad, y - height * .28)
   const direction = hash & 1 ? 1 : -1
-  const reach = height > 80 ? 4 : height > 10 ? 3 : 2
-  let l = east, r = west, t = size, b = 0
-  const changes: number[] = []
+  const reach = height > 80 ? 8 : height > 16 ? 5 : height > 10 ? 4 : 3
+  const patch = sparsePose(size)
   for (let j = north; j < south; j++) {
     const shift = direction * Math.round(reach * (y - j) / height)
     // Only the ear bends above a furrow. Its row spans come from the crop painter.
@@ -51,28 +52,15 @@ function bend(pixels: Uint32Array, ground: Uint32Array, size: number, scenery: T
         if (depth && (depth[k] !== -Infinity || depth[from] !== -Infinity)) continue
         if (pixels[k] === ground[k] && pixels[from] === ground[from]) continue
       }
-      changes.push(k, pixels[from])
-      l = Math.min(l, i)
-      r = Math.max(r, i)
-      t = Math.min(t, j)
-      b = j
+      patch.pixel(i, j, pixels[from])
     }
   }
-  if (!changes.length) return
-  // Composited canvas origins snap before camera magnification.
-  l -= l % 4
-  t -= t % 4
-  const width = r - l + 1
-  for (let i = 0; i < changes.length; i += 2) {
-    const k = changes[i]
-    changes[i] = (Math.floor(k / size) - t) * width + k % size - l
-  }
-  const pose = { width, height: b - t + 1, changes: new Uint32Array(changes) }
-  return { kind: root === undefined ? 'grass' : 'crown', x: l, y: t, hash, pose }
+  const pose = patch.crop()
+  if (pose) return { kind: root === undefined ? 'grass' : 'crown', hash, ...pose }
 }
 
 type Terrain = {
-  ground: Uint32Array, kinds: Uint8Array, road: Uint8Array, stride: number, trees: Tree[], tufts: Tuft[],
+  ground: Uint32Array, grid: ReturnType<typeof surfaceGrid>, road: Uint8Array, stride: number, trees: Tree[], tufts: Tuft[],
   scenery: ReturnType<typeof paintInspection>, channels: Channel[],
 }
 
@@ -102,6 +90,7 @@ export function ambientPatches(final: ImageData, left: number, top: number, area
   }
 
   const west = left + pad / 4, north = top + pad / 4
+  if (terrain) surf(result, west, north, terrain.grid, terrain.stride, pixels, terrain.ground, size)
   for (let row = Math.floor(north / 8); row * 8 < north + side; row++) {
     for (let col = Math.floor(west / 12); col * 12 < west + side; col++) {
       const hash = phase(col, row)
@@ -123,7 +112,7 @@ export function ambientPatches(final: ImageData, left: number, top: number, area
         if (!terrain) continue
         const k = (b + pad) * terrain.stride + a + pad
         if (terrain.road[k] || pixels[at] !== terrain.ground[at]) continue
-        material = terrain.kinds[k]
+        material = terrain.grid.kind[k]
       }
       const red = final.data[4 * at], green = final.data[4 * at + 1], blue = final.data[4 * at + 2]
       let kind: Light
@@ -131,11 +120,14 @@ export function ambientPatches(final: ImageData, left: number, top: number, area
         kind = green > 198 && blue < 230 ? 'foam' : 'wave'
         // A moving crest needs clear water along its whole path.
         let clear = true
-        for (let i = at - 8; i <= at + 26; i++) {
-          if ((!impact && !channel && terrain && pixels[i] !== terrain.ground[i]) ||
-            final.data[4 * i] > final.data[4 * i + 2] + 28 || depth && depth[i] !== -Infinity) {
-            clear = false
-            break
+        for (let j = -1; clear && j <= 8; j += 3) {
+          const row = at + j * size
+          for (let i = row - 8; i <= row + 26; i++) {
+            if ((!impact && !channel && terrain && pixels[i] !== terrain.ground[i]) ||
+              final.data[4 * i] > final.data[4 * i + 2] + 28 || depth && depth[i] !== -Infinity) {
+              clear = false
+              break
+            }
           }
         }
         if (!clear) continue

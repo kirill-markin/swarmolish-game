@@ -5,6 +5,7 @@ import { closeArt, closeBatch, structurePage, wizardPage } from './close-art.ts'
 import { sigilX } from './magic-tiles.ts'
 import type * as CloseUnits from './close-units.ts'
 import { preferences } from '../preferences.ts'
+import { GraphicsError } from '../graphics-error.ts'
 import { fireballScatter } from '../fireball.ts'
 import { wallDepthLimit, wallSlope } from './rampart.ts'
 import type { createDefenses } from './defenses.ts'
@@ -256,8 +257,9 @@ function resizeCanvas(canvas: HTMLCanvasElement, view: View, density: number) {
 
 function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
   const context = canvas.getContext('webgl2', { antialias: false, depth: true })
+  if (!context) throw new GraphicsError('webgl2')
   const terrain = ground.getContext('2d')
-  if (!context || !terrain) throw new Error('Swarmolish requires WebGL 2 and Canvas 2D')
+  if (!terrain) throw new GraphicsError('canvas2d')
   const gl = context, background = terrain
   const program = programFor(gl)
   gl.useProgram(program)

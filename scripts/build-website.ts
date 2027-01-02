@@ -52,5 +52,6 @@ const previous = process.env.WORKERS_CI === '1'
   ? await (await request(website + '/sitemap.xml?analytics=off', {})).text()
   : ''
 await writeFile('dist/sitemap.xml', sitemap(allPages, previous, new Date().toISOString().slice(0, 10)))
+await writeFile('dist/release.json', shared.define['import.meta.env.VITE_SWARM_VERSION'])
 await writeFile('dist/robots.txt', `User-agent: *\nAllow: /\nSitemap: ${website}/sitemap.xml\n`)
 console.log('Generated public HTML pages', paths.size)

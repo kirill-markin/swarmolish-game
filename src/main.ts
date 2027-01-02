@@ -7,7 +7,8 @@ import type { DisasterView } from './rendering/disaster-frame.ts'
 import { wizardFrame } from './rendering/wizard-frame.ts'
 import { openingWizard, inWizardRange, wizardMaxHp, wizardHealth } from './wizard.ts'
 import { createKingdomStats } from './kingdom-stats.ts'
-import { startAnalytics, setPlaying, track, trackFailure } from './analytics.ts'
+import { startAnalytics, setPlaying, track, trackFailure, trackGraphics } from './analytics.ts'
+import { GraphicsError } from './graphics-error.ts'
 import { createGameMetrics } from './game-metrics.ts'
 import { preferences, restorePreferences } from './preferences.ts'
 import type { CaptureMethod, Town } from './kingdom.ts'
@@ -50,7 +51,7 @@ import type { SimulationFrame } from './simulation/worker.ts'
 import { isVictory, levelViewport, projection, pursuitRadius, radius, stepMs, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
 
 const error = document.querySelector<HTMLElement>('#error')!
-// Another attempt can clear a failed load. Any other error stays until the page reloads.
+const retryButton = error.querySelector<HTMLButtonElement>('#retry-battle')!
 let failedLoad = false
 function report(reason: Error | string, retry?: () => void) {
   trackFailure(reason instanceof LoadError ? 'load' : 'runtime', reason)
@@ -60,11 +61,10 @@ function prepareFeedback() {
   if (import.meta.env.VITE_SWARM_FEEDBACK === 'true') void import('./feedback.ts').catch(console.warn)
 }
 function showFailure(reason: Error | string, retry?: () => void) {
-  const retryable = reason instanceof LoadError
+  const retryable = reason instanceof LoadError || reason instanceof GraphicsError
   if (retryable && !error.hidden && !failedLoad) return
   failedLoad = retryable
   error.querySelector('#error-message')!.textContent = reason instanceof Error ? reason.message : reason
-  const retryButton = error.querySelector<HTMLButtonElement>('#retry-battle')!
   retryButton.onclick = retry ?? null
   retryButton.hidden = !retry
   error.hidden = false
@@ -74,6 +74,7 @@ function showFailure(reason: Error | string, retry?: () => void) {
 function hideFailedLoad() {
   if (!failedLoad) return
   failedLoad = false
+  retryButton.onclick = null
   error.hidden = true
 }
 
@@ -1325,10 +1326,10 @@ async function requestBattle(source: (signal: AbortSignal) => Level | Promise<Le
 const settlementSource = (destination: Location) => (signal: AbortSignal) =>
   battleAt(destination, () => signal.throwIfAborted())
 
-async function restoreBattle(destination: Location, arena: Level | undefined) {
+async function restoreBattle(destination: Location, arena: Level | undefined, previousFailure?: GraphicsError['code']) {
   try {
     const source = settlementSource(destination)
-    await requestBattle(async signal => {
+    const loaded = await requestBattle(async signal => {
       if (!arena) arena = await source(signal)
       else if (!destination.difficulty) await (await loadKingdom()).rate(destination)
       if (arena.version >= 16 && arena.version <= worldVersion && arena.terrain && !arena.terrain.world) {
@@ -1354,9 +1355,14 @@ async function restoreBattle(destination: Location, arena: Level | undefined) {
       showBattle(next, prepared, 'load')
       if (!storage?.arena && !owned.has(site.id)) checkpoint(site, level)
     })
+    if (loaded && previousFailure) trackGraphics(previousFailure, 'recovered')
   } catch (reason) {
+    if (reason instanceof GraphicsError) {
+      trackGraphics(reason.code, previousFailure ? 'retry_failed' : 'failed')
+      return showFailure(reason, () => void restoreBattle(destination, arena, reason.code))
+    }
     if (!(reason instanceof LoadError)) throw reason
-    report(new LoadError(text.restoreFailed, { cause: reason }), () => void restoreBattle(destination, arena))
+    report(new LoadError(text.restoreFailed, { cause: reason }), () => void restoreBattle(destination, arena, previousFailure))
   }
 }
 

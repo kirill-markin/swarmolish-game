@@ -4,6 +4,11 @@
   "main": "./dist/worker/worker.js",
   "workers_dev": false,
   "preview_urls": false,
+  "d1_databases": [{
+    "binding": "STATUS",
+    "database_name": "swarmolish-error-status",
+    "database_id": "08a6e5d1-b4e7-4e76-aac4-7543585f7e3b"
+  }],
   "r2_buckets": [{ "binding": "MAPS", "bucket_name": "swarmolish-maps" }],
   "routes": [{ "pattern": "analytics.swarmolish.com", "custom_domain": true }],
   "assets": {

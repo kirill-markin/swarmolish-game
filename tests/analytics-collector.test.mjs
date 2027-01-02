@@ -501,6 +501,28 @@ test('v12 records player colors, upgrade goals, Bestiary links and Kingdom dialo
   assert.equal(rows.some(r => r.event_type === 'kingdom_action'), false)
 })
 
+test('graphics retries reach health reports separately from unexpected game errors', async t => {
+  const { db, env } = collector(t, 6)
+  const post = events => archive.fetch(new Request(endpoint, { method: 'POST',
+    headers: { origin: website, 'CF-Connecting-IP': '192.0.2.1' }, body: JSON.stringify(events) }), env)
+  const base = {
+    schema_version: 13, collection_mode: 'explicit', occurred_at: Date.now(), is_test: false, is_debug: false,
+    player_id: crypto.randomUUID(), session_id: crypto.randomUUID(), campaign_id: crypto.randomUUID(),
+    platform: 'website', game_version: 'abc123456789', device: 'desktop', source: 'direct', event_type: 'graphics_startup',
+  }
+  const outcomes = [['webgl2', 'failed'], ['canvas2d', 'retry_failed'], ['canvas2d', 'recovered']]
+  const batch = outcomes.map(([code, outcome], i) => ({
+    ...base, event_seq: i + 1, event_id: crypto.randomUUID(), properties: { code, outcome },
+  }))
+  for (const change of [{ code: 'unknown' }, { outcome: 'unknown' }, { message: 'private' }]) {
+    assert.equal((await post([{ ...batch[0], properties: { ...batch[0].properties, ...change } }])).status, 400)
+  }
+  assert.equal((await post(batch)).status, 204)
+  const rows = db.prepare(reportQuery(['health']).sql).all()
+  assert.deepEqual(rows.map(r => [r.graphics_code, r.graphics_outcome]).sort(), outcomes.sort())
+  assert.ok(rows.every(r => r.error_kind === null && r.samples === 1))
+})
+
 test('v13 links permitted website clicks to openings without adding website views to game sessions', async t => {
   const { db, env } = collector(t, 12)
   const post = events => archive.fetch(new Request(endpoint, { method: 'POST',

@@ -34,7 +34,7 @@ h2 { font-size: 18px; letter-spacing: -.02em; }
 h3, dt { font-size: 13px; font-weight: 600; }
 form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
 form > label { display: grid; gap: 4px; font-size: 12px; font-weight: 550; color: var(--muted); }
-input[type=date], button {
+input[type=date], .issue-actions input, button {
   font: inherit;
   color: #172722;
   background: white;
@@ -109,6 +109,27 @@ footer { margin-top: 6px; font-size: 12px; }
 .inbox code { font-size: 13px; }
 .inbox footer { align-items: center; }
 .inbox section p:last-child { margin-bottom: 0; }
+#issue-filter { margin: 0 0 16px; width: fit-content; max-width: 100%; min-width: 0; flex-wrap: wrap; }
+#issue-filter small { font: inherit; color: inherit; font-weight: 450; }
+.inbox .badge {
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: 10px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: normal;
+  background: #e7f5eb;
+  color: #136b51;
+}
+.inbox .open { background: #fff0dc; color: #8d4611; }
+.inbox .regression { background: #ffe8de; color: #a3371c; }
+.inbox .ignored { background: #edf0ed; color: var(--muted); }
+.issue-controls, .issue-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.issue-controls > :first-child:has(h3, p) { width: 100%; }
+.issue-controls > :last-child { flex: 1 1 340px; min-width: 0; }
+.issue-actions input { flex: 1 1 170px; }
 
 @media (max-width: 1000px) {
   #results { grid-template-columns: minmax(0, 1fr); }

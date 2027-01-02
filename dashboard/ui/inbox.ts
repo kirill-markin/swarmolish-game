@@ -1,8 +1,13 @@
-import { failure, feedback, list, pageSize, resolvedDetail } from '../reports.ts'
+import { errorReport, feedback, list, pageSize, resolvedDetail } from '../reports.ts'
 import { element } from './views.ts'
 
+type Issue = ReturnType<typeof errorReport>['items'][number]
+
 export async function request(path: string, params: URLSearchParams, signal: AbortSignal): Promise<unknown> {
-  const response = await fetch('/api/' + path + '?' + params, { signal, cache: 'no-store', redirect: 'manual' })
+  return readResponse(await fetch('/api/' + path + '?' + params, { signal, cache: 'no-store', redirect: 'manual' }))
+}
+
+async function readResponse(response: Response): Promise<unknown> {
   if (response.type === 'opaqueredirect' || response.status === 401 || response.status === 403) {
     throw new Error('Access required. Reload this page to sign in again.')
   }
@@ -45,12 +50,13 @@ function message(item: ReturnType<typeof feedback>) {
   return card
 }
 
-function trace(item: ReturnType<typeof failure>, params: URLSearchParams, signal: AbortSignal) {
+function trace(item: Issue, params: URLSearchParams, signal: AbortSignal) {
   const button = element('button', 'Inspect latest')
   const box = element('div', button)
   button.onclick = async () => {
     const query = new URLSearchParams(params)
     query.delete('page')
+    query.delete('status')
     query.set('id', item.id)
     button.disabled = true
     button.textContent = 'Loading…'
@@ -79,23 +85,94 @@ function trace(item: ReturnType<typeof failure>, params: URLSearchParams, signal
   return box
 }
 
-function issue(item: ReturnType<typeof failure>, params: URLSearchParams, signal: AbortSignal) {
+function actions(item: Issue, audience: string, signal: AbortSignal, refresh: () => void) {
+  const note = element('input')
+  note.maxLength = 500
+  note.placeholder = 'Optional note'
+  note.setAttribute('aria-label', 'Note for this status change')
+  const alert = element('div')
+  alert.setAttribute('role', 'alert')
+  const row = element('div', note)
+  row.className = 'issue-actions'
+  const choices: ['open' | 'resolved' | 'ignored', string][] = item.status === 'open' || item.status === 'regression'
+    ? [['resolved', 'Resolve'], ['ignored', 'Ignore']] : [['open', 'Reopen']]
+  for (const [status, label] of choices) {
+    const button = element('button', label)
+    button.onclick = async () => {
+      alert.textContent = ''
+      note.disabled = true
+      for (const action of row.querySelectorAll('button')) action.disabled = true
+      button.textContent = 'Saving…'
+      try {
+        const result = await readResponse(await fetch('/api/error-status?' + new URLSearchParams({ audience }), {
+          method: 'POST', signal, redirect: 'manual', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: item.id, revision: item.revision, status, note: note.value.trim() }),
+        }))
+        if (!result || typeof result !== 'object' || !('ok' in result) || result.ok !== true) {
+          throw new Error('Unconfirmed status change. Refresh to check.')
+        }
+        if (!signal.aborted) refresh()
+      } catch (error) {
+        if (signal.aborted) return
+        alert.textContent = error instanceof Error ? error.message : 'Could not change status.'
+        note.disabled = false
+        for (const action of row.querySelectorAll('button')) action.disabled = false
+        button.textContent = label
+      }
+    }
+    row.append(button)
+  }
+  return element('div', row, alert)
+}
+
+function issue(item: Issue, params: URLSearchParams, signal: AbortSignal, refresh: () => void) {
   const title = [item.exception, item.kind, item.stage].filter(Boolean).join(' · ')
   const total = (n: number, label: string) => n + ' ' + label + (n === 1 ? '' : 's')
   const counts = [total(item.players, 'player') + ' affected', total(item.sessions, 'session'), total(item.occurrences, 'event')].join(' · ')
   const position = item.file ? ` · ${item.file}:${item.line}:${item.col}` : ''
-  return element('section', element('h2', title, element('small', utc(item.latest))),
-    element('p', element('b', counts), ' · Build ', item.build, position),
-    trace(item, params, signal))
+  const badge = element('strong', item.status[0].toUpperCase() + item.status.slice(1))
+  badge.className = 'badge ' + item.status
+  const card = element('section', element('h2', element('span', badge, title), element('small', utc(item.latest))),
+    element('p', element('b', counts), ' · Build ', item.build, position))
+  if (item.changed !== null) {
+    const action = { open: 'Reopened', resolved: 'Resolved', ignored: 'Ignored', regression: 'Previously resolved' }[item.status]
+    const build = item.closedBuild ? ' · Closed on build ' + item.closedBuild : ''
+    card.append(element('p', action + ' ' + utc(item.changed) + build, item.note ? ' · ' + item.note : ''))
+  }
+  const controls = element('div', trace(item, params, signal), actions(item, params.get('audience')!, signal, refresh))
+  controls.className = 'issue-controls'
+  card.append(controls)
+  return card
+}
+
+function compatibility(rows: ReturnType<typeof errorReport>['graphics']) {
+  const summary = element('section', element('h2', 'Graphics compatibility'))
+  for (const row of rows) {
+    const name = row.code === 'webgl2' ? 'WebGL 2' : 'Canvas 2D'
+    summary.append(element('p', element('b', name), ` · Failed starts ${row.failed} · Failed retries ${row.retry_failed} · Recovered ${row.recovered}`))
+  }
+  return summary
 }
 
 export function inbox(results: Element, tab: 'feedback' | 'errors', data: unknown, params: URLSearchParams,
   signal: AbortSignal, page: number, navigate: (page: number) => void) {
-  const cards = tab === 'feedback' ? list(data, feedback).slice(0, pageSize).map(message)
-    : list(data, failure).slice(0, pageSize).map(item => issue(item, params, signal))
-  if (!cards.length) results.append(element('aside', 'No ' + tab + ' for these dates.'))
+  const report = tab === 'errors' ? errorReport(data) : null
+  if (report) {
+    for (const [status, count] of Object.entries(report.counts)) {
+      document.querySelector(`#issue-filter input[value="${status}"] + span`)!.append(element('small', ` (${count})`))
+    }
+    if (report.graphics.length) results.append(compatibility(report.graphics))
+  }
+  const messages = report ? [] : list(data, feedback)
+  const size = report ? report.items.length : messages.length
+  const refresh = () => navigate(page && size === 1 && params.get('status') !== 'all' ? page - 1 : page)
+  const cards = report ? report.items.slice(0, pageSize).map(item => issue(item, params, signal, refresh))
+    : messages.slice(0, pageSize).map(message)
+  const filter = params.get('status')
+  const label = filter && filter !== 'all' ? filter + ' errors' : tab
+  if (!cards.length) results.append(element('aside', 'No ' + label + ' for these dates.'))
   results.append(...cards)
-  const more = Array.isArray(data) && data.length > pageSize
+  const more = size > pageSize
   if (page || more) {
     const previous = element('button', 'Previous')
     const next = element('button', 'Next')

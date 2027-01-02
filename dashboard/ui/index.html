@@ -31,6 +31,12 @@
       <button type="button" id="week">Last 7 days</button>
     </form>
     <p id="status" role="status"></p>
+    <fieldset id="issue-filter" aria-label="Error status" hidden>
+      <label><input type="radio" name="status" value="open" checked><span>Open</span></label>
+      <label><input type="radio" name="status" value="resolved"><span>Resolved</span></label>
+      <label><input type="radio" name="status" value="ignored"><span>Ignored</span></label>
+      <label><input type="radio" name="status" value="all"><span>All</span></label>
+    </fieldset>
     <div id="results"></div>
   </main>
 </body>

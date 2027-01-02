@@ -4,7 +4,7 @@ WITH failures AS (
          properties ->> '$.stage' AS stage, properties ->> '$.frames[0].file' AS file,
          properties ->> '$.frames[0].line' AS line, properties ->> '$.frames[0].column' AS col
   FROM player_events
-  WHERE event_type = 'game_error' AND occurred_at >= ?1 AND occurred_at < ?2 AND occurred_at <= ?3
+  WHERE event_type = 'game_error' AND (?6 = '' OR event_id = ?6) AND occurred_at >= ?1 AND occurred_at < ?2 AND occurred_at <= ?3
 ),
 ranked AS (
   SELECT *, ROW_NUMBER() OVER (

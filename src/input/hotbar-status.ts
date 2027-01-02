@@ -1,5 +1,5 @@
 import { armyUnitFor } from '../content/units.ts'
-import { atLimit, coolingDown, countdown, readinessLabel, recoveryLabel } from '../locale/en/tools.ts'
+import { atLimit, coolingDown, countdown, readinessLabel, recoveryLabel } from '../locale/en/hotbar-status.ts'
 import { summonLimit } from '../progression.ts'
 import { secondsLeft } from '../roster.ts'
 import type { GameSnapshot } from '../world.ts'

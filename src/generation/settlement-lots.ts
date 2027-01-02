@@ -1,4 +1,5 @@
 import { barracksRow, cornerTowers, noteShorelines } from './city-batteries.ts'
+import { reserveRegiments, type DrillPost } from './regiments.ts'
 import { cityChannelClear } from './city-river.ts'
 import { settlementMoat } from '../city-moat.ts'
 import { sideStart, insideCity, isGrandMetropolis, wardClearance, cityClearance, cityGeometry, citySections, crossesCityWall } from '../city-wall.ts'
@@ -29,6 +30,7 @@ export type SettlementLot = Point & {
   bend?: true
   farmLane?: boolean
   shoreline?: true
+  drill?: DrillPost
   yard?: BuildingId
   trade?: (typeof squareTrades)[keyof typeof squareTrades][number]
   battery?: 'watchtower' | 'bombard' | 'barracks'
@@ -89,6 +91,7 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
     for (let i = 0; i < count; i++) {
       const other = nearby ? nearby[i].a : lots[i]
       if (other === moving) continue
+      if (other.drill && distanceToSegmentSquared(p, other.drill.door, other.drill.home) < (size + other.drill.size + 8) ** 2) return false
       const d = (other.x - p.x) ** 2 + (other.y - p.y) ** 2
       // Even at maximum setback a frontage extends at most 81 past
       // its lot radius. Skip both segment tests beyond that plus the aisle.
@@ -144,6 +147,7 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
 
   if (layout >= 11 && city && sections && !city.cliff && (city.bastion || scale === 'city' || scale === 'citadel')) {
     cornerTowers(city, sections, streets, lots, available)
+    if (site.regiments && site.giant) reserveRegiments(site, streets, lots, available, sections, moat)
     if (city.bastion) barracksRow(streets, lots, available)
   }
 
@@ -253,7 +257,7 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
       const kind = squareKind(s)
       if (!kind) continue
       const distance = (p: Point) => distanceToSegmentSquared(p, s.a, s.b)
-      const nearby = lots.filter(p => !p.suburb && !p.battery && !p.trade && p.radius <= 25 && distance(p) < (s.radius + 100) ** 2)
+      const nearby = lots.filter(p => !p.suburb && !p.battery && !p.drill && !p.trade && p.radius <= 25 && distance(p) < (s.radius + 100) ** 2)
         .sort((a, b) => distance(a) - distance(b))
       const center = squarePoint(s, .5, 0)
       for (const trade of squareTrades[kind]) {
@@ -335,7 +339,7 @@ export function reserveYards(occupied: readonly SettlementLot[], lots: readonly 
   const spare = new Set(lots.slice(occupied.length))
   for (const { yard, contentId, radius } of choices) {
     if (!yard) continue
-    const ordinary = (lot: SettlementLot) => !lot.trade && !lot.battery && !lot.yard && lot.radius >= radius
+    const ordinary = (lot: SettlementLot) => !lot.trade && !lot.battery && !lot.drill && !lot.yard && lot.radius >= radius
     const slot = selected.findLastIndex(p => ordinary(p) && p.radius <= Math.max(radius, 25))
     const near = segmentIndex(selected.map(a => ({ a, b: a, radius: 0 })), yard.spacing, yard.spacing)
     let best: SettlementLot | undefined, score = -Infinity

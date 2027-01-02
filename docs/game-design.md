@@ -239,9 +239,11 @@ Make the target priority readable from the skyline. Give each building one prima
 
 Use **wood and stone** for new buildings and fortifications. Wood burns and falls to basic troops. Stone resists fire and ordinary weapons. Use siege attacks or destructive magic against it. Give important stone structures more health. Keep gates, staffed battlements, multiple rings, moats and bridges as separate obstacles with distinct approaches.
 
-### Seven Human and eight Demon buildings
+### Military buildings
 
-Use only the [Human](#human-roster) and [Demon](#demon-roster) recruits below for production. Other roster members can start on guard duty. Keep colossi out of ordinary production. The lists describe the whole faction, so a small village can have just homes and a few posted defenders.
+Use the buildings below for ordinary settlements. A small village can have just homes and a few posted defenders.
+
+Giant cities train all seven non-colossal troops of their faction during an alarm. Supplement the regular buildings with [specialized producers](../src/content/building-definitions.ts) using existing building art. Humans add Peasants, Shieldbearers, Medics, Rams and Catapults. Demons add dedicated Imp and Spinecaster production. The two colossi remain unique defenders.
 
 | Humans | Role and weakness |
 |---|---|

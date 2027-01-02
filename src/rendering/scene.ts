@@ -670,6 +670,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       if (effects && hit.flash !== undefined && now.tick + extraTicks - hit.tick < impact.frames) flashes++
     }
     const actorLimit = 2 * deflections.length + 3 * bodies + (now.summonedAt?.size ?? 0) + shots + now.effects.length + 5 * sites.length + flashes + (now.powerImpacts?.length ?? 0)
+      + 33 * ((now.magic?.length ?? 0) + (now.worldMagic?.length ?? 0))
       + 3 // Footfalls from the garrison, attacking army and open country.
     const capacity = scenery + (columns.length + landmarks.length + rocks.length + props.length + (now.powerImpacts?.length ?? 0) + now.shells.length
       + 6 * sites.length + 16 * guards.length + (now.unitHeals?.length ?? 0) + now.repairs.length
@@ -1099,7 +1100,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       drawing().drawHealth(now, sites, defenders, shared.bars, lifted, defenderTeam)
     }
     if (sites.length || now.effects.length || now.magic?.length || now.worldMagic?.length || now.colossi?.length || now.meals?.length || now.siteEffects?.length) {
-      drawing().drawMagic(view, now, sites, alpha, extraTicks, reducedMotion.matches, effects, shared.labels, shared.upperRight, country?.origin, density)
+      drawing().drawMagic(view, now, sites, alpha, extraTicks, reducedMotion.matches, effects, shared.labels, shared.upperRight, country?.origin, density, siteEffect)
     }
     if (numbers && idleSince === undefined && now.damage.length) shared.hits.push({ view, damage: now.damage, time: now.tick + alpha })
 

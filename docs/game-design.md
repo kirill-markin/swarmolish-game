@@ -174,6 +174,8 @@ Offer every active skill through [Army & Skills and hotbar shortcuts](brush.md#c
 
 Let players aim combat spells anywhere within the [wizard’s reach](brush.md#wizard), including trees, water, empty fields and either side of a border. Even with no enemies or buildings nearby, Arrow Storm rains arrows on the chosen spot. A miss still plays the effect, spends a charge and follows the usual cooldown. Each spell determines what it can affect within its footprint.
 
+Ice Wall pushes ground troops on both sides out of its [drawn path](brush.md#controls). The boulders block movement and intercept enemy shots until they melt or break. Tornado follows the path at its usual speed and spins at the endpoint for the rest of the cast.
+
 Surround each spell diamond with its own training. Keep Fireball available for one point after the first capture. Its independent upgrades change damage, blast radius, burning ground and splitting. Compare an individual upgrade alone and with Magic Reserve and Spell Echo.
 
 Use three tiers. Spend most of the variety on frequent casts and local battles. These are playtest estimates for the total [upgrade path](#endless-progression-between-sessions) and the cooldown of each spell.

@@ -3,10 +3,14 @@ import { fireballPulse, moveTornado, schedule, visibleFields, type SpellField } 
 import { swapArmySlot, type UnitSlot } from '../content/army-slots.ts'
 import type { SettlementUnit } from '../content/creatures.ts'
 import { faction } from '../content/battle-rules.ts'
+import { iceBlocks, pushFromIce } from '../spell-path.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
 import { stepMs, pursuitRadius } from '../world-core.ts'
 import type { GuardSnapshot, Point, Site } from '../world.ts'
 import type { BattleInput } from './battle-input.ts'
+import type { createConditions } from './tactics.ts'
+import type { createGrid } from './grid.ts'
+import type { createGuards } from './guards.ts'
 import { wallReach, type Barriers } from './enclosures.ts'
 import { wallBase, type Shot } from './powers.ts'
 
@@ -21,8 +25,16 @@ type SpellBattle = {
   hp: readonly number[]
   barriers?: Barriers
   guards: readonly GuardSnapshot[]
+  garrison?: Pick<ReturnType<typeof createGuards>, 'moveGuard' | 'occupancy'>
+  military: {
+    grid: ReturnType<typeof createGrid>
+    units: Float32Array
+    relocate: (i: number, x: number, y: number) => void
+  }
+  spellRange: (x: number, y: number) => boolean | undefined
+  troopPassage: (x: number, y: number, end: Point, size: number, guard?: GuardSnapshot) => boolean
   nearby: (center: Point, radius: number) => readonly number[]
-  lift: (target: number) => void
+  lifted: ReturnType<typeof createConditions>['timers']['lifted']
   clock: Partial<Record<Spell, number>>
   stun: (index: number, ticks: number) => void
   knockBack: (target: number, from: Point, distance: number) => void
@@ -39,6 +51,21 @@ const inside = (a: Point, b: Point, radius: number) => (a.x - b.x) ** 2 + (a.y -
 
 const recentDeaths = ticks(10)
 const maxCorpses = 128
+
+function crossesIce(wall: Field, from: Point, to: Point, size: number) {
+  if (iceBlocks(wall, from, size) || iceBlocks(wall, to, size)) return true
+  const path = wall.path ?? [wall, wall.end!]
+  const cross = (p: Point) => (to.x - from.x) * (p.y - from.y) - (to.y - from.y) * (p.x - from.x)
+  for (let i = 0; i < path.length; i++) {
+    const b = path[i]
+    if (distanceToSegmentSquared(b, from, to) < (wall.radius + size) ** 2) return true
+    if (!i) continue
+    const a = path[i - 1]
+    const side = (p: Point) => (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)
+    if (side(from) * side(to) < 0 && cross(a) * cross(b) < 0) return true
+  }
+  return false
+}
 
 export function createMagic(battle: SpellBattle) {
   const { buildings, hp } = battle
@@ -88,7 +115,10 @@ export function createMagic(battle: SpellBattle) {
         const damage = Math.ceil(field.stats.density * field.power * (spec.body.armor === 'armored' ? .25 : 1))
         battle.hit(k, damage, 'arrow', g, field)
       } else if (field.kind === 'tornado') {
-        if (!g.airborne && spec.art !== 'legendary') battle.lift(k)
+        if (!g.airborne && spec.art !== 'legendary' && !battle.lifted.has(k)) {
+          battle.lifted.set(k, battle.tick + 21)
+          battle.stun(index, 21)
+        }
         const dx = g.x - field.x, dy = g.y - field.y
         battle.knockBack(k, { x: g.x + dx + dy, y: g.y + dy - dx }, 14)
         battle.hit(k, 16, 'blast', g, field)
@@ -154,6 +184,31 @@ export function createMagic(battle: SpellBattle) {
     if (target >= 0) battle.hit(target, Math.ceil(field.stats.damage * field.power), 'blast', point, field)
   }
 
+  function raiseIce(wall: Field) {
+    const { military, garrison, level } = battle
+    const { grid, units } = military
+    const reach = wall.stats.distance + wall.radius
+    function push(p: Point, size: number, self: number, guard?: GuardSnapshot) {
+      return pushFromIce(wall, p, size, end => grid.blocker(units, end.x, end.y, self, size) < 0
+        && battle.troopPassage(p.x, p.y, end, size, guard))
+    }
+    for (const i of grid.within(units, wall.x, wall.y, reach, 'placement').slice()) {
+      const size = level.unitSpecs.player[units[i + 5] as UnitSlot]!.body.radius
+      const p = push({ x: units[i], y: units[i + 1] }, size, i)
+      if (p) military.relocate(i, p.x, p.y)
+    }
+    const defenders = garrison?.occupancy
+    if (defenders) {
+      for (const offset of defenders.grid.within(defenders.units, wall.x, wall.y, reach, 'placement').slice()) {
+        const index = offset / 2
+        const guard = battle.guards[index]
+        const p = push(guard, level.unitSpecs.settlement[index].body.radius, -1, guard)
+        if (p) garrison.moveGuard(index, p.x, p.y)
+      }
+    }
+    walls.push(wall)
+  }
+
   function pulse(field: Field) {
     const age = battle.tick - field.tick
     switch (field.kind) {
@@ -175,7 +230,7 @@ export function createMagic(battle: SpellBattle) {
         if (!age) crush(field)
         break
       case 'iceWall':
-        if (!age) walls.push(field)
+        if (!age) raiseIce(field)
         break
       case 'timeStop':
         if (!age) stopped = field
@@ -201,9 +256,11 @@ export function createMagic(battle: SpellBattle) {
     revision++
   }
 
-  function cast(kind: Spell, target: Point, end?: Point) {
-    const { level, clock, now, tick } = battle
-    const created = schedule(level, clock, now, kind, target, end)
+  function cast(kind: Spell, target: Point, end?: Point, path?: readonly Point[]) {
+    const { level, clock, now, tick, spellRange } = battle
+    if (!spellRange(target.x, target.y) || end && !spellRange(end.x, end.y)
+      || path?.some(p => !spellRange(p.x, p.y))) return false
+    const created = schedule(level, clock, now, kind, target, end, path)
     if (!created) return false
     const pool = { remaining: created[0].stats.count }
     for (const field of created) {
@@ -230,6 +287,7 @@ export function createMagic(battle: SpellBattle) {
       const reach = source.radius + source.stats.distance + pursuitRadius
       if (Math.abs(x) > battle.level.width / 2 + reach || Math.abs(y) > battle.level.height / 2 + reach) continue
       const field: Field = { ...source, source, x, y, origin: local(source.origin), end: source.end && local(source.end),
+        path: source.path?.map(local),
         tick: source.tick + offset, until: source.until + offset, silent: true,
         get strength() { return source.strength },
         set strength(value) { source.strength = value } }
@@ -266,9 +324,17 @@ export function createMagic(battle: SpellBattle) {
   function blocked(x: number, y: number, size: number) {
     if (!walls.length) return false
     for (const wall of walls) {
-      if (wall.strength && distanceToSegmentSquared({ x, y }, wall, wall.end!) < (wall.radius + size) ** 2) return true
+      if (wall.strength && iceBlocks(wall, { x, y }, size)) return true
     }
     return false
+  }
+
+  function crosses(x: number, y: number, nx: number, ny: number, size: number) {
+    if (!walls.length) return false
+    if (blocked(nx, ny, size)) return true
+    // A rush can cross an entire wall in one tick.
+    if ((nx - x) ** 2 + (ny - y) ** 2 <= 4 * size ** 2) return false
+    return walls.some(w => w.strength && crossesIce(w, { x, y }, { x: nx, y: ny }, size))
   }
 
   function intercept(from: Point, to: Point) {
@@ -280,11 +346,7 @@ export function createMagic(battle: SpellBattle) {
       }
     }
     for (const wall of walls) {
-      if (!wall.strength) continue
-      const end = wall.end!
-      const side = (p: Point) => (end.x - wall.x) * (p.y - wall.y) - (end.y - wall.y) * (p.x - wall.x)
-      const cross = (p: Point) => (to.x - from.x) * (p.y - from.y) - (to.y - from.y) * (p.x - from.x)
-      if (side(from) * side(to) < 0 && cross(wall) * cross(end) <= 0) {
+      if (wall.strength && crossesIce(wall, from, to, 0)) {
         wall.strength--
         return true
       }
@@ -330,7 +392,7 @@ export function createMagic(battle: SpellBattle) {
     stopped = fields.find(f => f.kind === 'timeStop' && f.tick <= saved.tick)
   }
   return {
-    cast, project, advance, remember, rememberEnemy, blocked, freezeArrows, intercept, snapshot, save, restore,
+    cast, project, advance, remember, rememberEnemy, blocked, crosses, freezeArrows, intercept, snapshot, save, restore,
     swapCorpses() { for (const corpse of corpses) corpse.slot = swapArmySlot(corpse.slot) },
     portal: (x: number, y: number) => fields.some(f => f.kind === 'portal' && inside(f, { x, y }, f.radius)),
     raised: (id: number) => revived.has(id),

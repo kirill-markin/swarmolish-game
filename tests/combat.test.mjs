@@ -2993,11 +2993,13 @@ test('spells use world coordinates and one clock across empty land, captured dis
   const start = { x: origin.x + 30, y: 45 }
   first.send({ ...storm, target: start })
   const end = { x: start.x + 75, y: start.y }
-  first.send({ type: 'cast', spell: 'iceWall', target: start, end })
+  const path = [start, { x: start.x + 35, y: start.y - 40 }, end]
+  first.send({ type: 'cast', spell: 'iceWall', target: start, end, path })
   first.send({ type: 'tick' })
   const wall = await frame(first)
   assert.deepEqual(wall.worldMagic.map(f => f.kind), ['arrowStorm', 'iceWall'])
-  assert.deepEqual(wall.worldMagic[1].end, end)
+  assert.deepEqual(wall.worldMagic[1].path, path)
+  assert.deepEqual(wall.casts, ['iceWall'])
   assert.equal(wall.castAt.arrowStorm, rain.castAt.arrowStorm)
   first.visit([])
   await frame(first)

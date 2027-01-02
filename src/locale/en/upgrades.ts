@@ -104,7 +104,7 @@ export const spellTraits: Readonly<Record<string, readonly [string, string]>> = 
   'arrowStorm.density': ['Second Volley', 'Rain arrows a second time after a short pause.'],
   'giantsFist.shockwave': ['Shock Front', 'Scatter nearby enemies around the crushed target.'],
   'iceWall.strength': ['Glacier', 'Stop 30 shots instead of 10 and hold the line for 15 s instead of 6.'],
-  'tornado.distance': ['Long Path', 'Travel 600 px instead of 260 at the same speed.'],
+  'tornado.distance': ['Long Path', 'Draw up to 600 px instead of 260. The tornado moves at the same speed.'],
   'resurrection.radius': ['Undying Army', 'Raise troops within 250 px instead of 136. They fight for 50 s instead of 20.'],
   'armageddon.volley': ['Meteor Salvo', 'Choose one large meteor shower or three smaller showers at separate locations.'],
   'blackHole.ring': ['Event Horizon', 'Pull in troops and projectiles out to 1,200 px. Buildings outside the inner 600 px survive.'],

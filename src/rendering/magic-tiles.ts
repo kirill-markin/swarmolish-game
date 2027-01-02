@@ -2,8 +2,11 @@ import { directions } from './troop.ts'
 
 // The rest of the ability strip is shared between both armies at both detail levels.
 export const spineSize = 16
-export const spineX = 1728
-export const boulderX = spineX + spineSize * directions
+const spineX = 1728, spineColumns = directions / 2
+export function spineTile(dir: number) {
+  return { u: spineX + dir % spineColumns * spineSize, v: Math.floor(dir / spineColumns) * spineSize }
+}
+export const boulderX = spineX + spineSize * spineColumns
 export const sigilSize = 48
 export const groundOffset = .21
 export const indicators = ['fire', 'grace', 'ice', 'gold', 'void', 'warn', 'star'] as const
@@ -14,7 +17,8 @@ export const magicCells = [
   'quake', 'hellfire', 'fireTrail', 'fissures', 'harvest', 'infernalGate', 'phoenix', 'soulHarvest',
   'bloodSacrifice', 'beam', 'lava', 'fall', 'wideBrush', 'sappers', 'powder', 'gulp', 'pause', 'flight',
 ] as const
-export const sigils = [...indicators, ...magicCells.filter(kind => kind !== 'wideBrush' && kind !== 'sappers')]
+export const iceBoulders = ['iceWall', 'iceCrag', 'icePeak'] as const
+export const sigils = [...indicators, ...magicCells.filter(kind => kind !== 'wideBrush' && kind !== 'sappers' && kind !== 'iceWall'), ...iceBoulders]
 export type Sigil = typeof sigils[number]
 export const sigilX = Object.fromEntries(sigils.map((kind, i) => [kind, boulderX + 24 + i * sigilSize])) as Record<Sigil, number>
 

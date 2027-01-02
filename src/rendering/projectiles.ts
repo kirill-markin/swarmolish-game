@@ -7,7 +7,7 @@ import { arrowSize, arrowY, shotDirection } from './archer.ts'
 import { shellX, towerY } from './bombard.ts'
 import { depthMargin, neutral, untinted } from './frame.ts'
 import { castX, castY } from './lighting.ts'
-import { boulderX, spineX, spineSize } from './magic-tiles.ts'
+import { boulderX, spineSize, spineTile } from './magic-tiles.ts'
 import { shade, type Shadow } from './shadows.ts'
 import { abilityY, boltTiles } from './sheet.ts'
 import type { Site } from './site-art.ts'
@@ -36,8 +36,9 @@ export function drawProjectiles(view: View, now: DisasterFrame, towers: readonly
       actor(Math.round(x) - 10, Math.round(groundY - height) - 10, shot.flaming ? shellX : boulderX,
         shot.flaming ? towerY : abilityY, 20, 20, groundY, shot.faction)
     } else if (shot.projectile === 'spine') {
+      const { u, v } = spineTile(dir)
       actor(Math.round(x) - spineSize / 2, Math.round(groundY - height) - spineSize / 2,
-        spineX + dir * spineSize, abilityY, spineSize, spineSize, groundY, shot.faction)
+        u, abilityY + v, spineSize, spineSize, groundY, shot.faction)
     } else if (shot.flaming) {
       const frame = reduced ? 0 : now.tick % fireArrow.frames
       const { u, v } = fireTile(dir, frame)

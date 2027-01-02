@@ -204,7 +204,7 @@ export type Tool = UnitSlot | 'eraser'
 export type InspectedTroop = Readonly<{ onHomeland?: boolean, tool: UnitSlot, hp: number, airborne: boolean }>
 export type BuildingCondition = Pick<GameSnapshot, 'sessionId' | 'hp' | 'wallHp' | 'keepGate' | 'cityWall'>
 export type MagicEffect = Point & {
-  kind: Spell, tick: number, until: number, radius: number, end?: Point, burning?: true, silent?: true
+  kind: Spell, tick: number, until: number, radius: number, end?: Point, path?: readonly Point[], burning?: true, silent?: true
 }
 export type GameSnapshot = Snapshot & {
   magic?: readonly MagicEffect[]

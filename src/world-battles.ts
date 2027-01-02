@@ -1,3 +1,4 @@
+import { measurePath } from './spell-path.ts'
 import { engagementRadius } from './simulation/engagement.ts'
 import type { GuardianParcel, Kingdom, Location } from './generation/campaign.ts'
 import type { createStrays } from './rendering/strays.ts'
@@ -9,7 +10,7 @@ import type { Region } from './simulation/worker-protocol.ts'
 import { districtActivity } from './district-activity.ts'
 import { spellStats, type Spell } from './content/spells.ts'
 import type { armyFor } from './progression.ts'
-import { isVictory, projection, pursuitRadius, type Brush, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
+import { isVictory, projection, pursuitRadius, stepMs, type Brush, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
 
 type Scene = ReturnType<typeof createScene>
 type Battle = { site: Location, level: Level, ground: Level }
@@ -500,23 +501,24 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
     schedule()
   }
 
-  function spellSites(target: Point, end: Point | undefined, radius: number) {
+  function spellSites(target: Point, end: Point | undefined, radius: number, path?: readonly Point[]) {
     const affected = new Set<Location>()
-    const point = end ? { x: (target.x + end.x) / 2, y: (target.y + end.y) / 2 } : target
-    const reach = end ? Math.max(Math.abs(end.x - target.x), Math.abs(end.y - target.y)) / 2 : 0
-    activity!.around(point, reach + radius + pursuitRadius, affected)
+    const { left, right, top, bottom } = measurePath(path ?? (end ? [target, end] : [target]))
+    const center = { x: (left + right) / 2, y: (top + bottom) / 2 }
+    activity!.around(center, Math.max(right - left, bottom - top) / 2 + radius + pursuitRadius, affected)
     return affected
   }
 
-  async function prepareCast(target: Point, end: Point | undefined, spell: Spell) {
+  async function prepareCast(target: Point, end: Point | undefined, spell: Spell, path?: readonly Point[]) {
     if (!watching) return true
     const current = session, started = generation
-    const { radius, split } = spellStats(spell, equipped.upgrades)
-    const affected = spellSites(target, end, Math.max(96, split ? radius * 2 : radius))
+    const { radius, split, duration } = spellStats(spell, equipped.upgrades)
+    const affected = spellSites(target, end, Math.max(96, split ? radius * 2 : radius), path)
     const prepared = await Promise.all([...affected].map(requestBattle))
     if (!watching || current !== session || started !== generation) return false
+    const until = tick + 60 + (path ? Math.ceil(duration * 1000 / stepMs) : 0)
     for (const battle of prepared) {
-      recent.set(battle.site, tick + 60)
+      recent.set(battle.site, Math.max(recent.get(battle.site) ?? 0, until))
       if (!districts.has(battle.site.id)) hidden.set(battle.site.id, battle)
     }
     updateActivity()
@@ -541,12 +543,12 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
       // Local spell projections are derived, never saved inside individual districts.
       for (const effect of restoredMagic ?? []) {
         if (effect.until <= tick) continue
-        for (const site of spellSites(effect, effect.end, effect.radius)) {
+        for (const site of spellSites(effect, effect.end, effect.radius, effect.path)) {
           recent.set(site, Math.max(recent.get(site) ?? 0, effect.until))
         }
       }
       restoredMagic = undefined
-      for (const site of wanted) if (!sites.includes(site) && districts.has(site.id)) recent.set(site, tick + 60)
+      for (const site of wanted) if (!sites.includes(site) && districts.has(site.id)) recent.set(site, Math.max(recent.get(site) ?? 0, tick + 60))
       trackWizard(wizard)
       updateActivity()
     }

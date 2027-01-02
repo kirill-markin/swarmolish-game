@@ -1,6 +1,7 @@
 import { fireballFlightTicks, fireballSplitTicks } from '../fireball.ts'
 import { effectTicks, projection, stride, type GameSnapshot, type MagicEffect, type Point, type View } from '../world.ts'
-import { groundOffset, moteSize, moteX, sigilSize, sigilX, type Mote, type Sigil } from './magic-tiles.ts'
+import { alongPath, measurePath } from '../spell-path.ts'
+import { groundOffset, iceBoulders, moteSize, moteX, sigilSize, sigilX, type Mote, type Sigil } from './magic-tiles.ts'
 import { abilityY } from './sheet.ts'
 import type { Site } from './site-art.ts'
 
@@ -21,6 +22,7 @@ export function drawMapMagic(view: MagicView, fields: readonly MagicEffect[], cl
 export function drawMagic(
   view: MagicView, now: GameSnapshot | MapFields, sites: readonly Site[], alpha: number, idleTicks: number, reduced: boolean,
   effects: boolean, labels: number[], upperRight: Point, origin: Point | undefined, density = 1,
+  actor?: (x: number, y: number, u: number, v: number, width: number, height: number, feet: number) => void,
 ) {
   const tick = now.tick + alpha + idleTicks
   const ornaments = effects && !reduced
@@ -168,22 +170,31 @@ export function drawMagic(
       }
       case 'iceWall': {
         if (!end) break
-        const dx = end.x - field.x, dy = (end.y - field.y) * projection
-        const n = Math.min(32, Math.max(1, Math.ceil(Math.hypot(dx, dy) / (r * 1.65))))
+        const path = field.path ?? [field, end]
+        const { length } = measurePath(path)
+        const n = Math.min(32, Math.max(1, Math.ceil(length / (r * 1.55))))
+        const rise = reduced ? 1 : clamp(age / 6)
+        const height = Math.round(sigilSize * (.35 + .65 * rise))
         for (let i = 0; i <= n; i++) {
-          const t = dy < 0 ? 1 - i / n : i / n
-          const size = (3.4 + .4 * Math.sin(2.4 * i)) * r * (reduced ? 1 : .35 + .65 * clamp(age / 6))
-          stamp(kind, x + dx * t, y + dy * t - size * .19, dx * dy > 0 ? -size : size, size)
+          const point = alongPath(path, length * i / n)
+          const px = cx + point.x, feet = cy + point.y * projection
+          const boulder = iceBoulders[i % iceBoulders.length]
+          // Reveal the crown first. The base sorts against troops at the contact point.
+          if (actor) actor(Math.round((px - sigilSize / 2) * density) / density,
+            Math.round((feet + sigilSize * (.5 - groundOffset) - height) * density) / density,
+            sigilX[boulder], abilityY, sigilSize, height, feet)
+          else grounded(boulder, px, feet, height)
           if (particles && i % 3 === 0) {
             const lift = (phase * .28 + i * .21) % 1
             const shard = 13 * Math.sin(lift * Math.PI)
-            stamp('shard', x + dx * t, y + dy * t - size * .35 - lift * 19, shard, shard)
+            stamp('shard', px, feet - height * .35 - lift * 19, shard, shard)
           }
         }
         if (ornaments) {
           const t = .5 - .5 * Math.cos(age * Math.PI / 45)
+          const crest = alongPath(path, length * t)
           const shine = sparkSize * (.85 + .15 * Math.cos(age * .4))
-          stamp('star', x + dx * t, y + dy * t - r * 1.35, shine, shine)
+          stamp('star', cx + crest.x, cy + crest.y * projection - r * 1.75, shine, shine)
         }
         break
       }

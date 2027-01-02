@@ -1,8 +1,9 @@
-import type { Sigil } from './magic-tiles.ts'
+import { iceBoulders, type Sigil } from './magic-tiles.ts'
 
 // The largest trained cast at inspection density determines each page's grid.
 // Keep short, unrelated bursts on separate pages so aiming only warms one cast.
 export const spellPages = {
+  'spell-ice': { scale: 6, cells: iceBoulders },
   'spell-healing': { scale: 24, cells: ['healing'] },
   'spell-resurrection': { scale: 24, cells: ['resurrection'] },
   'spell-dome': { scale: 36, cells: ['protectiveDome'] },

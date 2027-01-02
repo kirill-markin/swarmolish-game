@@ -17,7 +17,7 @@ export type Region = {
 
 export type IdleTroop = Point & { id: number, damage?: number, hurtUntil?: number, slot: Exclude<Tool, 'eraser'> }
 
-export type GameCommand = Region | StrokeSample | { type: 'cast', spell: Spell, target: Point, end?: Point } | { type: 'select', tool: Tool }
+export type GameCommand = Region | StrokeSample | { type: 'cast', spell: Spell, target: Point, end?: Point, path?: readonly Point[] } | { type: 'select', tool: Tool }
   | { type: 'presence', field?: import('../town-presence.ts').PresenceField }
   | { type: 'wizard', point: Point, vulnerable: boolean, hp?: number, abilities?: Level['abilities'], phoenixUsed?: boolean }
   | { type: 'prepare-defenses', world?: NativeWorld }

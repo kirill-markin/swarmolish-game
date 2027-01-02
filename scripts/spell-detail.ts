@@ -8,6 +8,7 @@ import { overviewCrop, overviewFields, overviewFieldSize, overviewRings, overvie
 import { closeScale } from '../src/rendering/unit-sheet.ts'
 import { abilityY } from '../src/rendering/sheet.ts'
 import { cell, projectGreatSpells, projectMagic } from './magic-projection.ts'
+import { paintIce } from './ice-art.ts'
 import { paintRestoration } from './restoration-art.ts'
 import { paintArcaneDetail } from './arcane-detail.ts'
 import { paintGreatDetail } from './great-spell-detail.ts'
@@ -74,6 +75,11 @@ export async function buildSpellDetails(save: (name: string, canvas: OffscreenCa
       ctx.translate(size / 2, size / 2)
       ctx.scale(scale, scale)
       paintSigil({ canvas, ctx, ...scaledBrushes(ctx, scale) }, kind)
+      return canvas
+    }
+    if (kind === 'iceWall' || kind === 'iceCrag' || kind === 'icePeak') {
+      const { canvas, ctx } = pixels(size, size)
+      paintIce(ctx, kind, size)
       return canvas
     }
     if (kind === 'healing' || kind === 'resurrection') {

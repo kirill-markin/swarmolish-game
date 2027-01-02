@@ -1,5 +1,5 @@
 import {
-  cancelSpell, castSpell, chooseEnd, chooseSite, chooseTarget, drawDirection, outOfRange, permanentImpact,
+  cancelSpell, castSpell, chooseEnd, chooseSite, chooseTarget, drawPath, outOfRange, permanentImpact, releaseSpell,
   lakeImpact, surveyingImpact, impactReward, ringImpact, singleMode, volleyMode, volleyTarget,
 } from '../locale/en/skills.ts'
 import { isLegendary, spellStats } from '../content/spells.ts'
@@ -17,7 +17,7 @@ import { projection } from '../world-core.ts'
 import type { Point } from '../world.ts'
 import type { AtlasView } from './atlas.ts'
 import type { Army } from './hotbar-layout.ts'
-import { impactPath, spellEnd, spellInReach, spellPoint } from './spell-geometry.ts'
+import { impactPath, spellInReach, spellPoint, spellStroke } from './spell-geometry.ts'
 import { bindTarget } from './targeting.ts'
 import { spellDetails } from './spells.ts'
 
@@ -30,7 +30,7 @@ type Aim = {
   terrain: () => Kingdom | undefined
   owned: ReadonlyMap<number, Location>
   getTowns: () => readonly Town[]
-  commit: (start: Point, end: Point | undefined, strike: LegendaryImpact | undefined) => boolean
+  commit: (start: Point, end: Point | undefined, strike: LegendaryImpact | undefined, path?: readonly Point[]) => boolean
   focus: (range: number) => void
   dismiss: (cast: boolean) => void
   report: (error: Error) => void
@@ -50,7 +50,7 @@ export function aimSpell({ spell, army, view, wizard, presence, terrain, owned, 
   }
   const range = magicRange(army.abilities) * (legendary ? 8 : 1)
   const fromKingdom = (point: Point) => !!presence()?.casts(point, legendary)
-  const reaches = (start: Point, end?: Point) => spellInReach(wizard(), range, start, end, fromKingdom)
+  const reaches = (points: readonly Point[]) => spellInReach(wizard(), range, points, fromKingdom)
   const directional = spell === 'iceWall' || spell === 'tornado'
   const layer = document.createElement('div')
   const controls = document.createElement('div')
@@ -75,14 +75,17 @@ export function aimSpell({ spell, army, view, wizard, presence, terrain, owned, 
   }
   const hint = controls.querySelector('span')!
   const strikePath = '<path vector-effect="non-scaling-stroke" stroke-linejoin="round"/>'
+  const footprint = directional
+    ? `<path fill="none" stroke-width="${2 * radius}" stroke-opacity=".27" stroke-linejoin="round" stroke-linecap="round"/>
+       <path fill="none" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`
+    : `<circle r="${radius}" vector-effect="non-scaling-stroke"/>`
   layer.innerHTML = `<svg aria-hidden="true">
     <ellipse stroke="#ffdb7d" stroke-dasharray="10 6" fill="none"/>
     <g class="towns" stroke="var(--ui-action)" stroke-dasharray="6 4" fill="none"/>
     ${split ? `<g class="landings" stroke="#ffae55" fill="#ffae55" fill-opacity=".27">${strikePath.repeat(2)}</g>` : ''}
     <g class="marker" stroke="currentColor">
-      <g class="boundary" fill="currentColor" fill-opacity=".27">${legendary ? strikePath : ''}</g>
-      <rect x="${-radius}" y="${-radius}" height="${2 * radius}" rx="${radius}" fill="currentColor" fill-opacity=".27" vector-effect="non-scaling-stroke"/>
-      <path class="cross" d="M-6 0H6M0 -6V6M0 0" fill="none" stroke-width="2"/>
+      <g class="boundary" fill="currentColor" fill-opacity=".27">${legendary ? strikePath : footprint}</g>
+      <path class="cross" d="M-6 0H6M0 -6V6" fill="none" stroke-width="2"/>
     </g>
   </svg>`
   const ring = layer.querySelector('ellipse')!
@@ -96,21 +99,19 @@ export function aimSpell({ spell, army, view, wizard, presence, terrain, owned, 
   const marker = layer.querySelector<SVGGElement>('.marker')!
   const landings = layer.querySelectorAll<SVGPathElement>('.landings path')
   const boundary = layer.querySelector<SVGGElement>('.boundary')!
-  const strike = boundary.querySelector('path')!
+  const paths = boundary.querySelectorAll('path')
   if (outerRing) {
     const area = troopImpact(impactAt(wizard()))
     boundary.insertAdjacentHTML('afterbegin', `<circle r="${area.radius}" fill="#b189ff" fill-opacity=".25" stroke="#c7acff" stroke-dasharray="6 4" vector-effect="non-scaling-stroke"/>`)
   }
-  const footprint = layer.querySelector('rect')!
-  if (legendary) footprint.remove()
   const cross = layer.querySelector<SVGPathElement>('.cross')!
   confirm.hidden = !legendary
   const target = (screen: Point) => spellPoint(screen, view(), innerWidth, innerHeight)
   let hover: Point | undefined
-  let anchor: Point | undefined
+  let stroke: ReturnType<typeof spellStroke> | undefined
+  let tracing = false
   let fixed: Point | undefined
   let preview: Point | undefined
-  let end: Point | undefined
   let previousHint: string | undefined
   let survey: { point: Point, revision: number, result?: LegendaryImpact } | undefined
   let committed = false
@@ -146,9 +147,13 @@ export function aimSpell({ spell, army, view, wizard, presence, terrain, owned, 
     const { zoom } = camera
     const center = wizard()
     const point = fixed ?? (hover && target(hover))
-    preview = anchor ?? point
-    end = directional && anchor && point ? spellEnd(anchor, point, distance, spell) : undefined
-    const valid = preview && reaches(preview, end) && chosen.every(p => reaches(p))
+    if (stroke && point) {
+      // Between two taps only the current destination matters.
+      if (!tracing) stroke = spellStroke(stroke.path[0], distance)
+      stroke.add(point)
+    }
+    preview = stroke?.path[0] ?? point
+    const valid = preview && reaches(stroke?.path ?? [...chosen, preview])
     const world = legendary && fixed ? terrain() : undefined
     if (world && fixed && valid) surveyTarget(world, fixed)
     else survey = undefined
@@ -156,7 +161,9 @@ export function aimSpell({ spell, army, view, wizard, presence, terrain, owned, 
       : fixed ? survey?.result ? impactDescription(survey.result) : surveyingImpact
       : volley ? volleyTarget(chosen.length + 1)
       : legendary ? chooseSite
-      : directional ? anchor ? chooseEnd : drawDirection
+      : tracing && stroke?.ready ? releaseSpell
+      : stroke && !tracing ? chooseEnd
+      : directional ? drawPath
       : chooseTarget
     if (description !== previousHint) {
       previousHint = description
@@ -182,27 +189,30 @@ export function aimSpell({ spell, army, view, wizard, presence, terrain, owned, 
     }
     marker.style.display = preview ? '' : 'none'
     if (!preview) return
-    const dx = end ? end.x - preview.x : 0
-    const dy = end ? end.y - preview.y : 0
     marker.style.color = !valid ? '#ff5555' : legendary ? '#ffae55' : 'var(--ui-action)'
     marker.setAttribute('transform', `translate(${screenX(preview)} ${screenY(preview)})`)
+    boundary.setAttribute('transform', ground)
     if (legendary) {
-      boundary.setAttribute('transform', ground)
+      const strike = paths[0]
       outline(strike, preview)
       if (spell === 'moonfall') {
         strike.setAttribute('fill', world && valid ? '#70cfff' : 'currentColor')
         strike.setAttribute('fill-opacity', world ? '.58' : '.27')
       }
-      return
+    } else if (directional) {
+      const start = preview
+      const path = stroke?.path
+      const tip = path?.at(-1) ?? start
+      const d = path && path.length > 1 ? 'M' + path.map(p => `${p.x - start.x} ${p.y - start.y}`).join(' ') : 'M0 0h0'
+      paths.forEach(line => line.setAttribute('d', d))
+      cross.setAttribute('transform', `translate(${(tip.x - start.x) * zoom} ${(tip.y - start.y) * zoom * projection})`)
     }
-    footprint.setAttribute('width', String(2 * radius + Math.hypot(dx, dy)))
-    footprint.setAttribute('transform', `${ground} rotate(${Math.atan2(dy, dx) * 180 / Math.PI})`)
-    if (directional) cross.setAttribute('d', `M-6 0H6M0 -6V6M0 0L${dx * zoom} ${dy * zoom * projection}`)
+    return valid
   }
 
   function chooseLanding(screen: Point) {
     const point = target(screen)
-    if (!reaches(point)) countAction('spell:range', 1)
+    if (!reaches([point])) countAction('spell:range', 1)
     else if (volley && chosen.length < 2) {
       chosen.push(point)
       hover = undefined
@@ -210,31 +220,40 @@ export function aimSpell({ spell, army, view, wizard, presence, terrain, owned, 
     paint()
   }
   function cast() {
-    paint()
+    const valid = paint()
     if (!preview) return
-    if (!reaches(preview, end)) return countAction('spell:range', 1)
+    tracing = false
+    if (!valid) {
+      stroke = undefined
+      return countAction('spell:range', 1)
+    }
     if (legendary && confirm.disabled) return
-    if (directional && !end) return
-    committed = commit(preview, end, survey?.result)
+    if (directional && !stroke?.ready) return paint()
+    committed = commit(preview, stroke?.path.at(-1), survey?.result, stroke?.path)
     if (committed) close()
+    else if (stroke) reset()
   }
   function reset() {
-    anchor = hover = undefined
+    tracing = false
+    stroke = hover = undefined
     paint()
   }
   const screen = (e: PointerEvent) => ({ x: e.clientX, y: e.clientY })
   const { close, cancelPress, signal } = bindTarget(layer, controls, cancel, {
     start(e) {
       hover = screen(e)
-      if (directional && !anchor) {
-        const start = target(hover)
-        if (reaches(start)) anchor = start
+      if (directional && !stroke) {
+        stroke = spellStroke(target(hover), distance)
+        tracing = true
       }
       paint()
     },
     hover(e) {
       if (fixed) return
       hover = screen(e)
+      if (tracing && stroke) {
+        for (const sample of e.getCoalescedEvents?.() ?? []) stroke.add(target(screen(sample)))
+      }
       paint()
     },
     choose(e) {
@@ -249,7 +268,7 @@ export function aimSpell({ spell, army, view, wizard, presence, terrain, owned, 
     confirm(e) {
       if (e.target === mode) mode.click()
       else if (legendary && !fixed && hover) chooseLanding(hover)
-      else cast()
+      else if (!tracing) cast()
     },
     reset,
     dismiss: () => dismiss(committed),
@@ -258,5 +277,9 @@ export function aimSpell({ spell, army, view, wizard, presence, terrain, owned, 
   if (legendary) focus(range)
   else prepareSpell(spell, signal)
   paint()
-  return { close, paint, cancelPress, legendary, spell }
+  function interrupt() {
+    cancelPress()
+    if (tracing) reset()
+  }
+  return { close, paint, cancelPress: interrupt, legendary, spell }
 }

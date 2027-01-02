@@ -8,13 +8,14 @@ export const arenaVersion = 12
 export const campaignVersion = 10
 export const catalogVersion = 5
 type EncodedTown = [id: number, race: number, level: number, ally?: number, capital?: 1]
-export type EncodedCampaign = Omit<CampaignRecord, 'mode' | 'rewards' | 'towns' | 'conquestRace'> & {
+export type EncodedCampaign = Omit<CampaignRecord, 'mode' | 'rewards' | 'upgradeGoal' | 'towns' | 'conquestRace'> & {
   mode?: GameMode
   version: typeof campaignVersion
   catalogVersion: number
   towns?: readonly EncodedTown[]
   conquestRace?: number
   rewards: readonly (number | string)[]
+  upgradeGoal?: number | string
 }
 
 export class InvalidCampaignSave extends Error {}
@@ -51,6 +52,13 @@ export function encodeRecord(campaign: CampaignRecord, catalogs: Readonly<Record
     const owner = armyUnit(reward.troop)
     return catalogs[owner.race].bySlot.get(owner.slot)?.contentId
   }
+  function purchaseId(reward: Reward) {
+    const id = reward.kind === 'unit' ? recruitId(reward)
+      : reward.kind === 'ability' ? abilityIds[reward.id]
+      : reward.kind === 'spell' ? spellIds[reward.id] : reward.id
+    if (!id) invalidSave('Cannot save a purchase without a content ID.')
+    return id
+  }
   return {
     version: campaignVersion, catalogVersion, runId, revision, seed, layout, points, playerColor, openingMilestone,
     ...(campaign.mode !== 'campaign' && { mode: campaign.mode }),
@@ -71,12 +79,7 @@ export function encodeRecord(campaign: CampaignRecord, catalogs: Readonly<Record
     ...(campaign.questCounts && { questCounts: campaign.questCounts }),
     ...(campaign.onboardings && { onboardings: campaign.onboardings }),
     owned, lastVictory, battle, lineDrawn, ...(battleArena !== undefined && { battleArena }),
-    rewards: rewards.map(reward => {
-      const id = reward.kind === 'unit' ? recruitId(reward)
-        : reward.kind === 'ability' ? abilityIds[reward.id]
-        : reward.kind === 'spell' ? spellIds[reward.id] : reward.id
-      if (!id) invalidSave('Cannot save a purchase without a content ID.')
-      return id
-    }),
+    rewards: rewards.map(purchaseId),
+    ...(campaign.upgradeGoal !== undefined && { upgradeGoal: purchaseId(campaign.upgradeGoal) }),
   }
 }

@@ -30,7 +30,7 @@ export type GameCommand = Region | StrokeSample | { type: 'cast', spell: Spell, 
   | { type: 'summon', slot: Exclude<Tool, 'eraser'>, request: number, reply: MessagePort }
   | { type: 'finish-summon', slot: Exclude<Tool, 'eraser'>, request: number, placed?: number, ticks?: number }
   | { type: 'restore-country', troops: Pick<IdleTroop, 'id' | 'slot'>[] }
-  | { type: 'leave-country', id: number }
+  | { type: 'leave-country', id: number, cause?: 'death' }
   | { type: 'pause', request?: number, troop?: number, district?: number }
   | { type: 'sounds', enabled: boolean }
   | { type: 'recycle', buffer: ArrayBuffer, others?: ArrayBuffer[] }

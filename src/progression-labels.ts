@@ -2,8 +2,8 @@ import * as text from './locale/en/upgrades.ts'
 import { spellText, unitName } from './locale/en/content.ts'
 import { spellStats, type Spell } from './content/spells.ts'
 import { spellTracks, unitTracks } from './content/training-ids.ts'
-import { unitCatalogs, type UnitDefinition } from './content/units.ts'
-import { summonLimit, trainUnit, type Bonuses, type Ranks, type Upgrade } from './progression.ts'
+import { armyUnitFor, unitCatalogs, type UnitDefinition } from './content/units.ts'
+import { summonLimit, trainUnit, type Bonuses, type Ranks, type Reward, type Upgrade } from './progression.ts'
 
 export { abilityLabels } from './locale/en/upgrades.ts'
 
@@ -66,6 +66,14 @@ function trainingLabels(): Readonly<Record<Upgrade, TrainingLabel>> {
 }
 
 export const upgrades = trainingLabels()
+
+export function upgradeGoalLabel(reward: Reward): string {
+  if (reward.kind === 'unit') return unitName(armyUnitFor(reward.troop))
+  if (reward.kind === 'spell') return spellText(reward.id).name
+  if (reward.kind === 'ability') return text.abilityLabels[reward.id].name
+  const { owner, name, ranked, step } = upgrades[reward.id]
+  return text.withDetail(owner, ranked ? text.rank(name, step) : name)
+}
 
 export function trainingLabel(id: Upgrade, bonuses: Bonuses | undefined): TrainingLabel {
   const label = upgrades[id]

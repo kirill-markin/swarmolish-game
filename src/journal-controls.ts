@@ -4,15 +4,20 @@ import type { Race } from './content/races.ts'
 import type { Army, KingdomCast } from './input/hotbar-layout.ts'
 import { upgradeLabel } from './locale/en/game.ts'
 import { lazy } from './lazy.ts'
-import { finalProgress, finalQuest, focusTarget, questDetails, trackedProgress, untrackQuest } from './locale/en/journal.ts'
+import { finalProgress, finalQuest, focusTarget, goalReady, progress, questDetails, trackedProgress, untrackQuest, viewGoal } from './locale/en/journal.ts'
 import { journalResource, loadingJournal } from './locale/en/map-lessons.ts'
 import type { KingdomStats } from './kingdom-stats.ts'
 import type { KingdomState } from './kingdom.ts'
 import type { Location } from './generation/campaign-base.ts'
 import type { Lesson } from './onboarding.ts'
+import { analyticsReward, rewardKey, type Reward, type Rewards } from './progression.ts'
 import { subtaskLabel, type Quest, type TrackedQuest } from './quests.ts'
 
 const screen = lazy(journalResource, () => import('./journal.ts'))
+const goalDetails = lazy(journalResource, async () => {
+  const [{ upgradePath }, { upgradeGoalLabel }] = await Promise.all([import('./upgrade-draft.ts'), import('./progression-labels.ts')])
+  return { upgradePath, upgradeGoalLabel }
+})
 
 export type KingdomControls = {
   state: (id: number) => KingdomState & { conquestRace?: Race }
@@ -25,14 +30,19 @@ export type KingdomControls = {
 export function bindJournal(dialog: HTMLDialogElement, map: WorldMap,
   worldMap: () => Promise<WorldMap>, stats: KingdomStats, owned: ReadonlyMap<number, Location>, available: boolean,
   quests: () => readonly Quest[], notice: (message: string) => void,
-  army: () => Army, prepareTree: () => Promise<() => void>, pause: () => Promise<void>, resume: () => void,
+  army: () => Army, prepareTree: (focus?: Reward) => Promise<() => void>, pause: () => Promise<void>, resume: () => void,
   finish: (step: Lesson) => void, changeStar: (tracked: TrackedQuest) => void, report: (error: Error) => void,
   kingdom: KingdomControls) {
   document.querySelector('.game-actions')!.insertAdjacentHTML('beforebegin', `
-    <div id="quest-tracker" hidden>
-      <button id="tracked-quest"></button>
-      <button id="untrack-quest">
-        <svg viewBox="-2 -2 24 24" aria-hidden="true"><use href="#quest-star"/></svg>
+    <div id="objectives">
+      <div id="quest-tracker" hidden>
+        <button id="tracked-quest"></button>
+        <button id="untrack-quest">
+          <svg viewBox="-2 -2 24 24" aria-hidden="true"><use href="#quest-star"/></svg>
+        </button>
+      </div>
+      <button id="upgrade-goal" hidden aria-controls="journal" aria-haspopup="dialog">
+        <span></span><b></b>
       </button>
     </div>`)
   const shortcut = document.querySelector<HTMLButtonElement>('#upgrades')!
@@ -46,6 +56,9 @@ export function bindJournal(dialog: HTMLDialogElement, map: WorldMap,
   const demo = document.querySelector<HTMLElement>('#button-demo')!
   const hud = document.querySelector<HTMLElement>('#quest-tracker')!
   const [target, star] = hud.querySelectorAll('button')
+  const goal = document.querySelector<HTMLButtonElement>('#upgrade-goal')!
+  const goalName = goal.querySelector('span')!
+  const goalBalance = goal.querySelector('b')!
   const check = document.querySelector<SVGSVGElement>('#hint .objective-check')!
   const loading = dialog.querySelector<HTMLElement>('#journal-loading')!
   let lesson: Lesson | undefined
@@ -53,7 +66,7 @@ export function bindJournal(dialog: HTMLDialogElement, map: WorldMap,
   let guide: ((step: Lesson | undefined) => void) | undefined
   let request = 0
 
-  function open(initial: 'quests' | 'upgrades' | 'kingdom', town?: number) {
+  function open(initial: 'quests' | 'upgrades' | 'kingdom', town?: number, focus?: Reward) {
     const current = ++request
     loading.textContent = loadingJournal
     dialog.showModal()
@@ -68,7 +81,7 @@ export function bindJournal(dialog: HTMLDialogElement, map: WorldMap,
       finish('openJournal')
       const strays = () => map.strays.troops.reduce((n, troop) => n + Number(troop.erased === undefined), 0)
       guide = renderJournal(dialog, initial, { available, quests: quests(), tracked: tracked?.id, town },
-        { army, prepareTree, stats, owned, kingdom, worldMap, strays, changeStar, fail })
+        { army, prepareTree: () => prepareTree(focus), stats, owned, kingdom, worldMap, strays, changeStar, fail })
       showStep(lesson)
     }).catch(fail)
   }
@@ -85,11 +98,36 @@ export function bindJournal(dialog: HTMLDialogElement, map: WorldMap,
     resume()
   }
 
-  function showPoints(points: number) {
+  let pinned: Reward | undefined
+  let goalRevision = 0
+  goal.onclick = () => {
+    if (!pinned) return
+    track('upgrade_goal_focused', { reward: analyticsReward(pinned) })
+    open('upgrades', undefined, pinned)
+  }
+
+  function showPoints(points: number, next: Reward | undefined, rewards: Rewards) {
     balance.textContent = demo.dataset.points = String(points)
     shortcut.hidden = points === 0
     shortcut.ariaLabel = shortcut.dataset.tooltip = upgradeLabel(points)
     showStep(lesson)
+    const revision = ++goalRevision
+    if (pinned !== next) goal.hidden = true
+    pinned = next
+    if (!next) return
+    void goalDetails().then(({ upgradePath, upgradeGoalLabel }) => {
+      if (revision !== goalRevision) return
+      const path = upgradePath(rewardKey(next), new Set(rewards.map(rewardKey)))
+      if (!path) throw new RangeError('Missing upgrade path for ' + rewardKey(next))
+      const name = upgradeGoalLabel(next)
+      const ready = points >= path.cost
+      if (!goal.hidden && ready && !goal.classList.contains('ready')) notice(goalReady(name))
+      goal.classList.toggle('ready', ready)
+      goalName.textContent = name
+      goalBalance.textContent = progress(points, path.cost)
+      goal.dataset.tooltip = viewGoal(name, Math.max(0, path.cost - points))
+      goal.hidden = false
+    }).catch(report)
   }
 
   function showStep(step: Lesson | undefined) {

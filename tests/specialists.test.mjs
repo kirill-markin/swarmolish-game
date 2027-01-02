@@ -4,6 +4,10 @@ import { settlementUnit } from '../src/content/creatures.ts'
 import { resolveDamage } from '../src/content/matchups.ts'
 import { materialFor, materialId } from '../src/content/materials.ts'
 import { armySlot, unit, unitFor } from '../src/content/units.ts'
+import { validateBattleHeader } from '../src/live-save.ts'
+import { createBattleHorde } from '../src/simulation/battle-horde.ts'
+import { resolveBattleInput } from '../src/simulation/battle-input.ts'
+import * as defenses from '../src/simulation/defenses.ts'
 import { createArmyHorde } from '../src/simulation/horde.ts'
 
 function arena(faction, slot, upgrades, defenders = []) {
@@ -148,19 +152,62 @@ test('a trained Peasant collapses wood on the axe hit that leaves one third of i
   }
 })
 
-test('Demolition Demons burst on impact and release their slot, but recall leaves the target intact', () => {
+test('Demolition Demons burst on impact and reserve their own slot, but recall skips both effects', () => {
   const level = arena('demons', unit.engineer, { 'demons.engineer.ignite': 1 })
   const battle = createArmyHorde(level, 1)
   const spot = { x: 155, y: 0 }
   assert.ok(battle.spawn(spot))
   battle.recallAll()
   assert.equal(advance(battle, 10).hp[0], 1200)
+  assert.equal(battle.snapshot().deathCooldowns, undefined)
   assert.ok(battle.spawn(spot))
   const frame = advance(battle, 20)
   assert.equal(frame.count, 0)
   assert.ok(frame.hp[0] <= 1200 - unitFor('demons', unit.engineer).powers[0].damage)
   assert.equal(frame.burning[0], 0)
+  assert.equal(frame.deathCooldowns[level.roster[0]].count, 1)
   assert.ok(battle.spawn(spot))
+})
+
+test('demolition slots recover independently across districts and reload, batching simultaneous losses', () => {
+  const level = arena('demons', unit.engineer, {})
+  const [slot] = level.roster
+  const input = resolveBattleInput(level, level.roster)
+  const clock = () => ({ tick: 100, changes: new Map(), ready: {}, reserved: {}, deployed: {}, castAt: {} })
+  const summons = clock()
+  const battles = new Map([1, 2].map(id => [id, createBattleHorde(input, id, defenses, summons)]))
+  const spot = { x: 155, y: 0 }
+  function detonate(wave) {
+    for (const battle of wave) assert.ok(battle.spawn(spot))
+    for (let i = 0; i < 30 && wave[0].count; i++) {
+      summons.tick++
+      for (const battle of wave) battle.advance()
+    }
+    for (const battle of wave) assert.equal(battle.count, 0)
+    return summons.tick + 300
+  }
+  const first = detonate([...battles.values()])
+  const second = detonate([battles.get(1)])
+  const state = structuredClone(defenses.battleSaves(defenses, battles, summons).save())
+  assert.deepEqual([...state.demolition.batches], [[first, 2], [second, 1]])
+  const header = { simulation: state, country: new Float64Array(), erased: 0 }
+  validateBattleHeader(header)
+  const restored = clock()
+  defenses.battleSaves(defenses, new Map(), restored).restore(state, [])
+  const other = createBattleHorde(input, 3, defenses, restored)
+  assert.deepEqual(other.snapshot().deathCooldowns[slot], { count: 3, next: first })
+  for (const y of [-80, -40]) assert.ok(other.spawn({ x: 0, y }))
+  restored.tick = first - 1
+  const reason = {}
+  assert.equal(other.canSummon(slot, reason), false)
+  assert.deepEqual(reason, { cooldown: true })
+  restored.tick++
+  for (const y of [0, 40]) assert.ok(other.spawn({ x: 0, y }))
+  assert.deepEqual(other.snapshot().deathCooldowns[slot], { count: 1, next: second })
+  assert.equal(other.canSummon(slot), false)
+  restored.tick = second
+  assert.ok(other.spawn({ x: 0, y: 80 }))
+  assert.equal(other.snapshot().deathCooldowns, undefined)
 })
 
 test('a chain reaches a second building but spares a nearby demon with no target in blast range', () => {

@@ -1,6 +1,7 @@
 import { readCountry, readHorde, storeCountry, storeHorde, type StoredCountry, type StoredHorde } from './troop-storage.ts'
 import type { CampaignTransaction } from './campaign-storage.ts'
 import { armyUnit, swapArmySlot, type UnitSlot } from './content/army-slots.ts'
+import { demolitionCooldownTicks } from './content/battle-rules.ts'
 import type { Race } from './content/races.ts'
 import { starterSlot } from './progression.ts'
 import { resetSwappedTroops, swapSavedSlots, swapSlotKeys } from './simulation/saved-slots.ts'
@@ -41,6 +42,20 @@ export function validateBattleHeader({ simulation, country, erased }: BattleHead
   if (!object(simulation.castAt) || Object.entries(simulation.castAt).some(([id, tick]) =>
     !Object.hasOwn(spellIds, id) || !whole(tick, Number.MIN_SAFE_INTEGER, simulation.tick))) {
     throw new InvalidCampaignSave('Invalid saved spell cooldown.')
+  }
+  const queue = simulation.demolition
+  if (queue !== undefined) {
+    if (!object(queue) || !(queue.batches instanceof Map) || !whole(queue.count, 1, Number.MAX_SAFE_INTEGER)
+      || queue.batches.keys().next().value !== queue.next) throw new InvalidCampaignSave('Invalid saved demolition cooldown.')
+    let previous = simulation.tick, remaining = queue.count
+    for (const [end, count] of queue.batches) {
+      if (!whole(end, previous + 1, simulation.tick + demolitionCooldownTicks) || !whole(count, 1, remaining)) {
+        throw new InvalidCampaignSave('Invalid saved demolition batch.')
+      }
+      previous = end
+      remaining -= count
+    }
+    if (remaining) throw new InvalidCampaignSave('Invalid saved demolition count.')
   }
   const harvest = simulation.wizardLife?.harvest
   if (harvest !== undefined && (!object(harvest) || !('until' in harvest) &&

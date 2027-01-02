@@ -4,14 +4,16 @@ import {
   openingMilestones, rewardKey, type Reward, type OpeningMilestone, type Rewards, type TreeNode,
 } from './progression.ts'
 
-type Node = Readonly<{ reward: Reward, cost: number, children: Node[] }>
+type Node = Readonly<{ reward: Reward, cost: number, children: Node[], parent?: Node }>
 
-function campaignRoots(): readonly Node[] {
+function campaignTree() {
   const roots: Node[] = []
+  const byKey = new Map<string, Node>()
   for (const sector of branches()) {
     const nodes = new Map<string, Node>()
     for (const { id, reward, from, cost } of trees[sector].sites) {
-      const node: Node = { reward: campaignReward(sector, reward), cost, children: [] }
+      const node: Node = { reward: campaignReward(sector, reward), cost, children: [], parent: nodes.get(from[0]) }
+      byKey.set(rewardKey(node.reward), node)
       if (!from.length) roots.push(node)
       for (const parent of from) {
         const previous = nodes.get(parent)
@@ -21,10 +23,20 @@ function campaignRoots(): readonly Node[] {
       nodes.set(id, node)
     }
   }
-  return roots
+  return { roots, byKey }
 }
 
-const roots = campaignRoots()
+const { roots, byKey } = campaignTree()
+
+export function upgradePath(key: string, owned: ReadonlySet<string>): { reward: Reward, cost: number } | undefined {
+  const node = byKey.get(key)
+  if (!node || owned.has(key)) return
+  let cost = node.cost
+  for (let parent = node.parent; parent && !owned.has(rewardKey(parent.reward)); parent = parent.parent) {
+    cost += parent.cost
+  }
+  return { reward: node.reward, cost }
+}
 
 function openingRecruited(owned: ReadonlySet<string>): boolean {
   return (['frontline', 'ranged'] as const).every(role => armyRaces.some(race => {
@@ -79,7 +91,7 @@ export function prepareUpgrades(
     ? openingMilestones.expeditionAvailable
     : draft.length > 1 || milestone === openingMilestones.started
       ? openingMilestones.started : openingMilestones.unspent
-  return { draft, selected, remaining, trees, openingMilestone, complete: available.size === 0 }
+  return { draft, selected, remaining, trees, owned, openingMilestone, complete: available.size === 0 }
 }
 
 export type Route = { node: TreeNode, parents: TreeNode[] }

@@ -23,7 +23,7 @@ type LiveBattle = {
   summonedAt: Map<number, number>
   hp: number[], repairBudget: number[], healingBudget: number[]
   timers: ReturnType<typeof createConditions>['timers']
-  flights: Map<number, Shot[]>, local?: Pick<Summons, 'castAt' | 'ready'>
+  flights: Map<number, Shot[]>, local?: Pick<Summons, 'castAt' | 'ready' | 'demolition'>
   barriers?: ReturnType<typeof Defenses.createBarriers>
   guards?: ReturnType<typeof Defenses.createGuards>
   alarm?: ReturnType<typeof Defenses.createAlarm>
@@ -199,6 +199,7 @@ export function resumeBattle(state: LiveBattle, saved: SavedHorde) {
   if (state.local && saved.local) {
     Object.assign(state.local.castAt, saved.local.castAt)
     Object.assign(state.local.ready, saved.local.ready)
+    if (saved.local.demolition) state.local.demolition = structuredClone(saved.local.demolition)
   }
   if (saved.magic) state.magic!.restore(saved.magic)
   if (saved.barriers) state.barriers!.restore(saved.barriers)

@@ -36,18 +36,16 @@ body:has(#campaign:not([hidden])) header :is(#open-journal, #upgrades:not([hidde
   height: calc(100dvh - 32px);
   max-height: none;
 }
-#quest-tracker:not([hidden]) {
+#objectives {
   position: absolute;
   top: 0;
   left: 0;
-  display: flex;
-  align-items: flex-start;
   max-width: min(18em, 50% - 100px);
-  pointer-events: auto;
   color: var(--ui-text);
   opacity: .88;
 }
-#quest-tracker button {
+#quest-tracker:not([hidden]) { display: flex; align-items: flex-start; }
+#objectives button {
   border: none;
   background: transparent;
   color: inherit;
@@ -55,7 +53,7 @@ body:has(#campaign:not([hidden])) header :is(#open-journal, #upgrades:not([hidde
   min-height: var(--hud-size);
   transform: none;
 }
-#tracked-quest {
+#tracked-quest, #upgrade-goal {
   min-width: 0;
   text-align: left;
   overflow-wrap: anywhere;
@@ -63,6 +61,23 @@ body:has(#campaign:not([hidden])) header :is(#open-journal, #upgrades:not([hidde
   -webkit-text-stroke: 3px #201d2b;
   text-shadow: 0 2px #201d2b, 0 3px 4px #151725;
 }
+#upgrade-goal:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: .35em;
+  max-width: 100%;
+  font-size: .9em;
+}
+#upgrade-goal::before {
+  content: '';
+  width: 1em;
+  height: 1em;
+  flex: none;
+  background: url('./input/upgrades.svg') center / contain no-repeat;
+}
+#upgrade-goal span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#upgrade-goal b { flex: none; }
+#upgrade-goal.ready b { color: var(--ui-success); }
 #tracked-quest span {
   display: flex;
   align-items: flex-start;
@@ -81,7 +96,7 @@ body:has(#campaign:not([hidden])) header :is(#open-journal, #upgrades:not([hidde
   stroke-width: 2;
   filter: drop-shadow(0 2px #21162b);
 }
-#quest-tracker button:is(:hover, :focus-visible) { color: #ffda75; }
+#objectives button:is(:hover, :focus-visible) { color: #ffda75; }
 #untrack-quest:is(:hover, :focus-visible) svg { fill: #fff1ae; }
 @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
   #quest-tracker:not(:hover, :has(:focus-visible)) #untrack-quest { opacity: 0; pointer-events: none; }
@@ -189,10 +204,11 @@ body:has(:is(#wizard-fall, #defeat)[open]) #pause-banner { visibility: hidden; }
   body > #notification { max-width: min(460px, 100vw - 1000px); }
 }
 @media (max-width: 950px) {
-  #quest-tracker:not([hidden]) { top: calc(100% + 6px); max-width: min(18em, 100% - 88px); }
-  body:has(#quest-tracker:not([hidden])) { --pause-gap: 80px; }
-  body:has(#quest-tracker:not([hidden]) span + span) { --pause-gap: 140px; }
-  body:has(#quest-tracker:not([hidden])) > #notification { --notice-top: calc(var(--map-edge) + var(--hud-size) + var(--pause-gap)); }
+  #objectives { top: calc(100% + 6px); max-width: min(18em, 100% - 88px); }
+  body:has(#objectives > :not([hidden])) { --pause-gap: calc(80px + var(--goal-gap, 0px)); }
+  body:has(#quest-tracker:not([hidden]) span + span) { --pause-gap: calc(140px + var(--goal-gap, 0px)); }
+  body:has(#quest-tracker:not([hidden]) + #upgrade-goal:not([hidden])) { --goal-gap: var(--hud-size); }
+  body:has(#objectives > :not([hidden])) > #notification { --notice-top: calc(var(--map-edge) + var(--hud-size) + var(--pause-gap)); }
 }
 body:has(#pause-banner:not([hidden])) > #notification { --notice-top: calc(var(--hud-bottom) + 26px); }
 :is(#brush-slots, #army-list) button.kingdom::before {
@@ -426,6 +442,12 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
   background: #8c423e;
 }
 .location span span { padding: 0 4px; }
+.location > span b {
+  padding: 1px 3px 1px calc(3px + 1em);
+  background: #2a2030 url('./input/upgrades.svg') 2px center / 1em no-repeat;
+  color: var(--ui-action);
+  border-radius: 2px;
+}
 .remote:not(.hovered) span span, .overview .captured:not(.hovered) span span { display: none; }
 .captured strong { padding-inline: 3px; background: #4a3544; color: var(--player-color); }
 .captured > span { color: var(--player-color); }
@@ -496,6 +518,20 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
     left: var(--edge);
     translate: none;
     max-width: calc(100vw - var(--edge) - var(--tool-space));
+  }
+}
+body:has(#hint:not([hidden])) .drawing #scout { display: none; }
+.drawing #scout {
+  bottom: calc(var(--bar-bottom) + var(--rows) + 52px);
+  padding: 6px 10px;
+  color: var(--ui-action);
+}
+@media (min-width: 701px) and (min-height: 481px) and (pointer: fine) {
+  .drawing #scout {
+    inset: auto var(--tool-space) var(--bar-bottom) 330px;
+    max-width: calc(100vw - 330px - var(--tool-space));
+    margin-inline: auto;
+    translate: none;
   }
 }
 .map-tools {

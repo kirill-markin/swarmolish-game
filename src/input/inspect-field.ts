@@ -78,7 +78,7 @@ export function inspectLayers(x: number, y: number, scene: Scene): { subject: Fi
       const style = instances[i + 7]
       const slope = 2 * (style - Math.round(style))
       const dx = x - instances[i] - instances[i + 4] / 2
-      const offset = style < -1 ? contactOffset(profilePoints(-2 - style), x - instances[i])
+      const offset = style < -1 ? contactOffset(profilePoints(-2 - Math.trunc(style)), x - instances[i])
         : slope * Math.max(-wallDepthLimit, Math.min(wallDepthLimit, dx))
       const row = depth(feet + offset)
       if (row <= nearest || !covers(instances, i, layer)) continue

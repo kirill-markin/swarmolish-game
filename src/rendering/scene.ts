@@ -20,7 +20,7 @@ import type { Site } from './site-art.ts'
 import { blast } from './abilities.ts'
 import type * as BattleUi from '../later-battle-ui.ts'
 import {
-  abilityY, atlasWidth, badgeSize, badgeTile, landscapeY, siteSails,
+  abilityY, atlasWidth, badgeSize, badgeTile, landscapeY,
   type Badge,
 } from './sheet.ts'
 import { archer, ember, faction, fiery, gilded, infantry, jade, troop, type Equipment, type Faction, type SettlementUnit } from '../content/creatures.ts'
@@ -97,6 +97,7 @@ void main(){
   silhouette = float(pose == ${shadowTransform});
   vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
   float base = depthAndTeam.x;
+  if (depthAndTeam.y < -1.) team -= fract(-depthAndTeam.y) * 1024.;
   if (gl_VertexID >= 12) {
     vec2 point = texelFetch(foundations, ivec2((gl_VertexID - 12) >> 1, -2 - int(depthAndTeam.y)), 0).rg;
     corner = vec2(point.x / size.x, gl_VertexID & 1);
@@ -146,7 +147,7 @@ void main(){
   bool landscape = page == 0. && source.y >= ${landscapeY}. && source.y < ${landscapeY + landscapeHeight}.;
   foliage = float(landscape);
   opacity *= landscape ? landscapeOpacity : 1.;
-  float slope = 2. * (depthAndTeam.y - round(depthAndTeam.y));
+  float slope = depthAndTeam.y < -1. ? 0. : 2. * (depthAndTeam.y - round(depthAndTeam.y));
   float row = (base + slope * clamp(local.x - size.x * .5, -${wallDepthLimit}, ${wallDepthLimit}) + ${depthMargin}.) / (viewport.y + ${2 * depthMargin}.);
   float depth = clamp(1. - 2. * row, -1., 1.);
   vec2 p = pixel / viewport;
@@ -166,6 +167,7 @@ uniform sampler2D demonUnits;
 uniform sampler2D wizardUnits;
 uniform bool terrainDepth;
 uniform bool obscured;
+uniform vec4 eaves[8], roofMask[8], trimMask[8], roofs[40], trim[6];
 out vec4 color;
 ${closeArt}
 void main(){
@@ -175,6 +177,22 @@ void main(){
   }
   color = closeColor();
   if (color.a == 0.) discard;
+  if (team < -1.) {
+    int code = int(-team) - 2;
+    int model = code / 45;
+    vec4 edge = eaves[model];
+    bool roof = local.y >= edge.w && local.y + abs(local.x - edge.x) * edge.z < edge.y && dot(color, roofMask[model]) > 0.;
+    vec3 c = color.rgb;
+    bool accent = model != 1 || (local.x > 81. && local.y + .5 * local.x < 159.);
+    if (roof || (accent && dot(color, trimMask[model]) > 0.)) {
+      vec4 dye = roof ? roofs[code / 9] : trim[model / 4 * 3 + code % 3];
+      float light = (max(c.r, max(c.g, c.b)) + min(c.r, min(c.g, c.b))) * .5;
+      color.rgb = mix(c, dye.rgb * light, dye.a);
+    } else if (c.r > c.g && c.g > c.b && c.r < .9) {
+      color.rgb *= 1. + .06 * float(code / 3 % 3 - 1);
+    }
+    color.rgb = min(color.rgb, vec3(color.a));
+  }
   if (silhouette > 0.) {
     color = vec4(vec3(41., 34., 60.) / 255., 1.) * (color.a * opacity);
     return;
@@ -375,6 +393,7 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
   function prepareFoundations(ui: ReturnType<BattleDrawing>) {
     if (foundationsReady) return
     ui.uploadFoundations(gl, program)
+    ui.uploadHomeColors(gl, program)
     foundationsReady = true
   }
 
@@ -419,7 +438,7 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
     prepareFoundations, prepareWizard, unitTextures, prepareSheet, setSheet, prepareUnits, setUnits, get sheet() { return shown!.sheet } }
 }
 
-type BattleDrawing = () => Pick<typeof BattleUi, 'uploadFoundations' | 'propProfile' | 'basaltProfile' | 'sailProfile' | 'settlementMoat' | 'drawMagic' | 'drawSupport' | 'drawHealth' | 'createDefenses' | 'drawLabels' | 'projectSites' | 'standingFrame' | 'collapseFrame' | 'drawSiteEffects' | 'drawColossusAura' | 'drawProjectiles' | 'drawPulses'>
+type BattleDrawing = () => Pick<typeof BattleUi, 'uploadHomeColors' | 'uploadFoundations' | 'propProfile' | 'basaltProfile' | 'settlementMoat' | 'drawMagic' | 'drawSupport' | 'drawHealth' | 'createDefenses' | 'drawLabels' | 'projectSites' | 'drawStandingSites' | 'collapseFrame' | 'drawSiteEffects' | 'drawColossusAura' | 'drawProjectiles' | 'drawPulses'>
 
 export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement, drawing: BattleDrawing) {
   const shared = renderer(canvas, ground)
@@ -709,7 +728,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       const feet = view.cy + y
       sprite(view.cx + x - width / 2, Math.round(feet) - top, u, landscapeY + v, width, height, feet)
     }
-    for (const { x, y, index, recipe, shadow, art } of sites) {
+    for (const { x, y, index, recipe, shadow, art, style } of sites) {
       if (hp[index]) {
         fallen[index] = undefined
         cast(x, y, shadow)
@@ -718,33 +737,19 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       const start = fallen[index] ??= demolitionTime
       const elapsed = reducedMotion.matches ? Infinity : demolitionTime - start
       const { u, v, w, h, top } = drawing().collapseFrame(recipe, art, elapsed)
-      sprite(x - w / 2, y - top, u, v, w, h)
+      used = write(instances, used, x - w / 2, y - top, u, v, w, h, backgroundDepth, style)
     }
     const siteStart = used
-    function siteSprite(index: number, x: number, y: number, u: number, v: number, w: number, h: number, depth?: number, slope?: number) {
+    function siteSprite(index: number, x: number, y: number, u: number, v: number, w: number, h: number, depth: number, style: number) {
       siteTargets[(used - siteStart) / 8] = index
-      // A sloping base varies in depth across its width. Pack half its gradient in
-      // the fractional part of the style, shared by the vertex shader and picking.
-      used = write(instances, used, x, y, u, v, w, h, depth ?? backgroundDepth, (slope ?? 0) * wallSlope / 2)
+      used = write(instances, used, x, y, u, v, w, h, depth, style)
     }
+    // Fractional styles carry half the wall slope or the palette below a negative foundation ID.
     defenses?.draw(view, now, demolitionTime, reducedMotion.matches, cast,
-      (i, x, y, u, v, w, h, depth, slope) => siteSprite(-1 - i, x, y, u, v, w, h, depth, slope),
+      (i, x, y, u, v, w, h, depth, slope) => siteSprite(-1 - i, x, y, u, v, w, h, depth ?? backgroundDepth, (slope ?? 0) * wallSlope / 2),
       (x, bottom, fraction, material) => shared.bars.push({ kind: 'wall', x, bottom, fraction, team: defenderTeam, material }))
     const defenseEnd = used
-    for (const { x, y, base, profile, index, recipe, maxHp, art } of sites) {
-      if (!hp[index]) continue
-      const stage = damageStage(hp[index], maxHp)
-      const { u, v, w, h, top } = drawing().standingFrame(recipe, art, stage)
-      siteTargets[(used - siteStart) / 8] = index
-      used = write(instances, used, x - w / 2, y - top, u, v, w, h, base, -2 - profile)
-      const sails = siteSails(recipe, battlefield.race)
-      if (sails && stage < 3) {
-        const frame = reducedMotion.matches ? 0 : Math.floor((now.tick + idleTicks) / 4) % sails.frames
-        siteTargets[(used - siteStart) / 8] = index
-        used = write(instances, used, x + sails.dx - sails.size / 2, y + sails.dy - sails.size / 2, sails.u + frame * sails.size, sails.v,
-          sails.size, sails.size, base, -2 - drawing().sailProfile(art))
-      }
-    }
+    if (sites.length) drawing().drawStandingSites(sites, battlefield.race, hp, reducedMotion.matches ? 0 : now.tick + idleTicks, siteSprite)
     const structureShadowStart = shadowStart
     let queued = 0
     function actor(x: number, y: number, u: number, v: number, w: number, h: number, feet: number,

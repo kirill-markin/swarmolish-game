@@ -17,6 +17,8 @@ import { materialId } from '../src/content/materials.ts'
 import { depthScale, terrainDepth } from '../src/rendering/atlas-depth.ts'
 import { tileKey } from '../src/rendering/atlas-tiles.ts'
 import { districtArt, previewState, settlementArt, settlementSprites } from '../src/rendering/settlement-art.ts'
+import { drawStandingSites, projectSites } from '../src/rendering/site-art.ts'
+import { buildingProfile } from '../src/rendering/foundations.ts'
 import { sailTiles, siteDamageX, siteFrames, siteFrameWidth } from '../src/rendering/sheet.ts'
 import { paintPropGround } from '../src/rendering/prop-ground.ts'
 import { propFrame, propKinds, propTop, propWidth, propHeight } from '../src/rendering/prop-layout.ts'
@@ -106,6 +108,23 @@ test('district previews keep siege damage and show only rubble after capture, wi
     const { u, v } = castle.collapse.at(-1)
     assert.ok(captured.some(s => s.u === u && s.v === v))
     assert.equal(captured.length, 2 + (fort ? fort.walls.length + 1 : 0))
+  }
+})
+
+test('neighboring homes keep distinct styles and the same foundation through damage and panning', () => {
+  for (const race of ['humans', 'demons']) {
+    const towers = [0, 60, 120].map(x => ({ kind: 'house', x, y: 0, maxHp: 100 }))
+    const level = { race, seed: 417, buildings: [], towers }
+    function styles(layout, cx, hp) {
+      const sites = projectSites(layout, { cx, cy: 100 })
+      const result = []
+      drawStandingSites(sites, race, hp, 0, (...args) => result.push(Math.fround(args.at(-1))))
+      return result
+    }
+    const intact = styles(level, 0, [100, 100, 100])
+    assert.equal(new Set(intact).size, 3)
+    for (const style of intact) assert.equal(-2 - Math.trunc(style), buildingProfile(race, 'house', 'wood'))
+    assert.deepEqual(styles(structuredClone(level), 50, [0, 50, 25]), intact.slice(1))
   }
 })
 

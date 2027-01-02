@@ -548,8 +548,8 @@ body:has(#army-picker[open]) #hint { visibility: hidden; }
   line-height: 1;
 }
 #handbook {
-  width: min(460px, 100vw - 20px);
-  height: min(510px, 100dvh - 20px);
+  width: min(568px, 100vw - 20px);
+  height: min(630px, 100dvh - 20px);
   padding: 14px;
   text-align: left;
   font-size: 20px;

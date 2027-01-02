@@ -1,15 +1,30 @@
-.handbook-card h3 {
+.handbook-card {
+  container-type: inline-size;
+  font-size: clamp(19px, 2.4vw, 22px);
+  line-height: 1.08;
+  text-align: left;
+}
+.handbook-heading {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin: 4px 0 0;
-  color: #ffda75;
-  font-size: clamp(24px, 6vw, 36px);
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.handbook-heading > div { min-width: 0; }
+.handbook-heading h3 {
+  display: inline;
+  margin: 0 10px 0 0;
+  color: var(--ui-action);
+  font-size: clamp(28px, 7cqw, 38px);
   font-weight: normal;
   line-height: 1;
 }
-.handbook-card svg { width: 1em; flex: none; }
-.handbook-card .unit-figure, .handbook-illustration {
+.handbook-heading > div > span { color: #e7bd82; white-space: nowrap; }
+.handbook-heading p { margin: 4px 0 0; text-wrap: pretty; }
+.handbook-emblem { width: 64px; height: auto; flex: none; cursor: help; border: 0; background: transparent; }
+.handbook-emblem svg { display: block; width: 100%; image-rendering: pixelated; }
+.handbook-emblem:is(:focus-visible, :hover) { background: #553b40; }
+.handbook-heading .unit-figure, .handbook-illustration {
   flex: 0 0 112px;
   height: 112px;
   image-rendering: pixelated;
@@ -22,14 +37,82 @@
   top: 50%;
   transform-origin: 0 0;
 }
-.handbook-card p { margin: 10px 0 14px; }
-.handbook-card dl { margin: 0; }
-.handbook-card dl div {
+.handbook-stats, .handbook-hits, .handbook-details {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  gap: 10px;
-  padding: 6px 0;
-  border-top: 1px solid #624449;
+  gap: 2px;
+  margin-top: 12px;
 }
-.handbook-card dt { color: #e7bd82; }
-.handbook-card dd { margin: 0; }
+.handbook-stats { grid-template-columns: repeat(auto-fit, minmax(min(100px, 24%), 1fr)); }
+.handbook-hits { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.handbook-priority { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: 4px; }
+.handbook-priority button { min-height: 32px; padding-block: 3px; }
+.handbook-details { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.handbook-card > div > small {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  grid-column: 1 / -1;
+  margin-bottom: 4px;
+}
+.handbook-card > div > small::after { content: ''; flex: 1; height: 2px; background: #624449; }
+.handbook-fact {
+  display: grid;
+  grid-template-columns: auto minmax(0, 2fr) minmax(0, 3fr);
+  align-items: center;
+  justify-content: start;
+  gap: 6px;
+  min-height: 38px;
+  height: auto;
+  padding: 5px 7px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid #493643;
+  color: var(--ui-text);
+  text-align: left;
+  text-shadow: inherit;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.handbook-fact svg { cursor: help; }
+.handbook-fact > svg { width: 24px; height: 24px; image-rendering: pixelated; }
+.handbook-fact > span:first-of-type { color: #e7bd82; }
+.handbook-fact :is(.yes, .no) { display: flex; align-items: center; gap: 4px; }
+.handbook-fact .yes { color: var(--ui-success); }
+.handbook-fact .no { color: #ffab99; }
+.handbook-fact span svg { flex: none; width: 14px; height: 14px; }
+.handbook-stats button {
+  background: #392e3c;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 6px;
+  padding: 7px;
+  border-bottom: 2px solid #624449;
+}
+.handbook-stats svg { grid-row: span 2; }
+.handbook-stats button > span:first-of-type { font-size: .88em; }
+.handbook-stats button > span:last-child { font-size: 1.16em; }
+.handbook-hits button {
+  grid-template-columns: auto minmax(0, 1fr) fit-content(52%);
+  background: #302734;
+  border: none;
+}
+.handbook-hits button:last-child:nth-child(even) { grid-column: 1 / -1; }
+.handbook-hits button > span:first-of-type { color: var(--ui-text); }
+.handbook-fact:is(:hover, :focus-visible) { background: #553b40; color: var(--ui-text); }
+.handbook-fact:active { transform: none; }
+@container (max-width: 450px) {
+  .handbook-heading { gap: 6px; }
+  .handbook-heading .unit-figure, .handbook-illustration { zoom: .75; }
+  .handbook-stats button { grid-template-columns: minmax(0, 1fr); justify-items: center; padding: 5px 1px; }
+  .handbook-hits button {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0 5px;
+    padding: 4px;
+  }
+  .handbook-hits button > svg { grid-row: span 2; }
+  .handbook-fact { font-size: 19px; }
+}
+@container (max-width: 320px) {
+  .handbook-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .handbook-heading > div > span { white-space: normal; }
+  .handbook-hits button > svg { width: 18px; height: 18px; }
+}

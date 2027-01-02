@@ -388,21 +388,3 @@
   #buy-upgrades { height: 42px; }
   #upgrade-selection button { width: 36px; height: 36px; }
 }
-.upgrade-art {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 20px;
-  margin-bottom: 12px;
-  height: 148px;
-  border-block: 2px solid #624449;
-  background: radial-gradient(ellipse at 50% 80%, #624449, #201d2b 76%);
-}
-.upgrade-art .unit-figure {
-  scale: 1.25;
-  filter: drop-shadow(0 3px #181925);
-}
-#handbook-entry .upgrade-art svg {
-  width: 80px;
-  filter: drop-shadow(0 4px #181925);
-}

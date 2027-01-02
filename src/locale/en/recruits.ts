@@ -1,18 +1,47 @@
 import type { RecruitContentId } from '../../content/units.ts'
 
+type UnitId = RecruitContentId | 44593 | 18792
+
+const roles: Readonly<Record<number, string>> = {
+  44593: 'Melee swarm',
+  10863: 'Frontline guard',
+  15602: 'Long-range shooter',
+  61883: 'Healer',
+  10685: 'Shock cavalry',
+  12834: 'Gate breaker',
+  70341: 'Siege artillery',
+  70342: 'Flying colossus',
+  18792: 'Melee swarm',
+  48734: 'Volley shooter',
+  40609: 'Hunter',
+  6804: 'Armor breaker',
+  40796: 'Flying raider',
+  32273: 'Siege bomber',
+  10687: 'Swarm eater',
+  70343: 'Fire colossus',
+} satisfies Record<UnitId, string>
+
+export function unitRole(contentId: number): string {
+  const role = roles[contentId]
+  if (!role) throw new RangeError(`Unknown unit role for content ID ${contentId}`)
+  return role
+}
+
 export const jobs: Readonly<Record<number, string>> = {
-  10863: 'Face a line of shields toward incoming arrows to protect allies behind it. Flanking fire can slip past.',
-  15602: 'Shoot light troops and fliers from behind a shield line. Keep enemies outside minimum range. Fire Arrows can ignite wooden buildings.',
-  61883: 'Heal wounded allies from cover. A lone medic cannot fight back.',
-  10685: 'Leave room to charge an armored target and skewer light troops in a straight line. Tight gates deny the run-up.',
-  12834: 'Breach stone walls and gates under fire. Send an escort to keep infantry off the flanks.',
-  70341: 'Lob stones over intact walls to demolish buildings. Protect the crew during the long reload and cover its blind spot.',
-  70342: 'Soar over rooftops and shield allies under six wings. The sword strikes a line and leaves healing ground. On landing the wings fold, exposing the Judge to archers.',
-  48734: 'Fire a fan of spines through packed troops or intercept fliers. Human archers outrange the fan and armor resists it.',
-  40609: 'Unleash the pack on wounded enemies after the first wave. Fresh armored troops can hold them off.',
-  6804: 'Crack armor and expose the main target. Each swing also hits light troops in a cone ahead. Flank the Crusher to avoid the sweep.',
-  40796: 'Fly over a wall and dive on archers, healers or artillery. Harpies land to attack and cannot break stone.',
-  32273: 'Sacrifice a wave at a wall, gate or building to blast a breach. Early kills weaken the explosion. Recall produces no blast.',
-  10687: 'Swallow small troops at a choke point. Large enemies cannot be swallowed. Guard a full Maw while it digests.',
-  70343: 'Step over walls, crushing small enemies and buildings underfoot. Feed on enemy deaths. The giant turns slowly and commits to one direction while breathing fire.',
-} satisfies Record<RecruitContentId, string>
+  44593: 'Surround wooden buildings. Keep clear of soldiers.',
+  10863: 'Face shields toward incoming arrows. Shots from the side can slip past.',
+  15602: 'Shoot from behind shields, away from melee. Learn Fire Arrows to burn wooden buildings.',
+  61883: 'Keep behind the front line to heal allies. Medics are unarmed.',
+  10685: 'Leave room to charge armored foes and skewer light troops in a line. Avoid tight gates.',
+  12834: 'Break through stone under arrow fire. Guard the flanks against infantry.',
+  70341: 'Lob stones over walls. Guard the crew against close attacks during the long reload.',
+  70342: 'Wings shield allies. The blade leaves a healing path. Guard against archers on landing.',
+  18792: 'Surround isolated troops and wooden buildings. Spread out to avoid area attacks.',
+  48734: 'Use the fan of spines against crowds and fliers. Archers outrange it.',
+  40609: 'Send the pack after wounded foes. Avoid fresh armored troops.',
+  6804: 'Expose an armored foe for your swarm. The swing also hits light troops in front.',
+  40796: 'Fly over walls and dive on archers, healers or artillery. Harpies land to strike.',
+  32273: 'Explodes on impact. Early death weakens the blast. Recall prevents it.',
+  10687: 'Swallow small troops at narrow gates. Guard the Maw while it digests.',
+  70343: 'Trample small foes and buildings. Nearby enemy deaths heal the giant. It turns slowly and locks aim during fire breath.',
+} satisfies Record<UnitId, string>

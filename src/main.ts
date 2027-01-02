@@ -1005,7 +1005,7 @@ function openHandbook(subject: HandbookSubject, district?: number) {
   pauseBattle(request, subject.kind === 'troop' ? subject.id : undefined, district)
 
   const stillOpen = () => handbook.open && sessionId === battle && handbookRequest === request
-  void Promise.all([handbookScreen(), answer]).then(([{ renderHandbook, contextualDamageRows }, snapshot]) => {
+  void Promise.all([handbookScreen(), answer]).then(([{ renderHandbook }, snapshot]) => {
     if (!stillOpen()) return
     const local = district === undefined || (!snapshot.neighbors && district === site.id)
       ? snapshot : field?.frame(snapshot, district)
@@ -1015,7 +1015,7 @@ function openHandbook(subject: HandbookSubject, district?: number) {
       return
     }
     const frame = local === snapshot ? local : { ...local, inspectedTroop: snapshot.inspectedTroop }
-    renderHandbook(handbookEntry, subject, { level: arena, army, snapshot: frame }, contextualDamageRows)
+    renderHandbook(handbookEntry, subject, { level: arena, army, snapshot: frame })
     handbookStatus.textContent = ''
   }, reason => {
     if (!stillOpen()) return

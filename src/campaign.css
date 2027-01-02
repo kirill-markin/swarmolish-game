@@ -457,30 +457,9 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
   color: var(--ui-action);
   border-radius: 2px;
 }
-.remote:not(.hovered) span span, .overview .captured:not(.hovered) span span { display: none; }
+.location:not(.captured, .hovered) span span, .overview .location:not(.hovered) span span { display: none; }
 .captured strong { padding-inline: 3px; background: #4a3544; color: var(--player-color); }
 .captured > span { color: var(--player-color); }
-#settlements .reachable { z-index: 1; }
-.reachable .settlement-icon { --marker-shadow: drop-shadow(0 0 3px #fff3ae); }
-.reachable > span {
-  background: #ffce53;
-  color: #3a2031;
-  border: 1px solid #fff4ad;
-}
-.reachable strong { background: #75383a; }
-.reachable:not([aria-describedby=tracked-quest])::before {
-  content: '';
-  position: absolute;
-  bottom: calc(12px + var(--icon-size));
-  width: 12px;
-  height: 8px;
-  background: #ffe478;
-  clip-path: polygon(0 0, 100% 0, 50% 100%);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .reachable::before { animation: rally .85s ease-in-out infinite alternate; }
-}
-@keyframes rally { to { translate: 0 3px; } }
 #settlements .location[data-scale=citadel] { z-index: 2; }
 #settlements .location[data-scale=metropolis] { z-index: 3; }
 #settlements .location.hovered { z-index: 4; }
@@ -491,7 +470,7 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
 .overview .location > span { font-size: 18px; }
 .overview .location span span { font-size: 14px; }
 .regional #settlements .location { will-change: transform; }
-.regional .location > span, .regional .location::before { display: none; }
+.regional .location > span { display: none; }
 #quest-marker {
   position: absolute;
   top: 50%;

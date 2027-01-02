@@ -176,7 +176,6 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   let active: Location | undefined
   const live = new Set<number>()
   let view = overview()
-  let targets = new Set<number>()
   let questTarget: number | undefined
   let refine: number | undefined
   let requestedAt = -Infinity
@@ -215,9 +214,8 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     const pin = taken ? ownedMarker(site) : site
     const source = world?.byId(site.id)
     const capacity = source && townCapacity(source, strays.abilities)
-    const open = targets.has(site.id)
     const button = document.createElement('button')
-    button.className = 'location ' + (taken ? 'captured' : open ? 'reachable' : 'remote')
+    button.className = taken ? 'location captured' : 'location'
     button.style.left = site.x + 'px'
     button.style.top = site.y * projection + 'px'
     button.dataset.site = String(site.id)
@@ -451,7 +449,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       } else {
         if (site.x < left - pad || site.x > right + pad || row < top - pad || row > bottom + pad) continue
         if (struck.has(site.id)) continue
-        if (zoom < (markers.thresholds.get(site.id) ?? 0) && !owned.has(site.id) && !targets.has(site.id)
+        if (zoom < (markers.thresholds.get(site.id) ?? 0) && !owned.has(site.id)
           && !wars.has(site.id) && site.id !== last.id && site.id !== questTarget) continue
         let pin = buttons.get(site.id)
         if (!pin) {
@@ -551,7 +549,6 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
         if (strays.abilities?.has('royalRoads')) refreshPresence()
       }).catch(report)
     }
-    targets = new Set(world ? [...world.frontier(owned)].map(s => s.id) : [capital.id])
     refreshMarkers()
     if (!campaign.hidden) draw(view)
   }

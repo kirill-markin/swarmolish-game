@@ -1,3 +1,4 @@
+import { materialRecipes } from '../content/materials.ts'
 import type { Race } from '../content/races.ts'
 import type { AtlasBounds } from '../input/atlas.ts'
 import type { SceneFrame } from './frame.ts'
@@ -5,7 +6,7 @@ import { structurePage } from './close-art.ts'
 import { aimedSpell } from './spell-focus.ts'
 import { spellPages } from './spell-pages.ts'
 import { greatSpellScale, sigilSize, sigilX } from './magic-tiles.ts'
-import { abilityY, landscapeY } from './sheet.ts'
+import { abilityY, landscapeY, materialTile } from './sheet.ts'
 import { closeScale, factionRows, unitPageWidth } from './unit-sheet.ts'
 
 const layouts = import.meta.glob<Record<string, number[]>>('../generated/*-architecture.json', { import: 'default' })
@@ -18,6 +19,10 @@ export type Tile = { page: Structure, index: number, left: number, top: number, 
 type Sheet = Race | 'shared'
 type Index = { warm: Structure[], tiles: Map<number, Tile>, fine: Map<number, Tile>, ready: Promise<void> }
 const loaded = new Map<Sheet, Index>()
+const materialIcons = new Set(materialRecipes.map(recipe => {
+  const { u, v } = materialTile(recipe)
+  return v * unitPageWidth + u
+}))
 // Passive bursts have no aiming interval and can finish during a cold upload.
 const bursts = new Set<keyof typeof spellPages>(['spell-rupture', 'spell-phoenix', 'spell-breath'])
 async function index(race: Sheet, tiles: Map<number, Tile>, fine: Map<number, Tile>, warm: Structure[]) {
@@ -66,7 +71,7 @@ export function architectureIndex(race: Sheet) {
 // The same atlas coordinates refer to different buildings in neighboring districts.
 // Tag only the upload copy, leaving picking and the next frame on the original sheet.
 export function inspectStructures(frame: SceneFrame, { left, top, right, bottom }: AtlasBounds, time: number,
-  visible: (page: Structure, time: number) => boolean, label: (tile: Tile, i: number) => boolean, spellsOnly: boolean, density: number) {
+  visible: (page: Structure, time: number) => boolean, label: (tile: Tile, i: number) => void, overlaysOnly: boolean, density: number) {
   const { upload, layers, offsets, actors, runs, end } = frame
   const effects = architectureIndex('shared')
   let indexing = false
@@ -88,7 +93,7 @@ export function inspectStructures(frame: SceneFrame, { left, top, right, bottom 
       upload[i + 3] += tile.index * unitPageWidth
     }
   }
-  if (!spellsOnly) {
+  if (!overlaysOnly) {
     for (let j = 0; j < layers.length; j++) {
       const { race, shadowStart, terrainStart, sceneryStart, end } = layers[j]
       inspect(race, offsets[j] + shadowStart, offsets[j] + terrainStart)
@@ -111,7 +116,15 @@ export function inspectStructures(frame: SceneFrame, { left, top, right, bottom 
         Math.min(y, y2) >= bottom || Math.max(y, y2) <= top) continue
     const address = -upload[i + 3] * unitPageWidth + upload[i + 2]
     let tile = effects.tiles.get(address)
-    if (!tile || (spellsOnly && !tile.page.magic) || label(tile, i)) continue
+    if (!tile) continue
+    if (!tile.page.magic) {
+      const material = materialIcons.has(address)
+      if (overlaysOnly && !material) continue
+      if (material || upload[i + 6] <= 32 && upload[i + 4] * density < 8) {
+        label(tile, i)
+        continue
+      }
+    }
     // Keep sampling the resident strip until the larger crop is on the GPU.
     if (tile.page.magic && Math.max(Math.abs(x2 - x), Math.abs(y2 - y)) * density > sigilSize * tile.page.scale) {
       const larger = effects.fine.get(address)
@@ -121,7 +134,7 @@ export function inspectStructures(frame: SceneFrame, { left, top, right, bottom 
     upload[i + 2] += (structurePage + tile.page.row) * unitPageWidth
     upload[i + 3] -= tile.index * unitPageWidth
   }
-  const warm = spellsOnly ? [] : effects.warm
-  const selected = aimedSpell && !spellsOnly && effects.fine.get(abilityY * unitPageWidth + sigilX[aimedSpell])
+  const warm = overlaysOnly ? [] : effects.warm
+  const selected = aimedSpell && !overlaysOnly && effects.fine.get(abilityY * unitPageWidth + sigilX[aimedSpell])
   return { warm: selected ? [selected.page, ...warm] : warm, indexing }
 }

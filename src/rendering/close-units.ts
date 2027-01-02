@@ -195,14 +195,13 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram,
     gl.uniform3fv(weights, fade)
   }
 
-  // At extreme zoom a capped icon can occupy just one WebGL pixel. Composite
-  // those few visible crops at screen resolution on the same camera plane.
-  const icons: { element: HTMLElement, tile: Tile }[] = []
+  // Composite UI crops on the camera plane independently of the battle grid.
+  const icons: { element: HTMLImageElement, tile: Tile }[] = []
   function clearIcons(keep: number) {
     while (icons.length > keep) icons.pop()!.element.remove()
   }
 
-  function prepare(time: number, density: number, sheets: readonly { starter: boolean }[], frame: SceneFrame | undefined, terrainDensity: number, spellsOnly: boolean) {
+  function prepare(time: number, density: number, sheets: readonly { starter: boolean }[], frame: SceneFrame | undefined, terrainDensity: number, overlaysOnly: boolean) {
     visiblePages.clear()
     let waiting = terrainDensity < density
     let structures: ReturnType<typeof inspectStructures> | undefined
@@ -212,28 +211,39 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram,
       function label(tile: Tile, i: number) {
         const { page, index, left, top, right, bottom } = tile
         const size = upload[i + 4]
-        if (page.magic || upload[i + 6] > 32 || size * density >= 8 || !canvas.parentElement || entries.get(page.row)?.ready === undefined) return false
+        if (!canvas.parentElement) return
         const scale = size / (upload[i + 6] * page.scale)
         const x = upload[i] + left * scale * page.scale
         const y = upload[i + 1] + top * scale * page.scale
         let icon = icons[used]
         if (icon?.tile !== tile) {
-          const element = icon?.element ?? document.createElement('span')
+          const element = icon?.element ?? new Image()
+          if (icon?.tile.page.url !== page.url) {
+            element.alt = ''
+            element.hidden = true
+            element.onerror = () => console.warn('Cannot load combat icons', { url: page.url })
+            element.src = page.url
+          }
           const u = page.frames[6 * index], v = page.frames[6 * index + 1]
           element.style.cssText = `position:absolute;left:0;top:0;pointer-events:none;transform-origin:0 0;
             width:${(right - left) * page.scale}px;height:${(bottom - top) * page.scale}px;
-            background:url("${page.url}") -${u}px -${v}px no-repeat`
+            object-fit:none;object-position:-${u}px -${v}px`
           if (!icon) canvas.after(element)
           icon = icons[used] = { element, tile }
         }
-        icon.element.style.transform = `translate(${x}px,${y}px) scale(${scale})`
         used++
+        // Keep the resident sprite until the browser has the sheet. UI crops need no GPU upload.
+        const { element } = icon
+        if (element.hidden) {
+          if (!element.complete || !element.naturalWidth) return
+          element.hidden = false
+        }
+        element.style.transform = `translate(${x}px,${y}px) scale(${scale})`
         upload[i + 4] = 0
-        return true
       }
       // Short flashes can finish before the first upload. Warm those pages
       // at inspection zoom without spending texture slots until they appear.
-      structures = inspectStructures(frame, viewport, time, structure, label, spellsOnly, density)
+      structures = inspectStructures(frame, viewport, time, structure, label, overlaysOnly, density)
       waiting ||= structures.indexing
       for (const page of structures.warm) preparePage(page, time)
     }

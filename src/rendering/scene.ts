@@ -427,8 +427,7 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
     gl.uniform1f(detail, density > 1 ? 1 : 0)
   }
   function prepareDetails(frame: SceneFrame, time: number, terrainDensity: number) {
-    // At normal zoom only large fields need more than the 48px fallback.
-    let active = inspecting
+    let active = inspecting || bars.some(bar => bar.kind === 'building' || bar.kind === 'wall')
     for (let i = frame.end; !active && i < frame.total; i += 8) {
       active = frame.upload[i + 3] === -abilityY && Math.abs(frame.upload[i + 4]) * scale > frame.upload[i + 6]
     }

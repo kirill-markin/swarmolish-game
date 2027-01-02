@@ -2663,6 +2663,19 @@ test('tiles from drawing scale through inspection request local art and match pi
       }
       return { ...job.draw(pages), needs: job.needs }
     }
+    // Water painted over the base terrain must still move, including the
+    // fast path for tiles that lie entirely beneath a Moonfall lake.
+    for (const [x, y, kind] of [[16008, -4548, 'wave'], [-22776, 3900, 'coal']]) {
+      const moat = await draw(legacy, x - 32, y - 32, 4)
+      assert.ok(moat.needs.has('stake-4') && moat.accents.some(a => a.kind === kind))
+    }
+    const flooded = atlasPainter()
+    flooded.scars([{ x: 0, y: 0, spell: 'moonfall', radius: 1200, destroyed: [] }])
+    for (const x of [0, 900]) {
+      const lake = await draw(flooded, x, -32, 4)
+      assert.ok(lake.accents.some(a => a.kind === 'wave'))
+      assert.ok(lake.accents.every(a => a.kind === 'wave' || a.kind === 'foam'))
+    }
     // Both the ash/loam edge and the inland beach edge should use all four
     // positions within a world pixel, even on a shallow diagonal.
     const coast = await draw(current, -46624, -13200, 4)
@@ -2696,9 +2709,12 @@ test('tiles from drawing scale through inspection request local art and match pi
           worldTileApron + offset, worldTileApron, 128, 256).data
         const pixels = sample(a, 128), sampleRight = sample(b, 0)
         assert.equal(pixels.findIndex((v, i) => v !== sampleRight[i]), -1, [x, y, scale].join(','))
-        if (feature === 'liquid') assert.ok(a.glints?.length && a.glints.length <= 5)
+        if (feature === 'liquid') {
+          const lights = a.accents.filter(p => ['glint', 'wave', 'foam', 'coal', 'spark'].includes(p.kind))
+          assert.ok(lights.length && lights.length <= (scale === 4 ? 48 : 5))
+        }
         if (feature === 'fissure') assertFissure(pixels)
-        for (const point of a.glints ?? []) {
+        for (const point of a.accents ?? []) {
           assert.ok(point.x >= worldTileApron && point.x + 2 <= worldTileApron + 256)
           assert.ok(point.y >= worldTileApron && point.y < worldTileApron + 256)
         }
@@ -2717,7 +2733,16 @@ test('tiles from drawing scale through inspection request local art and match pi
           assert.deepEqual([...a.needs], ['ridges'])
           assert.notDeepEqual(a.depth, atlas.tile(x, y, 256, step).depth)
         }
-        if (key.startsWith('oak')) assert.deepEqual([...a.needs].sort(), ['meadow-' + scale, key])
+        if (key.startsWith('oak')) {
+          assert.deepEqual([...a.needs].sort(), ['meadow-' + scale, key])
+          const crowns = (a.accents ?? []).filter(p => p.kind === 'crown')
+          assert.equal(crowns.length > 0, scale === 4)
+          for (const { x, y, pose } of crowns) {
+            assert.ok(x >= worldTileApron && x + pose.width <= worldTileApron + 256)
+            assert.ok(y >= worldTileApron && y + pose.height <= worldTileApron + 256)
+            assert.ok(pose.changes.length > 0)
+          }
+        }
         const crop = (tile, offset) => tile.canvas.getContext('2d').getImageData(
           worldTileApron + offset, worldTileApron, 128, 256).data
         const left = crop(a, 128), right = crop(b, 0)

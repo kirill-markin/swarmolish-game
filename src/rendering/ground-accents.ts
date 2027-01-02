@@ -1,3 +1,4 @@
+import type { Tuft } from './ambient-patches.ts'
 import { mix } from '../generation/campaign-base.ts'
 import type { Grain } from './contour.ts'
 import { pixels } from './pixels.ts'
@@ -20,6 +21,7 @@ function stamp(colors: string, ...rows: string[]) {
     }
     const w = Math.round(sprite.width * scale / 4), h = Math.round(sprite.height * scale / 4)
     ctx.drawImage(sprite, Math.round(x - w / 2), Math.round(y - h + scale / 2), w, h)
+    return { w, h }
   }
 }
 
@@ -160,7 +162,7 @@ const accents: Record<number, ReturnType<typeof cluster>> = {
 }
 
 export function groundAccents(ctx: OffscreenCanvasRenderingContext2D, left: number, top: number, scale: number,
-  seed: number, noise: Grain, materialAt: (x: number, y: number) => number) {
+  seed: number, noise: Grain, materialAt: (x: number, y: number) => number, tufts: Tuft[]) {
   const right = left + ctx.canvas.width / scale, bottom = top + ctx.canvas.height / scale
   for (let row = Math.floor((top - 6) / 9); row * 9 < bottom + 6; row++) {
     for (let col = Math.floor((left - 6) / 16); col * 16 < right + 6; col++) {
@@ -178,7 +180,10 @@ export function groundAccents(ctx: OffscreenCanvasRenderingContext2D, left: numb
         if (i && materialAt(a, b) !== material) continue
         const choices = !i && special ? group.rare : group.common
         const draw = choices[(n >>> 9) % choices.length]
-        draw(ctx, (a - left) * scale, (b - top) * scale, scale)
+        const u = (a - left) * scale, v = (b - top) * scale
+        const { w, h } = draw(ctx, u, v, scale)
+        if (scale === 4 && (draw === reed || draw === fern || draw === twig))
+          tufts.push({ x: Math.round(u), y: Math.round(v), radius: Math.ceil(w / 2) + 2, height: h - 2, hash: n })
       }
     }
   }

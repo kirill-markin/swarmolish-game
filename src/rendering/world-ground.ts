@@ -1,3 +1,4 @@
+import { ambientPatches, type Channel, type Tuft } from './ambient-patches.ts'
 import { impactAt, type Footprint } from '../generation/impact-terrain.ts'
 import type { Town } from '../kingdom.ts'
 import { impactFringe, type Scar } from '../generation/scars.ts'
@@ -334,6 +335,8 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
     }
     const meadow = !!refine && !!cover?.includes(1)
     function finish(detail?: Inspection) {
+      const tufts: Tuft[] = []
+      const channels: Channel[] = []
       const inspection = refine ? detail : undefined
       const stride = width
       if (cover && !inspection) paintDetails(image, cover, left, top, step, world.seed, noise)
@@ -353,13 +356,13 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
       }
       function paintLayers(layerContext: typeof groundLayer, left: number, top: number, width: number, height: number, step: number) {
         if (inspection && cover && refine && meadow)
-          patches(layerContext(), inspection.pages.get('meadow-' + 1 / step)!, left, top, 1 / step, cover, refine.road, stride, world.seed, noise)
+          patches(layerContext(), inspection.pages.get('meadow-' + 1 / step)!, left, top, 1 / step, cover, refine.road, stride, world.seed, noise, tufts)
         if (inspection && refine) {
           const margin = worldTileApron * (1 - step)
           groundAccents(layerContext(), left, top, 1 / step, world.seed, noise, (x, y) => {
             const k = (Math.round(y - top) + margin) * stride + Math.round(x - left) + margin
             return refine.road[k] ? 0 : refine.grid.kind[k]
-          })
+          }, tufts)
         }
         paintWorldBridges(layerContext, network?.bridges ?? bridges, left, top, width, height, step)
         for (const level of levels) {
@@ -379,12 +382,16 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
             const ctx = layerContext()
             paintPlots({ ctx, canvas: ctx.canvas, ...brushes(ctx) },
               { cx: dx + cx, cy: dy + cy, w: width * step, h: height * step },
-              level.terrain!.plots, level.race, random(level.seed ^ 0x16b92d51), 1 / step)
+              level.terrain!.plots, level.race, random(level.seed ^ 0x16b92d51), 1 / step, tufts)
           }
           if (inspection && level.fort?.moat) {
             const moat = moatInView(level, left, top, width * step, height * step)
-            if (moat) closeMoat(layerContext(), moat, dx + cx, dy + cy, 1 / step, noise,
-              liquidPainters[biomeFor(level.biome).battleArt.liquid], inspection.pages.get('stake-' + 1 / step)!)
+            if (moat) {
+              const liquid = biomeFor(level.biome).battleArt.liquid
+              if (step === .25) channels.push({ moat, x: dx + cx, y: dy + cy, material: surface[liquid] })
+              closeMoat(layerContext(), moat, dx + cx, dy + cy, 1 / step, noise,
+                liquidPainters[liquid], inspection.pages.get('stake-' + 1 / step)!)
+            }
           }
         }
       }
@@ -418,25 +425,26 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
           if (color === 'verge') return soil + brush * .4 > .18 ? refine.verge[k] : undefined
           return color
         }
-        const { canvas: close, glints } = closeGround(image, left, top, 1 / spacing, depth, refine.road, roadAt,
+        const { canvas: close, accents } = closeGround(image, left, top, 1 / spacing, depth, refine.road, roadAt,
           sculpt, paintLayers, surfacePainter(image, refine.grid, noise, ocean, edgeAt), inspection ? refine.grid.kind : undefined)
         const s = 1 / spacing, pad = worldTileApron
-        let fine: Float32Array | undefined
+        let scenery: ReturnType<typeof paintInspection>
         if (areas?.length || inspection && (inspection.trees.length || inspection.ridges.length)) {
           const ctx = close.getContext('2d')!
           const target = ctx.getImageData(0, 0, close.width, close.height)
           const west = left + pad * (1 - spacing), north = top + pad * (1 - spacing)
           if (areas?.length) paintImpacts(target, areas, west, north, spacing, noise, world, ocean, terrain)
-          if (inspection) fine = paintInspection(target, inspection, west, north, s)
+          if (inspection) scenery = paintInspection(target, inspection, west, north, s)
           else {
             // Until the detail pages arrive, keep the native crowns and their shadows above the new bank.
             const shade = terrainShadows(target)
             paintMountains(target, shade, world.ridges, west, north, spacing, noise, false)
             paintTrees(target, sprites, vegetation, shade, west, north, spacing, 1)
-            fine = shade.depth
+            scenery = { depth: shade.depth, owners: undefined }
           }
           ctx.putImageData(target, 0, 0)
         }
+        const fine = scenery?.depth
         if (fine) {
           // Keep the existing one-depth-sample-per-world-pixel transfer budget.
           for (let j = pad; j < height - pad; j++) {
@@ -446,7 +454,7 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
           }
         }
         paintSanctums(close, levels, left, top, spacing, depth, width)
-        return { canvas: close, columns, sprites, depth, glints: glints?.() }
+        return { canvas: close, columns, sprites, depth, accents: accents(sprites, tufts, scenery, channels, areas ?? []) }
       }
       ctx.putImageData(image, 0, 0)
       paintSanctums(canvas, levels, left, top, step, depth, width)
@@ -700,7 +708,7 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
     if (step > 16 && (Math.abs(x - center.x) >= worldWidth / 2 + half ||
       Math.abs(y - center.y) >= worldHeight * projection / 2 + half)) {
       return { needs: new Set<string>(), draw: () => ({
-        canvas: oceanTile(left, top, resolution, step), settlements: [], depth: undefined, glints: undefined,
+        canvas: oceanTile(left, top, resolution, step), settlements: [], depth: undefined, accents: undefined,
       }) }
     }
     const margin = worldTileApron * step
@@ -714,7 +722,7 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
         const canvas = base.background()
         distantTerrain(canvas, west, north, step, areas)
         feather(canvas)
-        return { canvas, settlements: [], depth: undefined, glints: undefined }
+        return { canvas, settlements: [], depth: undefined, accents: undefined }
       } }
     }
     // A tile can be submerged while a surviving crown or peak still projects onto it.
@@ -729,7 +737,8 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
         paintImpacts(image, areas, west, north, step, noise, world, ocean)
         ctx.putImageData(image, 0, 0)
         feather(canvas)
-        return { canvas, settlements: [], depth: undefined, glints: undefined }
+        const accents = step === .25 ? ambientPatches(image, west, north, areas) : undefined
+        return { canvas, settlements: [], depth: undefined, accents }
       } }
     }
     const { nearby, sites, levels } = step > districtStep ? { nearby: [], sites: [], levels: [] } : sitesAround(x, y, half)
@@ -753,15 +762,15 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
     }
     function draw(pages?: Pages) {
       const detail = pages && (step < 1 || needs.has('ridges')) ? { trees, ridges, pages } : undefined
-      const { canvas, depth, glints } = ground.finish(detail)
+      const { canvas, depth, accents } = ground.finish(detail)
       feather(canvas)
       const settlements = levels.map((level, i) => {
         const { id, x, y } = sites[i]
         const { width, height, race, buildings, towers, fort, cityWall } = level
         return { id, x, y, width, height, race, buildings, towers, fort, cityWall, props: level.terrain!.world!.props }
       })
-      const lights = areas.length ? glints?.filter(g => !impactAt(areas, west + g.x * step, (north + g.y * step) / projection, 0)) : glints
-      return { canvas, settlements, glints: lights, depth: depth && step <= districtStep ? packDepth(depth, top, native) : undefined }
+      const lights = areas.length && step !== .25 ? accents?.filter(g => !impactAt(areas, west + g.x * step, (north + g.y * step) / projection, 0)) : accents
+      return { canvas, settlements, accents: lights, depth: depth && step <= districtStep ? packDepth(depth, top, native) : undefined }
     }
     return { needs, draw }
   }

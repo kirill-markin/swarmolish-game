@@ -1,25 +1,28 @@
-import { bestiaryIcon } from './bestiary-icon.ts'
+import { bestiaryIcon, type Entry } from './bestiary-icon.ts'
 import type { Page } from './bestiary-pages.ts'
 import { buildingCatalogs } from './content/buildings.ts'
 import { materialFor } from './content/materials.ts'
 import type { Race } from './content/races.ts'
-import { unitCatalogs, unitFor, type UnitSlot } from './content/units.ts'
-import { unitPortrait } from './faction-icons.ts'
+import { armyRaces, unitCatalogs, unitFor, type UnitSlot } from './content/units.ts'
+import { factionChoices, unitPortrait } from './faction-icons.ts'
 import type { Card } from './handbook-card.ts'
 import type { Row } from './handbook-damage.ts'
 import { categories } from './locale/en/bestiary.ts'
 import * as text from './locale/en/bestiary-factions.ts'
-import { buildingName, raceName, unitName } from './locale/en/content.ts'
+import { buildingName, unitName } from './locale/en/content.ts'
 import { nativeTerrain, terrainBonus, terrainCombat, terrainName } from './locale/en/handbook.ts'
+import { comingSoon } from './locale/en/upgrades.ts'
 import './bestiary-factions.css'
 
-export function factionCard(race: Race): Card & { page: `faction:${Race}`, faction: Race } {
+export const factionCards = factionChoices.map(({ id, name, icon }): Entry => {
+  const card = { page: `faction:${id}`, name, icon, category: text.factions } as const
+  const race = armyRaces.find(race => race === id)
+  if (!race) return { ...card, description: comingSoon, rows: [] }
   return {
-    page: `faction:${race}`, faction: race, name: raceName(race), category: text.factions,
-    description: text.tactics[race], icon: unitPortrait(race, unitCatalogs[race].opening.starter),
+    ...card, faction: race, description: text.tactics[race],
     rows: [['terrain', nativeTerrain, terrainName(race, undefined)], ['shield', terrainBonus, terrainCombat]],
   }
-}
+})
 
 export function recruitmentRows(race: Race, slot: UnitSlot): Row[] {
   const { contentId } = unitFor(race, slot)

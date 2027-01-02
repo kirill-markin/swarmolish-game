@@ -1,5 +1,5 @@
 import { track } from './analytics.ts'
-import { appendFactionRoster, factionCard, recruitmentRows } from './bestiary-factions.ts'
+import { appendFactionRoster, factionCards, recruitmentRows } from './bestiary-factions.ts'
 import { pageCategory, type Page } from './bestiary-pages.ts'
 import { cardLinks, pageLink } from './bestiary-terms.ts'
 import { bestiaryIcon, type Entry } from './bestiary-icon.ts'
@@ -82,7 +82,7 @@ function basics(army: Army): Group[] {
       illustration: { race: 'humans', recipe: 'rampart', material: recipe },
       priority: [ignitionRow(recipe)], defenses: buildingEffectiveness({ material: materialFor(materialId[recipe]), armor: armor.unarmored }), rows: [],
     })) },
-    { title: factions, cards: armyRaces.map(factionCard) },
+    { title: factions, cards: factionCards },
     { title: text.conquest, cards: [
       { page: 'topic:terrain', name: facts.nativeTerrain, category, description: text.terrainGuide, symbol: 'terrain',
         rows: [...armyRaces.map((race): Row => ['terrain', raceName(race), facts.terrainName(race, undefined)]),

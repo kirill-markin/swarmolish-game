@@ -115,13 +115,26 @@
 .handbook-stats :is(svg, .handbook-tip) { grid-row: span 2; }
 .handbook-stats .handbook-fact > span:first-of-type { font-size: .88em; }
 .handbook-stats .handbook-fact > span:last-child { font-size: 1.16em; }
+:is(.handbook-hits, .handbook-examples) .handbook-fact { grid-template-columns: auto minmax(0, 1fr) fit-content(52%); }
 .handbook-hits .handbook-fact {
-  grid-template-columns: auto minmax(0, 1fr) fit-content(52%);
   background: #302734;
   border: none;
 }
 .handbook-hits .handbook-fact:last-child:nth-child(even) { grid-column: 1 / -1; }
 .handbook-hits .handbook-fact > span:first-of-type { color: var(--ui-text); text-wrap: balance; }
+.handbook-examples { margin-top: 4px; }
+.handbook-examples summary {
+  height: auto;
+  min-height: 44px;
+  padding-block: 6px;
+  color: var(--ui-action);
+  cursor: pointer;
+  outline: none;
+}
+.handbook-examples summary::-webkit-details-marker { display: none; }
+.handbook-examples summary:is(:hover, :focus-visible) { background: #553b40; }
+.handbook-examples[open] summary::after { transform: rotate(180deg); }
+.handbook-examples p { grid-column: 2 / -1; margin: 0; font-size: .9em; text-wrap: pretty; }
 :is(.handbook-tip, .handbook-link):active { transform: none; }
 @container (max-width: 450px) {
   .handbook-heading { gap: 6px; }

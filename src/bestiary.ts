@@ -127,7 +127,7 @@ function groups(section: Category, army: Army): Group[] {
   }
 }
 
-type Visit = { page: Page, listTop: number, listLeft: number, articleTop: number, tabLeft: number, focus: number }
+type Visit = { page: Page, listTop: number, listLeft: number, articleTop: number, examplesOpen: boolean, tabLeft: number, focus: number }
 export type HandbookLink = { page: Page, back: () => void }
 
 export function renderBestiary(container: HTMLElement, army: Army, origin?: HandbookLink) {
@@ -156,7 +156,7 @@ export function renderBestiary(container: HTMLElement, army: Army, origin?: Hand
   function remember() {
     const focus = [...book.querySelectorAll('button[data-page]')].findIndex(button => button === document.activeElement)
     history.push({ page: current, listTop: index.scrollTop, listLeft: index.scrollLeft, articleTop: details.scrollTop,
-      tabLeft: sections.scrollLeft, focus })
+      examplesOpen: !!details.querySelector('.handbook-examples[open]'), tabLeft: sections.scrollLeft, focus })
   }
 
   function show(entry: Entry) {
@@ -236,6 +236,7 @@ export function renderBestiary(container: HTMLElement, army: Army, origin?: Hand
     index.scrollTop = previous.listTop
     index.scrollLeft = previous.listLeft
     sections.scrollLeft = previous.tabLeft
+    if (previous.examplesOpen) details.querySelector<HTMLDetailsElement>('.handbook-examples')!.open = true
     details.scrollTop = previous.articleTop
     const focus = book.querySelectorAll<HTMLButtonElement>('button[data-page]')[previous.focus] ?? details
     focus.focus({ preventScroll: true })

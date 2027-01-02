@@ -9,6 +9,7 @@ import * as text from './locale/en/handbook-facts.ts'
 import { targets } from './locale/en/handbook.ts'
 import { unitRole } from './locale/en/recruits.ts'
 import { figureColumn } from './rendering/portrait-size.ts'
+import './input/dropdown.css'
 import './handbook.css'
 
 export type Card = Readonly<{
@@ -22,6 +23,7 @@ export type Card = Readonly<{
   priority?: readonly Row[]
   statsRows?: readonly Row[]
   hits?: readonly Row[]
+  examples?: readonly Row[]
   defenses?: readonly Row[]
   rows: readonly Row[]
 }>
@@ -111,6 +113,25 @@ function group(style: string, rows: readonly Row[], write: WriteText, label?: st
   return block
 }
 
+function damageExamples(rows: readonly Row[], write: WriteText) {
+  const details = document.createElement('details')
+  details.className = 'handbook-examples'
+  const summary = document.createElement('summary')
+  summary.className = 'dropdown'
+  summary.textContent = text.damageExamples
+  details.append(summary)
+  for (const [icon, label, value, reason, tone] of rows) {
+    const row = fact([icon, label, value, undefined, tone], write)
+    if (reason) {
+      const explanation = document.createElement('p')
+      write(explanation, reason)
+      row.append(explanation)
+    }
+    details.append(row)
+  }
+  return details
+}
+
 export function renderCard(container: HTMLElement, card: Card, links?: WriteText): void {
   const write: WriteText = links ?? ((target, value) => { target.textContent = value })
   container.classList.add('handbook-card')
@@ -119,6 +140,7 @@ export function renderCard(container: HTMLElement, card: Card, links?: WriteText
   if (card.statsRows) content.append(group('handbook-stats', card.statsRows, write))
   if (card.priority?.length) content.append(group('handbook-priority', card.priority, write))
   if (card.hits?.length) content.append(group('handbook-hits', card.hits, write, card.figure ? text.direct : targets))
+  if (card.examples?.length) content.append(damageExamples(card.examples, write))
   if (card.defenses?.length) content.append(group('handbook-hits', card.defenses, write, text.incoming))
   if (card.rows.length) content.append(group('handbook-details', card.rows, write, card.statsRows ? text.details : undefined))
   container.replaceChildren(content)

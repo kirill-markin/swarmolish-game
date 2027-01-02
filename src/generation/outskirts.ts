@@ -116,6 +116,8 @@ export function streetPosts(plan: ReturnType<typeof settlementPlan>,
   const walls = cityWall ? citySections(cityWall) : []
   const moat = fort && settlementMoat(fort, keep, cityWall)
   const sanctums = cityWall?.bastion ? streets.filter(s => squareKind(s) === 'sanctum') : []
+  const drillPosts = plan.layout >= 12 && cityWall?.bastion ? plan.lots.flatMap(l => l.drill ? [l.drill] : []) : []
+  const reserved = plan.layout >= 12 ? sanctums.concat(streets.filter(s => squareKind(s) === 'parade')) : sanctums
   const yards = outworks(cityWall)
   const paired = plan.layout === 10 && defenders[1]?.creature.art === 'legendary'
   const candidates = [plaza, ...streets.flatMap(({ a, b }) => {
@@ -134,7 +136,8 @@ export function streetPosts(plan: ReturnType<typeof settlementPlan>,
     }
     const size = postRadius(defender.creature)
     const p = candidates.find(p => (!cityWall?.bastion || insideCity(cityWall, p.x, p.y, size))
-      && sanctums.every(s => distanceToSegmentSquared(p, s.a, s.b) >= (s.radius + size) ** 2)
+      && drillPosts.every(post => distanceToSegmentSquared(p, post.door, post.home) >= (post.size + size + 8) ** 2)
+      && reserved.every(s => distanceToSegmentSquared(p, s.a, s.b) >= (s.radius + size) ** 2)
       && !yards.some(yard => insideCity(yard, p.x, p.y, 0))
       && (!cityWall?.cliff || p.y > -72) && Math.hypot(p.x - keep.x, p.y - keep.y) >= 43 + size + 4
       && (!fort || Math.hypot(p.x - fort.gate.x, p.y - fort.gate.y) > 85)
@@ -185,19 +188,33 @@ export function populateLots(level: Level, lots: readonly SettlementLot[], choic
   const reserveTicks: number[] = []
   const map = { ...level, buildings, towers, guards, reserveTicks }
   const available = new Set(lots)
+  const drills = site.regiments ? squares.filter(s => squareKind(s) === 'parade') : []
+  const regiments = site.giant && drills.length ? lots.flatMap(lot => lot.drill ? [{ lot, spec: lot.drill.spec }] : []) : []
   const { bank, cliff } = site
   function clearPost(p: Point, size: number) {
+    if (drills.some(s => distanceToSegmentSquared(p, s.a, s.b) < (s.radius + size) ** 2)) return false
     if (cliff && p.y < -76 + size || site.valley && Math.abs(p.y) > 174 - size) return false
     return !bank || Math.abs(p.x * bank.normal.x + p.y * bank.normal.y - bank.offset) > 46 + size * Math.SQRT2
   }
   const yards = lots.some(p => p.yard)
-  for (const spec of choices) {
+  // Place the complete roster first. Count existing producers toward the city's budget.
+  let ordered = choices
+  if (regiments.length) {
+    const optional = [...choices]
+    for (const { spec } of regiments) {
+      const index = optional.indexOf(spec)
+      if (index >= 0) optional.splice(index, 1)
+    }
+    ordered = [...regiments.map(r => r.spec), ...optional]
+  }
+  for (const [i, spec] of ordered.entries()) {
+    const drill = regiments[i]?.lot
     const material = materialAt(spec.materialSchedule, tier)
     const producing = recruitAt(spec, number, race) !== undefined
     // A reserved tower has no recruit exit. Skip scanning and ranking the entire city for its spot.
     const battery = layout >= 11 && (spec.art === 'watchtower' || spec.art === 'bombard')
       ? lots.find(p => p.battery === spec.art && p.radius >= spec.radius && available.has(p)) : undefined
-    const candidates = battery ? [battery] : [...available].filter(lot =>
+    const candidates = drill ? [drill] : battery ? [battery] : [...available].filter(lot =>
       !lot.trade && (!lot.battery || lot.battery === spec.art) && lot.radius >= spec.radius)
     const district = spec.art === 'barracks' || spec.art === 'stables' || spec.art === 'menagerie' ? 'parade'
       : cityWall?.winding && spec.art === 'hospital' ? 'civic' : cityWall?.winding && spec.art === 'workshop' ? 'market' : undefined
@@ -231,7 +248,7 @@ export function populateLots(level: Level, lots: readonly SettlementLot[], choic
     } else if (spec.plot) candidates.sort((a, b) => Number(!!b.farmLane) - Number(!!a.farmLane)
       || Math.hypot(b.x, b.y) - Math.hypot(a.x, a.y))
     else candidates.sort((a, b) => Number(a.suburb) - Number(b.suburb) || a.radius - b.radius)
-    if (cityWall?.outwork || layout >= 11) candidates.sort((a, b) => Number(!!b.battery) - Number(!!a.battery))
+    if (!drill && (cityWall?.outwork || layout >= 11)) candidates.sort((a, b) => Number(!!b.battery) - Number(!!a.battery))
     if (yards) {
       const priority = (lot: SettlementLot) => lot.yard === spec.contentId ? 1 : lot.yard ? -1 : 0
       candidates.sort((a, b) => priority(b) - priority(a))
@@ -248,6 +265,7 @@ export function populateLots(level: Level, lots: readonly SettlementLot[], choic
         && !guards.some(g => g.reserveFor !== undefined && distanceToSegmentSquared(
           producerDoor(map, g.reserveFor, postRadius(g.creature)), exit, home) < (postRadius(g.creature) + size + 4) ** 2)
       ) : undefined
+      if (drill && !reserve) throw new RangeError(`Blocked exit for ${spec.name} on seed ${site.seed}`)
       if (producing && !reserve) continue
       if (!hasSupportTarget(map, tower, spec)) continue
       if (reserve) guards.push(reserve)

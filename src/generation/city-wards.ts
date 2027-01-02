@@ -94,7 +94,7 @@ export function planWards(world: WorldSurface, sites: WorldSite[], rivers: Segme
     if (kind === 'peak') {
       ridges.push({ ...p, radius, depth: radius * .62, rise: radius * 1.14, seed: site.seed, biome: site.biome, lean: 0 })
     }
-    const wards = [{ ...p, radius: radius + (site.giant ? 310 : 165) }]
+    const wards: NonNullable<WorldSite['wards']>[number][] = [{ ...p, radius: radius + (site.giant ? 310 : 165) }]
     if (site.giant) {
       // Unequal arms turn at the shoreline or run on along a trade route.
       const bend = roll(2) ? 1 : -1
@@ -103,6 +103,23 @@ export function planWards(world: WorldSurface, sites: WorldSite[], rivers: Segme
         const heading = angle + bend * (arm * Math.PI / 5 + (roll(19) - 9) / 100)
         const size = 365 + roll(151)
         wards.push({ ...offset(site, heading, edge - size - roll(265)), radius: size })
+      }
+      if (site.regiments) {
+        // Surveyed suburban lanes need their own land between the longer arms.
+        // Keep each claim inside the original road cut, including on a curved approach.
+        const radius = 280
+        for (const { a, b, kind } of streets) {
+          if (kind !== 'lane' || distance(origin, b) < edge - 400) continue
+          const count = Math.ceil(distance(a, b) / radius)
+          for (let i = 0; i < count; i++) {
+            const t = (i + .5) / count
+            const x = a.x + t * (b.x - a.x), y = a.y + t * (b.y - a.y)
+            const scale = Math.min(1, (edge - radius) / Math.hypot(x, y))
+            const center = { x: site.x + x * scale, y: site.y + y * scale }
+            if (wards.some(w => distance(w, center) < w.radius - 240)) continue
+            wards.push({ ...center, radius, roadside: true })
+          }
+        }
       }
     }
     site.wards = wards
@@ -166,7 +183,7 @@ export function wardStreets(site: WorldSite, streets: Street[], city: CityWall |
     }
   }
   for (const [index, ward] of site.wards.entries()) {
-    if (!index) continue
+    if (!index || ward.roadside) continue
     const hub = local(site, ward)
     const direction = Math.atan2(hub.y, hub.x) + (mix(site.seed ^ index) % 70 - 35) / 100
     const point = (along: number, across: number) => offset(offset(hub, direction, along), direction + Math.PI / 2, across)

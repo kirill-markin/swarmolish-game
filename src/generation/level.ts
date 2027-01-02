@@ -295,7 +295,7 @@ export function generateLevel(seed: number, number: number, setting?: LevelSetti
   const level = defenses(seed, number, resolved, roll)
   const terrain = landscape(level, roll, resolved.bearings)
   const settled = { ...level, terrain }
-  return { ...settled, guards: assignPatrols(settled), terrain: { ...terrain, plots: productionPlots(settled) } }
+  return { ...settled, guards: assignPatrols(settled, false), terrain: { ...terrain, plots: productionPlots(settled) } }
 }
 
 export function defenses(seed: number, number: number, { race, biome }: LevelSetting, roll = levelRoll(seed, number)): Level {

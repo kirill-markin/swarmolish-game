@@ -44,8 +44,8 @@ Keep transparent 4× originals for each faction in `art/architecture/`. Measure 
 |---|---:|---|
 | Sites | 576 × 608 | Keep followed by [authored sites](../src/content/building-art.ts) present in the [faction catalog](../src/content/building-definitions.ts), one column per [material](../src/content/materials.ts). Ground point (72, 115). |
 | Civilian | 288 × 304 | One row in civilian site order. Ground point (36, 59). |
-| Ruins | 512 × 256 | Four columns per faction sheet. Keep a recognizable part of the original building in each [rubble pile](../scripts/ruins.ts). |
-| Destruction | 384 × 288 | Three phases per row in the [shared sheet](../scripts/damage-effects.ts). Rows show collapse dust, impacts and chimney smoke. |
+| Ruins | 512 × 256 | Four columns. [Wood piles](../scripts/ruins.ts) follow the keep and all site recipes, then stone piles follow the keep and authored sites. Reserve absent faction slots. Keep a recognizable part of each building. |
+| Destruction | 384 × 288 | Three phases per row in the [shared sheet](../scripts/damage-effects.ts). Rows show stone collapse, stone hits, chimney smoke, wood collapse and wood hits. |
 | Props | 128 × 144 | One row in [street prop order](../src/rendering/prop-layout.ts). Ground point (16, 28). |
 | Sculptures | 128 × 152 | Twelve [stone figures](../scripts/sculptures.ts) anchored at (16, 32). |
 | Gateposts | 72 × 176 | Fronts above backs. Human stone, Human wood, Demon stone, Demon wood. Center each round footing on the bottom edge. |
@@ -57,10 +57,14 @@ Give [residents](unit-art.md#residents) baskets and a distinct silhouette, with 
 
 Avoid the generic AI-generated look. Remove stray pixels, floating props, impossible joins, repeated flourishes and random texture. Let roofs and wall faces rest between details. Check the silhouette in grayscale before relying on faction colors.
 
-| Visible tier | What changes |
-|---|---|
-| Wood | Exposed timber, planks, simple trim |
-| Stone | Masonry courses, heavier corners and sills |
+### Building materials
+
+Include the [camera brief](#one-camera-and-one-pixel-grid) and the building's [combat material](../src/content/building-definitions.ts) in every generation or edit prompt for either faction. Civilian buildings use wood.
+
+- **Wood** must show exposed timber and planks down to the ground. No visible stone, brick or masonry anywhere, including foundations, steps, arches, trim, chimneys and ovens. Use timber footings, wooden steps and metal flues or fireboxes.
+- **Stone** must show unmistakable masonry courses on the main structure. Keep the blocks readable around corners and openings. A stone step or chimney alone is insufficient.
+
+Check the material without labels at 1× and 4× after generation and atlas packing. Match the intact building, damage stages, impact fragments, collapse and ruins. Apply the same rule to map icons for wood-only settlements.
 
 ## Units and delivery
 

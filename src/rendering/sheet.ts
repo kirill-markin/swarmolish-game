@@ -2,7 +2,7 @@ import type { Race } from '../content/races.ts'
 import { blast } from './abilities.ts'
 import { authoredSites, siteRecipes, type SiteRecipe } from '../content/building-art.ts'
 import { materialRecipes, type MaterialRecipe } from '../content/materials.ts'
-import { towerFrames } from './damage.ts'
+import { debris, towerFrames } from './damage.ts'
 
 export type OutpostRecipe = Exclude<typeof authoredSites[number], 'bombard'>
 
@@ -31,6 +31,10 @@ export function siteFrames(kind: SiteRecipe, recipe: MaterialRecipe) {
 }
 export const abilityY = damageY + siteHeight
 export const landscapeY = abilityY + blast.size
+
+export function debrisY(material: MaterialRecipe) {
+  return damageY + (material === 'wood' ? debris.size : 0)
+}
 
 // Support effects share the row with castle damage, beyond the debris and embers.
 const extrasX = 1376

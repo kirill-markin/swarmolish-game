@@ -54,8 +54,9 @@ async function writeSheet(output: URL, name: string, canvas: OffscreenCanvas,
   const destruction = shadow || name.endsWith('-damage-effects-architecture')
   const combat = name.startsWith('shared-spell-') || name === 'shared-combat-architecture' || name === 'shared-magic-architecture' || name === 'shared-great-spells-architecture'
   if (opening || destruction || combat || name.endsWith('-site-motion-architecture')) {
-    // Leave room for exact shadow and edge alpha values in the larger keep palettes.
-    const quality = name.includes('-keep-') ? 53 : destruction ? 56 : 78
+    // Leave room in the 256-color WebP palette for exact shadows and edge alpha.
+    const timber = shadow && name.endsWith('-wood-architecture')
+    const quality = timber ? 40 : name.includes('-keep-') ? 53 : destruction ? 56 : 78
     sheet = sharp(await sheet.png({ palette: true, quality, dither: 0 }).toBuffer())
     if (shadow) {
       // Keep opaque silhouettes and the separate contact shadow exact. Dust shares the building palette.

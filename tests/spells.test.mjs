@@ -11,7 +11,7 @@ import { spellPages } from '../src/rendering/spell-pages.ts'
 import { closeScale } from '../src/rendering/unit-sheet.ts'
 import { schedule, visibleFields } from '../src/simulation/world-magic.ts'
 import { spellCues } from '../src/spell-cues.ts'
-import { deathPoseStride, deathStride } from '../src/world-core.ts'
+import { deathPoseStride, deathStride, stride } from '../src/world-core.ts'
 import { enclose } from '../src/fort.ts'
 import { createBattleHorde } from '../src/simulation/battle-horde.ts'
 import { resolveBattleInput } from '../src/simulation/battle-input.ts'
@@ -148,6 +148,60 @@ test('Fireball pushes survivors up to a wall and burning ground hurts both armie
   assert.equal(battle.inspect(id).hp, remaining - 8)
   assert.equal(burning.guards[0].hp, impact.guards[0].hp - 8)
   assert.ok(burning.data[0] > impact.data[0] && burning.guards[0].x < impact.guards[0].x)
+})
+
+test('bent ice displaces both armies, leaves fliers alone and blocks the stroke through a reload', () => {
+  const battle = createHorde(level, 1, unitCatalogs.demons)
+  const path = [{ x: 70, y: -60 }, { x: 130, y: -60 }, { x: 130, y: 10 }]
+  assert.ok(battle.spawn({ x: 88, y: -60 }))
+  assert.ok(battle.arrive(110, -60, { slot: unit.flier, flying: true, hp: 88, shield: 0, hurtTicks: 0, facing: 0 }))
+  assert.ok(battle.cast('iceWall', path[0], path.at(-1), path))
+  const { data, guards, count } = battle.snapshot()
+  assert.equal(count, 2)
+  const thickness = spellStats('iceWall').radius
+  assert.ok(Math.abs(data[1] + 60) >= thickness + unitFor('demons', unit.worker).body.radius)
+  assert.ok(Math.abs(guards[0].x - post.x) >= thickness + peasant.creature.body.radius)
+  assert.deepEqual([...data.slice(stride, stride + 2)], [110, -60])
+  const restored = createHorde(level, 2, unitCatalogs.demons)
+  restored.restore(structuredClone(battle.save()))
+  assert.equal(restored.magic.blocked(90, -60, 2), true)
+  assert.equal(restored.magic.blocked(130, -18, 2), true)
+  assert.equal(restored.magic.blocked(100, -25, 2), false)
+  assert.ok(restored.magic.crosses(90, -25, 175, -25, 4))
+  const labels = []
+  const rocks = []
+  drawMagic({ cx: 0, cy: 100, w: 200, h: 200 }, restored.snapshot(), [], 0, 7, false, false, labels,
+    { x: 200, y: 0 }, undefined, 1, (x, y, u, v, w, h, feet) => rocks.push([x + w / 2, feet]))
+  assert.ok(rocks.some(([x, y]) => x === 130 && y < 80))
+  assert.ok(rocks.every(([x, y]) => x === 130 || y === 70))
+  assert.equal(restored.magic.intercept({ x: 70, y: -25 }, { x: 110, y: -25 }), false)
+  assert.equal(restored.magic.intercept({ x: 90, y: -25 }, { x: 90, y: -90 }), true)
+  assert.equal(restored.magic.intercept({ x: 90, y: -25 }, { x: 175, y: -25 }), true)
+})
+
+test('Tornado follows a loop at travel speed and spins on the final point through reload', () => {
+  const summons = { tick: 40, castAt: {} }
+  const region = defenses.battleRegion(new Map(), assert.fail, summons, undefined, level)
+  const target = { x: 300, y: -600 }
+  const path = [target, { x: 350, y: -600 }, { x: 350, y: -550 }, target]
+  const command = { type: 'cast', spell: 'tornado', target, end: target, path }
+  assert.equal(region.cast({ ...command, path: [target, { x: 500, y: -600 }, target] }), false)
+  assert.ok(region.cast(command))
+  const [field] = summons.worldMagic
+  summons.tick = field.tick + 40
+  defenses.advanceWorldMagic(summons)
+  assert.equal(field.x, 350)
+  assert.ok(Math.abs(field.y + 600 - (field.stats.distance * 40 / (field.until - field.tick - 1) - 50)) < .001)
+  const saved = structuredClone(summons)
+  for (const tick of [field.tick + 105, field.until - 1]) {
+    saved.tick = tick
+    defenses.advanceWorldMagic(saved)
+    const [vortex] = saved.worldMagic
+    assert.deepEqual({ x: vortex.x, y: vortex.y }, target)
+  }
+  saved.tick = field.until
+  defenses.advanceWorldMagic(saved)
+  assert.equal(saved.worldMagic.length, 0)
 })
 
 test('charged fireballs echo once and persist their pending impacts', () => {

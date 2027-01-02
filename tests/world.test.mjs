@@ -617,6 +617,32 @@ test('open-country Fireball releases casualties once and keeps survivors wounded
   assert.equal(restored.fireball(center, 200, 200, fireballKnockback).size, 0)
 })
 
+test('a bent ice wall displaces idle troops along its arms and leaves the space between them open', async () => {
+  const strays = createStrays(assert.fail, () => false, assert.fail, assert.fail, world.relief.grid)
+  strays.equip(unit.worker)
+  strays.connect({ openGround: async point => point.x > -10 })
+  strays.restore(new Float64Array([
+    0, 40, unit.worker, 0, 40, 1,
+    -6, 40, unit.worker, -6, 40, 1,
+    32, 32, unit.worker, 32, 32, 1,
+  ]))
+  const [pushed, neighbor, clear] = strays.troops
+  const path = [{ x: 0, y: 0 }, { x: 0, y: 64 }, { x: 64, y: 64 }]
+  const wall = { kind: 'iceWall', ...path[0], end: path[2], path, radius: 14, tick: 12 }
+  strays.setDetailed(false)
+  strays.setMagic([wall])
+  await setImmediate()
+  assert.ok(pushed.x >= wall.radius + pushed.radius)
+  assert.deepEqual(pushed.home, { x: pushed.x, y: pushed.y })
+  assert.equal(strays.blockedByIce(neighbor, neighbor.radius), false)
+  assert.ok(Math.hypot(pushed.x - neighbor.x, pushed.y - neighbor.y) >= pushed.radius + neighbor.radius)
+  assert.deepEqual([clear.x, clear.y], [32, 32])
+  assert.equal(strays.blockedByIce(clear, clear.radius), false)
+  assert.equal(strays.blockedByIce({ x: 50, y: 64 }, clear.radius), true)
+  strays.setMagic(undefined)
+  assert.equal(strays.blockedByIce({ x: 50, y: 64 }, clear.radius), false)
+})
+
 test('open-country ice stops knockback and healing reaches only wounded troops inside the wave', () => {
   const strays = createStrays(assert.fail, () => false, assert.fail, assert.fail, world.relief.grid)
   strays.equip(unit.worker)

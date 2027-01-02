@@ -101,8 +101,8 @@ test('roads follow the route between developed towns, while towers extend only c
   assert.equal(presence.casts(route), false)
   const far = { x: a.x + base.field.centers[0].radius * 2, y: a.y }
   assert.equal(presence.casts(far, true), false)
-  assert.equal(spellInReach(state.wizard, wizardRadius, a, far, presence.casts), true)
-  assert.equal(spellInReach(state.wizard, wizardRadius, a, { ...far, x: far.x + 1 }, presence.casts), false)
+  assert.equal(spellInReach(state.wizard, wizardRadius, [a, far], presence.casts), true)
+  assert.equal(spellInReach(state.wizard, wizardRadius, [a, { ...far, x: far.x + 1 }], presence.casts), false)
   const level = resolveBattleInput({ ...generateLevel(42, 1), spells: new Set(['fireball']), terrain: undefined }, [unit.worker])
   const horde = createBattleHorde(level, 1, defenses, state, a)
   assert.ok(horde.cast('fireball', { x: 120, y: 0 }))

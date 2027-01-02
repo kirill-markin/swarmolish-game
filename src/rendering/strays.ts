@@ -11,7 +11,7 @@ import { hitByAny, type Scar } from '../generation/scars.ts'
 import { worldStep, type WorldGrid } from '../generation/world-grid.ts'
 import { crowdGap, firstIdleTick, idleRadius, idleStep, nextActivity, restPose, type Activity } from '../simulation/idle.ts'
 import { brushSpread, createStroke } from '../simulation/stroke.ts'
-import { distanceToSegmentSquared } from '../terrain.ts'
+import { iceBlocks, measurePath, pushFromIce } from '../spell-path.ts'
 import { deathTicks, eraserRadius, stepMs, summonTicks, vanishTicks, type Brush, type Level, type MagicEffect, type Point, type Tool } from '../world.ts'
 import { direction } from './troop.ts'
 
@@ -51,7 +51,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
   let measurement: Measurement | undefined
   const troops: Stray[] = []
   const cells = new Map<number, Set<Stray>>()
-  const walls: MagicEffect[] = []
+  let walls: MagicEffect[] = []
   const idleAngles: number[] = []
   let nextId = 0, lastWalk = 0, tick = 0
   let nextRequest = 0
@@ -153,14 +153,19 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
     const troop: Stray = { ...point, born, radius: spec.body.radius, slot, id, damage, colossus: spec.art === 'legendary',
       first: firstIdleTick(id, tick), home: { ...home }, neighbors: new Set(),
       room, facing: 3, phase: -1 }
+    attach(troop)
+    troops.push(troop)
+    return troop
+  }
+
+  function attach(troop: Stray) {
+    const { home } = troop
     for (const other of nearbyHomes(home, side)) link(troop, other)
     const index = key(home)
     const cell = cells.get(index)
     if (cell) cell.add(troop)
     else cells.set(index, new Set([troop]))
-    troops.push(troop)
     areaRevision++
-    return troop
   }
 
   function link(troop: Stray, other: Stray) {
@@ -210,14 +215,79 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
   }
 
   function setMagic(effects: readonly MagicEffect[] | undefined) {
-    walls.length = 0
-    if (effects) for (const effect of effects) if (effect.kind === 'iceWall') walls.push(effect)
+    if (!walls.length && !effects?.length) return
+    const previous = walls
+    walls = effects?.filter(effect => effect.kind === 'iceWall') ?? []
+    for (const wall of walls) {
+      if (!previous.some(other => sameWall(other, wall))) raiseIce(wall)
+    }
+  }
+
+  function sameWall(a: MagicEffect, b: MagicEffect) {
+    return a.tick === b.tick && a.x === b.x && a.y === b.y
+  }
+
+  function overlaps(point: Point, radius: number, other: Point & { radius: number }) {
+    return (point.x - other.x) ** 2 + (point.y - other.y) ** 2 < (radius + other.radius) ** 2
+  }
+
+  function clearLanding(troop: Stray, point: Point) {
+    for (const other of nearbyHomes(point, troop.radius + largest + idleRadius)) {
+      if (other !== troop && !other.colossus && other.erased === undefined && overlaps(point, troop.radius, other)) return false
+    }
+    return true
+  }
+
+  // Ice can displace a troop beyond its indexed, terrain-checked idle circle.
+  async function displace(kingdom: Kingdom, wall: MagicEffect, troop: Stray, reserved: (Point & { radius: number })[]) {
+    const revision = shoreRevision, { radius } = troop
+    let blockedBank: Point | undefined
+    for (let bank = 0; bank < 2; bank++) {
+      const point = pushFromIce(wall, troop, radius, p => {
+        if (blockedBank && (p.x - troop.x) * (blockedBank.x - troop.x) + (p.y - troop.y) * (blockedBank.y - troop.y) >= 0) return false
+        return !reserved.some(q => overlaps(p, radius, q)) && !walls.some(other => other !== wall && iceBlocks(other, p, radius))
+          && clearLanding(troop, p)
+      })
+      if (!point) return
+      reserved.push({ ...point, radius })
+      const room = await kingdom.openGround(point, radius + idleRadius + 1)
+      if (!room && !await kingdom.openGround(point, radius)) {
+        blockedBank = point
+        continue
+      }
+      if (revision !== shoreRevision || troop.erased !== undefined || !cells.get(key(troop.home))?.has(troop)
+        || !walls.some(other => sameWall(other, wall)) || !iceBlocks(wall, troop, radius)
+        || blockedByIce(point, radius) || !clearLanding(troop, point)) return
+      detach(troop)
+      troop.neighbors.clear()
+      troop.home = point
+      troop.x = point.x
+      troop.y = point.y
+      troop.room = room
+      troop.activity = troop.rest = undefined
+      troop.phase = -1
+      attach(troop)
+      if (!inRange(troop)) dismiss(troop, performance.now())
+      return
+    }
+  }
+
+  function raiseIce(wall: MagicEffect) {
+    if (!cells.size || !world) return
+    const { left, right, top, bottom } = measurePath(wall.path ?? [wall, wall.end!])
+    const reach = Math.max(right - left, bottom - top) / 2 + wall.radius + largest + idleRadius
+    const center = { x: (left + right) / 2, y: (top + bottom) / 2 }
+    const candidates = troops.length > (2 * reach / side + 2) ** 2 ? nearbyHomes(center, reach) : troops
+    const reserved: (Point & { radius: number })[] = []
+    for (const troop of candidates) {
+      if (!troop.colossus && troop.erased === undefined && iceBlocks(wall, troop, troop.radius)) {
+        void displace(world, wall, troop, reserved).catch(report)
+      }
+    }
   }
 
   function blockedByIce(point: Point, radius: number) {
-    for (const wall of walls) {
-      if (distanceToSegmentSquared(point, wall, wall.end!) < (radius + wall.radius) ** 2) return true
-    }
+    for (const wall of walls) if (iceBlocks(wall, point, radius)) return true
     return false
   }
 
@@ -232,8 +302,6 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
     const spec = armyUnitFor(slot)
     const { contentId, body: { radius }, spawnCooldownTicks } = spec
     const request = { x: point.x, y: point.y, slot, radius, done: draw?.reserve() }
-    const overlaps = (other: Point & { radius: number }) =>
-      (point.x - other.x) ** 2 + (point.y - other.y) ** 2 < (radius + other.radius) ** 2
     placements.add(request)
     const probe = () => {
       if (!placements.has(request) || blocked(point) || blockedByIce(point, radius)) {
@@ -243,7 +311,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
         if (!open || !placements.has(request)) return
         if (restricted(slot)) {
           for (const t of nearbyHomes(point, 2 * radius + idleRadius)) {
-            if (t.erased === undefined && t.slot === slot && overlaps(t)) return
+            if (t.erased === undefined && t.slot === slot && overlaps(point, radius, t)) return
           }
           if (!await reserve(request, draw) || !placements.has(request)) return
         }
@@ -251,13 +319,13 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
         if (blockedByIce(point, radius)) return finish(request)
         const replaced: Stray[] = []
         for (const t of nearbyHomes(point, radius + largest + idleRadius)) {
-          if (t.erased === undefined && overlaps(t)) replaced.push(t)
+          if (t.erased === undefined && overlaps(point, radius, t)) replaced.push(t)
         }
         if (point.automatic && replaced.length || replaced.some(t => t.slot === slot)) return finish(request)
         // Only a successful placement supersedes earlier samples, regardless of reply order.
         for (const earlier of placements) {
           if (earlier === request) break
-          if (overlaps(earlier)) finish(earlier)
+          if (overlaps(point, radius, earlier)) finish(earlier)
         }
         const born = performance.now()
         for (const troop of replaced) dismiss(troop, born)
@@ -266,9 +334,9 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
         finish(request, troop.id, spawnCooldownTicks)
         summoned(contentId)
         if (troop.colossus) return
-        const revision = shoreRevision
+        const revision = shoreRevision, home = troop.home
         void world!.openGround(point, radius + idleRadius + 1).then(room => {
-          if (revision === shoreRevision) troop.room = room
+          if (revision === shoreRevision && troop.home === home) troop.room = room
         }).catch(report)
       }).finally(() => release(request)).catch(report)
     }
@@ -502,6 +570,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
     },
     connect(kingdom: Kingdom) {
       world = kingdom
+      for (const wall of walls) raiseIce(wall)
       for (const probe of pending) probe()
       pending = []
     },

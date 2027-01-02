@@ -1,5 +1,6 @@
 import { isLegendary } from './content/spells.ts'
 import { fireballFlightTicks } from './fireball.ts'
+import { alongPath, measurePath } from './spell-path.ts'
 import type { SpellVoice } from './spell-voices.ts'
 import type { GameSnapshot, MagicEffect, Point } from './world.ts'
 
@@ -29,8 +30,8 @@ function cues(fields: readonly MagicEffect[] | undefined, before: readonly Magic
       at += Math.floor((now - tick) / interval) * interval
     }
     if (at > now || at < previous || at === previous && present(before, field)) continue
-    const x = kind === 'iceWall' && end ? (field.x + end.x) / 2 : field.x
-    const y = kind === 'iceWall' && end ? (field.y + end.y) / 2 : field.y
+    const path = kind === 'iceWall' && end && (field.path ?? [field, end])
+    const { x, y } = path ? alongPath(path, measurePath(path).length / 2) : field
     play(voice, { x: x + origin.x, y: y + origin.y }, kind === 'fireball' && !!end)
   }
   for (const field of before ?? []) {

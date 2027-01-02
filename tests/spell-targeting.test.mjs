@@ -6,7 +6,7 @@ import { meteorShower } from '../src/meteor-shower.ts'
 import { unit, unitCatalogs } from '../src/content/units.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { firstBattle } from '../src/generation/opening-level.ts'
-import { impactPath, spellEnd, spellInReach, spellPoint } from '../src/input/spell-geometry.ts'
+import { impactPath, spellInReach, spellPoint, spellStroke } from '../src/input/spell-geometry.ts'
 import { overviewSpell, spellStatus } from '../src/input/spells.ts'
 import { createBattleHorde } from '../src/simulation/battle-horde.ts'
 import { resolveCatalogBattle } from '../src/simulation/horde.ts'
@@ -20,18 +20,26 @@ test('overview shortcuts follow trained radius independently of damage and trave
   assert.equal(overviewSpell('earthquake', { 'earthquake.radius': 1 }), true)
 })
 
-test('spell preview uses the projected map, trained length and the full tornado path', () => {
+test('spell strokes keep bends and short tips and stop at cumulative range in world space', () => {
   const view = { x: 1200, y: 200, zoom: .5 }
   const start = spellPoint({ x: 450, y: 350 }, view, 800, 600)
   assert.deepEqual(start, { x: 1300, y: 600 })
   const drag = { x: start.x + 30, y: start.y + 40 }
-  assert.equal(spellEnd(start, start, 100, 'iceWall'), undefined)
-  assert.deepEqual(spellEnd(start, drag, 100, 'iceWall'), drag)
-  assert.deepEqual(spellEnd(start, drag, 25, 'iceWall'), { x: 1315, y: 620 })
-  const path = spellEnd(start, drag, 100, 'tornado')
-  assert.deepEqual(path, { x: 1360, y: 680 })
-  assert.equal(spellInReach(start, 100, start, path), true)
-  assert.equal(spellInReach(start, 99, start, path), false)
+  const stroke = spellStroke(start, 75)
+  stroke.add(start)
+  assert.equal(stroke.ready, false)
+  stroke.add(drag)
+  assert.deepEqual(stroke.path, [start, drag])
+  stroke.add({ x: drag.x - 1, y: drag.y })
+  stroke.add({ x: drag.x - 100, y: drag.y })
+  stroke.add(start)
+  assert.deepEqual(stroke.path, [start, drag, { x: 1305, y: 640 }])
+  assert.equal(stroke.ready, true)
+  const loop = spellStroke(start, 135)
+  for (const point of [drag, { x: start.x, y: drag.y }, start]) loop.add(point)
+  assert.equal(loop.ready, true)
+  assert.equal(loop.path.at(-1), start)
+  assert.equal(spellInReach(start, 49, loop.path), false)
 })
 
 test('legendary outlines match the area hit at the chosen world point, including gaps between meteors', () => {

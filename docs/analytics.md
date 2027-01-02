@@ -65,7 +65,7 @@ See the [shared schema](../src/analytics-schema.ts) for allowed properties and v
 | `upgrade_purchased` | Confirmed purchase with upgrade type, reward and cost. From v7, includes the remaining balance after each item in a batch. Migrating old training ranks and refunding removed ranks do not count as purchases. |
 | `upgrade_goal_changed` | Player pins or unpins an upgrade. Replacing a pin records only the new goal. Buying it clears the pin automatically. |
 | `upgrade_goal_focused` | Player opens the upgrade path from the field tracker. Both goal events use the purchase reward key. |
-| `spell_cast` | The simulation accepts a combat spell at any scale. Kingdom magic uses `kingdom_action` and `conquest_faction_changed`. A volley counts once, including when its impact areas overlap. |
+| `spell_cast` | The simulation accepts a combat spell at any scale. Kingdom magic uses `kingdom_action` and `conquest_faction_changed`. A volley or freehand path counts once, including when it overlaps itself. Never send stroke coordinates. |
 | `armageddon_mode_changed` | The player switches between one target and a three-target volley while aiming. A switch can be followed by cancellation. |
 | `armageddon_cast` | Target count for one accepted Armageddon (one or three showers, independent of meteor count). Use `spell_cast` alone for total combat casts across spells and builds. |
 | `wizard_died` | Campaign-ending death and number of settlements still owned. Phoenix and Second Life prevent defeat. |

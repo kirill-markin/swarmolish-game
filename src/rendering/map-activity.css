@@ -22,7 +22,8 @@
   border-radius: 9999px;
   box-shadow: 0 0 0 calc(2px * var(--pin)) var(--ui-action);
 }
-.map-spell svg {
+.map-spell i.ice { box-shadow: none; opacity: .7; }
+.map-spell > svg {
   position: absolute;
   bottom: 0;
   width: 22px;
@@ -34,8 +35,8 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .map-battle { animation: clash .75s ease-in-out infinite alternate; }
-  .map-spell svg { animation: clash .45s ease-in-out infinite alternate; }
-  .map-paused :is(.map-battle, .map-spell svg) { animation-play-state: paused; }
+  .map-spell > svg { animation: clash .45s ease-in-out infinite alternate; }
+  .map-paused :is(.map-battle, .map-spell > svg) { animation-play-state: paused; }
 }
 @keyframes clash { to { transform: translateY(-2px); filter: drop-shadow(0 0 3px #ffd17a); } }
 .map-magic {

@@ -2,7 +2,10 @@ import { isLegendary, spellCatalog, spellStats, spellStatus, type Spell } from '
 import { rank } from '../content/training.ts'
 import { fireballBurnTicks, fireballFlightTicks, fireballKnockback, fireballSplitTicks } from '../fireball.ts'
 import type { MagicEffect, Point, Level } from '../world.ts'
+import { alongPath, validSpellPath } from '../spell-path.ts'
+import { inWizardRange } from '../wizard.ts'
 import { stepMs } from '../world-core.ts'
+import type { battleRegion } from './battle-region.ts'
 import type { GameCommand } from './worker-protocol.ts'
 import type { Summons, createBattleHorde } from './battle-horde.ts'
 
@@ -13,25 +16,30 @@ export type SpellField = MagicEffect & {
 
 // One charge schedules the entire effect, including delayed echoes and split impacts.
 export function schedule(level: Loadout, clock: Summons['castAt'], now: number,
-  kind: Spell, target: Point, end?: Point) {
+  kind: Spell, target: Point, end?: Point, path?: readonly Point[]) {
   if (!level.spells?.has(kind) || isLegendary(kind)) return
   const status = spellStatus(kind, !!level.abilities?.has('magicReserve'), clock[kind], now)
   if (status.charges <= 0) return
+  const stats = spellStats(kind, level.upgrades)
+  if (path && !validSpellPath(path, target, end, stats.distance)) return
+  if (stats.distance && !path) {
+    if (!end) return
+    const dx = end.x - target.x, dy = end.y - target.y
+    const distance = Math.hypot(dx, dy)
+    if (!distance) return
+    if (distance > stats.distance) {
+      end = { x: target.x + dx * stats.distance / distance, y: target.y + dy * stats.distance / distance }
+    }
+    path = [target, end]
+  }
   // Soul Harvest reads cast order because reserve charges backdate the cooldown clock.
   delete clock[kind]
   clock[kind] = status.spentAt
-  const stats = spellStats(kind, level.upgrades)
-  if (stats.distance) {
-    const dx = (end?.x ?? target.x) - target.x, dy = (end?.y ?? target.y) - target.y
-    const distance = Math.hypot(dx, dy)
-    const length = kind === 'iceWall' && distance ? Math.min(distance, stats.distance) : stats.distance
-    end = { x: target.x + (distance ? dx / distance : 1) * length, y: target.y + (distance ? dy / distance : 0) * length }
-  }
   const fields: SpellField[] = []
   function add(p: Point, tick: number, power: number, radius: number, end?: Point) {
     const burning = stats.burning && power >= .5 ? true : undefined
     const duration = kind === 'resurrection' ? 1 : burning ? 4 : stats.duration || .6
-    fields.push({ x: p.x, y: p.y, origin: p, end, kind, stats, power, tick, until: tick + Math.round(duration * 1000 / stepMs),
+    fields.push({ x: p.x, y: p.y, origin: p, end, path, kind, stats, power, tick, until: tick + Math.round(duration * 1000 / stepMs),
       radius, strength: Math.ceil(stats.strength * power), burning })
   }
   function release(at: number, power: number) {
@@ -71,15 +79,16 @@ export function visibleFields(fields: readonly SpellField[], now: number) {
     // District brush previews only need local geometry for walls and portals.
     if (field.silent && field.kind !== 'portal' && field.kind !== 'iceWall') continue
     const { kind, x, y, radius, tick, until, end, burning, silent } = field
-    result.push({ kind, x, y, radius, tick, until, end, burning, silent })
+    result.push({ kind, x, y, radius, tick, until, end, burning, silent, path: kind === 'iceWall' ? field.path : undefined })
   }
   return result
 }
 
 export function moveTornado(field: SpellField, age: number) {
   const t = age / (field.until - field.tick - 1)
-  field.x = field.origin.x + (field.end!.x - field.origin.x) * t
-  field.y = field.origin.y + (field.end!.y - field.origin.y) * t
+  const point = alongPath(field.path ?? [field.origin, field.end!], field.stats.distance * t)
+  field.x = point.x
+  field.y = point.y
 }
 
 export function fireballPulse(field: SpellField, age: number, hit: NonNullable<Summons['onFireball']>) {
@@ -108,11 +117,25 @@ export function advanceWorldMagic(summons: Summons) {
 }
 
 type District = Point & { id: number, battle: ReturnType<typeof createBattleHorde> }
+type Cast = Extract<GameCommand, { type: 'cast' }>
 
-export function castWorld(summons: Summons, level: Loadout, command: Extract<GameCommand, { type: 'cast' }>,
+export function castSpell(command: Cast, summons: Summons, abilities: Level['abilities'], horde: District['battle'],
+  region: ReturnType<typeof battleRegion> | undefined, site: number | undefined, origin: Point | undefined) {
+  const { spell, target, end, path } = command
+  const wizard = summons.wizard
+  const reaches = (point: Point) => !wizard || inWizardRange(wizard, point, abilities) || summons.presence?.casts(point)
+  if (!reaches(target) || end && !reaches(end) || path && !path.every(reaches)) return false
+  if (region) return region.cast(command)
+  if (site !== undefined) return castWorld(summons, horde.loadout, command,
+    [{ x: origin?.x ?? 0, y: origin?.y ?? 0, id: site, battle: horde }], site)
+  const local = (p: Point) => origin ? { x: p.x - origin.x, y: p.y - origin.y } : p
+  return horde.cast(spell, local(target), end && local(end), path?.map(local))
+}
+
+export function castWorld(summons: Summons, level: Loadout, command: Cast,
   districts: readonly District[], victim?: number) {
-  const { spell, target, end } = command
-  const created = schedule(level, summons.castAt, summons.tick, spell, target, end)
+  const { spell, target, end, path } = command
+  const created = schedule(level, summons.castAt, summons.tick, spell, target, end, path)
   if (!created) return false
   const pool = { remaining: created[0].stats.count }
   // Giant's Fist picks a single victim. Even a miss still lands at the selected point.

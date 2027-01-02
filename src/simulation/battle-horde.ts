@@ -277,7 +277,6 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   let rosterRevision = 0
   let erasedByBrush = 0
   let cleared = isVictory({ hp, guards, awaitingRaid })
-  if (level.spells?.size && defenses) magic = spellbook(defenses)
 
   function combatNearby(player: boolean, p: Point, range: number) {
     if (player) return grid.within(units, p.x, p.y, range, 'body').map(track)
@@ -348,6 +347,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       rosterRevision++
     },
   }
+  if (level.spells?.size && defenses) magic = spellbook(defenses)
   const civilians = guardState && buildings.length
     ? defenses!.createCivilians(level, buildings, hp, repairBudget, barriers!, military, () => routes!)
     : undefined
@@ -474,12 +474,10 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       get tick() { return tick },
       get now() { return summons?.tick ?? tick },
       nearby: (p, r) => combatNearby(false, p, r),
-      lift: target => {
-        if (conditions.timers.lifted.has(target)) return
-        conditions.timers.lifted.set(target, tick + 21)
-        stunGuard(target - buildings.length, 21)
-      },
+      lifted: conditions.timers.lifted,
       get guards() { return guards },
+      get garrison() { return guardState },
+      military, troopPassage, spellRange,
       get barriers() { return barriers },
       buildings, hp, clock: castAt, knockBack, fireball, stun: stunGuard,
       ignite,
@@ -504,9 +502,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     })
   }
 
-  function cast(spell: Spell, target: Point, end?: Point) {
-    if (!magic || !spellRange(target.x, target.y) || (end && !spellRange(end.x, end.y))) return false
-    return magic.cast(spell, target, end)
+  function cast(spell: Spell, target: Point, end?: Point, path?: readonly Point[]) {
+    return !!magic?.cast(spell, target, end, path)
   }
 
   function enemyHp(k: number): number {
@@ -683,7 +680,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
 
   function crossesBarrier(x: number, y: number, nx: number, ny: number, size: number): boolean {
     const moats = level.terrain?.moats
-    return !!magic?.blocked(nx, ny, size) || !!barriers && !barriers.clearPath(x, y, { x: nx, y: ny }, size)
+    return !!magic?.crosses(x, y, nx, ny, size) || !!barriers && !barriers.clearPath(x, y, { x: nx, y: ny }, size)
       || !!(moats && moatObstruction(moats, x, y, nx, ny, size))
   }
 
@@ -1648,10 +1645,10 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     return false
   }
 
-  function troopPassage(x: number, y: number, end: Point, size: number): boolean {
+  function troopPassage(x: number, y: number, end: Point, size: number, guard?: GuardSnapshot): boolean {
     return nav.clear(x, y, end, size) && !crossesBarrier(x, y, end.x, end.y, size)
       && !obstruction(level, end.x, end.y, size) && (!guardState || (routes!.clearSites(x, y, end, size)
-        && guardState.clearGuards(end.x, end.y, size, null, undefined)
+        && guardState.clearGuards(end.x, end.y, size, guard ?? null, undefined)
         && !guardState.occupiedByNeighbor(neighbors, end, size)))
   }
 
@@ -1677,7 +1674,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   }
 
   function guardPassage(from: Point, x: number, y: number, size: number): boolean {
-    return !magic?.blocked(x, y, size) && guardActions.clearMarch(from.x, from.y, { x, y }, size)
+    return !magic?.crosses(from.x, from.y, x, y, size) && guardActions.clearMarch(from.x, from.y, { x, y }, size)
   }
 
   const guardActions: GuardActions = {

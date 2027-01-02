@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url'
 import sharp, { type Sharp } from 'sharp'
 import { pulse, pulseTile } from '../src/rendering/abilities.ts'
 import { paintIndicators } from '../src/rendering/magic-art.ts'
-import { greatSpells, indicators, magicCells, motes, moteSize, moteX, sigils, sigilSize, sigilX, type Sigil } from '../src/rendering/magic-tiles.ts'
+import { greatSpells, iceBoulders, indicators, magicCells, motes, moteSize, moteX, sigils, sigilSize, sigilX, type Sigil } from '../src/rendering/magic-tiles.ts'
 import type { Brush } from '../src/rendering/masonry.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 import { abilityY, atlasWidth } from '../src/rendering/sheet.ts'
@@ -59,10 +59,11 @@ export async function magicStrip(scale: number, art: SpellArt, magic: Sharp) {
     if (fields) fields.paint(brush)
     else paintIndicators(brush, abilityY)
     const { ctx } = brush
+    for (const kind of iceBoulders) ctx.drawImage(art.get(kind)!, sigilX[kind], abilityY, sigilSize, sigilSize)
     magicCells.forEach((kind, i) => {
       const x = i % columns * size, y = Math.floor(i / columns) * size
       if (kind !== 'wideBrush' && kind !== 'sappers') {
-        if (large.has(kind)) return
+        if (kind === 'iceWall' || large.has(kind)) return
         const painting = art.get(kind)
         if (painting) ctx.drawImage(painting, sigilX[kind], abilityY, sigilSize, sigilSize)
         else ctx.drawImage(page.canvas, x, y, size, size, sigilX[kind], abilityY, sigilSize, sigilSize)

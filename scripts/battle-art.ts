@@ -7,7 +7,7 @@ import { shadowInk } from '../src/rendering/lighting.ts'
 import { shade, type Shadow } from '../src/rendering/shadows.ts'
 import { projection } from '../src/world-core.ts'
 import { blast, cueKinds, fireArrow, fireTile, pulse, pulseTile } from '../src/rendering/abilities.ts'
-import { boulderX, spineX, spineSize } from '../src/rendering/magic-tiles.ts'
+import { boulderX, spineSize, spineTile } from '../src/rendering/magic-tiles.ts'
 import { arrowSize, arrowY, shotAngle } from '../src/rendering/archer.ts'
 import { shellX, towerY } from '../src/rendering/bombard.ts'
 import { embers } from '../src/rendering/damage.ts'
@@ -126,7 +126,10 @@ export async function battleArt(scale: number) {
       const { u, v } = fireTile(d, i)
       return flight(image, d, u, abilityY + v)
     }))),
-    strip(spineSize, bearings.map(d => flight(spine, d, spineX + d * spineSize, abilityY))),
+    strip(spineSize, bearings.map(d => {
+      const { u, v } = spineTile(d)
+      return flight(spine, d, u, abilityY + v)
+    })),
     projectileShadow(shade.rock, rock, scale),
     projectileShadow(shade.shell, shell, scale),
     strip(20, [flight(shell, 0, shellX, towerY), flight(rock, 0, boulderX, abilityY)]),

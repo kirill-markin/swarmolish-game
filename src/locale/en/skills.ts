@@ -17,7 +17,8 @@ export const impactReward = (warning: string, points: number) =>
 export const lakeImpact = (count: number) => `Permanent lake · ${count} ${count === 1 ? 'settlement' : 'settlements'} · Allies at risk`
 export const chooseSite = 'Choose impact site'
 export const chooseEnd = 'Choose the end point'
-export const drawDirection = 'Drag a line or tap twice'
+export const drawPath = 'Draw a path or tap twice'
+export const releaseSpell = 'Release to cast'
 export const chooseTarget = 'Choose a target'
 
 export function spellEffect(effect: string, duration: number, cooldown: number) {

@@ -8,7 +8,7 @@ const cx = cell / 2, cy = cell * (.5 + groundOffset)
 const turn = Math.PI * 2
 
 // Resolve every edge on the destination grid, including the thin facets of the feathers.
-function contours(ctx: OffscreenCanvasRenderingContext2D, size: number): Shape {
+export function contours(ctx: OffscreenCanvasRenderingContext2D, size: number): Shape {
   return (color, ...points) => {
     let top = size, bottom = 0
     for (let i = 0; i < points.length; i += 2) {

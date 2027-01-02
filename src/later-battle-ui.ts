@@ -6,7 +6,7 @@ import { buildingName, unitName } from './locale/en/content.ts'
 import { groundHint, iceWall } from './locale/en/game.ts'
 import { drawBy, drawOutside, reserveStatus } from './locale/en/defenses.ts'
 import { protectedBrush } from './simulation/enclosures.ts'
-import { distanceToSegmentSquared } from './terrain.ts'
+import { iceBlocks } from './spell-path.ts'
 import { overlapsWater } from './fort.ts'
 import { deployed } from './battle-counts.ts'
 import { siteFootprint, siteSpec, stepMs, type GameSnapshot, type Level, type Point } from './world.ts'
@@ -54,8 +54,7 @@ export function previewDefenses(level: Level, current: GameSnapshot | undefined,
     return unitName(unitFor(race, id))
   }
   const touches = (point: Point, targetRadius: number) => (point.x - x) ** 2 + (point.y - y) ** 2 < (targetRadius + size) ** 2
-  if (current?.magic?.some(zone => zone.kind === 'iceWall' && zone.end &&
-    distanceToSegmentSquared({ x, y }, zone, zone.end) < (zone.radius + size) ** 2)) return { action: iceWall }
+  if (current?.magic?.some(zone => zone.kind === 'iceWall' && iceBlocks(zone, { x, y }, size))) return { action: iceWall }
   const portal = current?.magic?.some(zone => zone.kind === 'portal' && (zone.x - x) ** 2 + (zone.y - y) ** 2 <= zone.radius ** 2)
   const siteIndex = [...level.buildings, ...level.towers].findIndex((p, i) => current?.hp[i] !== 0 && touches(p, siteFootprint(p, siteSpec(level, i)).radius))
   if (siteIndex >= 0) {

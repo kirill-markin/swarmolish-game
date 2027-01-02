@@ -1,5 +1,6 @@
 import { invalidSave, object, whole } from './campaign-codec.ts'
 import type { UnitSlot } from './content/units.ts'
+import { spellCatalog, spellStats } from './content/spells.ts'
 import { identity } from './generation/campaign-base.ts'
 import { openingSize, worldVersion } from './generation/opening-level.ts'
 import { ordinaryTownCapacity } from './generation/town.ts'
@@ -13,6 +14,7 @@ import { createBattleHorde, extendField, type SavedHorde, type Summons } from '.
 import { resolveBattleInput } from './simulation/battle-input.ts'
 import * as defenses from './simulation/defenses.ts'
 import type { SpellField } from './simulation/world-magic.ts'
+import { maxSpellPoints, validSpellPath } from './spell-path.ts'
 import { wizardHealthLimit } from './wizard.ts'
 import type { Point } from './world.ts'
 
@@ -24,6 +26,11 @@ function validField(field: SpellField) {
   return point(field) && point(field.origin) && Object.hasOwn(spellIds, field.kind) && object(field.stats)
     && Number.isFinite(field.radius) && Number.isFinite(field.tick) && Number.isFinite(field.until)
     && Number.isFinite(field.strength) && Number.isFinite(field.power)
+    && (field.kind !== 'iceWall' || field.radius > 0 && field.radius <= spellCatalog.iceWall.radius)
+    && (field.path === undefined || (field.kind === 'iceWall' || field.kind === 'tornado')
+      && Array.isArray(field.path) && field.path.length <= maxSpellPoints && field.path.every(point)
+      && Number.isFinite(field.stats.distance) && field.stats.distance <= spellStats(field.kind, { 'iceWall.length': 1, 'tornado.distance': 1 }).distance
+      && validSpellPath(field.path, field.origin, field.end, field.stats.distance))
     && (field.end === undefined ? field.kind !== 'tornado' && field.kind !== 'iceWall' : point(field.end))
 }
 

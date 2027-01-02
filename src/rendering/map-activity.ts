@@ -21,11 +21,18 @@ function spellMarker(plane: HTMLElement, field: MagicEffect) {
   marker.innerHTML = emblem(field.kind)
   const footprint = document.createElement('i')
   const radius = field.radius
-  const dx = field.kind === 'iceWall' ? field.end!.x - field.x : 0
-  const dy = field.kind === 'iceWall' ? field.end!.y - field.y : 0
-  footprint.style.width = 2 * radius + Math.hypot(dx, dy) + 'px'
-  footprint.style.height = 2 * radius + 'px'
-  footprint.style.transform = `scaleY(${projection}) rotate(${Math.atan2(dy, dx)}rad) translate(${-radius}px, ${-radius}px)`
+  if (field.kind === 'iceWall') {
+    const path = field.path ?? [field, field.end!]
+    const points = path.map(p => (p.x - field.x) + ',' + (p.y - field.y)).join(' ')
+    footprint.className = 'ice'
+    footprint.style.transform = `scaleY(${projection})`
+    footprint.innerHTML = `<svg width="1" height="1" overflow="visible">
+      <polyline points="${points}" fill="none" stroke="#90eaff" stroke-width="${2 * radius}" stroke-linejoin="round" stroke-linecap="round"/>
+    </svg>`
+  } else {
+    footprint.style.width = footprint.style.height = 2 * radius + 'px'
+    footprint.style.transform = `scaleY(${projection}) translate(${-radius}px, ${-radius}px)`
+  }
   marker.prepend(footprint)
   plane.append(marker)
   return marker

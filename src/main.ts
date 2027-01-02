@@ -655,7 +655,7 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
       clearAim()
       if (!cast && controls.step === 'castFireball') showLesson()
     },
-    commit(target, end, strike) {
+    commit(target, end, strike, path) {
       if (worldPaused() || picker.open || pendingCatastrophe || !current || !army.spells.has(spell)) return false
       if (ui.spellStatus(spell, current, army).seconds) {
         countAction('spell:cooldown', 1)
@@ -668,10 +668,10 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
         const apply = (ready: boolean) => {
           if (!ready || workerPaused || session !== sessionId || worldPaused()) return
           wand.cast(target, performance.now())
-          send({ type: 'cast', spell, target, end })
+          send({ type: 'cast', spell, target, end, path })
           autosave?.changed()
         }
-        if (field) void field.prepareCast(target, end, spell).then(apply).catch(report)
+        if (field) void field.prepareCast(target, end, spell, path).then(apply).catch(report)
         else apply(true)
       }
       return true

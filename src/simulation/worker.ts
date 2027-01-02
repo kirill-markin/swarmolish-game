@@ -1,7 +1,7 @@
 import type { NativeWorld } from './native-terrain.ts'
 import type { UnitSlot } from '../content/units.ts'
 import type { Spell } from '../content/spells.ts'
-import { inWizardRange, wizardHealth } from '../wizard.ts'
+import { wizardHealth } from '../wizard.ts'
 import { stepMs } from '../world-core.ts'
 import type { GameSnapshot, Level, Point } from '../world.ts'
 import { createBattleHorde, extendField, recoveryDelay, type Summons } from './battle-horde.ts'
@@ -388,17 +388,9 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
     }
     case 'cast': {
       if (paused || !horde) return
-      const { spell, target, end } = data
-      const wizard = summons.wizard
-      const reaches = (point: Point) => !wizard || inWizardRange(wizard, point, abilities) || summons.presence?.casts(point)
-      if (!reaches(target) || end && !reaches(end)) return
-      const local = (p: Point) => origin ? { x: p.x - origin.x, y: p.y - origin.y } : p
-      const accepted = region ? region.cast(data)
-        : site === undefined ? horde.cast(spell, local(target), end && local(end))
-        : defenses?.castWorld(summons, horde.loadout, data, [{ x: origin?.x ?? 0, y: origin?.y ?? 0, id: site, battle: horde }], site)
-      if (!accepted) return
-      (casts ??= []).push(spell)
-      if (spell === 'fireball') {
+      if (!defenses?.castSpell(data, summons, abilities, horde, region, site, origin)) return
+      (casts ??= []).push(data.spell)
+      if (data.spell === 'fireball') {
         dirty = true
         flush()
       }

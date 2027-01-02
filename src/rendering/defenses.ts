@@ -7,6 +7,7 @@ import { materialFor, type MaterialRecipe } from '../content/materials.ts'
 import { fortMaterial, projection, type Bolt, type BuildingCondition, type GameSnapshot, type Level } from '../world.ts'
 import { cityGate, cityTile, firingPost, gatePanel } from './city-art.ts'
 import { fortArt, fortPoses, fortTile } from './fort-art.ts'
+import type { DisasterFrame } from './disaster-frame.ts'
 import { gateMotion, gateSize, gateTop, openGate, slidingPanel, slidingShadow } from './gate-motion.ts'
 import { gateHeight, legacySideBase, rampartFrames, rubble, sideBase, straightTile, wallBase, wallTile } from './rampart.ts'
 import { defenseShadows, type Shadow } from './shadows.ts'
@@ -14,7 +15,7 @@ import { standFrame } from './troop.ts'
 import { sentryShot } from './unit-sheet.ts'
 
 type Layout = Pick<Level, 'race' | 'buildings' | 'fort' | 'cityWall'>
-type Condition = BuildingCondition & Partial<Pick<GameSnapshot, 'tick' | 'bolts' | 'recentHits'>>
+type Condition = BuildingCondition & Partial<Pick<DisasterFrame, 'tick' | 'bolts' | 'recentHits' | 'beforeImpact'>>
 type Sprite = (index: number, x: number, y: number, u: number, v: number, w: number, h: number, depth?: number, slope?: number) => void
 type Cast = (x: number, y: number, shadow: Shadow) => void
 type Health = (x: number, bottom: number, fraction: number, material: MaterialRecipe) => void
@@ -102,8 +103,13 @@ export function createDefenses(level: Layout) {
         }
         return Math.min(2, Math.floor(3 * (1 - hp / max)))
       }
-      if (fresh) breaches[index] = -Infinity
-      else if (breaches[index] === Infinity) breaches[index] = time
+      if (fresh) {
+        // The first projected frame can already include one or more hits.
+        const prior = now?.beforeImpact
+        const standing = index >= keepCount ? prior?.cityWall?.hp[index - keepCount]
+          : index === keepCount - 1 ? prior?.keepGate?.hp : prior?.wallHp[index]
+        breaches[index] = standing ? time : -Infinity
+      } else if (breaches[index] === Infinity) breaches[index] = time
       return reduced ? rubble : Math.min(rubble, 3 + Math.floor((time - breaches[index]) / 90))
     }
     function doorPanel(opening: number, index: number, x: number, base: number, slope: number, stage: number, material: MaterialRecipe, posts: Shadow) {

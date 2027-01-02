@@ -1,4 +1,4 @@
-import type { Scar } from './scars.ts'
+import { impactFringe, type Scar } from './scars.ts'
 import { hitsSettlement, surveyImpacts } from './impact-sites.ts'
 import { affectedRidges, cliffRidge } from './world-scenery.ts'
 import type { WorldLayout } from './campaign-base.ts'
@@ -46,7 +46,9 @@ self.onmessage = ({ data }: MessageEvent<{ seed: number, layout: WorldLayout, mo
     }
     if (typeof data !== 'number' && 'survey' in data) {
       const impacts = surveyImpacts(world, recorded, data.impacts)
-      self.postMessage({ survey: data.survey, impacts, ridges: affectedRidges(world.ridges, impacts) })
+      const areas = impacts.map(({ x, y, radius }, index) => ({ index, x, y, radius: radius + impactFringe }))
+      areas.push(...affectedRidges(world.ridges, impacts))
+      self.postMessage({ survey: data.survey, impacts, areas })
       return
     }
     if (typeof data !== 'number' && 'scars' in data) {

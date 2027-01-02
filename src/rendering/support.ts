@@ -48,6 +48,7 @@ export function drawSupport(
     const { reserveFor } = battlefield.guards[i]
     if (reserveFor === undefined) continue
     const post = reserveFor < towers.length ? towers[reserveFor] : sites[reserveFor - towers.length]
+    if (!hp[post.index]) continue
     const spec = producerAt(battlefield, reserveFor)
     const duration = reserveTrainingTicks(spec, battlefield.reserveTicks?.[reserveFor])
     if (!duration) continue

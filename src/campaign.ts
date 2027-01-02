@@ -677,7 +677,9 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       buttons.delete(id)
       if (questTarget === id) questMarker.style.visibility = 'hidden'
     },
+    landMeteors: tiles.landMeteors,
     finishImpacts() {
+      tiles.cancelLandings()
       if (!struck.size) return
       struck.clear()
       draw(view)

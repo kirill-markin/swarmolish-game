@@ -18,6 +18,23 @@ export type Settlement = Pick<Level, 'width' | 'height' | 'race' | 'buildings' |
   id: number, x: number, y: number, props?: readonly PropBlock[]
 }
 
+// All tiles for a settlement share this layout. A late tile must not undo a hit or its rollback.
+export function districtArt(layout: Settlement, sheet: ImageBitmap, revision: number) {
+  function refresh(next: Settlement, version: number) {
+    if (version <= revision) return false
+    revision = version
+    const before = layout.props ?? [], after = next.props ?? []
+    if (before.length === after.length && before.every(({ props }, i) => {
+      const current = after[i].props
+      return props.length === current.length && props.every(({ x, y, kind, variant }, j) =>
+        x === current[j].x && y === current[j].y && kind === current[j].kind && variant === current[j].variant)
+    })) return false
+    layout = next
+    return true
+  }
+  return { get layout() { return layout }, sheet, refresh }
+}
+
 type Preview = BuildingCondition | 'captured' | undefined
 const row = (y: number) => Math.round(y * projection)
 
@@ -281,5 +298,5 @@ export function settlementArt(level: Settlement, sheet: ImageBitmap, state: Prev
       }
     })
   }
-  return { canvas, draw, remove() { controller?.abort(); canvas.remove() } }
+  return { layout: level, canvas, draw, remove() { controller?.abort(); canvas.remove() } }
 }

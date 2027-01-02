@@ -16,7 +16,7 @@ import { createHorde } from '../src/simulation/horde.ts'
 import { materialId } from '../src/content/materials.ts'
 import { depthScale, terrainDepth } from '../src/rendering/atlas-depth.ts'
 import { tileKey } from '../src/rendering/atlas-tiles.ts'
-import { previewState, settlementArt, settlementSprites } from '../src/rendering/settlement-art.ts'
+import { districtArt, previewState, settlementArt, settlementSprites } from '../src/rendering/settlement-art.ts'
 import { sailTiles, siteDamageX, siteFrames, siteFrameWidth } from '../src/rendering/sheet.ts'
 import { paintPropGround } from '../src/rendering/prop-ground.ts'
 import { propFrame, propKinds, propTop, propWidth, propHeight } from '../src/rendering/prop-layout.ts'
@@ -57,6 +57,23 @@ test('every wizard casting gesture keeps the standing feet in all directions', a
       previous = cast
     }
   }
+})
+
+test('preview tiles share struck street props across zoom, late results and cancelled casts', () => {
+  const sign = { kind: 'sign', x: 76, y: 56, variant: 3 }
+  const lamp = { kind: 'lamp', x: 30, y: 39, variant: 2 }
+  const village = { race: 'humans', buildings: [], towers: [], props: [{ props: [lamp, sign] }] }
+  const hit = { ...village, props: [{ props: [lamp] }] }
+  const tile = districtArt(village, undefined, 0)
+  const sprites = () => new Set(settlementSprites(tile.layout, undefined).map(sprite => sprite.u))
+  assert.equal(tile.refresh(hit, 2), true)
+  assert.equal(tile.refresh(village, 1), false)
+  assert.deepEqual(sprites(), new Set([propFrame(lamp).u]))
+  assert.equal(tile.refresh(structuredClone(hit), 3), false)
+  assert.equal(tile.layout, hit)
+  assert.equal(tile.refresh(village, 4), true)
+  assert.equal(tile.refresh(hit, 3), false)
+  assert.deepEqual(sprites(), new Set([propFrame(lamp).u, propFrame(sign).u]))
 })
 
 test('district previews keep siege damage and show only rubble after capture, with or without walls', () => {

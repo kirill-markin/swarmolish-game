@@ -9,6 +9,7 @@ import { settlementUnit } from '../src/content/creatures.ts'
 import { materialId } from '../src/content/materials.ts'
 import { citySections } from '../src/city-wall.ts'
 import { createDefenses } from '../src/rendering/defenses.ts'
+import { visibleProps } from '../src/rendering/prop-layout.ts'
 
 function frozenBattle() {
   const site = { id: 1, x: 510, y: 120 }
@@ -90,6 +91,23 @@ test('each meteor clears surveyed settlements and only the troops inside landed 
   assert.equal(frame.arrows.length, 1)
   assert.ok(frame.neighbors[0].frame.guards[0].hp)
   assert.equal(troops.length, 2)
+})
+
+test('street furniture follows each landing at its ground anchor across districts', () => {
+  const { site, level, frame, field, troops } = frozenBattle()
+  const props = [{ kind: 'lamp', x: 30, y: 39 }, { kind: 'sign', x: 30, y: 70 }]
+  const blocks = [{ left: 0, top: 0, right: 128, bottom: 128, props }]
+  level.terrain = { world: { props: blocks } }
+  const project = createImpactFrame(frame, site, level, field, troops)
+  const hit = { spell: 'armageddon', x: site.x + 30, y: site.y + 39, radius: 16, destroyed: [] }
+  const remaining = snapshot => visibleProps(snapshot.props ?? blocks, { uncropped: true }, prop => props.indexOf(prop))
+    .map(p => p.profile)
+  const first = project([hit]).frame
+  assert.deepEqual(remaining(first), [1])
+  assert.deepEqual(remaining(first.neighbors[0].frame), [0, 1])
+  const next = project([hit, { ...hit, x: hit.x + 200 }]).frame
+  assert.deepEqual(remaining(next.neighbors[0].frame), [1])
+  assert.deepEqual(remaining(frame), [0, 1])
 })
 
 test('the first meteor animates newly breached sections and leaves old rubble settled', () => {

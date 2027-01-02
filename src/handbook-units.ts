@@ -68,5 +68,5 @@ export function unitFacts(entry: UnitEntry, upgrades: Ranks) {
     if (base.deathCooldownTicks) rows.push(['time', text.slotRecovery, interval(base.deathCooldownTicks)])
     else rows.push(['time', text.summonCooldown, base.spawnCooldownTicks ? interval(base.spawnCooldownTicks) : text.none])
   }
-  return { statsRows, hits: contextualDamageRows(entry, upgrades), rows }
+  return { statsRows, ...contextualDamageRows(entry, upgrades), rows }
 }

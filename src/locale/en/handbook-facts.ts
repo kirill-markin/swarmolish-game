@@ -5,7 +5,28 @@ export const miss = 'No hit'
 export const blocked = 'No damage'
 export const splash = 'Splash only'
 export const burn = 'Burn only'
-export const direct = 'Targets & damage per hit'
+export const direct = 'Targets & damage per hit before armor'
+export const damageExamples = 'Damage examples & why'
+export const breach = 'Can breach walls and gates'
+export const structures = (material: string) => `${material} structures`
+export const materialBlocked = (material: string) => `${material} stops this attack even with penetration.`
+export const noArmor = 'The target has no armor.'
+export const breachMaterials = (names: string[]) => names.join(' · ')
+export const gateAndWall = (name: string, gate: number, wall: number) => `${name} gate & wall · ${gate} & ${wall} armor`
+export const burnTargets = 'Wood buildings & keeps'
+export function materialHit(amount: number, strike: number): string {
+  if (amount === strike) return noArmor
+  return amount > strike ? 'This attack deals extra damage to this material.' : 'This material resists part of the hit.'
+}
+export const pierced = 'Penetration ignores all armor.'
+export function reduced(penetration: number, left: number, amount: number): string {
+  if (amount === 1 && left > 1) return 'Enough armor remains to reduce the hit to the 1 HP minimum.'
+  const cause = penetration ? `${penetration} penetration leaves ${left} armor` : `All ${left} armor applies`
+  if (left === 1) return `${cause}, halving damage.`
+  return `${cause}. Damage is divided by ${left + 1} and rounded.`
+}
+export const armorBonus = (reason: string) => `${reason} This attack deals extra damage to armored troops.`
+export const breachBonus = (reason: string) => `${reason} This attack deals extra damage to gates and walls.`
 export const pitchTip = 'Burning Pitch scorches ground troops near the impact.'
 export const maxHealthTip = 'Health at full strength.'
 export const speedTip = 'Distance traveled per second.'

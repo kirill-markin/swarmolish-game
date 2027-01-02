@@ -22,6 +22,7 @@ import * as facts from './locale/en/handbook-facts.ts'
 import { spellStatus } from './input/spells.ts'
 import { wizardActions, type WizardAction } from './wizard-actions.ts'
 import { secondsLeft } from './roster.ts'
+import type { createBattlefield } from './world-battles.ts'
 import { fortMaterial, fortSpec, siteMaterial, siteSpec, producerAt, type GameSnapshot, type InspectedTroop, type Level } from './world.ts'
 
 export type HandbookSubject = FieldSubject | { kind: 'tool', tool: UnitSlot | WizardAction } | { kind: 'spell', spell: Spell }
@@ -246,6 +247,19 @@ export function wizardActionCard(tool: WizardAction): Card & { page: `action:${W
   return { page: `action:${tool}`, name, icon: emblem(tool), category: text.learnedSkill, description: effect, rows }
 }
 
-export function renderHandbook(container: HTMLElement, subject: HandbookSubject, context: HandbookContext): void {
-  renderFieldCard(container, cardFor(subject, context), context.army)
+type Inspection = HandbookContext & {
+  field?: ReturnType<typeof createBattlefield>
+  siteId: number
+  district?: number
+}
+
+export function renderHandbook(container: HTMLElement, subject: HandbookSubject, context: Inspection): string {
+  const { level, army, snapshot, field, siteId, district } = context
+  const local = district === undefined || (!snapshot.neighbors && district === siteId)
+    ? snapshot : field?.frame(snapshot, district)
+  const arena = district === undefined || district === siteId ? level : field?.districts.get(district)?.level
+  if (!local || !arena) return text.missingEntry
+  const frame = local === snapshot ? local : { ...local, inspectedTroop: snapshot.inspectedTroop }
+  renderFieldCard(container, cardFor(subject, { level: arena, army, snapshot: frame }), army)
+  return ''
 }

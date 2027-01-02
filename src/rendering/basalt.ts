@@ -4,7 +4,12 @@ import { grain } from './contour.ts'
 import { footing } from './inferno.ts'
 import { random, type brushes } from './pixels.ts'
 
-const stone = ['#322132', '#402a3e', '#503244', '#643b49', '#7b454a', '#975550', '#bc7258']
+// Keep the contact shadow and molten seams common to all three formations.
+const stonePalettes = [
+  ['#322132', '#402a3e', '#503244', '#643b49', '#7b454a', '#975550', '#bc7258'],
+  ['#322132', '#3a2843', '#483049', '#5a394f', '#6f4250', '#885256', '#a96d5f'],
+  ['#322132', '#452c39', '#56343f', '#6c3d43', '#854844', '#a3584a', '#cb7751'],
+]
 const heat = ['#88353b', '#ce5031', '#f78b38', '#ffbc65']
 
 // Rasterize the authored faces directly on each sprite grid, with no antialiasing.
@@ -34,6 +39,7 @@ export function basaltBounds(radius: number) {
 
 export function basaltGrove({ box }: Pick<ReturnType<typeof brushes>, 'box'>, x: number, y: number,
   radius: number, variant: number, scale: number) {
+  const stone = stonePalettes[variant]
   const seed = 329 + radius * 71 + variant * 331
   const roll = random(seed)
   const noise = grain(seed)

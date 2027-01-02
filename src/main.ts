@@ -1179,19 +1179,15 @@ function setupDebug(atlas: WorldMap, switchDebugFaction: typeof import('./debug-
 
 let warmUp: ReturnType<typeof createWarmUp> | undefined
 const background = lazy(text.backgroundResource, async () => {
-  const { createWarmUp } = await import('./warm-up.ts')
+  const { createWarmUp, warmBattle } = await import('./warm-up.ts')
   return warmUp = createWarmUp({
     currentArt: async () => { await loadPortraits(armyUnit(starterSlot(rewards)).race) },
     laterScreens: [armyPicker, upgradesScreen, handbookScreen],
     victoryMap: worldMap,
     nextBattle: async calm => {
       if (current?.awaitingRaid) await raidAssets()
-      const world = await loadKingdom()
-      const next = world.frontier(new Map(owned).set(site.id, site)).values().next().value
-      if (next) {
-        await calm()
-        await prepareBattle(await battleAt(next), calm)
-      }
+      await warmBattle(await loadKingdom(), owned, site, calm, battleAt,
+        next => battleArt(next, rewards, calm), () => startSimulation().prepareDefenses())
     },
     laterArt: () => loadSheet('demons'),
     extras: [async calm => audio.player?.prepare(calm), menuScreen, () => journal!.prepare()],
@@ -1243,17 +1239,6 @@ async function battleArt(next: Level, equipped: Rewards, calm: Calm) {
     return { scenery: prepared, units: pages, portraits: icons, ui, descriptions }
   } finally {
     preparing = false
-  }
-}
-
-async function prepareBattle(next: Level, calm: Calm): Promise<void> {
-  const art = battleArt(next, rewards, calm)
-  try {
-    await Promise.all([art, needsDefenses(next) && startSimulation().prepareDefenses()])
-  } catch (reason) {
-    // This pass has one calm-frame continuation. Finish pending art before the next step can use it.
-    await Promise.allSettled([art])
-    throw reason
   }
 }
 
@@ -1330,8 +1315,16 @@ async function requestBattle(source: (signal: AbortSignal) => Level | Promise<Le
     const loadout = equipped ?? rewards
     const currentArmy = armyFor(loadout, towns)
     const input = resolveBattleInput({ ...next, ...currentArmy }, currentArmy.roster)
+    let slice = performance.now()
+    let strips = 0
     const art = battleArt(next, loadout, async () => {
-      await new Promise(requestAnimationFrame)
+      // Before the first battle, a throttled display can stall dozens of texture strips.
+      if (sessionId) await new Promise(requestAnimationFrame)
+      else if (++strips > 4 || performance.now() - slice >= 4) {
+        await new Promise(resolve => setTimeout(resolve, 0))
+        slice = performance.now()
+        strips = 1
+      }
       signal.throwIfAborted()
     })
     const prepared = needsDefenses(input) || (live || towns.length) && !sessionId

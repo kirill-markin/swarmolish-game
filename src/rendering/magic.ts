@@ -1,3 +1,4 @@
+import { fistImpactTick } from '../content/spells.ts'
 import { fireballFlightTicks, fireballSplitTicks } from '../fireball.ts'
 import { effectTicks, projection, stride, type GameSnapshot, type MagicEffect, type Point, type View } from '../world.ts'
 import { alongPath, measurePath } from '../spell-path.ts'
@@ -157,7 +158,8 @@ export function drawMagic(
         break
       }
       case 'giantsFist': {
-        const drop = Math.max(0, 1 - progress * 4)
+        const contact = fistImpactTick(field)
+        const drop = reduced ? 0 : clamp((contact - tick) / (contact - field.tick))
         const size = 2.1 * r * Math.min(1, 3 * (1 - progress))
         mark(drop ? 'warn' : 'fire', x, y, r)
         if (!drop && ornaments) {
@@ -165,7 +167,7 @@ export function drawMagic(
           stamp('fissures', x, y - cracks * .07, cracks, cracks)
         }
         stamp(kind, x, y - size * .24 - drop ** 2 * 90, size, size)
-        scatter('rock', x, y, r * 1.6, (progress - .25) / .75)
+        scatter('rock', x, y, r * 1.6, (tick - contact) / (field.until - contact))
         break
       }
       case 'iceWall': {

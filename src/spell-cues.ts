@@ -1,4 +1,4 @@
-import { isLegendary } from './content/spells.ts'
+import { fistImpactTick, isLegendary } from './content/spells.ts'
 import { fireballFlightTicks } from './fireball.ts'
 import { alongPath, measurePath } from './spell-path.ts'
 import type { SpellVoice } from './spell-voices.ts'
@@ -24,7 +24,7 @@ function cues(fields: readonly MagicEffect[] | undefined, before: readonly Magic
       at -= fireballFlightTicks
       voice = 'flight'
     } else if (kind === 'giantsFist' && !reduced) {
-      at += Math.ceil((field.until - tick) / 4)
+      at = fistImpactTick(field)
     } else if (kind === 'arrowStorm' || kind === 'earthquake' || kind === 'tornado') {
       const interval = kind === 'arrowStorm' ? 10 : 15
       at += Math.floor((now - tick) / interval) * interval

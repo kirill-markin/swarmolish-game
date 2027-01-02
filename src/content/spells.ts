@@ -89,6 +89,10 @@ export function spellStats(spell: Spell, ranks?: Ranks) {
   return stats
 }
 
+export function fistImpactTick({ tick, until }: { tick: number, until: number }) {
+  return tick + Math.ceil((until - tick) / 4)
+}
+
 const ticksPerSecond = Math.round(1000 / stepMs)
 
 export function spellStatus(spell: Spell, magicReserve: boolean, last: number | undefined, tick: number) {

@@ -279,6 +279,29 @@ test('the fist still damages only its target while the upgraded impact throws ne
   assert.ok(frame.guards[0].x > nearby.x)
 })
 
+test('Shock Front and its echo start with each visible fist impact', () => {
+  const trained = { ...level, abilities: new Set(['spellEcho']), upgrades: { 'giantsFist.shockwave': 1 } }
+  const fields = schedule(trained, {}, 0, 'giantsFist', center)
+  const view = { cx: 500, cy: 400, w: 1000, h: 800, zoom: .2 }
+  let previous = { summonTick: 0 }
+  let hits = 0
+  for (let tick = 1; tick <= fields.at(-1).until; tick++) {
+    const worldMagic = visibleFields(fields, tick)
+    const frame = { summonTick: tick, worldMagic }
+    const sounds = []
+    spellCues(frame, previous, center, false, voice => sounds.push(voice))
+    if (sounds.length) {
+      assert.deepEqual(sounds, ['giantsFist', 'shockWave'])
+      const labels = []
+      drawMapMagic(view, worldMagic, tick, false, true, labels, { x: view.w, y: 0 })
+      assert.ok(labels.some((v, i) => i % 8 === 2 && v === sigilX.fissures))
+      hits++
+    }
+    previous = frame
+  }
+  assert.equal(hits, 2)
+})
+
 test('portal crosses the enclosure, ice blocks placement, earthquake breaches stone and spares troops', () => {
   const siege = { ...level, buildings: [{ ...hall, material: 'stone' }], fort: enclose(center, 0, 36, 250) }
   const battle = createHorde(siege, 1, unitCatalogs.demons)

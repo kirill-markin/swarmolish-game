@@ -1,4 +1,4 @@
-import { isLegendary, spellCatalog, spellStats, spellStatus, type Spell } from '../content/spells.ts'
+import { fistImpactTick, isLegendary, spellCatalog, spellStats, spellStatus, type Spell } from '../content/spells.ts'
 import { rank } from '../content/training.ts'
 import { fireballBurnTicks, fireballFlightTicks, fireballKnockback, fireballSplitTicks } from '../fireball.ts'
 import type { MagicEffect, Point, Level } from '../world.ts'
@@ -74,11 +74,14 @@ export function schedule(level: Loadout, clock: Summons['castAt'], now: number,
 export function visibleFields(fields: readonly SpellField[], now: number) {
   const result: MagicEffect[] = []
   for (const field of fields) {
-    const flight = field.kind === 'fireball' ? field.end ? fireballSplitTicks : fireballFlightTicks : 0
-    if (!field.strength || field.tick - flight > now) continue
+    if (!field.strength) continue
     // District brush previews only need local geometry for walls and portals.
     if (field.silent && field.kind !== 'portal' && field.kind !== 'iceWall') continue
-    const { kind, x, y, radius, tick, until, end, burning, silent } = field
+    const { kind, x, y, radius, until, end, burning, silent } = field
+    // Shock Front resolves with the punch in combat. Reveal its wave only when the fist touches down.
+    const tick = kind === 'shockWave' && field.stats.duration === 0 ? fistImpactTick(field) : field.tick
+    const flight = kind === 'fireball' ? end ? fireballSplitTicks : fireballFlightTicks : 0
+    if (tick - flight > now) continue
     result.push({ kind, x, y, radius, tick, until, end, burning, silent, path: kind === 'iceWall' ? field.path : undefined })
   }
   return result

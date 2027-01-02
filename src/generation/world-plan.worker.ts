@@ -9,7 +9,7 @@ import { territoryPath } from '../rendering/territory.ts'
 import { atlasPlan, materializeWorld, planWorld } from './world-network.ts'
 import { soundscape, type ListeningArea } from './soundscape.ts'
 import { wizardLanding, wizardLessonRoute, wizardRefuge, wizardRoute } from './wizard-route.ts'
-import { applyTown, approachGround, districtDifficulty, districtRating, openCountryGround, worldDistrict, type BattleGround, type RecordedDistrict } from './world-settlements.ts'
+import { applyTown, approachGround, districtDetails, districtOverview, openCountryGround, worldDistrict, type BattleGround, type RecordedDistrict } from './world-settlements.ts'
 
 self.onmessage = ({ data }: MessageEvent<{ seed: number, layout: WorldLayout, mode: GameMode, preserved?: number, scars: Scar[], towns?: readonly Town[] }>) => {
   const plan = planWorld(data.seed, data.layout, data)
@@ -103,7 +103,7 @@ self.onmessage = ({ data }: MessageEvent<{ seed: number, layout: WorldLayout, mo
         recorded = next
         openGround = undefined
         latestWalk = 0
-        self.postMessage({ town, level, difficulty: districtRating(site, level) })
+        self.postMessage({ town, level, ...districtDetails(site, level) })
       } catch (error) {
         applyTown(world, site, previous)
         if (!(error instanceof RangeError)) throw error
@@ -143,7 +143,7 @@ self.onmessage = ({ data }: MessageEvent<{ seed: number, layout: WorldLayout, mo
     const id = typeof data === 'number' ? data : data.id
     const site = siteFor(id)
     if (typeof data !== 'number' && 'rate' in data) {
-      self.postMessage({ id, difficulty: districtDifficulty(world, site, recorded) })
+      self.postMessage({ id, ...districtOverview(world, site, recorded) })
       return
     }
     if (typeof data !== 'number') {
@@ -151,6 +151,6 @@ self.onmessage = ({ data }: MessageEvent<{ seed: number, layout: WorldLayout, mo
       return
     }
     const level = worldDistrict(world, site, true, recorded)
-    self.postMessage({ id, level, revision, difficulty: districtRating(site, level) })
+    self.postMessage({ id, level, revision, ...districtDetails(site, level) })
   }
 }

@@ -9,7 +9,7 @@ import { switchDebugFaction } from '../src/debug-faction.ts'
 import { restoreSlots, saveBindings } from '../src/input/hotbar-layout.ts'
 import { campaignSites } from '../src/generation/campaign.ts'
 import { materializeWorld, planWorld } from '../src/generation/world-network.ts'
-import { districtDifficulty, worldDistrict } from '../src/generation/world-settlements.ts'
+import { districtOverview, worldDistrict } from '../src/generation/world-settlements.ts'
 import { markerLayout } from '../src/rendering/atlas-markers.ts'
 import { impactPoints } from '../src/legendary-impact.ts'
 import { armyFor, impReward, openingMilestones, trainUnit, victoryPoints } from '../src/progression.ts'
@@ -23,7 +23,7 @@ test('overview landmarks share one difficulty scale, including cities of the sam
   const region = materializeWorld(world)
   const pending = markerLayout(world.sites)
   const landmarks = world.sites.filter(site => pending.widths.has(site.id))
-    .map(site => ({ ...site, difficulty: districtDifficulty(region, site) }))
+    .map(site => ({ ...site, ...districtOverview(region, site) }))
     .sort((a, b) => a.difficulty - b.difficulty)
   const peak = landmarks.at(-1)
   const citadel = landmarks.find(site => site.kind === 'Citadel')
@@ -143,13 +143,13 @@ test('the fifth capture adds one point exactly once and unlocks no extra troops 
   const { seed, sites } = world
   const owned = sites.slice(0, 5).map(coordinates)
   const captured = new Map(sites.slice(0, 4).map(site => [site.id, site]))
-  const fifth = { ...sites[4], difficulty: districtDifficulty(materializeWorld(world), sites[4]) }
+  const fifth = { ...sites[4], ...districtOverview(materializeWorld(world), sites[4]) }
   assert.equal(victoryPoints(sites[3], captured), 0)
   const points = victoryPoints(fifth, captured)
   assert.equal(points, victoryPoints(fifth, new Map()) + 1)
   captured.set(fifth.id, fifth)
   assert.equal(victoryPoints(fifth, captured), 0)
-  const sixth = { ...sites[5], difficulty: districtDifficulty(materializeWorld(world), sites[5]) }
+  const sixth = { ...sites[5], ...districtOverview(materializeWorld(world), sites[5]) }
   assert.equal(victoryPoints(sixth, captured), victoryPoints(sixth, new Map()))
   const after = {
     ...freshCampaign(seed, true), runId: 'fifth-capture', revision: 10,

@@ -3,7 +3,7 @@ import type { Town } from '../kingdom.ts'
 import { maxTownCapacity } from './town.ts'
 import { beltBank, settlementMoat } from '../city-moat.ts'
 import { ground as terrainId } from '../content/ground.ts'
-import { materialId } from '../content/materials.ts'
+import { materialFor, materialId, materialRecipes, type MaterialRecipe } from '../content/materials.ts'
 import { unitCatalogs } from '../content/units.ts'
 import { biomeFor } from '../content/biomes.ts'
 import { outworks, overlaps, overlapsWater, protectedGround } from '../fort.ts'
@@ -17,7 +17,7 @@ import { clipSettlementRoads, legacyOpening, openingRoads, savedRoadBounds, type
 import { firstBattle, worldVersion } from './opening-level.ts'
 import { assignPatrols, productionPlots } from './settlement-ground.ts'
 import { cellAt, center, obstruction, pathWidth, tile, walkable, type DistrictMoat, type Ground, type Street, type Terrain } from '../terrain.ts'
-import { projection, pursuitRadius, siteFootprint, siteSpec, towerSpec, type Level, type Point } from '../world.ts'
+import { fortMaterial, projection, pursuitRadius, siteFootprint, siteMaterial, siteSpec, towerSpec, type Level, type Point } from '../world.ts'
 import { groveClearance, groveSpacing, worldTrees, type GroundLot, type GroveCrop } from './world-trees.ts'
 import { roadSamples, segmentDepth, segmentIndex, worldStep, type Segment } from './world-grid.ts'
 import { worldCells } from './world-cells.ts'
@@ -144,12 +144,38 @@ function fixedRating(site: WorldSite) {
   if (site.id === identity(-1, 0)) return 2
 }
 
-export function districtDifficulty(world: GeneratedWorld, site: WorldSite, recorded?: RecordedDistrict) {
-  return fixedRating(site) ?? layoutRating(districtSource(world, site, recorded).level)
+export function districtOverview(world: GeneratedWorld, site: WorldSite, recorded?: RecordedDistrict) {
+  if (!site.id && !site.town && site.id !== recorded?.id) return { difficulty: 1, materials: [] }
+  return districtDetails(site, districtSource(world, site, recorded).level)
 }
 
-export function districtRating(site: WorldSite, level: Level) {
+export function districtDetails(site: WorldSite, level: Level) {
+  return { difficulty: districtRating(site, level), materials: districtMaterials(level) }
+}
+
+function districtRating(site: WorldSite, level: Level) {
   return fixedRating(site) ?? level.terrain?.world?.rating ?? layoutRating(level)
+}
+
+export function districtMaterials(level: Level): MaterialRecipe[] {
+  const { race, buildings, towers, fort, cityWall } = level
+  const materials = new Set<MaterialRecipe>()
+  if (cityWall) {
+    for (const ring of [cityWall, cityWall.ward, ...outworks(cityWall)]) {
+      if (!ring) continue
+      materials.add(materialFor(ring.material).art)
+      if (ring.gates.length) materials.add('wood') // City doors are wooden even between stone posts.
+    }
+  }
+  if (fort) {
+    materials.add(materialFor(fortMaterial(race, fort, 'rampart')).art)
+    materials.add(materialFor(fortMaterial(race, fort, 'gate')).art)
+    materials.add(cityWall?.bastion ? 'stone' : 'wood')
+  }
+  for (let i = 0; i < buildings.length + towers.length && materials.size < materialRecipes.length; i++) {
+    materials.add(materialFor(siteMaterial(level, i)).art)
+  }
+  return materialRecipes.filter(recipe => materials.has(recipe))
 }
 
 function layoutRating(level: Level) {

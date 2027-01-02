@@ -365,7 +365,7 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
   scale: var(--pin);
   color: #ffedc5;
   cursor: pointer;
-  font-size: 12px;
+  font-size: 16px;
 }
 .location[data-scale=farm] { --icon-size: 36px; }
 .location[data-scale=village] { --icon-size: 44px; }
@@ -429,19 +429,28 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
   justify-content: center;
   width: max-content;
   white-space: nowrap;
+  line-height: 1;
   background: #2a2030;
   box-shadow: 0 0 0 1px #21162b, 0 2px #27192875;
   border-radius: 2px;
 }
 .location strong {
   font-weight: normal;
-  min-width: 12px;
+  min-width: 1em;
   padding: 1px;
   border-radius: 2px;
   color: #fff3da;
   background: #8c423e;
 }
-.location span span { padding: 0 4px; }
+.location .material {
+  width: 1em;
+  height: 1em;
+  margin-inline: 1px;
+  background: center / contain no-repeat;
+}
+.location .wood { background-image: url('./input/wood.svg'); }
+.location .stone { background-image: url('./input/stone.svg'); }
+.location span span { padding: 0 4px; font-size: 12px; }
 .location > span b {
   padding: 1px 3px 1px calc(3px + 1em);
   background: #2a2030 url('./input/upgrades.svg') 2px center / 1em no-repeat;
@@ -479,8 +488,8 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
 .regional #settlements .location[aria-describedby=tracked-quest] { z-index: 6; }
 .location.hovered .settlement-icon { --marker-shadow: drop-shadow(0 0 2px white); }
 .location.hovered > span { outline: 1px solid white; }
-.overview .location > span { font-size: 14px; }
-.overview .location strong { min-width: 15px; }
+.overview .location > span { font-size: 18px; }
+.overview .location span span { font-size: 14px; }
 .regional #settlements .location { will-change: transform; }
 .regional .location > span, .regional .location::before { display: none; }
 #quest-marker {

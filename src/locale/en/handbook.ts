@@ -1,3 +1,4 @@
+import { materialNames } from './content.ts'
 import { biomeFor } from '../../content/biomes.ts'
 import type { SiteTactic } from '../../content/buildings.ts'
 import { nativeBonusPercent } from '../../content/homeland.ts'
@@ -25,7 +26,7 @@ export const trainingLeft = (remaining: number) => `Training · ${remaining} s l
 export const recruitedAt = (building: string) => `Recruited at ${building}`
 export const volleyStats = (shots: number, range: number, interval: string) =>
   `${shots} per volley · ${distance(range)} range · every ${interval}`
-export const materialNames = { wood: 'Wood', stone: 'Stone' } satisfies Record<MaterialRecipe, string>
+export { materialNames }
 export const buildingMaterial = (recipe: MaterialRecipe) => `${materialNames[recipe]} building`
 export const wallMaterial = (recipe: MaterialRecipe) => `${materialNames[recipe]} wall`
 export const immune = '0 HP · Immune'

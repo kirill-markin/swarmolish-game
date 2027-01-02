@@ -27,6 +27,7 @@ import { atlasPlan, materializeWorld, planWorld, worldSurface } from '../src/gen
 import { surveyImpacts } from '../src/generation/impact-sites.ts'
 import { cliffRidge } from '../src/generation/world-scenery.ts'
 import { defenseTier, districtBounds } from '../src/generation/settlement-size.ts'
+import { woodenBuildings } from '../src/generation/settlement-material.ts'
 import { settlementMoat } from '../src/city-moat.ts'
 import { squareKind } from '../src/generation/settlement-squares.ts'
 import { settlementEdge, settlementPlan } from '../src/generation/settlement-plan.ts'
@@ -979,7 +980,8 @@ test('settlement materials include towers, stone ramparts and wooden doors on st
 test('settlement ratings follow the occupied district and cannot change its defenses', () => {
   const scores = new Map()
   for (const site of plan.sites.slice(2)) {
-    const { difficulty: score } = districtOverview(world, site)
+    const { difficulty: score, materials } = districtOverview(world, site)
+    assert.equal(woodenBuildings(site.kind, defenseTier(site), world.relief.layout, plan.mode), !materials.includes('stone'))
     assert.ok(score > 2)
     assert.equal(defenseTier({ ...site, x: 0, y: 0, difficulty: 999 }), defenseTier(site))
     const scale = site.footprint.scale

@@ -126,7 +126,10 @@ export function renderJournal(dialog: HTMLDialogElement, initial: JournalTarget,
   })
   tabs.replaceChildren(...items.map(item => item.button))
   const [quests, upgrades, kingdom, bestiary] = items
-  const star = renderQuests(quests.panel, state, actions.changeStar)
+  let star = renderQuests(quests.panel, state, actions.changeStar)
+  function refreshTargets(list: readonly Quest[], tracked: TrackedQuest) {
+    star = renderQuests(quests.panel, { ...state, quests: list, tracked }, actions.changeStar)
+  }
   let lesson: Lesson | undefined
   let selected: JournalTab | undefined
   let loading = false
@@ -243,5 +246,5 @@ export function renderJournal(dialog: HTMLDialogElement, initial: JournalTarget,
     }
   }, { once: true })
   selectTab(initial)
-  return { guideLesson, selectTab }
+  return { guideLesson, selectTab, refreshTargets }
 }

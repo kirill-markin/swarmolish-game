@@ -16,6 +16,7 @@ import { landscape } from './terrain.ts'
 import { resolveSettings } from './dimensions.ts'
 import { choose, levelRoll, levelVersion, materialHp, settle, wallHits, type LevelSetting } from './level-recipe.ts'
 import { cityCapacity, defenseTier } from './settlement-size.ts'
+import { woodenBuildings } from './settlement-material.ts'
 import { defendSuburbs } from './city-batteries.ts'
 import { reserveYards } from './settlement-lots.ts'
 import type { settlementPlan } from './settlement-plan.ts'
@@ -405,8 +406,7 @@ export function campaignDefenses(site: WorldSite, plan: ReturnType<typeof settle
   const church = guardCount > 0 && village && number >= 5 && strongholds.abbey.length > 0 && !roll(5)
   const seat = farm || number < 3 ? strongholds.hut : church ? strongholds.abbey
     : village || number < 5 || site.kind === 'Town' ? strongholds.manor : strongholds.keep
-  const wooden = mode === 'campaign' && plan.layout >= 13 && (farm || village)
-  const tier = number <= 5 || wooden ? 1 : number
+  const tier = woodenBuildings(site.kind, number, plan.layout, mode) ? 1 : number
   const building = settle({ ...keep, hits: Math.floor(settings.health) }, choose(seat, roll)!, tier, plan, seat)
   const level: Level = {
     seed, number, version: worldVersion, race, biome, width, height, buildings: [building], towers: [], guards: [],

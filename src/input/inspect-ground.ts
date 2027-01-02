@@ -1,12 +1,16 @@
 import { settlementMoat } from '../city-moat.ts'
 import { biomeFor } from '../content/biomes.ts'
+import type { ground } from '../content/ground.ts'
+import type { Ornament } from '../content/ornaments.ts'
 import { overlapsWater } from '../fort.ts'
 import { cellAt, distanceToSegmentSquared, moatObstruction, pathWidth, trailWidth, walkable, type Ground } from '../terrain.ts'
 import type { Level, Point } from '../world.ts'
 
-export type GroundPoint = Point & { raised?: true | 'sculpture' | 'ornamentalTree' }
+type OrnamentHit = Pick<Ornament, 'species' | 'variant'>
+export type GroundPoint = Point & { raised?: true | OrnamentHit }
 type Surface = Ground | 'road'
-export type GroundHit = Surface | 'sculpture' | 'ornamentalTree' | undefined
+export type GroveHit = { ground: typeof ground.tree | typeof ground.needle, pine: boolean, variant: number }
+export type GroundHit = Surface | OrnamentHit | GroveHit | undefined
 
 // Before the atlas arrives, the opening or restored level paints its own local grid.
 export function inspectLevelGround(level: Level, point: Point): Surface | undefined {

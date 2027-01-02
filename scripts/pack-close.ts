@@ -24,6 +24,22 @@ export function packClose(page: OffscreenCanvas, art: FieldArt | 'wizard', scale
 
 type Cell = Pick<Crop, 'x' | 'y' | 'width' | 'height'>
 
+export function cellBounds(data: Uint8ClampedArray | Uint8Array, stride: number, { x, y, width, height }: Cell, name: string) {
+  let l = width, r = 0, t = height, b = 0
+  for (let j = 0; j < height; j++) {
+    let p = ((y + j) * stride + x) * 4 + 3
+    for (let i = 0; i < width; i++, p += 4) {
+      if (!data[p]) continue
+      l = Math.min(l, i)
+      r = Math.max(r, i + 1)
+      t = Math.min(t, j)
+      b = Math.max(b, j + 1)
+    }
+  }
+  if (r <= l || b <= t) throw new RangeError(`Empty ${name}`)
+  return { l, t, r, b }
+}
+
 export function packCells(page: OffscreenCanvas, art: string, cells: Cell[]) {
   const data = page.getContext('2d')!.getImageData(0, 0, page.width, page.height).data
   const unique: Crop[] = []
@@ -36,20 +52,9 @@ export function packCells(page: OffscreenCanvas, art: string, cells: Cell[]) {
     }
     return true
   }
-  const frames = cells.map(({ x, y, width: w, height }, index) => {
-    let l = w, r = 0, t = height, b = 0
-    for (let j = 0; j < height; j++) {
-      let p = ((y + j) * page.width + x) * 4 + 3
-      for (let i = 0; i < w; i++, p += 4) {
-        if (!data[p]) continue
-        l = Math.min(l, i)
-        r = Math.max(r, i + 1)
-        t = Math.min(t, j)
-        b = Math.max(b, j + 1)
-      }
-    }
-    if (r <= l || b <= t) throw new RangeError(`Empty ${art} close frame ${index}`)
-    const crop = { x: x + l, y: y + t, width: r - l, height: b - t, u: 0, v: 0 }
+  const frames = cells.map((cell, index) => {
+    const { l, t, r, b } = cellBounds(data, page.width, cell, `${art} close frame ${index}`)
+    const crop = { x: cell.x + l, y: cell.y + t, width: r - l, height: b - t, u: 0, v: 0 }
     const match = unique.find(other => same(crop, other))
     if (!match) unique.push(crop)
     return { l, t, r, b, rect: match ?? crop }

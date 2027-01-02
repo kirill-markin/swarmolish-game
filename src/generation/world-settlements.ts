@@ -353,7 +353,7 @@ export function atlasDistricts(world: GeneratedWorld, x: number, y: number, half
 export function inspectWorldGround(world: GeneratedWorld, recorded: RecordedDistrict | undefined, point: GroundPoint): GroundHit {
   const { x, y, raised } = point
   if (world.indexAt(x, y) < 0) return
-  if (typeof raised === 'string') return raised
+  if (typeof raised === 'object') return raised
   const impact = world.impacts.at(x, y, 0)
   if (impact) return impact.spell === 'moonfall' ? terrainId.water : terrainId.ash
   const districts = districtsFor(world, recorded).nearby(x, y, groveSpacing, groveSpacing)
@@ -367,8 +367,12 @@ export function inspectWorldGround(world: GeneratedWorld, recorded: RecordedDist
     const { base } = tree
     const dx = x - base.x + tile / 2, dy = y - base.y + tile / 2
     const radius = (tree.growth ? canopyTile.width : treeTile.width) / 2
-    if (raised ? Math.abs(tree.x - x) <= radius && Math.abs(tree.y - y) <= (tree.inferno ? tile : 0)
-      : dx >= 0 && dx < base.size && dy >= 0 && dy < base.size) return tree.inferno ? terrainId.needle : terrainId.tree
+    const ground = tree.inferno ? terrainId.needle : terrainId.tree
+    if (raised) {
+      if (Math.abs(tree.x - x) <= radius && Math.abs(tree.y - y) <= (tree.inferno ? tile : 0)) {
+        return { ground, pine: tree.pine, variant: tree.variant }
+      }
+    } else if (dx >= 0 && dx < base.size && dy >= 0 && dy < base.size) return ground
   }
   let roads = world.findRoad(x, y)
   for (const { site, level, moat, network } of districts) {

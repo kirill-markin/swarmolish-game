@@ -7,7 +7,7 @@ import { contactOffset } from '../rendering/contact-profile.ts'
 import { profilePoints } from '../rendering/foundations.ts'
 import { wallDepthLimit } from '../rendering/rampart.ts'
 import { propFrame, propKinds } from '../rendering/prop-layout.ts'
-import { ridgeX, treeTile, treeWidth, ridgeHeight } from '../rendering/landscape-layout.ts'
+import { ridgeX, sculptureTile, treeTile, treeWidth, ridgeHeight } from '../rendering/landscape-layout.ts'
 import { landscapeY } from '../rendering/sheet.ts'
 import { teamCount, unitTransforms } from '../rendering/unit-effects.ts'
 import { unitPageWidth } from '../rendering/unit-sheet.ts'
@@ -29,10 +29,13 @@ function scenery(layer: DistrictFrame, offset: number): WorldSubject {
   const { instances, race } = layer
   const u = instances[offset + 2], v = instances[offset + 3] - landscapeY
   const prop = v < 0 && props.get(u)
-  if (prop) return { kind: 'scenery', race, prop }
+  if (prop) return { kind: 'scenery', race, prop, u, v: instances[offset + 3] }
   if (v < ridgeHeight && u >= ridgeX) return { kind: 'ground', ground: ground.mountain }
-  if (v < ridgeHeight && u >= treeWidth) return { kind: 'scenery', race, prop: 'sculpture' }
-  return { kind: 'ground', ground: v === treeTile.height ? ground.needle : ground.tree }
+  if (v < ridgeHeight && u >= treeWidth) {
+    return { kind: 'scenery', race, prop: 'sculpture', variant: (u - treeWidth) / sculptureTile.width }
+  }
+  return { kind: 'ground', ground: v === treeTile.height ? ground.needle : ground.tree,
+    pine: false, variant: u / treeTile.width }
 }
 
 export function inspectLayers(x: number, y: number, scene: Scene): Hit | undefined {

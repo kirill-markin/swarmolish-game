@@ -147,10 +147,10 @@ test('atlas strips retain half-pixel roots and the sloped basalt rim', t => {
   const bases = x => strips.filter((_, i) => i % 8 === 6 && strips[i - 6] === x)
   assert.deepEqual([...bases(64)], [120.5])
   assert.deepEqual(terrainContact(cache, size, { x: 64, y: 100 / projection }), { x: 64, y: 120.5 / projection, raised: true })
-  const layout = { x: 60, y: 240, ornaments: [{ x: 4, y: 1, species: 'oak' }] }
+  const layout = { x: 60, y: 240, ornaments: [{ x: 4, y: 1, species: 'oak', variant: 16 }] }
   cache.values().next().value.art = [{ layout }]
   const garden = terrainContact(cache, size, { x: 64, y: 100 / projection })
-  assert.equal(inspectWorldGround(world, undefined, garden), 'ornamentalTree')
+  assert.deepEqual(inspectWorldGround(world, undefined, garden), { species: 'oak', variant: 16 })
   assert.ok(bases(192)[0] > bases(162)[0] + 4)
 })
 
@@ -162,6 +162,8 @@ test('terrain inspection follows the opening grove and roads into the atlas and 
     assert.equal(inspectLevelGround(level, point), expected)
     assert.equal(inspectWorldGround(world, undefined, point), expected)
   }
+  const { x, y, pine, variant } = farmTrees(plan.seed, worldVersion)[0]
+  assert.deepEqual(inspectWorldGround(world, undefined, { x, y, raised: true }), { ground: ground.tree, pine, variant })
   assert.equal(inspectWorldGround(world, undefined, { x: world.relief.grid.left - 1, y: 0 }), undefined)
   const flooded = materializeWorld({ ...plan, scars: [{ ...road, spell: 'moonfall', radius: 120, destroyed: [] }] })
   assert.equal(inspectWorldGround(flooded, undefined, road), ground.water)

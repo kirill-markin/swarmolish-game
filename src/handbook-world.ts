@@ -1,13 +1,14 @@
 import { biomeFor } from './content/biomes.ts'
 import { ground, grounds, type Ground } from './content/ground.ts'
+import type { Ornament } from './content/ornaments.ts'
 import type { Race } from './content/races.ts'
 import type { Location } from './generation/campaign-base.ts'
 import type { Prop } from './generation/neighborhood.ts'
 import { townKind } from './generation/town.ts'
 import type { Row } from './handbook-damage.ts'
-import { factIcon } from './handbook-icons.ts'
 import type { FieldCard } from './handbook-links.ts'
 import type { Army } from './input/hotbar-layout.ts'
+import type { GroveHit } from './input/inspect-ground.ts'
 import { categories, settlements, wizard, wizardGuide, wizardRows } from './locale/en/bestiary.ts'
 import { raceName } from './locale/en/content.ts'
 import * as text from './locale/en/handbook.ts'
@@ -19,19 +20,23 @@ import { marker, settlementSheet } from './rendering/atlas-settlements.ts'
 import { magicRange, wizardHealth } from './wizard.ts'
 import type { GameSnapshot } from './world.ts'
 
-export type WorldSubject =
-  | { kind: 'ground', ground: Ground | 'road' }
+type GroundArt = { kind: 'ground' } & (GroveHit | { ground: Ground | 'road' })
+export type WorldArt = GroundArt
+  | { kind: 'resident', race: Race }
+  | { kind: 'scenery', race: Race, prop: Prop['kind'], u: number, v: number }
+  | { kind: 'scenery', race: Race, prop: Ornament['species'], variant: number }
+
+export type WorldSubject = WorldArt
   | { kind: 'wizard' }
   | { kind: 'settlement', site: Location, owned: boolean }
-  | { kind: 'resident', race: Race }
-  | { kind: 'scenery', race: Race, prop: Prop['kind'] | 'sculpture' | 'ornamentalTree' }
 
-function terrainCard(surface: Ground | 'road'): FieldCard {
+function terrainCard(illustration: GroundArt): FieldCard {
+  const surface = illustration.ground
   const [name, description] = guide.surface[surface]
   const category = guide.terrain
   if (surface === 'road') {
     const { name: upgrade, effect } = abilityLabels.royalRoads
-    return { page: 'topic:map', name, category, description, icon: factIcon('speed'),
+    return { page: 'topic:map', name, category, description, illustration,
       rows: [['speed', guide.groundTroops, guide.roadSpeed], ['magic', upgrade, effect]] }
   }
   const open = grounds[surface].elevations !== 0
@@ -39,8 +44,7 @@ function terrainCard(surface: Ground | 'road'): FieldCard {
   const native = surface === ground.grass ? 'humans' : surface === ground.ash ? 'demons' : undefined
   if (native) rows.push(['troops', guide.nativeTo, raceName(native)], ['shield', text.terrainBonus, text.terrainCombat])
   if (!open) rows.push(['magic', guide.summoning, guide.blocked, undefined, 'no'])
-  const symbol = surface === ground.lava ? 'fire' : surface === ground.tree ? 'wood' : native ? 'ground' : 'terrain'
-  return { page: native ? 'topic:terrain' : 'topic:map', name, category, description, icon: factIcon(symbol), rows }
+  return { page: native ? 'topic:terrain' : 'topic:map', name, category, description, illustration, rows }
 }
 
 function settlementCard(site: Location, owned: boolean): FieldCard {
@@ -67,15 +71,15 @@ function settlementCard(site: Location, owned: boolean): FieldCard {
 }
 
 export function worldCard(subject: WorldSubject, army: Army, snapshot: GameSnapshot): FieldCard {
-  if (subject.kind === 'ground') return terrainCard(subject.ground)
+  if (subject.kind === 'ground') return terrainCard(subject)
   if (subject.kind === 'settlement') return settlementCard(subject.site, subject.owned)
   if (subject.kind === 'resident') return {
-    name: guide.resident, category: raceName(subject.race), description: guide.flee, icon: factIcon('troops'),
+    name: guide.resident, category: raceName(subject.race), description: guide.flee, illustration: subject,
     rows: [['heal', guide.repairs, guide.repairTargets], ['sword', guide.capture, guide.optional]],
   }
   if (subject.kind === 'scenery') return {
-    name: guide.props[subject.prop], category: text.category(raceName(subject.race), guide.scenery),
-    description: guide.decorative, icon: factIcon('building'), rows: [],
+    name: guide.props[subject.prop === 'pine' || subject.prop === 'oak' ? 'ornamentalTree' : subject.prop],
+    category: text.category(raceName(subject.race), guide.scenery), description: guide.decorative, illustration: subject, rows: [],
   }
   const max = wizardHealth(army.abilities)
   const hp = snapshot.wizardHp

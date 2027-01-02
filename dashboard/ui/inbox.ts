@@ -3,7 +3,10 @@ import { element } from './views.ts'
 
 type Issue = ReturnType<typeof errorReport>['items'][number]
 
+let pendingStatus: Promise<void> | undefined
+
 export async function request(path: string, params: URLSearchParams, signal: AbortSignal): Promise<unknown> {
+  if (path === 'feedback' && pendingStatus) await pendingStatus
   return readResponse(await fetch('/api/' + path + '?' + params, { signal, cache: 'no-store', redirect: 'manual' }))
 }
 
@@ -23,7 +26,19 @@ function utc(ms: number) {
   return new Date(ms).toISOString().slice(0, 19).replace('T', ' ') + ' UTC'
 }
 
-function message(item: ReturnType<typeof feedback>) {
+type Submission = ReturnType<typeof feedback>
+
+async function changeStatus(item: Submission) {
+  const status = item.status === 'open' ? 'reviewed' : 'open'
+  const data = await readResponse(await fetch('/api/feedback-status', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, redirect: 'manual',
+    body: JSON.stringify({ id: item.id, status }),
+  }))
+  if (!data || typeof data !== 'object' || !('id' in data) || data.id !== item.id ||
+      !('status' in data) || data.status !== status) throw new Error('Could not confirm the new feedback status.')
+}
+
+function message(item: Submission, save: (item: Submission) => Promise<void>) {
   const category = element('strong', item.category)
   const body = element('div', item.message)
   body.className = 'message'
@@ -31,6 +46,26 @@ function message(item: ReturnType<typeof feedback>) {
     element('h2', category, element('small', utc(item.created_at))),
     element('p', `${item.device} · Build ${item.build}`), body)
   if (item.email) card.append(element('p', 'Reply to ', element('b', item.email)))
+  const label = item.status === 'open' ? 'Mark as reviewed' : 'Reopen'
+  const action = element('button', label)
+  action.name = 'change-status'
+  const alert = element('p')
+  alert.setAttribute('role', 'alert')
+  alert.hidden = true
+  action.onclick = async () => {
+    alert.hidden = true
+    action.textContent = 'Saving…'
+    try {
+      await save(item)
+    } catch (error) {
+      action.textContent = label
+      alert.textContent = error instanceof Error ? error.message : 'Could not change feedback status.'
+      alert.hidden = false
+    }
+  }
+  const actions = element('div', action)
+  actions.className = 'actions'
+  card.append(actions, alert)
   if (item.attached) {
     const button = element('button', 'Show screenshot')
     button.onclick = () => {
@@ -38,14 +73,17 @@ function message(item: ReturnType<typeof feedback>) {
       button.textContent = 'Loading…'
       const image = element('img')
       image.alt = 'Game screenshot attached to this message'
-      image.onload = () => button.replaceWith(image)
+      image.onload = () => {
+        button.remove()
+        card.append(image)
+      }
       image.onerror = () => {
         button.disabled = false
         button.textContent = 'Could not load screenshot. Retry'
       }
       image.src = '/api/screenshot?id=' + item.id
     }
-    card.append(button)
+    actions.append(button)
   }
   return card
 }
@@ -156,6 +194,18 @@ function compatibility(rows: ReturnType<typeof errorReport>['graphics']) {
 
 export function inbox(results: Element, tab: 'feedback' | 'errors', data: unknown, params: URLSearchParams,
   signal: AbortSignal, page: number, navigate: (page: number) => void) {
+  async function save(item: Submission) {
+    const buttons = results.querySelectorAll<HTMLButtonElement>('button[name=change-status]')
+    for (const button of buttons) button.disabled = true
+    pendingStatus = changeStatus(item)
+    try {
+      await pendingStatus
+      if (!signal.aborted) refresh()
+    } finally {
+      pendingStatus = undefined
+      for (const button of buttons) button.disabled = false
+    }
+  }
   const report = tab === 'errors' ? errorReport(data) : null
   if (report) {
     for (const [status, count] of Object.entries(report.counts)) {
@@ -167,9 +217,9 @@ export function inbox(results: Element, tab: 'feedback' | 'errors', data: unknow
   const size = report ? report.items.length : messages.length
   const refresh = () => navigate(page && size === 1 && params.get('status') !== 'all' ? page - 1 : page)
   const cards = report ? report.items.slice(0, pageSize).map(item => issue(item, params, signal, refresh))
-    : messages.slice(0, pageSize).map(message)
+    : messages.slice(0, pageSize).map(item => message(item, save))
   const filter = params.get('status')
-  const label = filter && filter !== 'all' ? filter + ' errors' : tab
+  const label = filter && filter !== 'all' ? filter + ' ' + tab : tab
   if (!cards.length) results.append(element('aside', 'No ' + label + ' for these dates.'))
   results.append(...cards)
   const more = size > pageSize

@@ -1,4 +1,4 @@
-import { decision, group, pageSize, reportId } from './reports.ts'
+import { decision, group, pageSize, reportId, statusRequest } from './reports.ts'
 import { sourceMap, type MapBucket } from './source-maps.ts'
 
 type Group = ReturnType<typeof group>
@@ -81,10 +81,7 @@ export async function statuses(db: StatusDatabase, maps: MapBucket, audience: st
 }
 
 export async function editRequest(request: Request) {
-  if (request.headers.get('Origin') !== new URL(request.url).origin ||
-      request.headers.get('Content-Type') !== 'application/json') throw new RangeError('Use the dashboard to edit errors.')
-  const body = await request.json().catch(() => { throw new RangeError('Invalid status request.') })
-  if (!body || typeof body !== 'object' || !('id' in body)) throw new RangeError('Missing report ID.')
+  const body = await statusRequest(request)
   return { id: reportId(body.id), ...decision(body) }
 }
 

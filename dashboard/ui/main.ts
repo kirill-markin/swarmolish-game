@@ -9,6 +9,7 @@ const from = form.querySelector<HTMLInputElement>('[name=from]')!
 const to = form.querySelector<HTMLInputElement>('[name=to]')!
 const audience = form.querySelector('fieldset')!
 const issueFilter = document.querySelector<HTMLFieldSetElement>('#issue-filter')!
+const feedbackStatus = document.querySelector<HTMLFieldSetElement>('#feedback-status')!
 const status = document.querySelector('#status')!
 const results = document.querySelector('#results')!
 const day = 86_400_000
@@ -36,6 +37,7 @@ async function load(page: number) {
   from.max = to.max = today
   audience.hidden = tab === 'feedback'
   issueFilter.hidden = tab !== 'errors'
+  feedbackStatus.hidden = tab !== 'feedback'
   results.classList.toggle('inbox', tab !== 'overview')
   const qa = !audience.hidden && form.querySelector<HTMLInputElement>('[name=audience]:checked')!.value === 'qa'
   document.body.classList.toggle('qa', qa)
@@ -45,6 +47,7 @@ async function load(page: number) {
   const params = new URLSearchParams({ from: from.value, to: to.value })
   if (!audience.hidden) params.set('audience', qa ? 'qa' : 'players')
   if (!issueFilter.hidden) params.set('status', issueFilter.querySelector<HTMLInputElement>('input:checked')!.value)
+  if (tab === 'feedback') params.set('status', feedbackStatus.querySelector<HTMLInputElement>(':checked')!.value)
   if (page) params.set('page', String(page))
   status.textContent = 'Loading ' + tab + '…'
   try {
@@ -53,7 +56,8 @@ async function load(page: number) {
     const source = qa ? 'QA only · Includes tests and entire Debug sessions' : 'Players only · Excludes tests and Debug sessions'
     const period = ' · UTC' + (to.value === today ? ' · Today is partial' : '')
     if (tab !== 'overview') {
-      status.textContent = (tab === 'feedback' ? 'All submissions · Newest first' : source + ' · Most players affected first') + period
+      const submissions = params.get('status') === 'reviewed' ? 'Reviewed' : 'Open'
+      status.textContent = (tab === 'feedback' ? submissions + ' · Newest first' : source + ' · Most players affected first') + period
       inbox(results, tab, data, params, controller.signal, page, navigate)
       return
     }
@@ -92,6 +96,7 @@ form.onsubmit = event => {
 }
 audience.onchange = refresh
 issueFilter.onchange = refresh
+feedbackStatus.onchange = refresh
 form.querySelector<HTMLButtonElement>('#week')!.onclick = lastWeek
 window.onhashchange = refresh
 lastWeek()

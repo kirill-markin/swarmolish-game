@@ -5,6 +5,8 @@ import { database } from '../tests/analytics-database.mjs'
 import { overviewQuery } from './query.ts'
 import { classify, editRequest, filterIssues, issueKey, latestDecisions, saveDecision } from './issues.ts'
 import { detail, errorReport, group, feedback } from './reports.ts'
+import { review } from './feedback.ts'
+import { setFeedbackStatus } from '../worker/feedback-status.ts'
 
 const now = Date.parse('2026-03-10T12:00Z')
 function rows(db, name, filters, ...params) {
@@ -62,20 +64,42 @@ test('errors group by location and isolate the latest example with preceding act
   assert.equal(summary.length, 1)
 })
 
-test('inbox pages exclude screenshots and keep messages separate from gameplay', t => {
+test('feedback pages filter by review status before pagination and exclude screenshots', async t => {
   const db = database(t)
   const insert = db.prepare(`INSERT INTO feedback (id, created_at, category, message, email, screenshot, build, device)
     VALUES (?, ?, 'bug', ?, '', ?, '0123456789ab', 'mobile')`)
   insert.run(crypto.randomUUID(), now, '<markup>', 'image')
   insert.run(crypto.randomUUID(), now - 10, 'older', '')
   insert.run(crypto.randomUUID(), now - 10 * 86_400_000, 'outside', '')
-  const [first] = rows(db, 'feedback', '', 1, 0)
+  const [first] = rows(db, 'feedback', '', 'open', 1, 0)
   assert.equal('screenshot' in first, false)
   assert.equal(feedback(first).attached, 1)
   assert.equal(feedback(first).message, '<markup>')
-  const older = rows(db, 'feedback', '', 25, 1).map(feedback)
+  const older = rows(db, 'feedback', '', 'open', 25, 1).map(feedback)
   assert.equal(older.length, 1)
   assert.equal(older[0].attached, 0)
+
+  const d1 = { prepare: sql => ({ bind: (...params) => ({ run: () => ({ meta: db.prepare(sql).run(...params) }) }) }) }
+  const service = { setStatus: (id, status) => setFeedbackStatus(d1, id, status) }
+  const origin = 'https://analytics.swarmolish.com'
+  const headers = { origin, 'Content-Type': 'application/json' }
+  function change(id, status, headers) {
+    return review(new Request(origin + '/api/feedback-status', {
+      method: 'POST', headers, body: JSON.stringify({ id, status }),
+    }), service)
+  }
+  await assert.rejects(change(first.id, 'reviewed', { origin }), RangeError)
+  await assert.rejects(change(first.id, 'reviewed', { ...headers, origin: 'https://example.org' }), RangeError)
+  await assert.rejects(change(first.id, 'unknown', headers), RangeError)
+  await assert.rejects(change('bad-id', 'reviewed', headers), RangeError)
+  assert.equal((await change(crypto.randomUUID(), 'reviewed', headers)).status, 404)
+  assert.deepEqual(rows(db, 'feedback', '', 'open', 1, 0), [first])
+  assert.deepEqual(await (await change(first.id, 'reviewed', headers)).json(), { id: first.id, status: 'reviewed' })
+  assert.deepEqual(rows(db, 'feedback', '', 'open', 1, 0).map(feedback), older)
+  assert.deepEqual(rows(db, 'feedback', '', 'reviewed', 25, 0).map(feedback), [{ ...feedback(first), status: 'reviewed' }])
+  assert.equal((await change(first.id, 'open', headers)).status, 200)
+  assert.deepEqual(rows(db, 'feedback', '', 'open', 1, 0), [first])
+  assert.deepEqual(rows(db, 'feedback', '', 'reviewed', 25, 0), [])
 })
 
 test('status changes are scoped, versioned and reopen only on newer releases', t => {

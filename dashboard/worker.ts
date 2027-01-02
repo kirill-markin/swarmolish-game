@@ -8,6 +8,8 @@ import { paths } from './progression.ts'
 import { pageLoads, type TrafficEnv } from './traffic.ts'
 import errors from './errors.sql?raw'
 import errorDetail from './error-detail.sql?raw'
+import { review, type ReviewService } from './feedback.ts'
+import { feedbackStatus } from '../worker/feedback-status.ts'
 import inbox from './feedback.sql?raw'
 import graphicsQuery from './graphics.sql?raw'
 import { editRequest, filterIssues, save, statuses, type StatusDatabase } from './issues.ts'
@@ -23,6 +25,7 @@ interface Env extends Access, TrafficEnv {
   ASSETS: { fetch(request: Request): Promise<Response> }
   MAPS: MapBucket
   STATUS: StatusDatabase
+  FEEDBACK_REVIEW: ReviewService
   CLOUDFLARE_ACCOUNT_ID: string
   SWARMOLISH_D1_READ_TOKEN: string
 }
@@ -37,11 +40,12 @@ function take(filters: URLSearchParams, name: string) {
 async function serve(request: Request, env: Env) {
   if (!await authorized(request, env, keys)) return new Response('Forbidden', { status: 403 })
   const { pathname, searchParams } = new URL(request.url)
-  const method = pathname === '/api/error-status' ? 'POST' : 'GET'
+  const method = pathname === '/api/error-status' || pathname === '/api/feedback-status' ? 'POST' : 'GET'
   if (request.method !== method) return new Response(null, { status: 405, headers: { Allow: method } })
   if (!pathname.startsWith('/api/')) return env.ASSETS.fetch(request)
 
   try {
+    if (pathname === '/api/feedback-status') return await review(request, env.FEEDBACK_REVIEW)
     const now = Date.now()
     const read = (sql: string, params: (number | string)[]) =>
       readD1(env.CLOUDFLARE_ACCOUNT_ID, databaseId, env.SWARMOLISH_D1_READ_TOKEN, JSON.stringify({ sql, params }))
@@ -73,8 +77,9 @@ async function serve(request: Request, env: Env) {
       const messages = pathname === '/api/feedback'
       if (messages && searchParams.has('audience')) throw new RangeError('Feedback has no player tracking.')
       if (messages) {
+        const status = feedbackStatus(take(searchParams, 'status') ?? 'open')
         const query = overviewQuery(inbox, searchParams, now)
-        const rows = await read(query.sql, [...query.params, pageSize + 1, Number(page) * pageSize])
+        const rows = await read(query.sql, [...query.params, status, pageSize + 1, Number(page) * pageSize])
         return Response.json(rows.map(feedback))
       }
       const filter = take(searchParams, 'status') ?? 'open'
@@ -116,6 +121,9 @@ async function serve(request: Request, env: Env) {
   } catch (error) {
     if (error instanceof RangeError) return Response.json({ error: error.message }, { status: 400 })
     console.error('Dashboard unavailable', { reason: error instanceof Error ? error.name : 'unknown' })
+    if (pathname === '/api/feedback-status') {
+      return Response.json({ error: 'Could not confirm feedback status. Refresh and retry.' }, { status: 502 })
+    }
     return Response.json({ error: 'Could not load the report from Cloudflare. Check the date range and retry.' }, { status: 502 })
   }
 }

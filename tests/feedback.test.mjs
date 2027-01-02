@@ -43,7 +43,7 @@ test('voluntary feedback stays separate from analytics and only notifies the own
   db.exec('UPDATE analytics_control SET enabled = 0')
   assert.equal(await post(endpoint, headers, report), 204)
   const { id, created_at, notified_at, ...stored } = db.prepare('SELECT * FROM feedback').get()
-  assert.deepEqual(stored, report)
+  assert.deepEqual(stored, { ...report, status: 'open' })
   assert.ok(id && notified_at >= created_at)
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM events').get().n, 0)
   assert.equal(outbox.length, 1)
@@ -106,7 +106,8 @@ test('feedback blocks unapproved origins, malformed submissions and excess volum
   assert.equal(await post(endpoint, headers, report), 429)
   env.FEEDBACK_LIMIT = limit
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM feedback').get().n, 0)
-  const insert = db.prepare("INSERT INTO feedback VALUES (?, ?, 'bug', 'test', '', '', 'source', 'desktop', NULL)")
+  const insert = db.prepare(`INSERT INTO feedback (id, created_at, category, message, email, screenshot, build, device)
+    VALUES (?, ?, 'bug', 'test', '', '', 'source', 'desktop')`)
   for (let i = 0; i < 90; i++) insert.run(String(i), Date.now())
   assert.equal(await post(endpoint, headers, report), 429)
   assert.equal(outbox.length, 0)

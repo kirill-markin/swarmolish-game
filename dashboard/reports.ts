@@ -1,5 +1,6 @@
 import { count } from './overview.ts'
 import { isFrame } from '../src/analytics-schema.ts'
+import { feedbackStatus } from '../worker/feedback-status.ts'
 
 export const pageSize = 25
 
@@ -13,6 +14,14 @@ function text(value: unknown) {
   return value
 }
 const optional = (value: unknown) => value === null ? null : text(value)
+
+export async function statusRequest(request: Request) {
+  if (request.headers.get('Origin') !== new URL(request.url).origin ||
+      request.headers.get('Content-Type') !== 'application/json') throw new RangeError('Use the dashboard to change status.')
+  const body = await request.json().catch(() => { throw new RangeError('Invalid status request.') })
+  if (!body || typeof body !== 'object' || !('id' in body) || !('status' in body)) throw new RangeError('Missing report ID or status.')
+  return body
+}
 
 export function reportId(value: unknown) {
   if (typeof value !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(value)) {
@@ -35,7 +44,7 @@ export function feedback(value: unknown) {
   const r = row(value)
   if (r.attached !== 0 && r.attached !== 1) throw new Error('Invalid screenshot status')
   return {
-    id: reportId(r.id), category: text(r.category), created_at: count(r.created_at), build: text(r.build),
+    id: reportId(r.id), status: feedbackStatus(r.status), category: text(r.category), created_at: count(r.created_at), build: text(r.build),
     device: text(r.device), message: text(r.message), email: text(r.email), attached: r.attached,
   }
 }

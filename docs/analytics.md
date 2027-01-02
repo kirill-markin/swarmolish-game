@@ -87,7 +87,7 @@ See the [shared schema](../src/analytics-schema.ts) for allowed properties and v
 | `journal_tab_selected` | The player switches to Quests, Upgrades, My Kingdom or Bestiary, enters Upgrades through the points shortcut or follows a handbook link into Bestiary. Excludes the default Quests tab on open. |
 | `bestiary_category_selected` | The player selects a different Bestiary category tab. Excludes the initial category. |
 | `bestiary_navigation` | The player follows an inline link in the Bestiary or Field Handbook (`link`) or returns with Back (`back`). The gameplay report groups by `via` and destination section (`kind`). |
-| `quest_tracking_changed` | The player stars or unstars a quest. Automatic removal on completion and restoring a save do not count. |
+| `quest_tracking_changed` | The player stars or unstars a quest. Automatic tracking changes and save restoration do not count. |
 | `quest_target_focused` | The camera accepts a request from the tracked quest title to focus on its target. The flight can be interrupted. |
 | `quest_completed` | A campaign objective is met, even if the quest was never starred. Restoring completed quests does not count. From v10, quest events support all [active IDs](../src/quest-ids.ts). Completion records upgrade points earned (zero for a main quest) and the resulting balance. |
 | `game_paused` | The simulation stops. From v4 the reason is manual, background, menu, overview, transition, defeat, welcome or other. From v9, `victory` identifies the victory pause and snapshot screen. Only v4–10 accept `overview` as a pause reason. |

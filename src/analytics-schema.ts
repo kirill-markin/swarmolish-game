@@ -85,9 +85,14 @@ const v11Envelope = {
   schema_version: (v: unknown): v is 11 => v === 11,
 }
 
-const envelope = {
+const v12Envelope = {
   ...v11Envelope,
   schema_version: (v: unknown): v is 12 => v === 12,
+}
+
+const envelope = {
+  ...v12Envelope,
+  schema_version: (v: unknown): v is 13 => v === 13,
 }
 
 const legacyLessons = ['draw', 'erase', 'capture', 'upgrade', 'selectFireball', 'castFireball',
@@ -255,7 +260,7 @@ const v11Events = {
 }
 export type Diagnostic = Values<typeof events.game_error>
 const activeMenu = oneOf(...menus, 'kingdomCast')
-const events = {
+const v12Events = {
   ...v11Events,
   combat_totals: { counts: counters(key => combatStat(key) || isFreehandCount(key)) },
   player_color_changed: { color: (v: unknown): v is keyof typeof playerColors => typeof v === 'string' && Object.hasOwn(playerColors, v) },
@@ -273,6 +278,14 @@ const events = {
   game_paused: { reason: oneOf(...pauses, 'victory') },
 }
 
+const page = oneOf('landing', 'bestiary')
+const events = {
+  ...v12Events,
+  site_view: { page, medium: tag, campaign: tag, content: tag },
+  site_play: { page },
+  game_opened: { ...opening, playClick: (v: unknown): v is string => v === '' || uuid(v) },
+}
+
 type Properties<T extends Fields> = keyof T extends never ? Record<string, never> : Values<T>
 type Payload<T extends Record<string, Fields>> = {
   [K in keyof T]: { event_type: K, properties: Properties<T[K]> }
@@ -285,6 +298,7 @@ export type TrackArgs = { [K in EventName]: [K, Properties<typeof events[K]>] }[
 export type EventContext = Omit<Values<typeof envelope>, 'event_id' | 'occurred_at' | 'event_seq'>
 export type AnalyticsEvent =
   | (Values<typeof envelope> & Payload<typeof events>)
+  | (Values<typeof v12Envelope> & Payload<typeof v12Events>)
   | (Values<typeof v11Envelope> & Payload<typeof v11Events>)
   | (Values<typeof v10Envelope> & Payload<typeof v10Events>)
   | (Values<typeof v9Envelope> & Payload<typeof v9Events>)
@@ -307,7 +321,8 @@ const schemas: Record<number, { fields: Fields, catalog: Record<string, Fields> 
   9: { fields: v9Envelope, catalog: v9Events },
   10: { fields: v10Envelope, catalog: v10Events },
   11: { fields: v11Envelope, catalog: v11Events },
-  12: { fields: envelope, catalog: events },
+  12: { fields: v12Envelope, catalog: v12Events },
+  13: { fields: envelope, catalog: events },
 }
 
 function validFields(value: Record<string, unknown>, fields: Fields, extra: number) {
@@ -326,6 +341,7 @@ export function parseBatch(value: unknown): AnalyticsEvent[] {
     if (!validFields(item, fields, 2)
       || typeof item.occurred_at !== 'number' || item.occurred_at < now - 86_400_000 || item.occurred_at > now + 60_000
       || typeof item.event_type !== 'string' || !Object.hasOwn(catalog, item.event_type)
+      || (item.event_type === 'site_view' || item.event_type === 'site_play') && item.platform !== 'website'
       || !object(item.properties) || !validFields(item.properties, catalog[item.event_type], 0)) {
       throw new Error('Invalid game event')
     }

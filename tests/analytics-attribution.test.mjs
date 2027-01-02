@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { attribution, websiteParams } from '../src/analytics-attribution.ts'
+import { playKey, takePlayClick } from '../src/analytics-access.ts'
 import { reportQuery } from '../scripts/analytics-query.ts'
 import { database } from './analytics-database.mjs'
 
@@ -81,4 +83,28 @@ test('drop-off retains the last discrete action and snapshot, with later opens d
   assert.deepEqual([known.action_detail, known.last_intent, unknown.last_intent], ['imp', 'draw', null])
   assert.deepEqual([known.sessions, known.reopened, known.played_again], [2, 2, 1])
   assert.deepEqual([unknown.last_action, unknown.screen, unknown.lesson, unknown.reopened], [null, null, null, 0])
+})
+
+test('website navigation carries only bounded marketing labels and preserves analytics exclusions', () => {
+  const entrance = new URLSearchParams('analytics=test&analytics=off&utm_medium=Social&utm_content=one&private=value&utm_campaign=user%40example.com')
+  const landing = attribution('website', entrance, 'https://www.reddit.com/r/games/')
+  const bestiary = websiteParams(entrance, landing)
+  assert.deepEqual(Object.fromEntries(bestiary), { analytics: 'off', utm_source: 'reddit', utm_medium: 'social', utm_content: 'one' })
+  const tags = attribution('website', bestiary, 'https://swarmolish.com/')
+  const game = websiteParams(bestiary, tags)
+  assert.deepEqual(attribution('website', game, 'https://swarmolish.com/bestiary/'), landing)
+  assert.equal(attribution('website', new URLSearchParams(), 'https://swarmolish.com/').source, 'direct')
+  assert.equal(attribution('itch', new URLSearchParams(), '').source, 'itch')
+  assert.equal(attribution('website', new URLSearchParams('utm_source=Clip_a'), 'https://google.com').source, 'clip_a')
+})
+
+test('a same-tab Play event can be linked once, never on a reload or stale navigation', () => {
+  const id = crypto.randomUUID()
+  const data = new Map()
+  const storage = { getItem: key => data.get(key) ?? null, removeItem: key => data.delete(key) }
+  for (const [type, time, expected] of [['navigate', 1050, id], ['reload', 1050, ''], ['navigate', 61000, '']]) {
+    data.set(playKey, '1000:' + id)
+    assert.equal(takePlayClick(storage, type, time), expected)
+    assert.equal(takePlayClick(storage, 'navigate', 1050), '')
+  }
 })

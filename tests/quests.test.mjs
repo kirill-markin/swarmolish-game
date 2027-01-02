@@ -75,6 +75,37 @@ test('capture suggestions skip stone until the player unlocks a siege unit or de
   assert.equal(open(rewards).list().find(q => q.id === 'castle').status, 'completed')
 })
 
+test('new chapters star the main quest unless an unfinished side quest is starred', () => {
+  const owned = holdings([capital])
+  let tracked
+  const log = createQuestLog(campaign, () => new Map(), () => sites, owned, {
+    award: amount => amount, announceFinal: () => {}, notice: () => {},
+    show: id => tracked = id,
+  })
+  function finishChapter() {
+    const main = log.list().find(q => !q.optional && q.status === 'open')
+    for (const site of sites.slice(owned.size, main.goal + 1)) owned.set(site.id, site)
+    log.refresh(tracked)
+  }
+
+  tracked = log.open(tracked)
+  log.refresh(tracked)
+  assert.equal(tracked, undefined)
+  tracked = 'village'
+  finishChapter()
+  assert.equal(tracked, 'clearing')
+  tracked = undefined
+  log.refresh(tracked)
+  assert.equal(tracked, undefined)
+  for (const next of ['threat', 'siege', 'destruction']) {
+    finishChapter()
+    assert.equal(tracked, next)
+  }
+  tracked = 'buildings'
+  finishChapter()
+  assert.equal(tracked, 'buildings')
+})
+
 test('prior conquests and battle counters count independently, including when the clearing falls last', () => {
   const owned = holdings(sites.filter(site => site.id && site.race === 'humans'))
   const quests = campaignQuests(sites, owned, 499, 300, anySite)

@@ -22,6 +22,7 @@ WITH sessions AS (
            WHEN 'performance_sample' THEN e.properties ->> '$.slowFrames' > e.properties ->> '$.frames'
            ELSE 0 END) AS invalid_totals
   FROM events e LEFT JOIN player_events p ON p.event_id = e.event_id
+  WHERE e.event_type NOT IN ('site_view', 'site_play')
   GROUP BY e.platform, e.player_id, e.session_id
 ),
 battles AS (

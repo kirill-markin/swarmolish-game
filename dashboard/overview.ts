@@ -16,8 +16,25 @@ export interface ProgressStep {
   skipped: number
 }
 
+export interface PageLoads {
+  game: number
+  landing: number
+  bestiary: number
+}
+
+interface Conversion {
+  page: 'landing' | 'bestiary'
+  views: number
+  clicks: number
+  clicked: number
+  opened: number
+  played: number
+}
+
 export interface Overview {
   pageLoads: number | null
+  traffic: PageLoads | null
+  conversion: Conversion[]
   progression: ProgressStep[]
   from: string
   to: string
@@ -65,12 +82,27 @@ function progressStep(value: unknown): ProgressStep {
   return step
 }
 
+function conversion(value: unknown): Conversion {
+  const { page, views, clicks, clicked, opened, played } = record(value)
+  if (page !== 'landing' && page !== 'bestiary') throw new Error('Invalid conversion page')
+  const row = { views: count(views), clicks: count(clicks), clicked: count(clicked), opened: count(opened), played: count(played) }
+  if (row.clicked > Math.min(row.views, row.clicks) || row.opened > row.clicked || row.played > row.opened) {
+    throw new Error('Invalid conversion counts')
+  }
+  return { page, ...row }
+}
+
 export function parseOverview(value: unknown): Overview {
   const data = record(value)
   if (!Array.isArray(data.daily)) throw new Error('Invalid daily series')
   if (!Array.isArray(data.progression) || !data.progression.length) throw new Error('Missing progression')
+  if (!Array.isArray(data.conversion) || data.conversion.length !== 2 ||
+    data.conversion[0]?.page !== 'landing' || data.conversion[1]?.page !== 'bestiary') throw new Error('Missing website conversion')
+  const traffic = data.traffic === null ? null : record(data.traffic)
   return {
-    pageLoads: data.pageLoads === null ? null : count(data.pageLoads),
+    pageLoads: traffic && count(traffic.game),
+    traffic: traffic && { landing: count(traffic.landing), bestiary: count(traffic.bestiary), game: count(traffic.game) },
+    conversion: data.conversion.map(conversion),
     progression: data.progression.map(progressStep),
     from: date(data.from), to: date(data.to), previousFrom: date(data.previousFrom), previousTo: date(data.previousTo),
     current: summary(data.current), previous: summary(data.previous),

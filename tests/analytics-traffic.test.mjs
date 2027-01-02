@@ -16,10 +16,13 @@ test('traffic windows use UTC days and stop at the current second', () => {
 test('HTTP totals keep overlapping subsets separate and distinguish missing data from zero', () => {
   const ok = { count: 2, sum: { edgeResponseBytes: 85 }, dimensions: { edgeResponseStatus: 200 } }
   const error = { count: 1, sum: { edgeResponseBytes: 11 }, dimensions: { edgeResponseStatus: 503 } }
-  const zone = { website: [ok, error], rootHtml: [ok], config: [], assets: [], cdn: [error], origin: [] }
+  const zone = { website: [ok, error], rootHtml: [ok], playHtml: [], bestiaryHtml: [], config: [], assets: [], cdn: [error], origin: [] }
   const report = trafficReport({ viewer: { zones: [zone] } })
   assert.deepEqual(report.website, { requests: 3, responseBytes: 96, byStatus: { 200: 2, 503: 1 } })
   assert.equal(report.config.requests, 0)
+  assert.equal(report.rootHtml.requests, 2)
+  assert.equal(report.playHtml.requests, 0)
+  assert.equal(report.bestiaryHtml.requests, 0)
   assert.equal(report.origin.averageMs, null)
   assert.throws(() => trafficReport({ viewer: { zones: [{ ...zone, config: null }] } }))
 })

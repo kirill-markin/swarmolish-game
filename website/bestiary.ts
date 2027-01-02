@@ -12,15 +12,26 @@ import { bestiary as book } from '../src/locale/en/journal.ts'
 import { baseStats, guides, intro } from '../src/locale/en/public-bestiary.ts'
 import { unitRole } from '../src/locale/en/recruits.ts'
 import { comingSoon, rank, title as training } from '../src/locale/en/upgrades.ts'
+import { website } from '../src/platforms.ts'
 import { armyFor, impReward } from '../src/progression.ts'
 import { upgrades } from '../src/progression-labels.ts'
 import { figure, picture, symbol } from './bestiary-art.ts'
-import { escapeHtml as escape } from './html.ts'
+import { escapeHtml as escape, siteName } from './html.ts'
 
 const root = '/bestiary/'
 const sectionPath = (category: Category) => root + category + '/'
 const entryPath = (category: Category, name: string) =>
   sectionPath(category) + name.toLowerCase().replaceAll('’', '').replace(/[^a-z0-9]+/g, '-').replace(/-$/, '')
+
+function breadcrumbs(...trail: [name: string, path: string][]) {
+  const items = [[siteName, '/'], [book, root], ...trail]
+  return {
+    '@type': 'BreadcrumbList',
+    itemListElement: items.map(([name, path], index) => ({
+      '@type': 'ListItem', position: index + 1, name, item: website + path,
+    })),
+  }
+}
 
 export function creatureFigure(troop: UnitDefinition) {
   return { path: entryPath('creatures', unitName(troop)), figure: figure(troop) }
@@ -121,18 +132,22 @@ export async function bestiary() {
   for (const chapter of chapters) {
     const { category, groups } = chapter
     const name = categories[category]
+    const section = sectionPath(category)
     const links = (heading: 'h2' | 'h3') => groups.map(group => list(group, heading)).join('')
-    index.push(`<section><h2><a href="${sectionPath(category)}">${escape(name)} →</a></h2>${links('h3')}</section>`)
+    index.push(`<section><h2><a href="${section}">${escape(name)} →</a></h2>${links('h3')}</section>`)
     pages.push({
-      path: sectionPath(category), title: `${name} · ${book}`, description: guides[category],
+      path: section, title: `${name} · ${book}`, description: guides[category],
+      schema: breadcrumbs([name, section]),
       body: `<main class="site-width book">${nav(category)}<h1>${escape(name)}</h1>
         <p>${escape(guides[category])}</p>${links('h2')}</main>`,
     })
     for (const group of groups) {
       for (const entry of group.cards) {
-        if (!paths.has(entry.page)) continue
+        const url = paths.get(entry.page)
+        if (!url) continue
         pages.push({
-          path: path(entry.page), title: `${entry.name} · ${name} · ${book}`,
+          path: url, title: `${entry.name} · ${name} · ${book}`,
+          schema: breadcrumbs([name, section], [entry.name, url]),
           description: `${entry.name} · ${group.title}. ${entry.description}`,
           body: await article(entry, category, group),
         })
@@ -140,7 +155,7 @@ export async function bestiary() {
     }
   }
   pages.unshift({
-    path: root, title: book, description: intro,
+    path: root, title: book, description: intro, schema: breadcrumbs(),
     body: `<main class="site-width book"><h1>${book}</h1><p>${escape(intro)}</p>${nav()}${index.join('')}</main>`,
   })
   return pages

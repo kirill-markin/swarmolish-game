@@ -2,9 +2,11 @@ import { unit, unitFor, type UnitDefinition } from '../src/content/units.ts'
 import journal from '../src/input/journal.svg?raw'
 import wand from '../src/input/wand.svg?raw'
 import * as text from '../src/locale/en/landing.ts'
+import page from '../src/locale/en/page.json'
 import { unitName } from '../src/locale/en/units.ts'
+import { website } from '../src/platforms.ts'
 import { creatureFigure } from './bestiary.ts'
-import { escapeHtml } from './html.ts'
+import { escapeHtml, siteName } from './html.ts'
 
 const logo = '<a class="wordmark" href="/"><img src="/favicon.svg" alt="" width="42" height="42">Swarm<span>olish</span></a>'
 const play = `<a class="site-play" href="/play"><span data-play>${text.playNow}</span></a>`
@@ -73,7 +75,16 @@ export function landing() {
       <div class="troops">${army.map(creature).join('')}</div>
     </div></section>
   </main>`
-  return { path: '/', title: text.title, description: text.description, body }
+  const schema = {
+    '@type': 'WebSite', name: siteName, url: website + '/',
+    mainEntity: {
+      '@type': 'VideoGame', name: siteName, url: website + '/play',
+      description: text.description, image: page.shareImage,
+      genre: 'Real-time strategy', gamePlatform: 'Web browser', isAccessibleForFree: true,
+      offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' },
+    },
+  }
+  return { path: '/', title: text.title, description: text.description, body, schema }
 }
 
 const poster = 'https://assets.swarmolish.com/v1-66a2dadf6531acc441686093b82a4bbe88dbf4a1ff6c7a8761b9dcd5bdb84cf9.webp'

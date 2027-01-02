@@ -1,5 +1,7 @@
 import { website } from '../src/platforms.ts'
 
+export const siteName = 'Swarmolish'
+
 export function escapeHtml(value: string): string {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 }
@@ -13,7 +15,7 @@ export function pageMetadata(path: string, title: string, description: string, p
   return `<meta name="description" content="${summary}">
   <link rel="canonical" href="${url}">
   <meta property="og:type" content="website">
-  <meta property="og:site_name" content="Swarmolish">
+  <meta property="og:site_name" content="${siteName}">
   <meta property="og:url" content="${url}">
   <meta property="og:title" content="${name}">
   <meta property="og:description" content="${summary}">

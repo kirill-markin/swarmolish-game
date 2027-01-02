@@ -14,7 +14,7 @@ import { paintWizardRange, paintWizardTarget } from './rendering/wizard-range.ts
 import type { KingdomStats } from './kingdom-stats.ts'
 import type { SimulationFrame } from './simulation/worker.ts'
 import type { GameCommand } from './simulation/worker-save.ts'
-import type { Area, Kingdom, Location } from './generation/campaign.ts'
+import type { Area, DistrictRating, Kingdom, Location } from './generation/campaign.ts'
 import type { WorldLayout } from './generation/campaign-base.ts'
 import type { SettlementFootprint } from './generation/settlement-rank.ts'
 import { settlement } from './generation/settlement-size.ts'
@@ -235,11 +235,17 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       button.insertAdjacentHTML('beforeend', battleBadge)
     }
     button.ariaLabel = settlementLabel(site, kind, taken, capacity)
-    function showRating(value: number) {
+    function showRating({ difficulty: value, materials }: DistrictRating) {
       const points = victoryPoints(site, owned, getTowns())
       button.dataset.difficulty = String(value)
-      button.ariaLabel = settlementLabel(site, kind, taken, capacity, value, points)
+      button.ariaLabel = settlementLabel(site, kind, taken, capacity, value, points, materials)
       label.firstElementChild!.textContent = mapLevel(value, taken ? capacity : undefined)
+      for (const material of materials) {
+        const icon = document.createElement('i')
+        icon.className = 'material ' + material
+        icon.setAttribute('aria-hidden', 'true')
+        label.insertBefore(icon, label.lastElementChild)
+      }
       if (points) {
         const reward = document.createElement('b')
         reward.textContent = mapReward(points)
@@ -251,8 +257,8 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     function rate() {
       if (requested || !world) return
       requested = true
-      if (taken || site.difficulty) showRating(pin.difficulty)
-      else void world.rate(site).then(showRating).catch(report)
+      if (kind === 'Clearing') showRating({ difficulty: pin.difficulty, materials: [] })
+      else void world.overview(site).then(showRating).catch(report)
     }
     function inspect() {
       rate()

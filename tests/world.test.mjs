@@ -48,7 +48,7 @@ import { farmTrees, firstBattle, worldVersion } from '../src/generation/opening-
 import { wizardLanding, wizardLessonRoute, wizardRoute } from '../src/generation/wizard-route.ts'
 import { compactWizardStart, wizardStart, openingWizard, wizardRadius, wizardTargetRadius, inWizardRange } from '../src/wizard.ts'
 import { generateLevel } from '../src/generation/level.ts'
-import { applyTown, approachGround, atlasDistricts, atlasNetworks, cacheDistricts, districtDifficulty, openCountryGround, wizardGround, worldDistrict } from '../src/generation/world-settlements.ts'
+import { applyTown, approachGround, atlasDistricts, atlasNetworks, cacheDistricts, districtOverview, districtMaterials, openCountryGround, wizardGround, worldDistrict } from '../src/generation/world-settlements.ts'
 import { townCapacity } from '../src/generation/town.ts'
 import { savedCamera } from '../src/input/camera-save.ts'
 import { atDrawingScale, atlasWindow, battleView, battleWindow, constrainView, defeatView, districtView, homeView, inBattleReach, openingLimits, fitAtlas, spellRangeView, touchGesture, wizardLessonView, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
@@ -869,7 +869,7 @@ test('island and mainland campaigns keep the same terrain in the atlas and outly
     assert.ok(site.y > worldHeight / 2)
     assert.equal(atlas.indexAt(site.x, site.y), site.cell)
     assert.deepEqual(worldDistrict(atlas, site), worldDistrict(materializeWorld(generated), site))
-    assert.equal(districtDifficulty(atlas, site), districtDifficulty(materializeWorld(generated), site))
+    assert.deepEqual(districtOverview(atlas, site), districtOverview(materializeWorld(generated), site))
     assert.equal(atlas.sites[1].difficulty, 2)
   }
   assert.ok(fractions[1] - fractions[0] > .3)
@@ -905,7 +905,7 @@ test('a rebuilt clearing regenerates from the final town alone and keeps the ori
   applyTown(live, site, town)
   const city = worldDistrict(live, site)
   assert.equal(city.race, town.race)
-  assert.equal(districtDifficulty(live, site), town.level)
+  assert.deepEqual(districtOverview(live, site), { difficulty: town.level, materials: districtMaterials(city) })
   assert.ok(city.towers.length > 10)
   assert.equal(city.biome, hamlet.biome)
   assert.equal(site.kind, plan.capital.kind)
@@ -918,10 +918,20 @@ test('a rebuilt clearing regenerates from the final town alone and keeps the ori
   assert.throws(() => applyTown(live, site, { ...town, level: town.level * 2 }), /Invalid town/)
 })
 
+test('settlement materials include towers, stone ramparts and wooden doors on stone gates', () => {
+  const wooden = generateLevel(417, 5)
+  assert.deepEqual(districtMaterials({ ...wooden, fort: undefined }), ['wood'])
+  assert.deepEqual(districtMaterials(wooden), ['wood', 'stone'])
+  const stone = generateLevel(417, 7)
+  assert.deepEqual(districtMaterials({ ...stone, towers: [], fort: undefined }), ['stone'])
+  assert.deepEqual(districtMaterials({ ...stone, fort: undefined }), ['wood', 'stone'])
+  assert.deepEqual(districtMaterials({ ...stone, towers: [] }), ['wood', 'stone'])
+})
+
 test('settlement ratings follow the occupied district and cannot change its defenses', () => {
   const scores = new Map()
   for (const site of plan.sites.slice(2)) {
-    const score = districtDifficulty(world, site)
+    const { difficulty: score } = districtOverview(world, site)
     assert.ok(score > 2)
     assert.equal(defenseTier({ ...site, x: 0, y: 0, difficulty: 999 }), defenseTier(site))
     const scale = site.footprint.scale
@@ -935,10 +945,10 @@ test('settlement ratings follow the occupied district and cannot change its defe
   const site = plan.sites.find(s => s.kind === 'Citadel')
   const level = worldDistrict(world, site)
   const recorded = { id: site.id, ...restoreBattleArena(recordBattleArena({ seed: plan.seed, layout: 3, battle: site }, level)) }
-  const score = districtDifficulty(world, site)
-  assert.equal(districtDifficulty(world, site, recorded), score)
+  const overview = districtOverview(world, site)
+  assert.deepEqual(districtOverview(world, site, recorded), overview)
   for (const reduced of [{ guards: [] }, { towers: [] }, { cityWall: undefined }, { fort: undefined }]) {
-    assert.ok(districtDifficulty(world, site, { ...recorded, ...reduced }) < score)
+    assert.ok(districtOverview(world, site, { ...recorded, ...reduced }).difficulty < overview.difficulty)
   }
 })
 
@@ -1705,7 +1715,7 @@ test('generated districts leave dry objectives, clear gates and recruit exits, a
   const starters = ['humans', 'demons'].map(race => unitFor(race, unit.worker))
   const footprint = Math.max(...starters.map(({ body }) => body.radius))
   for (const candidate of [world, materializeWorld(planWorld(0, 3)), materializeWorld(planWorld(0xffffffff, 3))]) {
-    const rated = candidate.sites.map(site => ({ ...site, difficulty: districtDifficulty(candidate, site) }))
+    const rated = candidate.sites.map(site => ({ ...site, ...districtOverview(candidate, site) }))
     const sites = candidate === world ? rated : rated.filter(site => site.difficulty <= 5 || site.id === 71008)
     assert.deepEqual([...new Set(sites.filter(site => site.difficulty <= 5).map(site => site.difficulty))].sort(), [1, 2, 3, 4, 5])
     for (const site of sites) {

@@ -11,12 +11,13 @@ import { identity, type Location } from './campaign-base.ts'
 import { districtBounds } from './settlement-size.ts'
 import type { Footprint } from './impact-terrain.ts'
 import type { Soundscape } from './soundscape.ts'
-import type { BattleGround, RecordedDistrict } from './world-settlements.ts'
+import type { BattleGround, districtDetails, RecordedDistrict } from './world-settlements.ts'
 import type { WorldPlan, WorldRoad, WorldSite } from './world-network.ts'
 
 export type { Location }
 export type GuardianParcel = { radius: number, edges: Int32Array, contains: ReturnType<typeof indexLand> }
 type Plan = Pick<WorldPlan, 'sites' | 'capital' | 'crossings'> & { roads: Pick<WorldRoad, 'a' | 'b'>[] }
+export type DistrictRating = ReturnType<typeof districtDetails>
 type Progress = Pick<CampaignProgress, 'mode' | 'layout' | 'battle' | 'scars' | 'towns' | 'owned' | 'rewards'>
 export type Area = Point & { radius: number }
 type Survey = { impacts: readonly SurveyedScar[], areas: (Area & { index: number })[] }
@@ -77,7 +78,8 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
   const worker = new Worker(new URL('./world-plan.worker.ts', import.meta.url), { type: 'module' })
   const pending = new Map<number, ReturnType<typeof deferred<Level>>>()
   const cache = new Map<number, Level>()
-  const ratings = new Map<number, ReturnType<typeof deferred<number>>>()
+  const ratings = new Map<number, ReturnType<typeof deferred<DistrictRating>>>()
+  const overviews = new Map<number, DistrictRating>()
   const ready = deferred<Plan & { lost: Set<number>, footprints: readonly Footprint[] }>()
   const surveys = new Map<number, ReturnType<typeof deferred<Survey>>>()
   const probes = new Map<number, ReturnType<typeof deferred<boolean>>>()
@@ -120,7 +122,12 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
   let holdings: Territory | undefined
   const campaign = campaignSites(plan, () => holdings)
   const sizes = new Map(plan.sites.map(site => [site.id, districtBounds(site)]))
-  function remember(id: number, level: Level) {
+  function rememberRating(id: number, { difficulty, materials }: DistrictRating) {
+    campaign.byId(id)!.difficulty = difficulty
+    overviews.set(id, { difficulty, materials })
+  }
+  function remember(id: number, level: Level, rating: DistrictRating) {
+    rememberRating(id, rating)
     sizes.set(id, { width: level.width, height: level.height })
     if (cache.size >= 48) cache.delete(cache.keys().next().value!)
     cache.set(id, level)
@@ -133,10 +140,10 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
       worker.postMessage({ recorded: { ...arena, id: site.id, terrain: arena.terrain } satisfies RecordedDistrict })
     }
   }
-  worker.onmessage = ({ data }: MessageEvent<{ id: number, level: Level, revision: number, difficulty: number } | { probe: number, open: boolean }
-    | { town: Town, level: Level, difficulty: number } | { town: Town, error: string } | { town: Town, blocked: true }
+  worker.onmessage = ({ data }: MessageEvent<(DistrictRating & { id: number, level: Level, revision: number }) | { probe: number, open: boolean }
+    | (DistrictRating & { town: Town, level: Level }) | { town: Town, error: string } | { town: Town, blocked: true }
     | { listen: number, scene: Soundscape } | (Survey & { survey: number })
-    | { id: number, difficulty: number } | { walk: number, path: Point[] }
+    | (DistrictRating & { id: number }) | { walk: number, path: Point[] }
     | { approach: number, ground: BattleGround } | { border: number, territory: Territory }>) => {
     if ('town' in data) {
       const request = rebuilding!
@@ -148,10 +155,9 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
       const prior = sizes.get(site.id)!
       if (town.level === 0) delete site.town
       else site.town = town
-      site.difficulty = data.difficulty
       const area = { x: site.x, y: site.y, radius: rebuildRadius(prior, level) }
       change = { id: site.id, area, affected: invalidate([area]) }
-      remember(site.id, level)
+      remember(site.id, level, data)
       request.resolve(level)
       return
     }
@@ -176,7 +182,8 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
       return
     }
     if ('difficulty' in data && !('level' in data)) {
-      ratings.get(data.id)!.resolve(data.difficulty)
+      rememberRating(data.id, data)
+      ratings.get(data.id)!.resolve(data)
       ratings.delete(data.id)
       return
     }
@@ -195,8 +202,7 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
       worker.postMessage(id)
       return
     }
-    campaign.byId(id)!.difficulty = data.difficulty
-    remember(id, level)
+    remember(id, level, data)
     pending.get(id)!.resolve(level)
     pending.delete(id)
   }
@@ -273,16 +279,20 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     }
     return territory
   }
-  async function rate(site: Location) {
-    if (site.difficulty) return site.difficulty
+  async function overview(site: Location): Promise<DistrictRating> {
+    const cached = overviews.get(site.id)
+    if (cached) return cached
     if (failure) throw failure
     let request = ratings.get(site.id)
     if (!request) {
-      request = deferred<number>()
+      request = deferred<DistrictRating>()
       ratings.set(site.id, request)
       worker.postMessage({ rate: true, id: site.id })
     }
-    site.difficulty = await request.promise
+    return request.promise
+  }
+  async function rate(site: Location) {
+    if (!site.difficulty) site.difficulty = (await overview(site)).difficulty
     return site.difficulty
   }
   async function district(site: Location) {
@@ -368,7 +378,7 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
   }
   const scarred = (site: Pick<Location, 'id'>) => lost.has(site.id)
   const bounds = (site: Location) => sizes.get(site.id)!
-  return { seed, plan, bounds, footprints, scars, scar, scarred, survey, get revision() { return revision }, wizardRefuge, wizardLanding, capital: plan.capital, rate, district, approach, openGround, soundscape, wizardRoute, wizardTarget, border, connectPainter,
+  return { seed, plan, bounds, footprints, scars, scar, scarred, survey, get revision() { return revision }, wizardRefuge, wizardLanding, capital: plan.capital, rate, overview, district, approach, openGround, soundscape, wizardRoute, wizardTarget, border, connectPainter,
     rebuild, affectedByTown: (id: number) => townChange(id).affected, townArea: (id: number) => townChange(id).area, ...campaign }
 }
 

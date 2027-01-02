@@ -45,7 +45,6 @@
 }
 .bestiary-index input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .bestiary article { padding: clamp(10px, 2vw, 22px); }
-.bestiary h3 svg { width: 52px; image-rendering: pixelated; }
 .bestiary .settlement-icon {
   position: static;
   translate: none;

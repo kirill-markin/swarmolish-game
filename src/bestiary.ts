@@ -6,17 +6,20 @@ import { spellIds, type Spell } from './content/spells.ts'
 import { unitJob } from './content/unit-jobs.ts'
 import { armyRaces, unitCatalogs, unitFor } from './content/units.ts'
 import { emblem } from './emblems.ts'
-import { renderCard, siteDescription, spellRows, unitRows, wizardActionCard, type Card } from './handbook.ts'
-import { buildingEffectivenessRow, contextualDamageRows, garrisonDamageRows, type Row } from './handbook-damage.ts'
-import type { Army } from './input/hotbar-layout.ts'
+import { bombardRows, garrisonRows, ignitionRow, siteDescription, wizardActionCard } from './handbook.ts'
+import { renderCard, type Card } from './handbook-card.ts'
+import { spellFacts } from './handbook-spells.ts'
+import { unitFacts, interval } from './handbook-units.ts'
+import * as tips from './locale/en/handbook-facts.ts'
+import { buildingEffectiveness, type Row } from './handbook-damage.ts'
+import { isKingdomCast, type Army } from './input/hotbar-layout.ts'
 import * as text from './locale/en/bestiary.ts'
 import { buildingName, raceName, spellText, unitName } from './locale/en/content.ts'
 import * as facts from './locale/en/handbook.ts'
-import { abilityLabels, limitByRank, passive, sectorNames } from './locale/en/upgrades.ts'
+import { abilityLabels, activation, automatic, kingdomActivation, limitByRank, passive, sectorNames } from './locale/en/upgrades.ts'
 import { isKingdomMagic, trainedLimits, trainUnit, type Ability } from './progression.ts'
 import { marker, settlementSheet } from './rendering/atlas-settlements.ts'
 import { magicRange, wizardHealth } from './wizard.ts'
-import { stepMs } from './world-core.ts'
 import './bestiary.css'
 
 const categoryOrder = ['basics', 'materials', 'settlements', 'buildings', 'spells', 'creatures'] as const
@@ -25,28 +28,26 @@ type Kind = keyof typeof text.settlements
 type Entry = Card & { kind?: Kind }
 
 function buildingEntry(race: Race, spec: BuildingSpec): Entry {
-  const materials = spec.materialSchedule.map(([, id]) => facts.materialNames[materialFor(id).art])
-  const rows: Row[] = [[spec.art === 'gate' ? facts.gateposts : facts.material, materials.join(' / ')]]
+  const rows: Row[] = spec.materialSchedule.map(([, id], index) => {
+    const recipe = materialFor(id).art
+    const label = spec.art === 'gate' ? facts.gateposts : facts.material
+    return [recipe, index ? text.alternative : label, facts.materialNames[recipe]]
+  })
   const category = raceName(race)
   const name = buildingName(spec)
   const illustration = { race, recipe: spec.art, material: materialFor(spec.defaultMaterial).art }
-  if ('garrison' in spec && spec.garrison) {
-    rows.push([text.range, facts.distance(spec.garrison.range)])
-    if (!('tactic' in spec && spec.tactic === 'beam')) rows.push(...garrisonDamageRows())
-  }
+  if (spec.art === 'gate') rows.unshift(['gate', tips.door, tips.doorTypes])
+  if ('garrison' in spec && spec.garrison) rows.push(...garrisonRows(spec.garrison, 'tactic' in spec ? spec.tactic : undefined))
   if (spec.art === 'gate' || spec.art === 'rampart') {
     return { name, category, illustration, description: spec.art === 'gate' ? facts.gateDefense : facts.wallDefense, rows }
   }
   if (spec.recruit) {
     const recruits = spec.recruit.ranks.map(({ from }) => unitName(unitFor(race, recruitAt(spec, from, race)!)))
-    rows.push([facts.recruit, recruits.join(' / ')], [facts.trainingTime, facts.seconds(spec.recruit.ticks * stepMs / 1000)])
+    rows.push(['training', facts.recruit, recruits.join(' / ')], ['time', facts.trainingTime, interval(spec.recruit.ticks)])
   }
-  if ('support' in spec && spec.support) rows.push([facts.supportRange, facts.distance(spec.support.range)])
-  if ('bombard' in spec && spec.bombard) {
-    rows.push([facts.shellRange, facts.distance(spec.bombard.range)], [facts.blastRadius, facts.distance(spec.bombard.blastRadius)],
-      [facts.shellDamage, facts.number(spec.bombard.damage)])
-  }
-  if (spec.art === 'keep') rows.push([facts.fortifications, facts.collapse])
+  if ('support' in spec && spec.support) rows.push(['range', facts.supportRange, facts.distance(spec.support.range)])
+  if ('bombard' in spec && spec.bombard) rows.push(...bombardRows(spec.bombard))
+  if (spec.art === 'keep') rows.push(['wall', facts.fortifications, facts.collapse])
   return { name, category, illustration, description: siteDescription(spec, spec.garrison), rows }
 }
 
@@ -55,14 +56,13 @@ function entries(section: Category, army: Army): Entry[] {
   switch (section) {
     case 'creatures': return armyRaces.flatMap(race => unitCatalogs[race].order.map(unit => {
       const figure = { race, id: unit.slot, side: 'player', stats: trainUnit(unit, army.upgrades, army.bonuses) } as const
-      const rows = unitRows(figure)
-      rows.unshift([limitByRank, trainedLimits(unit, army.bonuses)?.join(' → ') ?? facts.unlimited])
-      rows.push(...contextualDamageRows(figure, { army }))
-      return { name: unitName(unit), category: raceName(race), description: unitJob(race, unit.slot), figure, rows }
+      const sheet = unitFacts(figure, army.upgrades)
+      const priority: Row[] = [['troops', limitByRank, trainedLimits(unit, army.bonuses)?.join(' → ') ?? facts.unlimited]]
+      return { name: unitName(unit), category: raceName(race), description: unitJob(race, unit.slot), figure, priority, ...sheet }
     }))
     case 'spells': return (Object.keys(spellIds) as Spell[]).map(spell => {
       const { name, effect } = spellText(spell)
-      return { name, category, description: effect, icon: emblem(spell), rows: spellRows(spell, army) }
+      return { name, category, description: effect, icon: emblem(spell), ...spellFacts(spell, army) }
     })
     case 'buildings': return armyRaces.flatMap(race =>
       Array.from(buildingCatalogs[race].byId.values(), spec => buildingEntry(race, spec)))
@@ -71,22 +71,23 @@ function entries(section: Category, army: Army): Entry[] {
       ({ name: kind, kind, category, description: text.settlements[kind], rows: [] }))
     case 'materials': return materialRecipes.map(recipe => {
       const material = materialFor(materialId[recipe])
-      const [, description] = buildingEffectivenessRow(material)
-      return { name: facts.materialNames[recipe], category, description,
+      return { name: facts.materialNames[recipe], category, description: tips.attacks,
         illustration: { race: 'humans', recipe: 'rampart', material: recipe },
-        rows: [[facts.ignition, material.ignition ? text.flammable : text.fireproof]] }
+        priority: [ignitionRow(recipe)], defenses: buildingEffectiveness(material), rows: [] }
     })
     case 'basics': return [
       { name: text.wizard, category, description: text.wizardGuide, illustration: 'wizard',
-        rows: [[facts.maxHP, facts.number(wizardHealth(army.abilities))], [text.range, facts.distance(magicRange(army.abilities))]] },
+        rows: [['health', facts.maxHP, facts.number(wizardHealth(army.abilities))], ['range', tips.reach, facts.distance(magicRange(army.abilities))],
+          ...text.wizardRows] },
       { name: facts.nativeTerrain, category, description: text.terrainGuide,
-        rows: [...armyRaces.map((race): Row => [raceName(race), facts.terrainName(race, undefined)]),
-          [facts.terrainBonus, facts.terrainCombat]] },
-      ...text.topics.map(([name, description]) => ({ name, category, description, rows: [] })),
+        rows: [...armyRaces.map((race): Row => ['terrain', raceName(race), facts.terrainName(race, undefined)]),
+          ['shield', facts.terrainBonus, facts.terrainCombat], ...text.terrainRows] },
+      ...text.topics.map(([name, description, rows]) => ({ name, category, description, rows })),
       wizardActionCard('eraser'), wizardActionCard('recallAll'), wizardActionCard('moveWizard'),
-      ...(Object.keys(abilityLabels) as Ability[]).map(id => ({
+      ...(Object.keys(abilityLabels) as Ability[]).map((id): Entry => ({
         name: abilityLabels[id].name, description: abilityLabels[id].effect, icon: emblem(id),
-        category: isKingdomMagic(id) ? sectorNames.kingdom : passive, rows: [],
+        category: isKingdomMagic(id) ? sectorNames.kingdom : passive,
+        rows: [['magic', activation, isKingdomCast(id) ? kingdomActivation : automatic]],
       })),
     ]
   }
@@ -109,11 +110,10 @@ export function renderBestiary(container: HTMLElement, army: Army) {
   function show(entry: Entry) {
     renderCard(details, entry)
     if (entry.kind) {
-      const title = details.querySelector('h3')!
+      const title = details.querySelector('.handbook-heading')!
       title.prepend(marker({ kind: entry.kind, race: 'humans' }), marker({ kind: entry.kind, race: 'demons' }))
     }
     details.setAttribute('aria-label', entry.name)
-    details.scrollTop = 0
   }
 
   function browse(category: Category) {

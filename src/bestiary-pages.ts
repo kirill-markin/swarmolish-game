@@ -5,7 +5,7 @@ import type { Location } from './generation/campaign-base.ts'
 import type { Ability } from './progression.ts'
 import type { WizardAction } from './wizard-actions.ts'
 
-export type Topic = 'wizard' | 'terrain' | 'summon' | 'army' | 'limits' | 'capture' | 'kingdom' | 'garrisons' | 'walls' | 'map'
+export type Topic = 'wizard' | 'terrain' | 'summon' | 'army' | 'armor' | 'limits' | 'capture' | 'kingdom' | 'garrisons' | 'walls' | 'map'
 export type Page = `unit:${number}` | `building:${number}` | `faction:${Race}` | `spell:${Spell}`
   | `ability:${Ability}` | `action:${WizardAction}` | `material:${MaterialRecipe}` | `settlement:${Location['kind']}` | `topic:${Topic}`
 

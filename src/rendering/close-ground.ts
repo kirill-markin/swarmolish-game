@@ -1,3 +1,7 @@
+import type { Footprint } from '../generation/impact-terrain.ts'
+import { ambientPatches, type Accent, type Channel, type Tuft } from './ambient-patches.ts'
+import type { paintInspection } from './inspection.ts'
+import type { Tree } from './world-understory.ts'
 import { mix } from '../generation/campaign-base.ts'
 import { worldTileApron } from './atlas-tiles.ts'
 import { pixels } from './pixels.ts'
@@ -39,11 +43,11 @@ function highlights(ctx: OffscreenCanvasRenderingContext2D, output: ImageData, l
   }
   if (!candidates.length) return
   const image = ctx.getImageData(0, 0, size, size).data
-  const result = []
-  for (const { x, y, color, at } of candidates.sort((a, b) => a.hash - b.hash)) {
+  const result: Accent[] = []
+  for (const { x, y, color, at, hash } of candidates.sort((a, b) => a.hash - b.hash)) {
     let clear = true
     for (let i = at; i < at + 8; i++) if (image[i] !== output.data[i]) clear = false
-    if (clear) result.push({ x, y, color })
+    if (clear) result.push({ kind: 'glint', x, y, color, hash })
     if (result.length === 5) break
   }
   return result
@@ -95,5 +99,12 @@ export function closeGround(source: ImageData, left: number, top: number, scale:
   ctx.clip('evenodd')
   paintLayers(() => ctx, left, top, size, size, 1 / scale)
   ctx.restore()
-  return { canvas, glints: kinds && (() => highlights(ctx, output, left, top, scale, kinds, source.width)) }
+  function accents(trees: Tree[], tufts: Tuft[], scenery: ReturnType<typeof paintInspection>, channels: Channel[], areas: readonly Footprint[]) {
+    if (!kinds) return
+    if (scale !== 4) return highlights(ctx, output, left, top, scale, kinds, source.width)
+    return ambientPatches(ctx.getImageData(0, 0, size, size), left, top, areas, {
+      ground: new Uint32Array(output.data.buffer), kinds, road: refine, stride: source.width, trees, tufts, scenery, channels,
+    })
+  }
+  return { canvas, accents }
 }

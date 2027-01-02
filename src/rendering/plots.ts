@@ -1,3 +1,4 @@
+import type { Tuft } from './ambient-patches.ts'
 import type { Race } from '../content/races.ts'
 import { mix } from '../generation/campaign-base.ts'
 import type { Plot } from '../terrain.ts'
@@ -54,7 +55,7 @@ function furrow({ box }: Brush, a: number, b: number, side: number, half: number
 }
 
 function crop({ box }: Brush, x: number, y: number, scale: number, ash: boolean, ripe: boolean,
-  bright: boolean, variant: number) {
+  bright: boolean, variant: number, tufts?: Tuft[]) {
   const lean = variant % 3 - 1
   const reach = ash ? scale : (variant % 2 ? 3 : 3.5) * scale
   const shade = ash ? '#432b3a' : '#543c28'
@@ -72,6 +73,7 @@ function crop({ box }: Brush, x: number, y: number, scale: number, ash: boolean,
     box(x - scale, y - scale, scale / 2, 1, '#a35b51')
     return
   }
+  const ear = scale === 4 && tufts && variant % 5 === 0 ? new Int8Array(reach * 2) : undefined
   const stem = ripe ? '#c48a39' : '#7b993a'
   const light = ripe ? '#ffe792' : '#cee876'
   const head = ripe ? bright ? '#ffda64' : '#eeb33e' : '#b5c848'
@@ -88,15 +90,20 @@ function crop({ box }: Brush, x: number, y: number, scale: number, ash: boolean,
       // Stagger the kernels on either side of the stalk and taper the ear.
       const width = Math.min(tip, scale / 2, 2 * scale - tip + 1) * 2 + scale / 2
       const left = u - Math.floor(width / 2) + (Math.floor(tip / (scale / 2)) & 1)
+      if (ear) {
+        ear[j * 2] = left - x
+        ear[j * 2 + 1] = left - x + width
+      }
       box(left, y - j, width, 1, stem)
       box(left, y - j, width - 1, 1, head)
       box(left, y - j, scale / 2, 1, light)
     }
   }
+  if (ear) tufts!.push({ x, y, radius: 9, height: reach, hash: variant, ear })
 }
 
 export function paintPlots(
-  brush: Brush, { cx, cy }: View, plots: readonly Plot[], race: Race, roll: ReturnType<typeof random>, density?: number,
+  brush: Brush, { cx, cy }: View, plots: readonly Plot[], race: Race, roll: ReturnType<typeof random>, density?: number, tufts?: Tuft[],
 ): void {
   const { box, line, canvas } = brush
   const ash = race === 'demons'
@@ -124,7 +131,8 @@ export function paintPlots(
         const px = a + side * j, py = b - Math.floor(j / 2)
         if (scale > 1) {
           const variant = mix(seed ^ i << 16 ^ j << 24)
-          crop(brush, px * scale, (y + 1 + (i - j) / 2) * scale, scale, ash, ripe, bright, variant)
+          const base = (y + 1 + (i - j) / 2) * scale
+          crop(brush, px * scale, base, scale, ash, ripe, bright, variant, tufts)
         } else if (ash) {
           box(px, py, 2, 1, '#432b3a')
           box(px - 1, py - 1, 2, 1, bright ? '#ffae45' : '#c75736')

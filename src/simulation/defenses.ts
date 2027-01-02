@@ -11,6 +11,7 @@ import { foreignPost } from './skirmish.ts'
 import { repairInterval } from './support-rules.ts'
 import type { Barriers } from './enclosures.ts'
 
+export { resolveDamage, resolveGarrisonDamage } from '../content/matchups.ts'
 export { demolitionSlot, swapArmySlot } from '../content/army-slots.ts'
 export { deathCooldowns, loseDemolition, recovering } from './demolition-cooldown.ts'
 export { indexPresence } from '../town-presence.ts'

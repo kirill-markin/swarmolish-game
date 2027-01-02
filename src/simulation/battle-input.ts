@@ -16,7 +16,7 @@ for (const catalog of Object.values(unitCatalogs)) {
   for (const unit of catalog.order) if (unit.combatRole) homelands[unit.combatRole] = races[unit.race].homeland
 }
 
-type SiteRules = Readonly<{ contentId: number, name: string, radius: number, height: number, material: MaterialCombat, garrison?: Garrison, tactic?: SiteTactic }>
+type SiteRules = Readonly<{ contentId: number, name: string, radius: number, height: number, armor: number, material: MaterialCombat, garrison?: Garrison, tactic?: SiteTactic }>
 type TowerRules = Pick<OutpostSpec, 'name' | 'support' | 'bombard'> & Readonly<{
   recruitTicks?: number
   standing: boolean
@@ -55,7 +55,7 @@ export type BattleInput = Omit<Level, 'reserveTicks' | 'guards'> & Readonly<{
   cityMaterial?: MaterialCombat
   wardMaterial?: MaterialCombat
   outworkMaterial?: MaterialCombat
-  rampart?: Pick<SiteRules, 'height' | 'garrison' | 'material'>
+  rampart?: Pick<SiteRules, 'height' | 'garrison' | 'material' | 'armor'> & Readonly<{ gateArmor: number }>
   unitSpecs: Readonly<{ player: Readonly<Players>, settlement: readonly (SettlementUnit & Identified)[] }>
   legacyBrush?: typeof troop
   legacyInfantry: Readonly<{ trigger: number, speed: number }>
@@ -104,7 +104,8 @@ export function prepareBattle(level: Level, slots: readonly UnitSlot[], starter:
     const spec = siteSpec(level, index)
     const { radius, height } = siteFootprint(building, spec)
     return {
-      contentId: spec.contentId, name: spec.name, radius, height, material: combatMaterial(siteMaterial(level, index)), tactic: spec.tactic,
+      contentId: spec.contentId, name: spec.name, radius, height, armor: spec.armor,
+      material: combatMaterial(siteMaterial(level, index)), tactic: spec.tactic,
       garrison: building.buildingId !== undefined && !('garrison' in building) ? spec.garrison : building.garrison,
     }
   })
@@ -121,8 +122,11 @@ export function prepareBattle(level: Level, slots: readonly UnitSlot[], starter:
   let rampart: BattleInput['rampart']
   if (fort) {
     const spec = fortSpec(race, fort, 'rampart')
-    fortSpec(race, fort, 'gate')
-    rampart = { height: spec.height, material: combatMaterial(fortMaterial(race, fort, 'rampart')), garrison: fort.buildingIds !== undefined && !('garrison' in fort) ? spec.garrison : fort.garrison }
+    rampart = {
+      height: spec.height, armor: spec.armor, gateArmor: fortSpec(race, fort, 'gate').armor,
+      material: combatMaterial(fortMaterial(race, fort, 'rampart')),
+      garrison: fort.buildingIds !== undefined && !('garrison' in fort) ? spec.garrison : fort.garrison,
+    }
   }
   return {
     ...battle, homelands, starter, sites, towerRules, rampart, cityMaterial: level.cityWall && combatMaterial(level.cityWall.material),

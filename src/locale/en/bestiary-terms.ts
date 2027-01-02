@@ -6,6 +6,7 @@ import type { Ability } from '../../progression.ts'
 import { conquestTopics, firstSteps, wizard } from './bestiary.ts'
 import { buildingName, materialNames, raceName, spellText, unitName } from './content.ts'
 import { deployedWorldwide, nativeTerrain } from './handbook.ts'
+import { armor, penetration } from './handbook-facts.ts'
 import { moveToPoint, recall, recallAll } from './tools.ts'
 import { abilityLabels, sectorNames } from './upgrades.ts'
 
@@ -35,8 +36,10 @@ export function bestiaryTerms(): ReadonlyMap<string, Page> {
     if (ability !== 'metropolis') add(`ability:${ability}`, abilityLabels[ability].name)
   }
   for (const [id, , name] of [...firstSteps, ...conquestTopics]) {
-    if (id !== 'kingdom') add(`topic:${id}`, name, name.toLowerCase())
+    if (id !== 'kingdom' && id !== 'armor') add(`topic:${id}`, name, name.toLowerCase())
   }
+  // Link the stat headings once, leaving the repeated damage examples plain.
+  add('topic:armor', armor, penetration)
   add('action:eraser', recall)
   add('action:recallAll', recallAll)
   add('action:moveWizard', moveToPoint)

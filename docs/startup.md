@@ -31,7 +31,7 @@ Keep worker entry files free of incoming imports in the [emitted chunks](../vite
 
 ## Streaming districts
 
-- Keep alarms, recruitment, residents, siege routes, garrisons and multi-settlement simulation in the lazy defenses module. The opening clearing needs none of them before the raid.
+- Keep damage resolution, alarms, recruitment, residents, siege routes, garrisons and multi-settlement simulation in the lazy defenses module. The opening clearing needs none of them before the raid.
 - Keep [planning](../src/generation/world-plan.worker.ts) and detailed terrain off the main thread. At icon scales the atlas needs the road survey. Build parcels, props and movement grids on demand. Send the recorded district to atlas workers too. Load [arena validation](procedural-generation.md#checkpoint-recovery) on restore or when a new extended checkpoint needs checking.
 - [World battles](../src/world-battles.ts) prioritize queued input and nearby districts. Stage layouts while faction sheets load so one slow download cannot hold up the whole view. Upload art across frames. Send the simulation one movement grid per added district, retaining local streets for residents and leaving decorative world data out. Keep previous views until their replacement snapshots arrive.
 

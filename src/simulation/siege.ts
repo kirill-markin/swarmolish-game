@@ -1,5 +1,6 @@
 import { diagonalStep, fortPoint, fortGeometry, fortRadius, outworks, protectedGround, worldPoint, type CityWall, type Outwork } from '../fort.ts'
 import { perimeterGeometry, cityZones, districtAt, north, south, core, outworkMask, outworkZone, outside as openCountry, insideCity } from '../city-wall.ts'
+import { canBreach } from '../content/battle-rules.ts'
 import { resolveDamage } from '../content/matchups.ts'
 import type { Power } from '../content/units.ts'
 import type { BattleInput } from './battle-input.ts'
@@ -210,7 +211,7 @@ function createSiege(
   }
 }
 
-type Border = (x: number, y: number, size: number, power: Extract<Power, { wallDamage: number }>, pair: number) => number
+type Border = (x: number, y: number, size: number, power: Extract<Power, { breach: boolean }>, pair: number) => number
 
 function siegeMesh(
   level: Level, barriers: Barriers, terrain: Pick<ReturnType<typeof navigation>, 'clear'>, exterior: Routing['exterior'],
@@ -636,7 +637,7 @@ function siegeMesh(
 
   // Seed the same reverse flood from every viable attack position. Carry its section
   // index with each step so a crowd shares one route, even on a long perimeter.
-  function assault(ring: Section['ring'], size: number, power: Extract<Power, { wallDamage: number }>, zones?: number) {
+  function assault(ring: Section['ring'], size: number, power: Extract<Power, { breach: boolean }>, zones?: number) {
     const key = [ring, zones, size, power.profile, power.trigger].join('/')
     const cached = assaults.get(key)
     if (cached) return cached
@@ -730,7 +731,7 @@ function siegeMesh(
   }
 
   function sectionAhead(x: number, y: number, goal: Point, size: number, power: Power, local?: (zone: number) => { border: Border }) {
-    if (!('wallDamage' in power) || !power.wallDamage) return -1
+    if (!canBreach(power)) return -1
     for (const ring of ['city', 'keep'] as const) {
       if (ring === 'city' && (cityWall?.ward || cityWall?.outwork)) {
         const from = districtAt(cityWall, x, y), to = districtAt(cityWall, goal.x, goal.y)
@@ -764,7 +765,7 @@ function siegeMesh(
   }
 
   function wallApproach(index: number, x: number, y: number, size: number, power: Power) {
-    if (!('wallDamage' in power)) return
+    if (!canBreach(power)) return
     const flow = assault(sections[index].ring, size, power, cityWall?.ward || cityWall?.outwork ? sections[index].zones : undefined)
     let i = sourceCell(flow, x, y, size)
     const step = (p: Point) => lanes.clearPath(x, y, p, size) && clearTerrain(x, y, p, size)

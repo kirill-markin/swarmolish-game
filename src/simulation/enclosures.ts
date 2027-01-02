@@ -1,4 +1,5 @@
 import { settlementMoat } from '../city-moat.ts'
+import { armor } from '../content/armor.ts'
 import { citySections, cityZones, outside, outworkMask, north, sectionGeometry, wardClearance, insideCity } from '../city-wall.ts'
 import { crossesWall, crossesWater, fortGeometry, fortPoint, initialFortOverlap, overlaps, protectedGround, wallTargetPoint, type Wall } from '../fort.ts'
 import type { GameSnapshot, GuardSnapshot, Level, Point } from '../world.ts'
@@ -73,9 +74,18 @@ export function createBarriers(level: BattleInput, invalidate: (section?: Point)
   const open = sections.map(w => w.gate)
   const gates = sections.flatMap((w, i) => w.gate ? [i] : [])
   const breached = { city: false, keep: false }
-  const targets = sections.map(w => ({ wall: w.gate && !(w.ring === 'keep' && cityWall?.bastion) ? { resistance: 'wood' as const, ignition: null }
-    : w.ring === 'keep' ? level.rampart!.material : w.zones! & outworkMask ? level.outworkMaterial!
-    : w.zones! & outside ? level.cityMaterial! : level.wardMaterial! }))
+  const door = { resistance: 'wood', ignition: null } as const
+  const gate = { wall: door, armor: armor.gate }
+  const rampart = level.rampart && { wall: level.rampart.material, armor: level.rampart.armor }
+  const keepDoor = level.rampart && { wall: cityWall?.bastion ? level.rampart.material : door, armor: level.rampart.gateArmor }
+  const outer = level.cityMaterial && { wall: level.cityMaterial, armor: armor.wall }
+  const inner = level.wardMaterial && { wall: level.wardMaterial, armor: armor.wall }
+  const outwork = level.outworkMaterial && { wall: level.outworkMaterial, armor: armor.wall }
+  const targets = sections.map(w => {
+    if (w.ring === 'keep') return w.gate ? keepDoor! : rampart!
+    if (w.gate) return gate
+    return w.zones! & outworkMask ? outwork! : w.zones! & outside ? outer! : inner!
+  })
   const breaches = new Set<number>()
   function connectedZones(start: number) {
     let access = start

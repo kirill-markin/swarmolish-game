@@ -2,13 +2,14 @@ import * as text from './locale/en/handbook.ts'
 import { buildingName, raceName, spellText, unitName } from './locale/en/content.ts'
 import { citySections, outside, outworkMask } from './city-wall.ts'
 import { deployed } from './battle-counts.ts'
+import { armor } from './content/armor.ts'
 import { unitJob } from './content/unit-jobs.ts'
 import { reserveTrainingTicks, type Garrison, type SiteTactic } from './content/buildings.ts'
 import { materialFor, materialId, type MaterialRecipe } from './content/materials.ts'
 import type { bombard } from './content/bombard.ts'
 import { armyUnit, unitFor, wallAttack, type UnitSlot } from './content/units.ts'
 import { emblem } from './emblems.ts'
-import { buildingEffectiveness, garrisonDamageRows, troopTargets, type Row } from './handbook-damage.ts'
+import { armorRow, buildingEffectiveness, garrisonDamageRows, troopTargets, type Row } from './handbook-damage.ts'
 import type { KingdomCast } from './input/hotbar-layout.ts'
 import { activation, kingdomActivation, sectorNames } from './locale/en/upgrades.ts'
 import type { FieldSubject } from './input/inspect-field.ts'
@@ -139,6 +140,7 @@ function siteCard(index: number, { level, snapshot }: HandbookContext): FieldCar
   const description = siteDescription(spec, garrison)
   const statsRows: Row[] = [
     ['health', text.hp, text.durability(snapshot.hp[index], site.maxHp)],
+    armorRow(spec.armor),
     [material.art, text.material, text.materialNames[material.art]],
     ignitionRow(material.art),
   ]
@@ -167,7 +169,7 @@ function siteCard(index: number, { level, snapshot }: HandbookContext): FieldCar
   const condition = { hp: snapshot.hp[index], maxHp: site.maxHp }
   const illustration = { race: level.race, recipe: spec.art, material: material.art, condition }
   return { page: `building:${spec.contentId}`, name: buildingName(spec), category: text.category(raceName(level.race), text.building), description, illustration,
-    statsRows, defenses: buildingEffectiveness(material), rows }
+    statsRows, defenses: buildingEffectiveness({ material, armor: spec.armor }), rows }
 }
 
 function defenseInfo(index: number, { level, snapshot }: HandbookContext) {
@@ -181,6 +183,7 @@ function defenseInfo(index: number, { level, snapshot }: HandbookContext) {
       name: gate ? text.keepGate : text.rampart, gate, stoneDoor: gate && cityWall?.bastion, open: state.open, breached: state.breached,
       hp: gate ? state.hp : snapshot.wallHp[index], max: gate ? state.maxHp : fort.maxHp,
       material: fortMaterial(race, fort, gate ? 'gate' : 'rampart'),
+      protection: gate ? fortSpec(race, fort, 'gate').armor : spec.armor,
       garrison: !gate && (fort.buildingIds && !('garrison' in fort) ? spec.garrison : fort.garrison),
     }
   }
@@ -193,14 +196,15 @@ function defenseInfo(index: number, { level, snapshot }: HandbookContext) {
       : post && !gate ? text.wallArchers
       : !(zones & outside) ? gate ? text.wardGate : text.wardWall : gate === 'main' ? text.mainGate : gate ? text.sideGate : text.cityWall,
     gate: !!gate, open: open[slot], breached: access === undefined ? breached : (access & zones) === zones, hp: hp[slot], max: maxHp,
-    material, garrison: post && cityWall.garrison,
+    material, protection: gate ? armor.gate : armor.wall, garrison: post && cityWall.garrison,
   }
 }
 
 function defenseCard(index: number, context: HandbookContext): FieldCard {
-  const { name, gate, stoneDoor, open, breached, hp, max, material, garrison } = defenseInfo(index, context)
+  const { name, gate, stoneDoor, open, breached, hp, max, material, protection, garrison } = defenseInfo(index, context)
   const priority: Row[] = [
     ['health', text.hp, text.durability(hp, max)],
+    armorRow(protection),
     [materialFor(material).art, gate ? text.gateposts : text.material, text.materialNames[materialFor(material).art]],
     ['wall', text.enclosure, breached ? text.breached : text.protectedFromDrawing],
   ]
@@ -213,7 +217,7 @@ function defenseCard(index: number, context: HandbookContext): FieldCard {
   const illustration = { level: context.level, state: context.snapshot, index }
   const wall = materialFor(gate && !stoneDoor ? materialId.wood : material)
   return { page: 'topic:walls', name, category: text.category(raceName(context.level.race), text.defense), description, illustration, priority,
-    defenses: hp ? buildingEffectiveness({ wall }) : [], rows }
+    defenses: hp ? buildingEffectiveness({ wall, armor: protection }) : [], rows }
 }
 
 function cardFor(subject: HandbookSubject, context: HandbookContext): FieldCard {

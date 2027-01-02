@@ -332,6 +332,8 @@ function validFields(value: Record<string, unknown>, fields: Fields, extra: numb
     && Object.entries(fields).every(([key, check]) => Object.hasOwn(value, key) && check(value[key]))
 }
 
+export const eventBytes = 2048
+
 export function parseBatch(value: unknown): AnalyticsEvent[] {
   const now = Date.now()
   if (!Array.isArray(value) || !value.length || value.length > 20) throw new Error('Invalid batch size')

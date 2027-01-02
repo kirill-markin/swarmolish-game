@@ -29,7 +29,7 @@ export const privacyPolicy = `
   <h3>Your choice</h3>
   <p>You can object to sharing or withdraw consent at any time in Settings under Privacy or from the website footer. Turning sharing off removes this browser’s analytics IDs and stops new reports. Past reports remain on file. Withdrawing consent does not affect the lawfulness of earlier processing.</p>
   <h3>Storage and transfers</h3>
-  <p>We keep events until manually deleted, with no automatic expiry. We periodically review whether we still need them to compare game versions and measure long-term play. Older events collected under the 90-day policy still expire after 90 days.</p>
+  <p>While sharing is on, your browser tab temporarily stores unsent game events so it can retry them after a reload. We keep received events until manually deleted, with no automatic expiry. We periodically review whether we still need them to compare game versions and measure long-term play. Older events collected under the 90-day policy still expire after 90 days.</p>
   <p>Cloudflare may process data outside the European Economic Area. Its transfer safeguards include standard contractual clauses where applicable. Contact us for a copy.</p>
   <h3>Your rights</h3>
   <p>Email us to request access, correction, deletion, restriction or a portable copy of your data. We may need your browser ID to locate your events. You can also complain to your local data protection authority or Bulgaria’s Commission for Personal Data Protection.</p>`

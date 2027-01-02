@@ -1,4 +1,4 @@
-import { automaticKey, choiceKey, permission, playerKey, testMode } from './analytics-consent.ts'
+import { automaticKey, choiceKey, pendingKeys, permission, playerKey, testMode, withTabStorage } from './analytics-consent.ts'
 import { endpoint, requestOptions } from './analytics-delivery.ts'
 import type { EventContext } from './analytics-schema.ts'
 import { device } from './device.ts'
@@ -26,7 +26,10 @@ export function setSharing(enabled: boolean) {
   localStorage.removeItem(playerKey)
   localStorage.removeItem(campaignKey)
   localStorage.removeItem(automaticKey)
-  if (import.meta.env.VITE_SWARM_PLATFORM === 'website') sessionStorage.removeItem(playKey)
+  withTabStorage(storage => {
+    for (const key of pendingKeys(storage)) storage.removeItem(key)
+    if (import.meta.env.VITE_SWARM_PLATFORM === 'website') storage.removeItem(playKey)
+  })
 }
 
 export function eventContext(platform: AnalyticsPlatform, collection_mode: EventContext['collection_mode'], is_test: boolean,

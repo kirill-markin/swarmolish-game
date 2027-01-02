@@ -8,6 +8,7 @@ import type { Fact, Sink } from './analytics.ts'
 import type { AnalyticsEvent, EventContext, MenuName, PauseReason, TrackArgs } from './analytics-schema.ts'
 import { choiceKey, sharingChoice } from './analytics-consent.ts'
 import { delivery } from './analytics-delivery.ts'
+import { gameOutbox } from './analytics-outbox.ts'
 import { startCameraMetrics, stopCameraMetrics, takeCameraMetrics } from './camera-metrics.ts'
 import * as privacy from './locale/en/privacy.ts'
 import { welcome } from './analytics-choice.ts'
@@ -38,7 +39,7 @@ function incomingPlayClick(): string {
 
 function session(context: EventContext, returning: boolean, imported: boolean, read: ReadState,
   marketing: Omit<ReturnType<typeof attribution>, 'source'>): Sink {
-  const out = delivery()
+  const out = delivery(gameOutbox(context))
   const firstFailure = errorFilter()
   let ready = false
   let sequence = 0

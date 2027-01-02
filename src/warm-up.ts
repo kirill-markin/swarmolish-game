@@ -1,6 +1,26 @@
+import type { Kingdom, Location } from './generation/campaign.ts'
+import { needsDefenses } from './simulation/worker-protocol.ts'
+import type { Level } from './world.ts'
+
 // Resolves on the next frame that leaves time to spare. Await it between slices of main-thread work.
 export type Calm = () => Promise<void>
 type Step = (calm: Calm) => Promise<unknown>
+
+export async function warmBattle(world: Kingdom, owned: ReadonlyMap<number, Location>, site: Location, calm: Calm,
+  battleAt: (site: Location) => Promise<Level>, prepareArt: (level: Level) => Promise<unknown>, prepareDefenses: () => Promise<void>) {
+  const next = world.frontier(new Map(owned).set(site.id, site)).values().next().value
+  if (!next) return
+  await calm()
+  const level = await battleAt(next)
+  const art = prepareArt(level)
+  try {
+    await Promise.all([art, needsDefenses(level) && prepareDefenses()])
+  } catch (reason) {
+    // The warm-up queue has a single frame continuation. Finish pending art before the next step can use it.
+    await Promise.allSettled([art])
+    throw reason
+  }
+}
 
 type Steps = Readonly<{
   currentArt: Step

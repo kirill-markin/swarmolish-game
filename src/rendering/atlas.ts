@@ -305,18 +305,19 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     }
   }
 
-  function present({ tile, canvas, art }: CachedTile) {
-    if (!atlasOverlaps(tileBounds(tile), visible)) {
+  function present(id: string, { tile, canvas, art }: CachedTile) {
+    // The native backup ring extends beyond the inspection crop. Keep it opaque for zoom-out.
+    const nativeBackup = tile.size === atlasTileSize && wantedKeys.has(id)
+    if (!nativeBackup && !atlasOverlaps(tileBounds(tile), visible)) {
       canvas.remove()
       return
     }
     if (canvas.isConnected || tile.size < primarySize) return
     const scale = scales.get(tile.size)!
     scale.append(canvas)
-    if (scale.classList.contains('ready')) {
-      fadeIn(canvas)
-      showDistricts(art)
-    }
+    if (!scale.classList.contains('ready')) return
+    showDistricts(art)
+    return canvas
   }
 
   // Paint and occlusion must switch together, including while requests are throttled.
@@ -484,7 +485,8 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     const entry = { tile, canvas, art, depth, glints, retry: incomplete ? retryAfter(0) : undefined }
     waiting.delete(id)
     cache.set(id, entry)
-    present(entry)
+    const added = present(id, entry)
+    if (added) fadeIn(added)
     showScale(tile.size)
     if (previous && tile.size === depthSize) {
       showDistricts(art)
@@ -539,7 +541,7 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     }
     for (const [id, entry] of cache) {
       if (entry.retry?.at === Infinity && !wantedKeys.has(id)) entry.retry = retryAfter(0)
-      present(entry)
+      present(id, entry)
     }
     for (const [size, scale] of scales) {
       if (size === primarySize || !scale.classList.contains('ready')) showScale(size)

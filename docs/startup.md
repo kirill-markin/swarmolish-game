@@ -17,6 +17,7 @@ A new player should be able to draw troops within these times.
 
 ## Optimizations
 
+- Before the first battle, upload textures in short batches and yield to browser tasks between them. A throttled display can delay animation frames during restore. During play, keep uploads paced by frames.
 - New campaigns write the [initial record](../src/campaign-format.ts) without loading legacy migration tables. Load the [campaign writer](../src/campaign-writer.ts) and [decoder](../src/campaign-codec.ts) on the first progress update or alongside the battle readers when restoring a save. Load missing readers outside the IndexedDB transaction and reread the record. Always validate stored progress before using it.
 - Use native module preloading for the opening, campaign, save restoration and analytics. Keep other JavaScript dependency lists out of the opening scripts. Those screens load their imports on demand or during warm-up. Vite still loads each screen’s CSS before showing it.
 - [Warm-up](../src/warm-up.ts) prepares the likely next battle and full sprite sheets in small steps. Each step waits until the game has focus and frames are steady.

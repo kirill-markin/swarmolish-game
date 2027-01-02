@@ -22,8 +22,9 @@ function shore(x: number, y: number, edge: number, north: number, noise: Grain) 
 
 function crater(area: Footprint, x: number, y: number, edge: number, step: number, noise: Grain) {
   const palette = area.spell === 'blackHole' ? glass : basalt
+  const meteor = area.spell === 'armageddon'
   const broad = noise(x / 91, y / 68)
-  const folds = noise(x / 22, y / 16)
+  const folds = meteor ? noise(x / 21 + broad, y / 30 - broad) : noise(x / 22, y / 16)
   const fine = step <= 8 ? noise(x / 7, y / 5) : 0
   const chips = step <= 2 ? noise(x / 2, y / 1.7) + .4 * noise(x * 1.8, y * 1.3) : 0
   if (edge < 0) {
@@ -33,21 +34,23 @@ function crater(area: Footprint, x: number, y: number, edge: number, step: numbe
   }
 
   const light = (x - area.x + y - area.y) / area.radius
-  const rim = Math.min(82, area.radius * .25)
+  const rim = Math.min(82, area.radius * (meteor ? .27 + .15 * broad + .08 * folds : .25))
   const depth = edge / area.radius
   const wall = edge / rim + .13 * folds + .08 * fine + .035 * chips
   if (wall < 1) {
     // Broken ledges, with the far wall in shadow. Keep the fault lines off the lip.
     const fault = noise((x + y * .21) / 9, y / 27)
-    const shelf = wall * 3 + .32 * fault
+    const shelf = wall * (meteor ? 2.5 + broad + folds : 3) + .32 * fault
     const lip = shelf - Math.floor(shelf)
     const ledge = lip < .15 ? 1.2 : lip > .84 ? -1 : 0
     return tone(palette, 4.4 - 1.9 * wall + light + fault + .65 * fine + .47 * chips + ledge)
   }
 
+  // Keep hot veins and cooled crust continuous where neighboring meteors overlap.
+  const heat = meteor ? Math.max(0, Math.min(1.6, .6 - 1.7 * broad)) : 1
   const rift = Math.abs(folds + broad * .5 + .11 * fine + .04 * chips)
-  if (area.spell !== 'blackHole' && rift < .035 + .08 * depth)
-    return tone(embers, 1.9 + fine + 1.2 * depth - 9 * rift)
+  if (area.spell !== 'blackHole' && rift < (.035 + .08 * depth) * heat)
+    return tone(embers, 1.9 + fine + 1.2 * depth - 9 * rift + (heat - 1))
   return tone(palette, 2.8 - 2 * depth + .85 * broad + .6 * fine + folds + .32 * chips)
 }
 

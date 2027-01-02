@@ -1,5 +1,7 @@
 import { isLegendary, spellCatalog, spellStats, spellStatus, type Spell } from '../content/spells.ts'
 import { rank } from '../content/training.ts'
+import { addCount } from '../battle-counts.ts'
+import { freehandCount, freehandSpell } from '../freehand.ts'
 import { fireballBurnTicks, fireballFlightTicks, fireballKnockback, fireballSplitTicks } from '../fireball.ts'
 import type { MagicEffect, Point, Level } from '../world.ts'
 import { alongPath, validSpellPath } from '../spell-path.ts'
@@ -125,11 +127,13 @@ export function castSpell(command: Cast, summons: Summons, abilities: Level['abi
   const wizard = summons.wizard
   const reaches = (point: Point) => !wizard || inWizardRange(wizard, point, abilities) || summons.presence?.casts(point)
   if (!reaches(target) || end && !reaches(end) || path && !path.every(reaches)) return false
-  if (region) return region.cast(command)
-  if (site !== undefined) return castWorld(summons, horde.loadout, command,
-    [{ x: origin?.x ?? 0, y: origin?.y ?? 0, id: site, battle: horde }], site)
   const local = (p: Point) => origin ? { x: p.x - origin.x, y: p.y - origin.y } : p
-  return horde.cast(spell, local(target), end && local(end), path?.map(local))
+  const accepted = region ? region.cast(command)
+    : site !== undefined ? castWorld(summons, horde.loadout, command,
+      [{ x: origin?.x ?? 0, y: origin?.y ?? 0, id: site, battle: horde }], site)
+    : horde.cast(spell, local(target), end && local(end), path?.map(local))
+  if (accepted && path && freehandSpell(spell)) addCount(summons.changes, freehandCount(spell), 1)
+  return accepted
 }
 
 export function castWorld(summons: Summons, level: Loadout, command: Cast,

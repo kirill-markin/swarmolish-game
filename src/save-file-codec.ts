@@ -5,6 +5,7 @@ import {
 import { legacyTotals, readTotals } from './stat-content.ts'
 import { readCountry, readHorde, storeCountry, storeHorde } from './troop-storage.ts'
 import type { Counts } from './battle-counts.ts'
+import { isFreehandCount } from './freehand.ts'
 import { migrateFireball, migrateLive, validateBattleHeader, type LiveBattle } from './live-save.ts'
 
 export type SaveData = { campaign: CampaignProgress, live?: LiveBattle, totals: Counts, savedAt: number }
@@ -112,7 +113,7 @@ export async function decodeSave(file: Blob): Promise<SaveData> {
   if (data.campaign.wizard !== undefined && !campaign.wizard) invalidSave('Invalid wizard position.')
   if (!(data.totals instanceof Map) || data.totals.size > 4096) invalidSave('Invalid kingdom statistics.')
   for (const [name, count] of data.totals) {
-    if (typeof name !== 'string' || !/^(summoned|hits|destroyed|fallen|killed):.{1,128}$/.test(name)
+    if (typeof name !== 'string' || !isFreehandCount(name) && !/^(summoned|hits|destroyed|fallen|killed):.{1,128}$/.test(name)
       || !whole(count, 0, Number.MAX_SAFE_INTEGER)) invalidSave('Invalid kingdom statistic.')
   }
   if (data.live !== undefined && !object(data.live)) invalidSave('Invalid battle data.')

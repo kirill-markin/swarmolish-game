@@ -10,8 +10,6 @@ import { stepMs } from '../world-core.ts'
 import type { GameSnapshot } from '../world.ts'
 import { isKingdomCast, type Army, type KingdomCast } from './hotbar-layout.ts'
 
-export { isLegendary }
-
 export type KingdomStatus = { conversionReady: number, conquestRace?: Race }
 
 export function overviewSpell(id: Spell, ranks: Ranks) {

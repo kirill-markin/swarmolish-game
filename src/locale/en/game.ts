@@ -10,7 +10,6 @@ export const changedBeforeReset = 'Campaign changed in another tab. Reload to co
 export const restartFailed = 'Could not start over. Check your browser’s site data settings and try again.'
 export const changingBattle = 'The battle is changing. Try again in a moment.'
 export const waitMap = 'Wait for the map to finish loading.'
-export const learnMap = 'Finish the map lessons to use this spell.'
 export const outOfRange = 'Out of range'
 export const iceWall = 'Ice Wall · Draw nearby'
 export const openGround = 'Draw on open ground'

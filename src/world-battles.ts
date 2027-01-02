@@ -516,7 +516,7 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
     const affected = spellSites(target, end, Math.max(96, split ? radius * 2 : radius), path)
     const prepared = await Promise.all([...affected].map(requestBattle))
     if (!watching || current !== session || started !== generation) return false
-    const until = tick + 60 + (path ? Math.ceil(duration * 1000 / stepMs) : 0)
+    const until = tick + 60 + (end ? Math.ceil(duration * 1000 / stepMs) : 0)
     for (const battle of prepared) {
       recent.set(battle.site, Math.max(recent.get(battle.site) ?? 0, until))
       if (!districts.has(battle.site.id)) hidden.set(battle.site.id, battle)

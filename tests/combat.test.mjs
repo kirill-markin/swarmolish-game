@@ -2941,7 +2941,7 @@ test('ice and time markers keep moving on the overview until the spell ends', ()
 })
 
 test('spells use world coordinates and one clock across empty land, captured districts and reload', { timeout: 5000 }, async t => {
-  const spells = new Set(['arrowStorm', 'iceWall'])
+  const spells = new Set(['arrowStorm', 'iceWall', 'tornado'])
   const first = await handoffWorker(t, [500, 500], spells)
   const origin = first.sites[1]
   const load = { type: 'load', site: origin.id, sessionId: 7, level: first.level, origin, captured: true, paused: false }
@@ -2994,12 +2994,16 @@ test('spells use world coordinates and one clock across empty land, captured dis
   first.send({ ...storm, target: start })
   const end = { x: start.x + 75, y: start.y }
   const path = [start, { x: start.x + 35, y: start.y - 40 }, end]
+  first.send({ type: 'cast', spell: 'tornado', target: start, end, path: [start, target, end] })
+  first.send({ type: 'cast', spell: 'iceWall', target: start, end, path })
   first.send({ type: 'cast', spell: 'iceWall', target: start, end, path })
   first.send({ type: 'tick' })
   const wall = await frame(first)
   assert.deepEqual(wall.worldMagic.map(f => f.kind), ['arrowStorm', 'iceWall'])
   assert.deepEqual(wall.worldMagic[1].path, path)
   assert.deepEqual(wall.casts, ['iceWall'])
+  assert.equal(wall.changes.get('freehand:iceWall'), 1)
+  assert.equal(wall.changes.has('freehand:tornado'), false)
   assert.equal(wall.castAt.arrowStorm, rain.castAt.arrowStorm)
   first.visit([])
   await frame(first)
@@ -3019,6 +3023,12 @@ test('spells use world coordinates and one clock across empty land, captured dis
     away = await frame(second)
   }
   assert.deepEqual(away.worldMagic.map(f => f.kind), ['iceWall'])
+  second.send({ type: 'cast', spell: 'tornado', target: start, end })
+  second.send({ type: 'tick' })
+  const tapped = await frame(second)
+  assert.deepEqual(tapped.casts, ['tornado'])
+  assert.deepEqual(tapped.worldMagic.at(-1).end, end)
+  assert.ok(!tapped.changes?.has('freehand:tornado'))
 })
 
 test('a captured clearing accepts the first Fireball without a raid or reload', { timeout: 5000 }, async t => {

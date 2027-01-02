@@ -15,7 +15,7 @@ import type { BattleGround } from '../generation/world-settlements.ts'
 import type { BattleInput } from './battle-input.ts'
 import type { District } from './civilians.ts'
 import type { BorderGuard } from './specialists.ts'
-import { bodyClass, resolveDamage, resolveGarrisonDamage, type DamageTarget } from '../content/matchups.ts'
+import type { DamageTarget } from '../content/matchups.ts'
 import type { BattleUnit, Faction } from '../content/creatures.ts'
 import type { Attack, Power, UnitSlot } from '../content/units.ts'
 import { actionFrame, boundFlightBowStep, choosePower, createPowers, noTarget, powerCycle, pursuitRange, reachesAir, recordRelease, retreating, searchPowers, strikesInFlight, wallBase, windingUp, type PowerCycle, type Shot } from './powers.ts'
@@ -41,7 +41,7 @@ export type { SavedHorde }
 export { engagementRadius }
 export const recoveryDelay = Math.round(5000 / stepMs)
 type TargetSpec = Pick<BattleUnit, 'body' | 'movement' | 'combatRole'>
-const wizardTarget: TargetSpec = { body: { radius, speed: 0, maxHp: wizardMaxHp }, movement: { kind: 'ground' } }
+const wizardTarget: TargetSpec = { body: { radius, speed: 0, armor: 0, maxHp: wizardMaxHp }, movement: { kind: 'ground' } }
 
 // Infantry count consecutive blocked checks. Archers remember when to keep backing up.
 const retreat = -1
@@ -50,12 +50,12 @@ const guardPriorityRange = 96
 const rankOffsets = [0, troopSpacing / 2, -troopSpacing / 2]
 
 function wooden(surface: DamageTarget): boolean {
-  return typeof surface !== 'string' && ('wall' in surface ? surface.wall : surface).resistance === 'wood'
+  return typeof surface !== 'number' && ('wall' in surface ? surface.wall : surface.material).resistance === 'wood'
 }
 
 function hitSound(kind: number | undefined, arrow: boolean, surface: DamageTarget): Impact {
   const claw = kind === role.imp || kind === role.hellhound || kind === role.harpy
-  if (typeof surface === 'string') return arrow ? 'arrowArmor' : claw ? 'clawArmor' : 'bladeArmor'
+  if (typeof surface === 'number') return arrow ? 'arrowArmor' : claw ? 'clawArmor' : 'bladeArmor'
   if (wooden(surface)) return arrow ? 'arrowWood' : claw ? 'clawWood' : 'bladeWood'
   return arrow ? 'arrowStone' : claw ? 'clawStone' : 'bladeStone'
 }
@@ -300,7 +300,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       get player() { return level.unitSpecs.player },
       get barriers() { return barriers },
       get guards() { return guards },
-      settlement: settlementSpecs, buildings, wizardHandle, tracked, point, trained,
+      settlement: settlementSpecs, buildings, wizardHandle, tracked, point, trained, damageTarget,
       sizeOf, airborne: targetAirborne, heal, ignite, knockBack, blind: stunGuard,
       hit: combatHit, nearby: combatNearby, frozen: p => !!magic?.frozen(p),
       slam: (x, y) => impact('slam', x, y),
@@ -331,7 +331,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     const guard = guards[index]
     if (cleared || !guard.hp) return
     const spec = settlementSpecs[index]
-    const damage = amount ?? braced(spec, resolveGarrisonDamage(bodyClass(spec.body)), guard.x, guard.y, from.x, from.y,
+    const damage = amount ?? braced(spec, defenses!.resolveGarrisonDamage(spec.body.armor), guard.x, guard.y, from.x, from.y,
       guard.facing, friendly)
     strike(buildings.length + index, damage, amount === undefined ? 'arrow' : 'blast', guard.x, guard.y, from.x, from.y,
       undefined, undefined, undefined, indirect ? undefined : false)
@@ -368,7 +368,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       body: k => k < 0 ? targetSpec(tracked.get(k)!).body : settlementSpecs[k - buildings.length]?.body,
       health: k => k < 0 ? tracked.has(k) ? health[tracked.get(k)! / stride] : 0 : enemyHp(k),
       index: k => k < 0 ? -1 - tracked.get(k)! / stride : k - buildings.length,
-      stoneWall: k => k >= wallBase && barriers!.targets[k - wallBase].wall.resistance === 'stone',
+      damageTarget,
       nearby: combatNearby, hit: combatHit,
       shoot: (owner, power, from, k, goal) => powers.apply(owner,
         power, from.x, from.y, 0, k, goal, tick, false, 0, undefined, role.spinecaster),
@@ -982,7 +982,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     if (soundsEnabled) impact('arrowArmor', units[i], units[i + 1])
     if (i !== target) cue('cover', units[i], units[i + 1])
     const spec = targetSpec(i)
-    hurt(i, braced(spec, resolveGarrisonDamage(bodyClass(spec.body)), units[i], units[i + 1], x, y,
+    hurt(i, braced(spec, defenses!.resolveGarrisonDamage(spec.body.armor), units[i], units[i + 1], x, y,
       units[i + 2], true), undefined, undefined, false)
   }
 
@@ -1213,7 +1213,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       const defense = !!g && native(combatRole(settlementSpecs[defender]), g.x, g.y)
       damage = terrainDamage(conditions.timers.remainders, k, damage, nativeAttack, defense)
     }
-    if (attacker === role.peasant && k < buildings.length && wooden(level.sites[k].material)
+    if (attacker === role.peasant && k < buildings.length && wooden(level.sites[k])
       && trained('humans.worker.torches') && (life - damage) * 3 <= buildings[k].maxHp) damage = life
     if (!friendly && attacker === role.hellhound && guards[defender] && trained('demons.fast.execute')) {
       const victim = settlementSpecs[defender]
@@ -1440,6 +1440,12 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     return damage
   }
 
+  function damageTarget(target: number): DamageTarget {
+    if (target < 0) return targetSpec(tracked.get(target)!).body.armor
+    if (target >= wallBase) return barriers!.targets[target - wallBase]
+    return target < buildings.length ? level.sites[target] : settlementSpecs[target - buildings.length].body.armor
+  }
+
   function hit(target: number, attack: Attack, x: number, y: number,
     kind: number | undefined, sourceX: number, sourceY: number, shot?: Shot,
   ): void {
@@ -1449,20 +1455,19 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     if (target < 0) {
       const i = tracked.get(target)!
       const spec = targetSpec(i)
-      const surface = bodyClass(spec.body)
+      const surface = spec.body.armor
       if (soundsEnabled) impact(hitSound(kind, arrow, surface), x, y)
-      const base = resolveDamage(attack, surface)
+      const base = defenses!.resolveDamage(attack, surface)
       const damage = bodyHit(target, kind, base, arrow, units[i], units[i + 1], sourceX, sourceY,
         units[i + 2], units[i + 4], spec, airborne.has(i))
       if (damage) hurt(i, damage, attack.shape === 'single' ? { x, y } : undefined, undefined, atHome)
       else deflect('incoming', x, y, shot, elevationOf(target))
       return
     }
-    const surface = target >= wallBase ? barriers!.targets[target - wallBase]
-      : target < buildings.length ? level.sites[target].material : bodyClass(settlementSpecs[target - buildings.length].body)
+    const surface = damageTarget(target)
     const structure = target < buildings.length || target >= wallBase
     if (soundsEnabled) impact(hitSound(kind, arrow, surface), x, y)
-    let damage = resolveDamage(attack, surface, kind, level.upgrades)
+    let damage = defenses!.resolveDamage(attack, surface, kind, level.upgrades)
     if (structure) {
       if (!damage) structureHitUntil.set(target, tick + healthBarTicks)
     } else {
@@ -1531,7 +1536,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
         const px = units[i], py = units[i + 1]
         if (airborne.has(i) || !visible(source, px, py)) continue
         const victim = targetSpec(i)
-        let damage = resolveDamage(attack, bodyClass(victim.body))
+        let damage = defenses!.resolveDamage(attack, victim.body.armor)
         if (damage && conditions.marked(handles[i / stride], tick)) damage += Math.ceil(damage / 2)
         if (damage) hurt(i, damage, undefined, undefined, native(kind, x, y))
         else deflect('incoming', px, py, undefined, 0)

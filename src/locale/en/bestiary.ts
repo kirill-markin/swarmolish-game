@@ -2,6 +2,7 @@ import type { FactIcon } from '../../handbook-icons.ts'
 import type { Row } from '../../handbook-damage.ts'
 import type { Location } from '../../generation/campaign-base.ts'
 import { armyTitle, moveToPoint } from './tools.ts'
+import { armor, armorTip, penetration, penetrationTip } from './handbook-facts.ts'
 
 export const categories = {
   creatures: 'Creatures', spells: 'Spells', buildings: 'Buildings',
@@ -35,6 +36,12 @@ export const firstSteps: Topic[] = [
   ]],
   ['training', armyTitle, 'Mix troops from any faction.', [
     ['move', 'Assign a shortcut', 'Drag a troop or spell onto the bar.'],
+  ]],
+  ['armor', armor, 'Troops, buildings, gates and walls can all have armor.', [
+    ['target', penetration, penetrationTip],
+    ['armor', armor, armorTip],
+    ['sword', 'Knights and Crushers', 'Deal extra damage to troops with armor.'],
+    ['siege', 'Battering Rams', 'Deal extra damage to gates and walls.'],
   ]],
   ['troops', 'World limits', 'Recall troops to free slots.', [
     ['troops', 'Imps and Peasants', 'Unlimited'],

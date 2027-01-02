@@ -26,6 +26,7 @@ function resume(level, battle) {
 }
 
 test('reinforced shields stop frontal arrows and spines but leave the rear and tower bolts dangerous', () => {
+  const armor = settlementUnit('humans', unit.infantry).body.armor
   const tower = { x: 150, y: 0, maxHp: 1800, garrison: { range: 220, shots: 1, reloadTicks: 30 } }
   function damage(rank, guards) {
     const upgrades = { 'humans.infantry.shieldDurability': rank }
@@ -40,12 +41,12 @@ test('reinforced shields stop frontal arrows and spines but leave the rear and t
   }
   for (const race of ['humans', 'demons']) {
     const front = { x: 60, y: 0, creature: settlementUnit(race, unit.archer) }
-    const arrow = resolveDamage(front.creature.powers[0], 'armored')
+    const arrow = resolveDamage(front.creature.powers[0], armor)
     assert.equal(damage(0, [front]), Math.ceil(arrow / 2))
     assert.equal(damage(1, [front]), 0)
     assert.equal(damage(1, [front, { ...front, x: -65 }]), arrow)
   }
-  const bolt = resolveGarrisonDamage('armored')
+  const bolt = resolveGarrisonDamage(armor)
   assert.equal(damage(0, []), Math.ceil(bolt / 2))
   assert.equal(damage(1, []), Math.ceil(bolt / 4))
 })

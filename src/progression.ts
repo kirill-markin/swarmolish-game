@@ -104,8 +104,7 @@ export function trainUnit<T extends Pick<UnitDefinition, 'art' | 'body' | 'power
       return { ...power, trigger, amount: kingdomHealth(value('healing', power.amount), bonus?.health ?? 0) }
     }
     const damage = kingdomDamage(value('damage', power.damage), bonus?.damage ?? 0)
-    return power.shape === 'arrow' ? { ...power, trigger, damage }
-      : { ...power, trigger, damage, wallDamage: kingdomDamage(power.wallDamage, bonus?.damage ?? 0) }
+    return { ...power, trigger, damage }
   }
   const [first, ...others] = spec.powers
   const powers: PowerList = [trainPower(first), ...others.map(trainPower)]

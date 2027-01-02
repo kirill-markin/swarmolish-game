@@ -1,10 +1,10 @@
 import type { Spell } from '../../content/spells.ts'
 import type { Row } from '../../handbook-damage.ts'
-import { buildingMaterial, friendlyFire, friendlyFireWarning, walls } from './handbook.ts'
-import { air, blocked, ground, groundTip, hit, miss } from './handbook-facts.ts'
+import { friendlyFire, friendlyFireWarning, structureMaterial, walls } from './handbook.ts'
+import { air, armor, blocked, ground, groundTip, hit, miss } from './handbook-facts.ts'
 
-const wood = buildingMaterial('wood')
-const stone = buildingMaterial('stone')
+const wood = structureMaterial('wood', 'building')
+const stone = structureMaterial('stone', 'building')
 const grounded: Row = ['ground', ground, 'Hits enemies', groundTip, 'yes']
 const flying: Row = ['air', air, 'Hits enemies', undefined, 'yes']
 const missesAir: Row = ['air', air, miss, 'Fliers are safe until they land.', 'no']
@@ -25,7 +25,8 @@ export const targets = {
   ],
   healing: [['troops', 'Allies', 'Troops only', 'Heals your troops, including fliers. The wizard cannot be healed this way.']],
   shockWave: [['ground', ground, 'Stuns enemies', groundTip, 'yes'], missesAir],
-  arrowStorm: [grounded, flying, ['building', 'Structures', blocked, 'Arrows spare buildings, walls and gates.', 'no']],
+  arrowStorm: [grounded, flying, ['armor', armor, 'Reduces each volley'],
+    ['building', 'Structures', blocked, 'Arrows spare buildings, walls and gates.', 'no']],
   giantsFist: [grounded, missesAir, hitsWood, hitsStone, hitsWalls],
   iceWall: [['ground', ground, 'Blocks both sides', groundTip]],
   protectiveDome: [['bow', 'Enemy shots', 'Blocks entry', 'Only stops shots fired from outside the dome.']],

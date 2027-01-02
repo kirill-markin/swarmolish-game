@@ -1,7 +1,7 @@
 import { role, type CombatRole } from '../content/combat-roles.ts'
 import type { Faction } from '../content/creatures.ts'
 import { faction } from '../content/battle-rules.ts'
-import { bodyClass, demolitionDirectDamage, demolitionTroopSplash, resolveDamage } from '../content/matchups.ts'
+import { demolitionTroopSplash, resolveDamage, type DamageTarget } from '../content/matchups.ts'
 import type { Ranks } from '../content/training.ts'
 import type { Attack, Body, Power } from '../content/units.ts'
 import { guardStrike } from '../world-core.ts'
@@ -21,7 +21,7 @@ type Field = {
   body: (target: number) => Body | undefined
   health: (target: number) => number
   airborne: (target: number) => boolean
-  stoneWall: (target: number) => boolean
+  damageTarget: (target: number) => DamageTarget
   visible: (from: Point, x: number, y: number) => boolean
   nearby: (player: boolean, source: Point, range: number) => number[]
   hit: (target: number, amount: number, from: Point, kind: 'melee' | 'blast' | 'arrow', attacker: CombatRole | undefined, indirect?: boolean) => void
@@ -42,7 +42,7 @@ export type BorderGuard = Pick<Field, 'tick' | 'timers' | 'friendly'> & {
 }
 
 type Fuse = { target: number, links: number }
-type Explosion = Point & { damage: number, player: boolean, fuse?: Fuse }
+type Explosion = Point & { power: Attack, player: boolean, fuse?: Fuse }
 
 // Handles survive the dense troop array's slot swaps. A defender keeps its objective index until death.
 export function createSpecialists(field: Field) {
@@ -91,11 +91,11 @@ export function createSpecialists(field: Field) {
       const radius = sizeOf(other)
       const width = Math.abs(side) - radius
       if (dx * ox + dy * oy <= 0 || width > (trample ? 16 : 5) || !visible(from, p.x, p.y)) continue
-      const armor = bodyClass(field.body(other)!)
-      if (other !== target && (pierce || armor === 'light') && width <= 5 && ox * ox + oy * oy <= (reach + radius) ** 2) {
+      const { armor } = field.body(other)!
+      if (other !== target && (pierce || armor === 0) && width <= 5 && ox * ox + oy * oy <= (reach + radius) ** 2) {
         field.hit(other, Math.ceil(resolveDamage(strike, armor) / 2), from, 'melee', role.knight)
       }
-      if (trample && armor === 'light' && radius <= 9 && field.health(other)) {
+      if (trample && armor === 0 && radius <= 9 && field.health(other)) {
         const sign = side < 0 ? -1 : 1
         field.knockBack(other, { x: p.x + sign * dy, y: p.y - sign * dx }, 32)
       }
@@ -114,8 +114,8 @@ export function createSpecialists(field: Field) {
       const ox = p.x - from.x, oy = p.y - from.y
       const forward = dx * ox + dy * oy
       if (forward <= 0 || Math.abs(dx * oy - dy * ox) > forward * (heavy ? 2 : 1)) continue
-      const armor = bodyClass(field.body(other)!)
-      if ((!heavy && armor === 'armored') || !visible(from, p.x, p.y)) continue
+      const { armor } = field.body(other)!
+      if ((!heavy && armor > 0) || !visible(from, p.x, p.y)) continue
       const damage = resolveDamage(power, armor, role.crusher, heavy ? field.upgrades : undefined)
       field.hit(other, Math.round(damage / 2), from, 'melee', role.crusher)
       if (heavy && field.health(other)) {
@@ -233,7 +233,8 @@ export function createSpecialists(field: Field) {
       for (const other of nearby(false, from, radius)) {
         const p = point(other)
         if (!p || field.airborne(other) || !visible(from, p.x, p.y)) continue
-        field.hit(other, target === other ? attack.damage : demolitionTroopSplash(attack.damage), from, 'blast', role.demolition)
+        const damage = target === other ? resolveDamage(attack, field.damageTarget(other)) : demolitionTroopSplash(attack.damage)
+        field.hit(other, damage, from, 'blast', role.demolition)
       }
       return
     }
@@ -245,13 +246,13 @@ export function createSpecialists(field: Field) {
     for (const other of nearby(false, center, power.areaRadius)) {
       const p = point(other)
       if (!p || field.airborne(other) || !visible(from, p.x, p.y)) continue
-      field.hit(other, resolveDamage(power, bodyClass(field.body(other)!)), from, 'melee', attacker)
+      field.hit(other, resolveDamage(power, field.damageTarget(other)), from, 'melee', attacker)
     }
   }
 
   function death(owner: number, kind: number, x: number, y: number, power: Power) {
     if (kind === role.demolition && power.shape === 'single') {
-      explosions.push({ x, y, damage: power.damage, player: owner < 0, fuse: detonating.get(owner) })
+      explosions.push({ x, y, power, player: owner < 0, fuse: detonating.get(owner) })
     } else if (owner < 0 && power.shape === 'heal' && trained('humans.medic.deathPulse')) {
       medicate(owner, owner, { x, y }, power, true)
     }
@@ -280,13 +281,14 @@ export function createSpecialists(field: Field) {
   // Delay splash until after slot compaction. A blast can kill a second Demolition Demon.
   function detonate() {
     for (const burst of explosions) {
-      const { x, y, damage, fuse, player } = burst
+      const { x, y, power, fuse, player } = burst
+      const { damage } = power
       const target = fuse?.target
       const radius = player && trained('demons.engineer.blastRadius') ? 48 : 25
       field.blast(burst, radius)
       if (player) {
         if (target !== undefined && field.health(target)) {
-          const direct = demolitionDirectDamage(damage, field.stoneWall(target) && !!trained('demons.engineer.stone'))
+          const direct = resolveDamage(power, field.damageTarget(target), role.demolition, field.upgrades)
           field.hit(target, direct, burst, 'blast', role.demolition)
         }
         for (const [k, site] of field.buildings.entries()) {
@@ -298,7 +300,8 @@ export function createSpecialists(field: Field) {
       for (const other of nearby(!player, burst, radius)) {
         const p = point(other)
         if (!p || field.airborne(other) || !visible(burst, p.x, p.y)) continue
-        const hit = target === undefined ? Math.round(damage * .1) : target === other ? damage : demolitionTroopSplash(damage)
+        const hit = target === undefined ? Math.round(damage * .1)
+          : target === other ? resolveDamage(power, field.damageTarget(other)) : demolitionTroopSplash(damage)
         field.hit(other, hit, burst, 'blast', role.demolition)
       }
     }

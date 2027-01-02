@@ -1,6 +1,7 @@
 import * as text from './locale/en/handbook.ts'
 import * as facts from './locale/en/handbook-facts.ts'
-import { materialFor, materialId, materialRecipes, type MaterialCombat } from './content/materials.ts'
+import { armor } from './content/armor.ts'
+import { materialFor, materialId, materialRecipes } from './content/materials.ts'
 import { demolitionTroopSplash, materialBurn, resolveDamage, resolveGarrisonDamage, type DamageTarget } from './content/matchups.ts'
 import { unitCatalogs, unitFor } from './content/units.ts'
 import { role } from './content/combat-roles.ts'
@@ -12,8 +13,23 @@ import { stepMs } from './world-core.ts'
 
 export type Row = readonly [icon: FactIcon, label: string, value: string, hint?: string, tone?: 'yes' | 'no']
 
+const structures = [
+  ['building', armor.unarmored], ['keep', armor.armored], ['gate', armor.gate], ['wall', armor.wall],
+] as const
+
+export function armorRow(value: number): Row {
+  return ['armor', facts.armor, text.number(value), facts.armorTip]
+}
+
 function damage(icon: FactIcon, label: string, amount: number, hint: string): Row {
   return [icon, label, amount ? text.health(amount) : facts.blocked, hint, amount ? 'yes' : 'no']
+}
+
+function troopDamageRows(unarmored: number, armored: number, hint: string): Row[] {
+  return [
+    damage('light', facts.targetArmor(facts.troop, armor.unarmored), unarmored, hint),
+    damage('armor', facts.targetArmor(facts.troop, armor.armored), armored, hint),
+  ]
 }
 
 export function troopTargets(ground: boolean, air: boolean): Row[] {
@@ -34,27 +50,23 @@ export function contextualDamageRows({ side, stats, race, id }: UnitEntry, upgra
     if (stats.powers.length > 1) rows.push(['target', text.powerDamage(index + 1), hint])
     const blast = player && combatRole === role.demolition
     const pitch = player && combatRole === role.catapult && rank(upgrades, 'humans.flier.burningShots') > 0
-    const targets = troopTargets(hit('light') > 0 && !blast, reachesAir(power, stats.movement))
+    const unarmored = hit(armor.unarmored), armored = hit(armor.armored)
+    const targets = troopTargets(unarmored > 0 && !blast, reachesAir(power, stats.movement))
     if (blast) targets[0] = ['ground', facts.ground, facts.splash, undefined, 'yes']
     if (pitch) targets[0] = ['ground', facts.ground, facts.burn, facts.pitchTip, 'yes']
     rows.push(...targets)
     if (blast) {
       rows.push(damage('sweep', text.troopSplash, demolitionTroopSplash(power.damage), hint))
-    } else if (hit('light') || hit('armored')) {
-      rows.push(damage('light', text.light, hit('light'), facts.comparison(facts.lightTip, hint)),
-        damage('armor', facts.armor, hit('armored'), facts.comparison(facts.armorTip, hint)))
-    }
+    } else if (unarmored || armored) rows.push(...troopDamageRows(unarmored, armored, hint))
     if (!player) continue
     const fire = combatRole === role.lord || combatRole === role.archer && rank(upgrades, 'humans.archer.fireArrows') > 0
-    for (const recipe of materialRecipes) {
+    for (const [kind, defense] of structures) for (const recipe of materialRecipes) {
       const material = materialFor(materialId[recipe])
-      const burn = fire && materialBurn(material)
-      const label = text.buildingMaterial(recipe)
-      rows.push(burn && !hit(material) ? ['wood', label, facts.burn, facts.fireTip, 'yes']
-        : damage(recipe, label, hit(material), hint))
-    }
-    for (const recipe of materialRecipes) {
-      rows.push(damage(recipe, text.wallMaterial(recipe), hit({ wall: materialFor(materialId[recipe]) }), facts.wallTip))
+      const wall = kind === 'gate' || kind === 'wall'
+      const label = facts.targetArmor(text.structureMaterial(recipe, kind), defense)
+      const amount = hit(wall ? { wall: material, armor: defense } : { material, armor: defense })
+      rows.push(!amount && !wall && fire && material.ignition ? [recipe, label, facts.burn, facts.fireTip, 'yes']
+        : damage(recipe, label, amount, hint))
     }
     const burn = fire && materialBurn(materialFor(materialId.wood))
     if (burn) {
@@ -70,16 +82,15 @@ export function contextualDamageRows({ side, stats, race, id }: UnitEntry, upgra
 export function garrisonDamageRows(): Row[] {
   return [
     ...troopTargets(true, true),
-    damage('light', text.lightAttackers, resolveGarrisonDamage('light'), text.garrisonDamagePerArrow),
-    damage('armor', text.armoredAttackers, resolveGarrisonDamage('armored'), text.garrisonDamagePerArrow),
+    ...troopDamageRows(resolveGarrisonDamage(armor.unarmored), resolveGarrisonDamage(armor.armored), text.garrisonDamagePerArrow),
   ]
 }
 
-export function buildingEffectiveness(target: MaterialCombat | { wall: MaterialCombat }): Row[] {
+export function buildingEffectiveness(target: Exclude<DamageTarget, number>): Row[] {
   const effective = new Set<FactIcon>()
   for (const catalog of Object.values(unitCatalogs)) for (const unit of catalog.order) {
     for (const attack of unit.powers) {
-      if (attack.shape === 'heal' || !resolveDamage(attack, target)) continue
+      if (attack.shape === 'heal' || !resolveDamage(attack, target, unit.combatRole)) continue
       effective.add(unit.art === 'legendary' ? 'star' : unit.line === 'engineer' ? 'siege'
         : attack.shape === 'arrow' ? 'bow' : 'sword')
     }

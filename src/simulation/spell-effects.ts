@@ -3,6 +3,7 @@ import { fireballPulse, moveTornado, schedule, visibleFields, type SpellField } 
 import { swapArmySlot, type UnitSlot } from '../content/army-slots.ts'
 import type { SettlementUnit } from '../content/creatures.ts'
 import { faction } from '../content/battle-rules.ts'
+import { armorDamage } from '../content/armor.ts'
 import { iceBlocks, pushFromIce } from '../spell-path.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
 import { stepMs, pursuitRadius } from '../world-core.ts'
@@ -112,7 +113,7 @@ export function createMagic(battle: SpellBattle) {
       const spec = level.unitSpecs.settlement[index]
       if (!g.hp) continue
       if (field.kind === 'arrowStorm') {
-        const damage = Math.ceil(field.stats.density * field.power * (spec.body.armor === 'armored' ? .25 : 1))
+        const damage = armorDamage(field.stats.density * field.power, spec.body.armor, 0)
         battle.hit(k, damage, 'arrow', g, field)
       } else if (field.kind === 'tornado') {
         if (!g.airborne && spec.art !== 'legendary' && !battle.lifted.has(k)) {

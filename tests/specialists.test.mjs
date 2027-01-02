@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { settlementUnit } from '../src/content/creatures.ts'
-import { resolveDamage } from '../src/content/matchups.ts'
 import { materialFor, materialId } from '../src/content/materials.ts'
+import { resolveDamage } from '../src/content/matchups.ts'
 import { armySlot, unit, unitFor } from '../src/content/units.ts'
 import { validateBattleHeader } from '../src/live-save.ts'
 import { createBattleHorde } from '../src/simulation/battle-horde.ts'
@@ -23,6 +23,18 @@ function advance(battle, steps) {
   for (let i = 0; i < steps; i++) battle.advance()
   return battle.snapshot()
 }
+
+test('penetration offsets armor equally on bodies and wood without bypassing stone or granting a breach', () => {
+  const claws = unitFor('demons', unit.fast).powers[0]
+  const wood = materialFor(materialId.wood)
+  for (const [armor, expected] of [[0, 16], [2, 16], [3, 8], [5, 4], [7, 3]]) {
+    assert.equal(resolveDamage(claws, armor), expected)
+    assert.equal(resolveDamage(claws, { material: wood, armor }), expected)
+    assert.equal(resolveDamage(claws, { wall: wood, armor }), expected)
+  }
+  assert.equal(resolveDamage({ ...claws, penetration: 10 }, { wall: materialFor(materialId.stone), armor: 7 }), 0)
+  assert.equal(resolveDamage(unitFor('demons', unit.flier).powers[0], { wall: wood, armor: 0 }), 0)
+})
 
 test('a Knight needs an uninterrupted run-up to charge an armored defender', () => {
   function openingHit(distance, rank) {
@@ -72,9 +84,10 @@ test('Execution finishes wounded defenders below 35% but spares siege equipment'
     wounded.restore(saved)
     return advance(wounded, 14).guards[0].hp
   }
-  const threshold = Math.ceil(unitFor('humans', unit.infantry).body.maxHp * 35 / 100)
+  const { maxHp, armor } = unitFor('humans', unit.infantry).body
+  const threshold = Math.ceil(maxHp * 35 / 100)
   const attack = unitFor('demons', unit.fast).powers[0]
-  assert.equal(bite(unit.infantry, threshold), threshold - resolveDamage(attack, 'armored'))
+  assert.equal(bite(unit.infantry, threshold), threshold - resolveDamage(attack, armor))
   assert.equal(bite(unit.infantry, threshold - 1), 0)
   assert.equal(bite(unit.engineer, threshold - 1), threshold - 1 - attack.damage)
 })
@@ -109,17 +122,21 @@ test('a Hellhound can leap over an allied medic only to reach wounded prey', () 
   assert.ok(advance(wounded, 18).guards[0].hp < medic.body.maxHp - 1)
 })
 
-test('a trained Archer still releases the second shot after saving during a volley', () => {
+test('a trained Archer finishes a saved volley even if the first shot predates penetration', () => {
   const level = arena('humans', unit.archer, { 'humans.archer.firingRate': 1 })
   const medic = settlementUnit('humans', unit.medic)
   level.guards.push({ x: 75, y: 0, creature: medic })
   const battle = createArmyHorde(level, 1)
   assert.ok(battle.spawn({ x: 0, y: 0 }))
   assert.equal(advance(battle, 14).arrows.length, 1)
-  const resumed = createArmyHorde(level, 2)
-  resumed.restore(battle.save())
-  assert.equal(advance(resumed, 6).arrows.length, 2)
-  assert.equal(advance(resumed, 10).guards[0].hp, medic.body.maxHp - 2 * unitFor('humans', unit.archer).powers[0].damage)
+  for (const legacy of [false, true]) {
+    const saved = battle.save()
+    if (legacy) delete saved.flights.values().next().value[0].attack.penetration
+    const resumed = createArmyHorde(level, 2)
+    resumed.restore(saved)
+    assert.equal(advance(resumed, 6).arrows.length, 2)
+    assert.equal(advance(resumed, 10).guards[0].hp, medic.body.maxHp - 2 * unitFor('humans', unit.archer).powers[0].damage)
+  }
 })
 
 test('a trained Maw swallows several small guards and remains full across a reload', () => {
@@ -143,7 +160,8 @@ test('a trained Peasant collapses wood on the axe hit that leaves one third of i
   for (const collapse of [0, 1]) {
     const level = arena('humans', unit.worker, { 'humans.worker.woodDamage': 1, 'humans.worker.torches': collapse })
     const peasant = unitFor('humans', unit.worker)
-    const damage = resolveDamage(peasant.powers[0], materialFor(materialId.wood), peasant.combatRole, level.upgrades)
+    const [target] = resolveBattleInput(level, level.roster).sites
+    const damage = resolveDamage(peasant.powers[0], target, peasant.combatRole, level.upgrades)
     level.buildings[0].maxHp = 3 * damage
     const battle = createArmyHorde(level, 1)
     assert.ok(battle.spawn({ x: 155, y: 0 }))

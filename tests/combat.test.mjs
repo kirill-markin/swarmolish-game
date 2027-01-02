@@ -2533,7 +2533,7 @@ for (const blocked of [false, true]) {
     })
     const { campaign } = campaignCodec.decode(structuredClone(saved))
     assert.deepEqual(campaign.rewards, draft)
-    assert.equal(campaign.points, 2)
+    assert.equal(campaign.points, 1)
     const army = armyFor(campaign.rewards)
     const equipped = resolveBattleInput({ ...level, ...army }, army.roster)
     send({ type: 'load', sessionId: ++session, site: 1, level: equipped, paused: true, captured: true })

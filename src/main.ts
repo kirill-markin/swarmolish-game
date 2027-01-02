@@ -12,7 +12,7 @@ import { createGameMetrics } from './game-metrics.ts'
 import { preferences, restorePreferences } from './preferences.ts'
 import type { Town } from './kingdom.ts'
 import type { Race } from './content/races.ts'
-import { adjustDebugPoints, armyFor, bonusCapture, openingMilestones, starterSlot, victoryPoints, type Rewards } from './progression.ts'
+import { adjustDebugPoints, armyFor, bonusCapture, openingMilestones, rewardKey, starterSlot, victoryPoints, type Reward, type Rewards } from './progression.ts'
 import { lazy, LoadError } from './lazy.ts'
 import type { createWarmUp, Calm } from './warm-up.ts'
 import type { WorldMap } from './campaign.ts'
@@ -191,6 +191,7 @@ let lastVictory = progress.lastVictory && restoreSite(progress.lastVictory)
 let site = progress.battle ? restoreSite(progress.battle) : lastVictory ?? kingdom.capital
 let pending = restoreOnboardings(progress)
 let trackedQuest = progress.trackedQuest
+let upgradeGoal = progress.upgradeGoal
 let questLog: ReturnType<typeof import('./quest-log.ts').createQuestLog> | undefined
 let savedCounts = progress.questCounts
 let journal: ReturnType<typeof import('./journal-controls.ts').bindJournal> | undefined
@@ -279,7 +280,7 @@ const mapScreen = lazy(text.mapResource, async () => {
       resumeForCommand()
       audio.player?.action('order')
     }, route: async (from, to) => (await loadKingdom()).wizardRoute(from, to),
-      moved: walkWizard, notice: notices.add }, id => journal!.openTown(id), () => refreshPresence(army))
+      moved: walkWizard, notice: notices.add }, id => journal!.openTown(id), () => refreshPresence(army), () => towns)
   if (presence) map.strays.setPresence(presence)
   if (live) {
     const savedArmy = armyFor(rewards, towns)
@@ -387,7 +388,7 @@ const mapScreen = lazy(text.mapResource, async () => {
       field?.suspend()
       return simulation.drain()
     }, resumeView, completeLesson, changeStar, report, kingdomControls)
-  journal.showPoints(upgradePoints)
+  journal.showPoints(upgradePoints, upgradeGoal, rewards)
   journal.showQuest(trackedQuest)
   journal.showStep(controls.step)
   map.setControls(controls)
@@ -1434,7 +1435,7 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
 }
 
 function showPoints() {
-  journal?.showPoints(upgradePoints)
+  journal?.showPoints(upgradePoints, upgradeGoal, rewards)
   refreshDebug?.()
 }
 
@@ -1453,7 +1454,7 @@ function saveProgress(battle: Location | null, snapshot?: LiveBattle) {
   const questCounts = questLog?.counts ?? progress.questCounts
   const saved = storage.save({
     mode: progress.mode, seed: kingdom.seed, layout, wizard, wizardHp, phoenixUsed, points: upgradePoints, rewards,
-    playerColor: progress.playerColor, openingMilestone, trackedQuest, questCounts, hotbar: hotbar.bindings, ...saveOnboardings(pending),
+    playerColor: progress.playerColor, openingMilestone, trackedQuest, upgradeGoal, questCounts, hotbar: hotbar.bindings, ...saveOnboardings(pending),
     owned: Array.from(owned.values(), coordinates), lastVictory: lastVictory && coordinates(lastVictory),
     battle: battle && coordinates(battle), scars, towns, conversionReady, conquestRace,
   }, arena, snapshot).then(() => {
@@ -1552,10 +1553,10 @@ function equipArmy(swap?: ReturnType<typeof import('./debug-faction.ts').switchD
     // A Debug swap changes the IDs of live troops. Commit both sides in one checkpoint.
     if (swap) {
       needsSnapshot = !!storage
-      rewards = swap.rewards
+      setRewards(swap.rewards)
       conquestRace = undefined
       hotbar.bindings = swap.hotbar
-      refreshDebug?.()
+      showPoints()
     }
     const newCeiling = battle.army.abilities.has('metropolis') && !army.abilities.has('metropolis')
     refreshPresence(battle.army)
@@ -1570,8 +1571,16 @@ function equipArmy(swap?: ReturnType<typeof import('./debug-faction.ts').switchD
     })
 }
 
-function applyUpgrades(purchased: Rewards, balance: number, milestone: typeof openingMilestone) {
+function setRewards(purchased: Rewards) {
   rewards = purchased
+  if (upgradeGoal) {
+    const key = rewardKey(upgradeGoal)
+    if (purchased.some(reward => rewardKey(reward) === key)) upgradeGoal = undefined
+  }
+}
+
+function applyUpgrades(purchased: Rewards, balance: number, milestone: typeof openingMilestone) {
+  setRewards(purchased)
   openingMilestone = owned.size >= bonusCapture ? openingMilestones.expeditionAvailable : milestone
   upgradePoints = balance
   training.classList.remove('teaching')
@@ -1584,11 +1593,18 @@ function applyUpgrades(purchased: Rewards, balance: number, milestone: typeof op
   equipArmy()
 }
 
-async function prepareTree() {
+function pinUpgrade(next: Reward | undefined) {
+  upgradeGoal = next
+  showPoints()
+  saveProgress(checkpointSite)
+}
+
+async function prepareTree(focus?: Reward) {
   const [{ showTree, portraits }, starter] = await Promise.all([upgradesScreen(), loadSheet(`${armyUnit(starterSlot(rewards)).race}-start`)])
   return () => {
     training.classList.toggle('teaching', pending.upgrade && upgradePoints > 0)
-    showTree(rewards, upgradePoints, openingMilestone, portraits, starter, notices.add, applyUpgrades, () => controls.step === 'closeUpgrades', towns)
+    showTree(rewards, upgradePoints, openingMilestone, portraits, starter, notices.add, applyUpgrades, () => controls.step === 'closeUpgrades',
+      { current: upgradeGoal, pin: pinUpgrade, focus }, towns)
   }
 }
 
@@ -1750,6 +1766,7 @@ async function castLegendary(impacts: readonly import('./generation/scars.ts').S
     const townLost = remaining.length !== towns.length
     if (townLost) {
       updateTowns(remaining)
+      if (!captured.length) atlas.refreshMarkers()
       syncWizard()
     }
     atlas.captureRegion(captured)

@@ -23,6 +23,10 @@ export const guards = 'Defeat every guard.'
 export const loadingUpgrades = 'Opening Upgrades…'
 export const loadingSettlements = 'Opening settlements…'
 export const viewUpgrades = 'Open Upgrades to buy Fireball'
+export const goalReady = (name: string) => `You can now afford ${name}!`
+export const viewGoal = (name: string, missing: number) => missing
+  ? `View ${name} · ${formatNumber(missing)} more ${missing === 1 ? 'point' : 'points'} needed`
+  : `View ${name} · Ready to buy`
 export const nextChapter = (number: number, title: string) => `${chapter(number, title)} unlocked`
 export const optionalCompleted = (titles: readonly string[]) => titles.length === 1
   ? `${titles[0]} · +1 upgrade point`

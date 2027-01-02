@@ -23,7 +23,7 @@ export const archer = /* @__PURE__ */ openingTroop(troop.archer, 'arrow')
 export const gilded = 3, jade = 4, fiery = 5, ember = 6
 export type Equipment = typeof gilded | typeof jade | typeof fiery | typeof ember
 
-export type BattleUnit = Readonly<Pick<UnitDefinition, 'name' | 'combatRole' | 'body' | 'runPhasePerUnit' | 'appearance' | 'movement' | 'powers' | 'art' | 'post' | 'spawnCooldownTicks'> & {
+export type BattleUnit = Readonly<Pick<UnitDefinition, 'name' | 'combatRole' | 'body' | 'runPhasePerUnit' | 'appearance' | 'movement' | 'powers' | 'art' | 'post' | 'spawnCooldownTicks' | 'deathCooldownTicks'> & {
   id: UnitSlot
   race: Race
   faction: Faction

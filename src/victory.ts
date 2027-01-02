@@ -4,18 +4,18 @@ import { spellText } from './locale/en/content.ts'
 import type { Race } from './content/races.ts'
 import { track } from './analytics.ts'
 import { countAction } from './play-metrics.ts'
-import { armyUnit, armyUnitFor, unitCatalogs, unitFor } from './content/units.ts'
+import { armyUnit, unitCatalogs, unitFor } from './content/units.ts'
 import humans from './generated/humans-portraits-detail.webp.ts'
 import demons from './generated/demons-portraits-detail.webp.ts'
 import { unitJob } from './content/unit-jobs.ts'
 import { emblem } from './emblems.ts'
 import { openPreview, openUpgrade, openWizardAction } from './upgrade-handbook.ts'
-import { armyFor, rewardKey, starterSlot, summonLimit, type Bonuses, type OpeningMilestone, type Reward, type Rewards } from './progression.ts'
+import { analyticsReward, armyFor, rewardKey, starterSlot, summonLimit, type Bonuses, type OpeningMilestone, type Reward, type Rewards } from './progression.ts'
 import { abilityLabels, trainingLabel } from './progression-labels.ts'
 import type { Town } from './kingdom.ts'
 import { wizardActions } from './wizard-actions.ts'
 import { portrait, recruitDescription, type Portraits } from './roster.ts'
-import { prepareUpgrades, routes } from './upgrade-draft.ts'
+import { prepareUpgrades, routes, upgradePath } from './upgrade-draft.ts'
 import { arrangeCaptions } from './input/upgrade-captions.ts'
 import { bindUpgradeCamera } from './input/upgrade-camera.ts'
 import { bindUpgradeCallout, type Entry } from './input/upgrade-callout.ts'
@@ -130,6 +130,7 @@ export function showTree(
   notify: (message: string, dialog: HTMLDialogElement) => void,
   savePurchase: (purchased: Rewards, balance: number, milestone: OpeningMilestone) => void,
   guideClose: () => boolean,
+  goal: { current?: Reward, pin: (reward: Reward | undefined) => void, focus?: Reward },
   towns?: readonly Town[],
 ) {
   const freeUnit = starterSlot(rewards)
@@ -139,6 +140,7 @@ export function showTree(
   let unspent = points
   let openingMilestone = milestone
   let choices: Reward[] = []
+  let pinned = goal.current && rewardKey(goal.current)
   const bonuses = armyFor(rewards, towns).bonuses
   const entries = new Map<string, Entry>()
   const paths = new Map<string, SVGPathElement>()
@@ -177,6 +179,11 @@ export function showTree(
     }
     button.onkeydown = event => {
       if (event.code === 'KeyI') entry.details()
+      if (event.code === 'KeyP' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey
+        && entry.togglePin && entry.state !== 'learned') {
+        entry.togglePin()
+        callout.show(entry, entries, jump)
+      }
     }
     button.oncontextmenu = event => {
       event.preventDefault()
@@ -233,10 +240,18 @@ export function showTree(
       const kind = (branch === 'kingdom' ? 'spell' : reward.kind) + (marker.ultimate ? ' ultimate' : trait ? ' trait' : '')
       const button = tile(sector, marker, kind, label ?? name)
       addIcon(button, reward)
+      button.toggleAttribute('data-pinned', marker.key === pinned)
       const entry: Entry = {
         button, name, effect, status: '', learned: false,
         parent: parents.length ? rewardKey(parents[0].reward) : undefined,
         details: () => openUpgrade(purchased, node, entry.status, towns),
+        togglePin() {
+          if (pinned) entries.get(pinned)!.button.removeAttribute('data-pinned')
+          pinned = pinned === marker.key ? undefined : marker.key
+          button.toggleAttribute('data-pinned', !!pinned)
+          goal.pin(pinned ? reward : undefined)
+          track('upgrade_goal_changed', { reward: analyticsReward(reward), starred: !!pinned })
+        },
       }
       register(entry)
     }
@@ -284,13 +299,14 @@ export function showTree(
       const price = text.price(node.cost)
       const state = pending ? 'selected' : rank ? 'learned' : available ? 'available' : 'locked'
       const status = starter ? text.starter : pending ? text.withDetail(text.selected, price) : rank ? text.learned
-        : locked ? text.withDetail(text.locked, price) : available ? price : text.needs(node.cost)
+        : locked ? text.lockedPrice(node.cost, upgradePath(key, army.owned)!.cost) : available ? price : text.needs(node.cost)
       if (entry.state === state && entry.status === status) continue
       entry.state = state
       entry.learned = !!rank
       entry.status = status
       button.ariaLabel = button.dataset.tooltip = text.withDetail(name, status)
       button.ariaDescription = effect
+      button.ariaKeyShortcuts = state === 'learned' ? 'I' : 'I P'
       button.className = 'node ' + state
       button.ariaPressed = pending || available ? String(pending) : null
       paths.get(key)!.setAttribute('class', state)
@@ -323,13 +339,16 @@ export function showTree(
         return
       }
       savePurchase(army.draft, army.remaining, army.openingMilestone)
+      if (pinned && selected.has(pinned)) {
+        entries.get(pinned)!.button.removeAttribute('data-pinned')
+        pinned = undefined
+      }
       dialog.querySelector('#journal-bestiary')!.replaceChildren()
       let remaining = unspent
       for (const reward of army.selected) {
         const { cost } = byKey.get(rewardKey(reward))!.node
-        const id = reward.kind === 'unit' ? 'unit-' + armyUnitFor(reward.troop).contentId : reward.id
         remaining -= cost
-        track('upgrade_purchased', { kind: reward.kind, reward: id, cost, balance: remaining })
+        track('upgrade_purchased', { kind: reward.kind, reward: analyticsReward(reward), cost, balance: remaining })
       }
       if (teaching && !guideClose()) return dialog.close()
       openingMilestone = army.openingMilestone
@@ -356,4 +375,5 @@ export function showTree(
   render()
   arrangeCaptions(tree)
   camera.open()
+  if (pinned && goal.focus === goal.current) jump(entries.get(pinned)!)
 }

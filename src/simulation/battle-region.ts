@@ -1,4 +1,5 @@
 import type { BuildingCondition, GameSnapshot, Point, Tool } from '../world.ts'
+import { deathCooldowns } from './demolition-cooldown.ts'
 import type { SimulationFrame } from './worker.ts'
 import type { UnitSlot } from '../content/units.ts'
 import { closestOpenPoint } from '../town-relocation.ts'
@@ -319,7 +320,7 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
     if (visible !== 0) return
     return {
       background: true, sessionId: session, tick: summons.tick, deployed: summons.deployed,
-      castAt: summons.castAt, spawnReadyAt: summons.ready,
+      castAt: summons.castAt, spawnReadyAt: summons.ready, deathCooldowns: deathCooldowns(summons, summons.tick),
       data: new Float32Array(0), deaths: new Float64Array(0), hits: 0, count: 0, erasedByBrush: 0,
       wartime: false, casualties: 0, rosterRevision: 0, hp: [], wallHp: [], burning: [], repairBudget: [],
       repairs: [], guards: [], heals: [], training: [], arrows: [], bolts: [], shells: [], effects: [], damage: [], erasures: [],

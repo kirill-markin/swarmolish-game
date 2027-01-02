@@ -21,3 +21,11 @@ export function swapArmySlot(id: UnitSlot): UnitSlot {
   const { race, slot } = armyUnit(id)
   return armySlot(race === 'demons' ? 'humans' : 'demons', slot)
 }
+
+export const unit = {
+  infantry: 0 as UnitSlot, archer: 1 as UnitSlot, worker: 2 as UnitSlot,
+  medic: 7 as UnitSlot, engineer: 8 as UnitSlot, fast: 9 as UnitSlot, flier: 10 as UnitSlot,
+  legendary: 14 as UnitSlot,
+} as const
+
+export const demolitionSlot = armySlot('demons', unit.engineer)

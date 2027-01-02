@@ -88,7 +88,8 @@ export function battleAutosave(worker: ReturnType<typeof bindSimulation>, strays
       if (timer === undefined) changed()
     }
     if (timer !== undefined) return
-    if (count || fighting || wasFighting || frame.harvestCooling || (frame.summonTick ?? 0) <= Math.max(cooldownUntil, conversionReady ?? -1) || changedDistrict(frame, previous) ||
+    if (count || fighting || wasFighting || frame.harvestCooling || frame.deathCooldowns || previous?.deathCooldowns ||
+      (frame.summonTick ?? 0) <= Math.max(cooldownUntil, conversionReady ?? -1) || changedDistrict(frame, previous) ||
       frame.neighbors?.some(({ id, frame }) => changedDistrict(frame, previous?.neighbors?.find(d => d.id === id)?.frame))) {
       schedule(3000)
     }

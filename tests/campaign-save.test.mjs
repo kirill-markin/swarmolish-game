@@ -67,6 +67,24 @@ test('campaigns keep the starred quest and bounded combat progress across reload
   }
 })
 
+test('a pinned upgrade uses purchase IDs without granting the upgrade', () => {
+  for (const [upgradeGoal, reward] of [
+    [32273, recruit(armySlot('demons', unit.engineer))],
+    [abilityIds.wideBrush, learn('wideBrush')],
+    [spellIds.moonfall, spell('moonfall')],
+    ['fireball.radius.1', train('fireball.radius.1')],
+  ]) {
+    const saved = { ...opening, upgradeGoal }
+    const { campaign, canonical } = reopen(saved, campaignCodec)
+    assert.deepEqual(canonical, saved)
+    assert.deepEqual(campaign.upgradeGoal, reward)
+    assert.deepEqual(campaign.rewards, [impReward])
+  }
+  for (const upgradeGoal of [null, 18792, 'unknown', 0, 'fireball.radius.2']) {
+    assert.throws(() => campaignCodec.decode({ ...opening, upgradeGoal }), InvalidCampaignSave)
+  }
+})
+
 test('towns require captured sites and old campaigns keep their ruins', () => {
   const { campaign } = reopen({ ...midgame, version: 7 }, campaignCodec)
   assert.equal(campaign.towns, undefined)

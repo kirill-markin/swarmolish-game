@@ -249,6 +249,7 @@ export type GameSnapshot = Snapshot & {
   castAt: Readonly<Partial<Record<Spell, number>>>
   deployed?: Readonly<Partial<Record<UnitSlot, number>>>
   spawnReadyAt?: Readonly<Partial<Record<UnitSlot, number>>>
+  deathCooldowns?: Readonly<Partial<Record<UnitSlot, { count: number, next: number }>>>
   // Keeps followed by all towers, including zeroes for destroyed buildings.
   hp: readonly number[]
   recentHits?: ReadonlySet<number> // Indices in hp followed by keep walls, keep gate and city sections.

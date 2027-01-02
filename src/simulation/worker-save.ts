@@ -1,4 +1,5 @@
-import { swapArmySlot, type UnitSlot } from '../content/army-slots.ts'
+import { loseDemolition, recovering } from './demolition-cooldown.ts'
+import { demolitionSlot, swapArmySlot, type UnitSlot } from '../content/army-slots.ts'
 import { resetSwappedTroops, swapSavedSlots, swapSlotKeys } from './saved-slots.ts'
 import { stride } from '../world-core.ts'
 import { wizardHealth } from '../wizard.ts'
@@ -156,11 +157,11 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
 
   function restore(state: SimulationSave, captured: number[], scars?: readonly Scar[]) {
     for (const scar of scars ?? []) if (scar.ring || scar.front) rings.push(troopImpact(scar))
-    const { tick, ready, castAt, worldMagic, wizard, wizardLife, army } = state
+    const { tick, ready, castAt, worldMagic, wizard, wizardLife, army, demolition } = state
     if (live.size || dormant.size) throw new Error('Cannot restore over a running battle.')
     // The legacy five-second window counted deaths that had already paid out.
     if (wizardLife?.harvest && 'until' in wizardLife.harvest) delete wizardLife.harvest
-    Object.assign(summons, { tick, ready, castAt, worldMagic, wizard, wizardLife })
+    Object.assign(summons, { tick, ready, castAt, worldMagic, wizard, wizardLife, demolition })
     dormant = state.encounters
     previews = state.conditions
     for (const [id, saved] of dormant) {
@@ -309,6 +310,7 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
       return (slot: UnitSlot, x: number, y: number, raised: boolean) => {
         if (hitByAny(area, x, y)) {
           removed++
+          if (!raised && slot === demolitionSlot) loseDemolition(summons, summons.tick)
           losses.set(slot, (losses.get(slot) ?? 0) + 1)
           return 'fallen' as const
         }
@@ -394,7 +396,8 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
     const { tick, ready, castAt, worldMagic, wizard, wizardLife } = summons
     // The page skips lethal frames. Second Life must save their changes with the rescue.
     if (wizardLife?.hp === 0) invalidate()
-    return { tick, ready, castAt, worldMagic, wizard, wizardLife, encounters, conditions, sites, army }
+    const demolition = recovering(summons, tick)
+    return { tick, ready, castAt, worldMagic, wizard, wizardLife, encounters, conditions, sites, army, ...(demolition && { demolition }) }
   }
 
   // Debug swaps the whole army, including out-of-view troops and shared summon limits.

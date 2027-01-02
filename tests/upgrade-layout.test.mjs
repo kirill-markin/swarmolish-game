@@ -3,7 +3,7 @@ import test from 'node:test'
 import { armySlot, unitCatalogs } from '../src/content/units.ts'
 import { distanceToSegmentSquared } from '../src/terrain.ts'
 import { abilityIds, impReward, rewardKey, spellIds } from '../src/progression.ts'
-import { routes, upgradeTrees } from '../src/upgrade-draft.ts'
+import { prepareUpgrades, routes, upgradePath, upgradeTrees } from '../src/upgrade-draft.ts'
 import { branches } from '../src/upgrade-trees/index.ts'
 import { upgradeMap, wheelRadius, wizardSkills, width, height, sectors, sectorBearing } from '../src/upgrade-layout.ts'
 import { futureBranch } from '../src/future-branches.ts'
@@ -65,6 +65,20 @@ test('the tree offers every purchase exactly once with the same prerequisites as
     const { parents } = graph.get(to)
     assert.deepEqual(parents.map(parent => rewardKey(parent.reward)), from === 'player' ? [] : [from])
   }
+})
+
+test('a pinned path only charges for unlearned steps outside the current draft', () => {
+  const owned = [impReward, { kind: 'spell', id: 'fireball' }]
+  const chain = ['arrowStorm', 'armageddon', 'moonfall'].map(id => ({ kind: 'spell', id }))
+  const path = rewards => upgradePath('moonfall', new Set(rewards.map(rewardKey)))
+  const budget = path(owned).cost
+  const draft = prepareUpgrades(owned, budget, chain.slice(0, 2))
+  assert.deepEqual(draft.selected, chain.slice(0, 2))
+  assert.deepEqual(upgradePath('moonfall', draft.owned), { reward: chain[2], cost: draft.remaining })
+  const purchased = prepareUpgrades(owned, budget, chain)
+  assert.equal(purchased.remaining, 0)
+  assert.equal(path(purchased.draft), undefined)
+  assert.equal(upgradePath('armyPortal', new Set()), undefined)
 })
 
 test('Kingdom paths follow the wizard to Raise Settlement axis with square turns', () => {

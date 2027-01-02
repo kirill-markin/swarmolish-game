@@ -5,8 +5,9 @@ Use the unit brush in the original *Cossacks* map editor as the interaction refe
 ## Summon limits
 
 - Each [unit](../src/content/units.ts) can have a sequence of simultaneous limits, one per purchase rank. Omit the sequence for unlimited swarms. A single value of one allows a unique troop. The hotbar and **Army & Skills** show deployed / limit and any remaining cooldown.
-- Count living summons of that exact type across the entire world, including sleeping districts and open ground. Death, replacement, Recall and leaving summoning range free places immediately. Travel keeps the same place. If a limit falls below the surviving count, keep the survivors and block new summons until below the limit.
-- A cooldown is independent and starts on successful placement. It runs in shared battle time and survives recall, camera changes and reload. Check both restrictions before replacing allies. Reserve places for pending open-ground summons and release them on cancellation. A late reply cannot place troops, spend a cooldown or earn Recall credit.
+- Count living summons of that exact type across the entire world, including sleeping districts and open ground. Replacement, Recall and leaving summoning range free places immediately. Travel keeps the same place. If a limit falls below the surviving count, keep the survivors and block new summons until below the limit.
+- Death frees a place immediately except for a summoned Demolition Demon. Each combat death, including detonation, holds just its own place for ten seconds. Show how many places are recovering and the time until the next returns. Temporary resurrections never start another cooldown.
+- A colossus starts its cooldown on successful placement. All cooldowns run in shared battle time and survive Recall, camera changes and reload. Check capacity and cooldowns before replacing allies. Reserve places for pending open-ground summons and release them on cancellation. A late reply cannot place troops, spend a cooldown or earn Recall credit.
 
 ## Wizard
 

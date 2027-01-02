@@ -27,6 +27,7 @@ import { moatObstruction, obstruction } from '../terrain.ts'
 import { blockedLanding, coincidentRetreatTurns, landingSearch, navigation, retreatAxis, turns, type ActionRange, type Landing } from './navigation.ts'
 import type * as Defenses from './defenses.ts'
 import { brushSpread, type SpawnPoint } from './stroke.ts'
+import type { DemolitionClock } from './demolition-cooldown.ts'
 import type { SavedHorde } from './resume-battle.ts'
 import { crowdGap, firstIdleTick, idleStep, nextActivity, restPose, type Activity } from './idle.ts'
 import { createGrid } from './grid.ts'
@@ -60,7 +61,7 @@ function hitSound(kind: number | undefined, arrow: boolean, surface: DamageTarge
 }
 
 type Slots = Partial<Record<UnitSlot, number>>
-export type Summons = {
+export type Summons = DemolitionClock & {
   changes: Counts, tick: number, ready: Slots, reserved: Slots, deployed: Slots, castAt: Partial<Record<Spell, number>>
   biomeAt?: (x: number, y: number) => Biome
   output?: Counts
@@ -266,6 +267,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   const powers = createPowers(point, sizeOf, elevationOf, hit, impactArrow, reserveBirth, heal, sweep, native)
   const deployed: Slots = summons?.deployed ?? {}
   const spawnReadyAt: Summons['ready'] = summons?.ready ?? {}
+  const cooldowns: Pick<Summons, 'castAt' | 'ready' | 'demolition'> = summons ?? { castAt, ready: spawnReadyAt }
   let selected: UnitSlot | undefined = level.roster ? level.roster[0] : legacyBrush?.infantry ?? starter
   let count = 0
   let tick = 0
@@ -758,9 +760,17 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     const spec = level.unitSpecs.player[slot]
     if (!spec) return false
     const pending = summons?.reserved[slot] ?? 0
-    if (spec.summonLimit && (deployed[slot] ?? 0) + pending >= spec.summonLimit) {
-      if (refusals) refusals.cap = true
-      return false
+    if (spec.summonLimit) {
+      const room = spec.summonLimit - (deployed[slot] ?? 0) - pending
+      if (room <= 0) {
+        if (refusals) refusals.cap = true
+        return false
+      }
+      const queue = spec.deathCooldownTicks && cooldowns.demolition && defenses?.recovering(cooldowns, summons?.tick ?? tick)
+      if (queue && room <= queue.count) {
+        if (refusals) refusals.cooldown = true
+        return false
+      }
     }
     if (spec.spawnCooldownTicks && (pending || (summons?.tick ?? tick) < (spawnReadyAt[slot] ?? 0))) {
       if (refusals) refusals.cooldown = true
@@ -1026,6 +1036,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     if (summons) addCount(summons.changes, 'army', -1)
     const blast = combatRole(spec) === role.demolition
     if ((blast || combatRole(spec) === role.medic) && !magic?.raised(troopIds[index])) {
+      if (blast) defenses?.loseDemolition(cooldowns, summons?.tick ?? tick)
       specialists?.death(track(i), combatRole(spec), units[i], units[i + 1], spec.powers[0])
     }
     recordDeath(removalPose(i), faction.player, spec.id, elevation, blast, scatter)
@@ -2440,6 +2451,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       ...(sounds && { impacts: sounds }),
       ...(magic?.active && { magic: magic.snapshot() }),
       deployed: { ...deployed }, castAt: { ...castAt }, spawnReadyAt: { ...spawnReadyAt },
+      deathCooldowns: defenses?.deathCooldowns(cooldowns, summons?.tick ?? tick),
       civilians: cleared ? undefined : civilians?.snapshot(),
       wartime: alarm?.wartime ?? false, warChangedAt: alarm?.changedAt,
       erasedByBrush, awaitingRaid, sessionId, rests, hp: hp.slice(), ...(barriers?.snapshot() ?? { wallHp: [] }), data: data.subarray(0, count * stride), troopIds: identities.subarray(0, count), count, hits, tick,
@@ -2461,7 +2473,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   function liveBattle() {
     return { level, home, count, units, magic, colossi, formations, troopIds, health, handles, shields, targets, movement, marchFacing, turnTicks,
       airborne, landings, mixedPowers, idlePosts, hurtUntil, summonedAt, hp, repairBudget, healingBudget,
-      timers: conditions.timers, flights: powers.flights, local: summons ? undefined : { castAt, ready: spawnReadyAt },
+      timers: conditions.timers, flights: powers.flights, local: summons ? undefined : cooldowns,
       barriers, guards: guardState, alarm, civilians, tactics, archery, battery }
   }
 

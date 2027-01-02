@@ -24,8 +24,9 @@ import type { RecordedDistrict } from './world-settlements.ts'
 type Waters = ReturnType<typeof waterways>
 export type WorldSite = Location & {
   fortified?: true
+  regiments?: true
   giant?: true
-  wards?: readonly (Point & { radius: number })[]
+  wards?: readonly (Point & { radius: number, roadside?: true })[]
   landmark?: Point & { radius: number, kind: 'lake' | 'lava' | 'peak' | 'river' }
   channel?: readonly Segment[]
   potential?: number
@@ -391,7 +392,10 @@ export function planWorld(seed: number, layout: WorldLayout, options?: { mode: G
     ...(gameModes[mode].starterVillage && { starterVillage: true }),
     ...westernVillage, cell: gridIndex(westernVillage.x, westernVillage.y), roadRadius: 15, name: 'Little ' + capital.name, ...settlement('Village'), difficulty: 2 }
   sites.unshift(exit)
-  if (layout >= 11) for (const site of sites) site.fortified = true
+  if (layout >= 11) for (const site of sites) {
+    site.fortified = true
+    if (layout >= 12) site.regiments = true
+  }
   const ridges = worldRidges(relief, water, sites)
   const { routes, spacing } = roadNetwork(relief, water, sites, ridges)
   const crossings = connectIslands(sites, routes)

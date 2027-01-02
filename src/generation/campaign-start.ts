@@ -35,7 +35,7 @@ function openingSites(relief: WorldRelief, grid: WaterGrid, stillWater: ReturnTy
     if (city.space < spacing || city.bank < reserve) continue
     const farm = candidates.find(p => p.x * city.x + p.y * city.y < 0)
     if (!farm) continue
-    if (relief.layout < 12) return { city: city.cell, farm: farm.cell }
+    if (relief.layout < 13) return { city: city.cell, farm: farm.cell }
     const villages = candidates.filter(p => Math.hypot(p.x - city.x, p.y - city.y) >= spacing
       && Math.hypot(p.x - farm.x, p.y - farm.y) >= villageSpacing)
     for (const small of villages) {

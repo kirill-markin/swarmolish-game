@@ -16,7 +16,7 @@ import { approachMargin, defenseTier, districtBounds, metropolisSize } from './s
 import { clipSettlementRoads, dryStreet, settlementEdge, type Approach } from './settlement-roads.ts'
 import { wardStreets } from './city-wards.ts'
 import { growth, growLots, openStreets } from './settlement-growth.ts'
-import { mainAvenue } from './settlement-avenue.ts'
+import { mainAvenue, regimentAvenues, type Avenue } from './settlement-avenue.ts'
 import { districtSquare, sanctumRadius, settlementSquares } from './settlement-squares.ts'
 import { fortifiedSuburb } from './outwork.ts'
 import { settlementLots } from './settlement-lots.ts'
@@ -325,6 +325,7 @@ function streetPlan(site: WorldSite, land: Land, entries: Entrance[], cityWall: 
   const junctions = sides.map(() => [] as { along: number, point: Point }[])
   junctions[plazaSide].push({ along: plazaOffset, point: plaza })
   const suburbs = cityWall?.bastion ? entries.filter(e => !cityWing(cityWall, e.side)).slice(0, 2) : []
+  const avenues: Avenue[] = []
 
   for (const [i, entry] of entries.entries()) {
     const { side, roads, along, across } = entry
@@ -454,8 +455,9 @@ function streetPlan(site: WorldSite, land: Land, entries: Entrance[], cityWall: 
       } else join(inside, { x: gate.x, y: gate.y }, kind)
       join({ x: gate.x, y: gate.y }, start, kind)
       if (boulevard) {
-        const drill = site.giant && !wing ? 205 + site.seed % 86 : 0
-        streets.push(...mainAvenue(cityWall, laneEnd(side, -1), laneEnd(side, 1), crossings, courtStreet, drill, moat))
+        const path = { a: laneEnd(side, -1), b: laneEnd(side, 1), crossings, court: courtStreet }
+        if (site.regiments) avenues.push(path)
+        else streets.push(...mainAvenue(cityWall, path, site.giant && !wing ? 205 + site.seed % 86 : 0, moat))
       } else if (wards) {
         const extent = sideLength(land.block, side) * span / 2 - depth
         for (const sign of [-1, 1]) {
@@ -489,7 +491,9 @@ function streetPlan(site: WorldSite, land: Land, entries: Entrance[], cityWall: 
       const minimum = (across + margin) * Math.hypot(p.x, p.y) / normal
       return radial(p, Math.min(edge, Math.max(distance, minimum)))
     }
-    const fork = outside(direction, edge - (rural ? 48 : 84))
+    // Keep room for houses on both sides of the lanes at a capital's fringe.
+    const fringeHousing = site.regiments && site.giant && suburbs.includes(entry)
+    const fork = outside(direction, edge - (fringeHousing ? 172 : rural ? 48 : 84))
     connections.push({ junction: fork, approaches: roads, ...(cityWall && { gate: cityWall.gates[i] }) })
     join(start, fork, kind)
     if (!roads.length) join(fork, radial(direction, edge - 12), kind)
@@ -511,7 +515,7 @@ function streetPlan(site: WorldSite, land: Land, entries: Entrance[], cityWall: 
       const end = lane(reach, 170 + fringe(135))
       join(fork, bend, 'lane')
       join(bend, end, 'lane')
-      if (busy || fringe(2)) join(bend, lane(turn + sign * .07, 44 + fringe(38)), 'lane')
+      if (busy || fringe(2)) join(bend, lane(turn + sign * .07, (fringeHousing ? 132 : 44) + fringe(38)), 'lane')
       if (Math.abs(position) < .53 && (busy || fringe(2))) {
         join(fork, lane(position - sign * (.18 + fringe(19) / 100), 142 + fringe(89)), 'lane')
       }
@@ -551,6 +555,9 @@ function streetPlan(site: WorldSite, land: Land, entries: Entrance[], cityWall: 
     const points = [corners[side], ...stops.map(s => s.point), corners[(side + 1) % 4]]
     const broad = side === plazaSide || side === mainSide || (opposite && side === (mainSide + 1) % 4)
     for (let i = 1; i < points.length; i++) join(points[i - 1], points[i], broad ? 'main' : 'lane')
+  }
+  if (avenues.length && cityWall && moat) {
+    streets.push(...regimentAvenues(cityWall, avenues, streets, site.giant ? 7 : 2 + site.seed % 3, moat))
   }
   return { streets: settlementSquares(site, streets, cityWall, fort), plaza, connections }
 }
@@ -613,16 +620,26 @@ export function settlementPlan(world: WorldSurface, site: WorldSite) {
     return { ...routes, layout, bends, lots: [mill] }
   }
   const ordered = growLots(site, lots, streets, edge, bends.length ? edge : 0)
-  if (site.wards?.length) {
-    // Fill each quarter from its square outward so a low roll still leaves a lived-in street.
+  if (site.wards?.length || site.regiments && site.giant) {
+    // Reserve frontage along each suburban lane before filling from the squares outward.
+    const frontages = site.regiments && site.giant ? new Set<number>() : undefined
     const rank = new Map(ordered.map(p => {
+      if (p.drill) return [p, -2]
+      const { a, kind } = streets[p.street]
+      let first = false
+      if (frontages && p.suburb && kind === 'lane') {
+        const key = p.street + streets.length * Math.floor(Math.hypot(p.frontage.x - a.x, p.frontage.y - a.y) / 112)
+        first = !frontages.has(key)
+        frontages.add(key)
+      }
+      if (p.battery || p.trade || p.radius > 25 || p.farmLane) return [p, -1]
+      if (first || site.giant && !p.suburb) return [p, 0]
       let nearest = Infinity
-      for (const w of site.wards!) {
+      for (const w of site.wards ?? []) {
         const d = Math.hypot(site.x + p.x - w.x, site.y + p.y - w.y)
         if (d < w.radius) nearest = Math.min(nearest, d / w.radius)
       }
-      const priority = p.battery || p.trade || p.radius > 25 || p.farmLane
-      return [p, priority ? -1 : site.giant && !p.suburb ? 0 : Number.isFinite(nearest) ? nearest : 1]
+      return [p, Number.isFinite(nearest) ? nearest : 1]
     }))
     ordered.sort((a, b) => rank.get(a)! - rank.get(b)!)
   }

@@ -802,9 +802,9 @@ test('new campaigns offer three wooden settlements of increasing size near the d
   }
 })
 
-test('layout 11 campaigns and Free Play retain stone in stronger villages', () => {
+test('layout 12 campaigns and Free Play retain stone in stronger villages', () => {
   for (const mode of ['campaign', 'freePlay']) {
-    const layout = mode === 'campaign' ? 11 : freshCampaign(0, false, mode).layout
+    const layout = mode === 'campaign' ? 12 : freshCampaign(0, false, mode).layout
     const world = materializeWorld(planWorld(0, layout, { mode }))
     assert.equal(campaignSites(world).at(-3, 1), undefined)
     const site = world.sites.find(s => s.kind === 'Village' && defenseTier(s) === 8)

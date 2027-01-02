@@ -536,7 +536,7 @@ export function worldDistrict(world: GeneratedWorld, site: WorldSite, patrols = 
   }
   const terrain = level.terrain ?? { ...movementTerrain(world, site, level, geometry), streets }
   const settled = { ...level, terrain: { ...terrain, world: shared } }
-  const guards = !level.terrain && patrols ? assignPatrols(settled) : level.guards
+  const guards = !level.terrain && patrols ? assignPatrols(settled, !!site.regiments) : level.guards
   const plots = level.terrain ? level.terrain.plots : productionPlots(world.relief.layout >= 9 ? { ...settled, guards } : settled)
   const details = streets && neighborhood({ ...settled, guards }, streets, plots ?? [])
   const original = { ...terrain, plots }

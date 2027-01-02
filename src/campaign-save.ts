@@ -28,7 +28,7 @@ export function freshCampaign(seed: number, lineDrawn: boolean, selectedMode?: G
   const { raid, onboarding } = gameModes[mode]
   const capital = { col: 0, row: 0 }
   return {
-    mode, seed, layout: mode === 'campaign' ? latestLayout : 11, points: 0, rewards: [impReward], playerColor: defaultPlayerColor,
+    mode, seed, layout: mode === 'campaign' ? latestLayout : 12, points: 0, rewards: [impReward], playerColor: defaultPlayerColor,
     openingMilestone: openingMilestones.unspent, lineDrawn: !onboarding || lineDrawn,
     ...(raid
       ? { owned: [], lastVictory: null, battle: capital }

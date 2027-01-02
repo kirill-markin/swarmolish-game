@@ -296,7 +296,7 @@ export function generateLevel(seed: number, number: number, setting?: LevelSetti
   const level = defenses(seed, number, resolved, roll)
   const terrain = landscape(level, roll, resolved.bearings)
   const settled = { ...level, terrain }
-  return { ...settled, guards: assignPatrols(settled), terrain: { ...terrain, plots: productionPlots(settled) } }
+  return { ...settled, guards: assignPatrols(settled, false), terrain: { ...terrain, plots: productionPlots(settled) } }
 }
 
 export function defenses(seed: number, number: number, { race, biome }: LevelSetting, roll = levelRoll(seed, number)): Level {
@@ -405,7 +405,7 @@ export function campaignDefenses(site: WorldSite, plan: ReturnType<typeof settle
   const church = guardCount > 0 && village && number >= 5 && strongholds.abbey.length > 0 && !roll(5)
   const seat = farm || number < 3 ? strongholds.hut : church ? strongholds.abbey
     : village || number < 5 || site.kind === 'Town' ? strongholds.manor : strongholds.keep
-  const wooden = mode === 'campaign' && plan.layout >= 12 && (farm || village)
+  const wooden = mode === 'campaign' && plan.layout >= 13 && (farm || village)
   const tier = number <= 5 || wooden ? 1 : number
   const building = settle({ ...keep, hits: Math.floor(settings.health) }, choose(seat, roll)!, tier, plan, seat)
   const level: Level = {
